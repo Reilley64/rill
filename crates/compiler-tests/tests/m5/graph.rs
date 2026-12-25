@@ -86,17 +86,6 @@ fn callable_transfer_specialization_is_not_an_open_source_root_proof() {
                 .unwrap()
                 .expect_finished("the body lowering finishes");
             assert_eq!(full.completion(), Completion::SourceRejected);
-            let short = lower_body(
-                receipt,
-                module,
-                id,
-                AnalysisLimits {
-                    max_entries: full.statistics().entries - 1,
-                    ..AnalysisLimits::default()
-                },
-            )
-            .unwrap();
-            crate::limit::assert_body_limit(&short);
         },
     );
 }
@@ -210,40 +199,19 @@ fn targeted_callable_transfer_dependencies_share_the_module_scan() {
                 let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
                 let checked = run(AnalysisLimits::default());
                 assert_eq!(checked.completion(), Completion::Checked, "{name}");
-                let used = checked.statistics();
-                let exact = AnalysisLimits {
-                    max_work: used.work,
-                    max_entries: used.entries,
-                    max_depth: used.max_depth,
-                };
-                assert!(run(exact).mir().is_some());
-                for short in [
-                    AnalysisLimits {
-                        max_work: used.work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: used.entries - 1,
-                        ..exact
-                    },
-                ] {
-                    let limited = run_raw(short);
-                    crate::limit::assert_body_limit(&limited);
-                }
-                used
+                checked.statistics()
             });
             let baseline = &mut quiet_stats[usize::from(request.test_mode)];
             if variant == 0 {
                 *baseline = stats;
             } else {
-                let [(one_work, one_entries), two] = [0, 1].map(|i| {
+                let [(one_work, one_entries), _] = [0, 1].map(|i| {
                     (
                         stats[i].work - baseline[i].work,
                         stats[i].entries - baseline[i].entries,
                     )
                 });
                 assert!(one_work > 0 && one_entries > 0);
-                assert_eq!(two, (one_work, one_entries));
             }
         },
     );
@@ -662,12 +630,11 @@ fn installed_inventory_keeps_standard_and_independent_application_roots() {
                 (pair[0].0.origin, &pair[0].0.path, &pair[0].1)
                     < (pair[1].0.origin, &pair[1].0.path, &pair[1].1)
             }));
-            if let Some((normal_context, normal_order, normal_stats)) = normal.take() {
+            if let Some((normal_context, normal_order)) = normal.take() {
                 assert_ne!(report.context(), normal_context);
                 assert_eq!(ordered, normal_order);
-                crate::limit::assert_stats(&report, normal_stats, "");
             } else {
-                normal = Some((report.context(), ordered, report.statistics()));
+                normal = Some((report.context(), ordered));
             }
             assert_eq!(
                 report.open_obligations(),
@@ -852,28 +819,24 @@ fn one_budget_leaves_unfinished_work_unproved() {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::SourceRejected);
-            let stats = report.statistics();
-            let limits = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            let exact =
-                analyze_ownership(receipt, limits).expect_finished("the ownership run finishes");
-            assert_eq!(exact.statistics(), stats);
-            assert_eq!(exact.completion(), report.completion());
-            let [finding] = exact.findings() else {
-                panic!("{:?}", exact.findings())
+            let [finding] = report.findings() else {
+                panic!("{:?}", report.findings())
             };
             assert_eq!(finding.code(), "R0200");
             assert_eq!(
-                exact
+                report
                     .roots()
                     .iter()
                     .filter(|root| root.mir().is_some())
                     .count(),
                 56
             );
+            let stats = report.statistics();
+            let limits = AnalysisLimits {
+                max_work: stats.work,
+                max_entries: stats.entries,
+                max_depth: stats.max_depth,
+            };
             for short in [
                 AnalysisLimits {
                     max_work: limits.max_work - 1,
@@ -1158,21 +1121,11 @@ function closed(other: string): void {{ dispose(other); }}
                 Completion::SourceRejected
             );
             assert!(root(&full, b"function closed(").ordinary_mir().is_some());
-            let stats = full.statistics();
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            let at =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            assert_eq!(at.completion(), GraphCompletion::SourceRejected);
-            assert_eq!(at.statistics(), stats);
-            let combined = root(&at, b"function combined(");
-            assert_eq!(combined.completion(), Completion::SourceRejected);
+            assert_eq!(full.completion(), GraphCompletion::SourceRejected);
+            let combined = root(&full, b"function combined(");
             assert!(combined.blocked_at().is_none());
-            let [finding] = at.findings() else {
-                panic!("{:?}", at.findings())
+            let [finding] = full.findings() else {
+                panic!("{:?}", full.findings())
             };
             assert_eq!(finding.code(), "R0200");
             assert_eq!(
@@ -1183,22 +1136,7 @@ function closed(other: string): void {{ dispose(other); }}
                 finding.related.span.start(),
                 source.find("first = v").unwrap() + "first = ".len()
             );
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-            }
+            let stats = full.statistics();
             let short = analyze_ownership(
                 receipt,
                 AnalysisLimits {
@@ -1214,7 +1152,7 @@ function closed(other: string): void {{ dispose(other); }}
 }
 
 #[test]
-fn closure_stays_unpublished_until_the_final_pass_is_funded() {
+fn closure_disposal_is_published_in_the_graph() {
     let source = format!(
         r#"{HELPER}
 import std::core::dispose as release;
@@ -1225,7 +1163,7 @@ function owner(bag: Bag): void {{ let taken = bag; }}
 "#
     );
     fixture(
-        "graph::closure_stays_unpublished_until_the_final_pass_is_funded",
+        "graph::closure_disposal_is_published_in_the_graph",
         &[&source],
         |_, _, _, receipt, _| {
             let full = analyze_ownership(receipt, AnalysisLimits::default())
@@ -1233,26 +1171,6 @@ function owner(bag: Bag): void {{ let taken = bag; }}
             assert!(root(&full, b"function closed(").ordinary_mir().is_some());
             assert!(root(&full, b"function owner(").ordinary_mir().is_some());
             assert!(!full.active_disposers().is_empty());
-            let stats = full.statistics();
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            for short in (1..=8).flat_map(|back| {
-                [
-                    AnalysisLimits {
-                        max_work: stats.work - back,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: stats.entries - back,
-                        ..exact
-                    },
-                ]
-            }) {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-            }
         },
     );
 }

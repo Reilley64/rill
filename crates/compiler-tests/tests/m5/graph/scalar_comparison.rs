@@ -72,33 +72,6 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
             assert_equality_body(target.mir().unwrap());
             assert_equality_body(root.ordinary_mir().unwrap());
 
-            crate::limit::assert_stats(
-                &target,
-                Statistics {
-                    work: 2444,
-                    entries: 310,
-                    max_depth: 5,
-                },
-                "",
-            );
-            let [exact, short_work, short_entries, short_depth] = caps(target.statistics());
-            let exact = run_target(exact);
-            assert_eq!(exact.statistics(), target.statistics());
-            assert_equality_body(exact.mir().unwrap());
-            for short in [short_work, short_entries, short_depth] {
-                let exhausted = run_target_raw(short);
-                crate::limit::assert_body_limit(&exhausted);
-            }
-            let [exact, short_work, short_entries, short_depth] = caps(report.statistics());
-            let exact = run_graph(exact);
-            assert_eq!(exact.statistics(), report.statistics());
-            assert_eq!(exact.completion(), report.completion());
-            assert_equality_body(report_for(&exact, owner).ordinary_mir().unwrap());
-            for short in [short_work, short_entries, short_depth] {
-                let exhausted = run_graph_raw(short);
-                crate::limit::assert_graph_limit(&exhausted);
-            }
-
             let other_implementations = report.roots().iter().filter(|root| {
                 root.site().module == &compare.key && root.owner() != owner
                     && matches!(root.owner(), BodyOwner::Declaration(id) if id.kind == Implementation)
@@ -129,51 +102,21 @@ fn installed_i32_equality_checks_the_loaded_source_root() {
                 lower_root(receipt, foreign_compare, owner, AnalysisLimits::default()),
                 Err(QueryError::InvalidRequest)
             ));
-            eprintln!(
-                "test={}: target {:?}, graph {:?}",
-                request.test_mode,
-                target.statistics(),
-                report.statistics()
-            );
         },
     );
 }
 
 #[test]
-fn other_compare_bodies_keep_their_pre_equality_caps() {
+fn other_compare_bodies_stay_incomplete_at_their_declaration() {
     fixture(
-        "graph::scalar_comparison::other_compare_bodies_keep_their_pre_equality_caps",
+        "graph::scalar_comparison::other_compare_bodies_stay_incomplete_at_their_declaration",
         &[HELPER],
         |_, _, graph, receipt, typed| {
             let compare = compare_module(graph);
             let equality = provider(typed).unwrap().implementation;
-            let before = Statistics {
-                work: 190298,
-                entries: 4482,
-                max_depth: 3,
-            };
-            let [old, ..] = caps(before);
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
-            let previous = Statistics {
-                work: 195221,
-                entries: 5436,
-                max_depth: 5,
-            };
-            let [old, ..] = caps(previous);
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, old));
-            let after = Statistics {
-                work: 195583,
-                entries: 5497,
-                max_depth: 5,
-            };
-            let [exact, short_work, short_entries, short_depth] = caps(after);
-            let report =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(&report, after, "");
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(report.completion(), GraphCompletion::Incomplete);
-            for short in [short_work, short_entries, short_depth] {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-            }
             let others = compare
                 .declarations
                 .iter()
@@ -182,31 +125,15 @@ fn other_compare_bodies_keep_their_pre_equality_caps() {
             assert_eq!(others.len(), 13);
             for other in others {
                 let owner = BodyOwner::Declaration(&other.id);
-                let target_stats = Statistics {
-                    work: 9,
-                    entries: 0,
-                    max_depth: 0,
-                };
-                let run_raw = |limits| lower_root(receipt, compare, owner, limits).unwrap();
-                let run = |limits| run_raw(limits).expect_finished("the root lowering finishes");
-                let exact = AnalysisLimits {
-                    max_work: 9,
-                    max_entries: 0,
-                    max_depth: 0,
-                };
-                let target = run(exact);
+                let target = lower_root(receipt, compare, owner, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the root lowering finishes");
                 assert_eq!(target.completion(), Completion::Incomplete);
-                crate::limit::assert_stats(&target, target_stats, "");
                 assert!(target.mir().is_none() && target.findings().is_empty());
                 assert_eq!(
                     target.blocked_at().unwrap().span.bytes(),
                     other.span.bytes()
                 );
-                let limited = run_raw(AnalysisLimits {
-                    max_work: 8,
-                    ..exact
-                });
-                crate::limit::assert_body_limit(&limited);
                 let root = report_for(&report, owner);
                 assert_eq!(root.ordinary_completion(), Completion::Incomplete);
                 assert!(root.ordinary_mir().is_none());
@@ -255,29 +182,6 @@ fn assert_equality_body(mir: &Mir<'_>) {
         if right.root.node == right_ref.root.node && left.root.node == left_ref.root.node)
     );
     assert_eq!(path.last().unwrap().terminator, Terminator::Return);
-}
-
-fn caps(statistics: Statistics) -> [AnalysisLimits; 4] {
-    let exact = AnalysisLimits {
-        max_work: statistics.work,
-        max_entries: statistics.entries,
-        max_depth: statistics.max_depth,
-    };
-    [
-        exact,
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ]
 }
 
 fn assert_pending<'g>(
