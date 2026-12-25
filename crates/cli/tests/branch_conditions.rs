@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 )]
 mod support;
 
-use support::Installation;
+use support::{Installation, assert_accepted};
 
 fn run_rill(test: &str, command: &str, source: &str) -> Output {
     let installation = Installation::stage(&format!("{test}-{command}"));
@@ -606,4 +606,17 @@ fn a_bool_inequality_loop_runs() {
         test,
         "function count(): i32 { let p: bool = true; let q: bool = false; let mut n = 0i32; while (p != q) { n += 1i32; if (n == 3i32) { break; } } return n; }\nexpect count() == 3;\n",
     );
+}
+
+#[test]
+fn twenty_independent_ifs_on_comparisons_pass_check_build_and_run() {
+    let test = "twenty_independent_ifs_on_comparisons_pass_check_build_and_run";
+    let mut conditions = String::new();
+    for i in 0..20 {
+        conditions.push_str(&format!("if (value > {i}) {{ total = total + 1; }}\n"));
+    }
+    let source = format!(
+        "{IMPORT}function probe(value: i32): i32 {{\n    let mut total: i32 = 0;\n{conditions}    return total;\n}}\nlet t = probe(5);\nif (t == 5) {{ log(\"A\"); }} else {{ log(\"B\"); }}\n"
+    );
+    assert_accepted(test, &source, b"A\n");
 }
