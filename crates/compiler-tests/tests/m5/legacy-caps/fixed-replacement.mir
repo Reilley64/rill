@@ -40,28 +40,28 @@ L1 (entry)
   Cleanup []
   None
   Return
-slot old : Record:Bag
+slot old : main.rill#Record:Bag
 slot old : string
 slot old : string
 slot old : string
 slot old : string
-slot incoming : Record:Bag
+slot incoming : main.rill#Record:Bag
 slot incoming : string
 slot incoming : string
 slot incoming : string
 slot incoming : string
-slot current : Record:Bag
+slot current : main.rill#Record:Bag
 slot current : string
 slot current : string
 slot current : string
 slot current : string
-slot <current> : Record:Bag
+slot <current> : main.rill#Record:Bag
 slot <current> : string
 slot <current> : string
 slot <current> : string
 slot <current> : string
 slot <budgetLeaf()> : void
-slot <incoming> : Record:Bag
+slot <incoming> : main.rill#Record:Bag
 slot <incoming> : string
 slot <incoming> : string
 slot <incoming> : string
@@ -89,33 +89,33 @@ L1 (entry)
   Cleanup []
   None
   Return
-slot old : Record:Bag
+slot old : main.rill#Record:Bag
 slot old : string
 slot old : string
 slot old : string
 slot old : string
-slot incoming : Record:Bag
+slot incoming : main.rill#Record:Bag
 slot incoming : string
 slot incoming : string
 slot incoming : string
 slot incoming : string
-slot current : Record:Bag
+slot current : main.rill#Record:Bag
 slot current : string
 slot current : string
 slot current : string
 slot current : string
-slot prior : Record:Bag
+slot prior : main.rill#Record:Bag
 slot prior : string
 slot prior : string
 slot prior : string
 slot prior : string
-slot <current> : Record:Bag
+slot <current> : main.rill#Record:Bag
 slot <current> : string
 slot <current> : string
 slot <current> : string
 slot <current> : string
 slot <budgetLeaf()> : void
-slot <incoming> : Record:Bag
+slot <incoming> : main.rill#Record:Bag
 slot <incoming> : string
 slot <incoming> : string
 slot <incoming> : string
@@ -170,28 +170,28 @@ L1 (entry)
   Cleanup []
   None
   Return
-slot old : Record:Bag
+slot old : main.rill#Record:Bag
 slot old : string
 slot old : string
 slot old : string
 slot old : string
-slot incoming : Record:Bag
+slot incoming : main.rill#Record:Bag
 slot incoming : string
 slot incoming : string
 slot incoming : string
 slot incoming : string
-slot current : Record:Bag
+slot current : main.rill#Record:Bag
 slot current : string
 slot current : string
 slot current : string
 slot current : string
-slot <current> : Record:Bag
+slot <current> : main.rill#Record:Bag
 slot <current> : string
 slot <current> : string
 slot <current> : string
 slot <current> : string
 slot <nonempty()> : void
-slot <incoming> : Record:Bag
+slot <incoming> : main.rill#Record:Bag
 slot <incoming> : string
 slot <incoming> : string
 slot <incoming> : string
@@ -220,12 +220,12 @@ L1 (entry)
     EndStorage <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }>
   None
   Return
-slot value : Record:Bag
+slot value : main.rill#Record:Bag
 slot value : string
 slot value : string
 slot value : string
 slot value : string
-slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : Record:Bag
+slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : main.rill#Record:Bag
 slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : string
 slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : string
 slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : string

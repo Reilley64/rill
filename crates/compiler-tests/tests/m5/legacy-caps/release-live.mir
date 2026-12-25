@@ -1421,9 +1421,10 @@ enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ScopedJoin bridge=Family:joinScopedPair std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) at main.rill join([() => input, () => other])
+dependency ScopedJoin bridge=std/routine.rill#Family:joinScopedPair std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) at main.rill join([() => input, () => other])
 
 main.rill#Function:caller SourceRejected
+finding R0203 site=main.rill dispose(first) related=main.rill &first
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved

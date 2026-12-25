@@ -18,14 +18,14 @@ L1 (entry)
     DisposeListI32 operand=xs implementation=std/collection.rill#Implementation:<T> dispose(value: List<T>): void bridge=std/collection.rill#Family:disposeList
   None
   Return
-slot xs : Record:List<i32>
+slot xs : std/collection.rill#Record:List<i32>
 slot <(&xs) [0u64]> : i32
-slot <&xs> : &Record:List<i32>
+slot <&xs> : &std/collection.rill#Record:List<i32>
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { return(&xs) [0u64]; }
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { return(&xs) [0u64]; }
 
 main.rill#Function:noop Checked
 L1 (entry)
@@ -60,7 +60,7 @@ L4
     EndStorage again
   None
   Return
-slot xs : Record:List<i32>
+slot xs : std/collection.rill#Record:List<i32>
 slot again : bool
 slot <dispose(xs)> : void
 slot <noop()> : void
@@ -69,7 +69,7 @@ selected call unresolved
 forwarded call unresolved
 replacement unresolved
 dependency OrdinaryCall main.rill#Function:noop at main.rill noop()
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(xs)
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(xs)
 
 main.rill#Function:veto Checked
 L1 (entry)
@@ -93,7 +93,7 @@ L4
     EndStorage again
   None
   Return
-slot xs : Record:List<i32>
+slot xs : std/collection.rill#Record:List<i32>
 slot again : bool
 slot gate : bool
 slot <dispose(xs)> : void
@@ -101,7 +101,7 @@ enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(xs)
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(xs)
 
 main.rill#Function:impossible Checked
 L1 (entry)
@@ -125,13 +125,13 @@ L5
 L6
   None
   Goto L1
-slot xs : Record:List<i32>
+slot xs : std/collection.rill#Record:List<i32>
 slot again : bool
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { while(again) { if(again) { break; } } }
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { while(again) { if(again) { break; } } }
 
 main.rill#Function:nested Checked
 L1 (entry)
@@ -154,14 +154,14 @@ L4
     DisposeListI32 operand=xs implementation=std/collection.rill#Implementation:<T> dispose(value: List<T>): void bridge=std/collection.rill#Family:disposeList
   None
   Return
-slot xs : Record:List<i32>
+slot xs : std/collection.rill#Record:List<i32>
 slot again : bool
-slot view : &Record:List<i32>
-slot last : &Record:List<i32>
+slot view : &std/collection.rill#Record:List<i32>
+slot last : &std/collection.rill#Record:List<i32>
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { { let view = &xs; while(again) { continue; } let last = view; } }
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { { let view = &xs; while(again) { continue; } let last = view; } }
 
 completion Incomplete

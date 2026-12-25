@@ -163,9 +163,9 @@ L1 (entry)
               EndStorage <&numbers>
             None
             Return
-          slot <&numbers> : &Record:List<i32>
+          slot <&numbers> : &std/collection.rill#Record:List<i32>
           slot <(&numbers) [0u64]> : i32
-          slot <numbers> : Record:List<i32>
+          slot <numbers> : std/collection.rill#Record:List<i32>
     frame 1:
       origin=main.rill () =>(&mut other) [1u64] invocation=std/routine.rill joinScopedPair<F1, F2, R1, R2>(work) body site=main.rill (&mut other) [1u64]
       environment=<() =>(&mut other) [1u64]> capture=<&mut other> backing=other incoming list backing=<other> exclusive=true result=<join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])>.1
@@ -178,9 +178,9 @@ L1 (entry)
               EndStorage <&mut other>
             None
             Return
-          slot <&mut other> : &mut Record:List<i32>
+          slot <&mut other> : &mut std/collection.rill#Record:List<i32>
           slot <(&mut other) [1u64]> : i32
-          slot <other> : Record:List<i32>
+          slot <other> : std/collection.rill#Record:List<i32>
     retained backings=[numbers,other]
     entry yielded=false,true waiting [environment backings=[numbers,other] | exclusive backings=[None,other]]
     entry delivery=pending yielded=false,true waiting [pending | environment backings=[numbers,other] | exclusive backings=[None,other]]
@@ -1435,10 +1435,10 @@ L1 (entry)
   Cleanup []
   None
   Return
-slot numbers : Record:List<i32>
-slot otherInput : Record:List<i32>
-slot other : Record:List<i32>
-slot held : &Record:List<i32>
+slot numbers : std/collection.rill#Record:List<i32>
+slot otherInput : std/collection.rill#Record:List<i32>
+slot other : std/collection.rill#Record:List<i32>
+slot held : &std/collection.rill#Record:List<i32>
 slot last : i32
 slot first : i32
 slot second : i32
@@ -1451,17 +1451,17 @@ slot <join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])> : (i32, i32)
 slot <join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])> : i32
 slot <join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])> : i32
 slot <() =>(&numbers) [0u64]> : ReadOnly() -> i32
-slot <&numbers> : &Record:List<i32>
+slot <&numbers> : &std/collection.rill#Record:List<i32>
 slot <() =>(&mut other) [1u64]> : Mutable() -> i32
-slot <&mut other> : &mut Record:List<i32>
+slot <&mut other> : &mut std/collection.rill#Record:List<i32>
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
-dependency ScopedJoin bridge=Family:joinScopedPair std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) at main.rill join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(numbers)
-dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(other)
+dependency ScopedJoin bridge=std/routine.rill#Family:joinScopedPair std/routine.rill#Implementation:<F1, F2, R1, R2> join<[F1, F2], [R1, R2]>(work: [F1, F2]): [R1, R2] where callableOnce(F1, [], R1), sendable(F1), sendable(R1), callableOnce(F2, [], R2), sendable(F2), sendable(R2) at main.rill join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill join([() =>(&numbers) [0u64], () =>(&mut other) [1u64]])
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(numbers)
+dependency ListI32Disposal bridge=std/collection.rill#Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(other)
 
 completion Incomplete

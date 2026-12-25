@@ -142,12 +142,14 @@ forwarded call unresolved
 replacement unresolved
 
 main.rill#Function:joined SourceRejected
+finding R0201 site=main.rill &mut numbers related=main.rill &numbers
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
 replacement unresolved
 
 main.rill#Function:joinedOrder SourceRejected
+rejected through main.rill#Function:joined
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved
@@ -155,6 +157,7 @@ replacement unresolved
 dependency OrdinaryCall main.rill#Function:joined at main.rill joined(input)
 
 main.rill#Expectation:expect joinedOrder(); SourceRejected
+rejected through main.rill#Function:joinedOrder
 enabled frame unresolved
 selected call unresolved
 forwarded call unresolved

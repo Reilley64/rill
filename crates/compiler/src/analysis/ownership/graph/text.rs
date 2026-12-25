@@ -20,7 +20,8 @@ pub fn print_root(
 }
 
 /// Print one finding as a single line: its code and the source text of both
-/// its sites, without positions. The text depends only on the analyzed
+/// its sites, plus the delivery site when a cancellation escape exposes the
+/// stored reference, without positions. The text depends only on the analyzed
 /// program, so a comment-only source edit leaves it unchanged, and it charges
 /// no budget.
 pub fn print_finding(
@@ -29,16 +30,19 @@ pub fn print_finding(
     finding: &Finding<'_>,
 ) -> String {
     let printer = Printer::new(graph, report);
-    format!(
+    let mut line = format!(
         "finding {} site={} related={}",
         finding.code(),
         printer.site_text_full(finding.site),
         printer.site_text_full(finding.related)
-    )
+    );
+    if let Some(delivery) = finding.cancellation_delivery {
+        line.push_str(&format!(" delivery={}", printer.site_text_full(delivery)));
+    }
+    line
 }
 
 const TOKEN: char = '\u{1}';
-const CUT: usize = 120;
 
 #[derive(PartialEq, Eq, Clone)]
 struct Identity(ModuleKey, usize);
@@ -47,6 +51,7 @@ struct TextToken {
     identity: Option<Identity>,
     sort: (usize, usize),
     base: String,
+    owner: Option<String>,
     suffix: String,
 }
 
@@ -56,6 +61,7 @@ struct Printer<'g, 'a> {
     lines: Vec<String>,
     tokens: Vec<TextToken>,
     labels: Vec<Section>,
+    home: Option<(ModuleKey, Option<DeclarationId>)>,
 }
 
 impl<'g, 'a> Printer<'g, 'a> {
@@ -66,6 +72,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             lines: Vec::new(),
             tokens: Vec::new(),
             labels: Vec::new(),
+            home: None,
         }
     }
 
@@ -86,6 +93,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         identity: Option<Identity>,
         sort: (usize, usize),
         base: String,
+        owner: Option<String>,
         suffix: String,
     ) -> String {
         let index = self.tokens.len();
@@ -93,6 +101,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             identity,
             sort,
             base,
+            owner,
             suffix,
         });
         format!("{TOKEN}{index}{TOKEN}")
@@ -106,11 +115,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn token_source(&self, module: &loader::Module, span: &Span) -> String {
-        self.token_source_range(module, span.start(), span.end())
-    }
-
-    fn token_source_range(&self, module: &loader::Module, start: usize, end: usize) -> String {
-        self.cut(&self.token_source_text(module, start, end))
+        self.token_source_text(module, span.start(), span.end())
     }
 
     fn token_source_text(&self, module: &loader::Module, start: usize, end: usize) -> String {
@@ -208,15 +213,6 @@ impl<'g, 'a> Printer<'g, 'a> {
         out
     }
 
-    fn cut(&self, text: &str) -> String {
-        if text.chars().count() > CUT {
-            let head: String = text.chars().take(CUT).collect();
-            format!("{head}...")
-        } else {
-            text.to_string()
-        }
-    }
-
     fn site(&mut self, site: Site<'g>) -> String {
         let module = self.module(site.module);
         let base = format!(
@@ -226,7 +222,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         );
         let identity = Identity(site.module.clone(), site.node);
         let sort = (site.span.start(), site.node);
-        self.token(Some(identity), sort, base, String::new())
+        self.token(Some(identity), sort, base, None, String::new())
     }
 
     fn declaration_name(&self, key: &ModuleKey, id: &DeclarationId) -> String {
@@ -304,7 +300,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         format!("{base}:{text}#{}", ordinal + 1)
     }
 
-    fn decl(&mut self, id: &DeclarationId) -> String {
+    fn decl(&self, id: &DeclarationId) -> String {
         format!(
             "{}#{}",
             self.module_tag(&id.module),
@@ -377,13 +373,44 @@ impl<'g, 'a> Printer<'g, 'a> {
             let text = self.token_source(module, &module.syntax.nodes[node].span);
             format!("<{text}>")
         };
+        let owner = if let Some(home) = self.home.as_ref() {
+            let place = Self::place_owner(module, node);
+            if home.0 != *key || place != home.1 {
+                Some(match place {
+                    Some(id) => self.decl(&id),
+                    None => format!("{}#Startup", self.module_tag(key)),
+                })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let mut suffix = String::new();
         if let Some(projection) = projection {
             suffix = self.projection(projection);
         }
         let identity = Identity(module.key.clone(), node);
         let sort = (module.syntax.nodes[node].span.start(), node);
-        self.token(Some(identity), sort, base, suffix)
+        self.token(Some(identity), sort, base, owner, suffix)
+    }
+
+    fn place_owner(module: &loader::Module, node: usize) -> Option<DeclarationId> {
+        let span = &module.syntax.nodes[node].span;
+        module
+            .declarations
+            .iter()
+            .filter(|d| {
+                matches!(
+                    d.id.kind,
+                    DeclarationKind::Function
+                        | DeclarationKind::Implementation
+                        | DeclarationKind::Expectation
+                ) && d.span.start() <= span.start()
+                    && span.end() <= d.span.end()
+            })
+            .min_by_key(|d| d.span.end() - d.span.start())
+            .map(|d| d.id.clone())
     }
 
     fn projection(&mut self, projection: Projection<'g>) -> String {
@@ -402,22 +429,93 @@ impl<'g, 'a> Printer<'g, 'a> {
             Projection::TupleElement(element) => format!(".{element}"),
             Projection::NestedTupleElement { outer, inner } => format!(".{outer}.{inner}"),
             Projection::VariantPayload { variant, index } => {
-                format!(".{}[{}]", self.decl_static(&variant.module, variant), index)
+                format!(".{}[{}]", self.decl(variant), index)
             }
         }
     }
 
-    fn decl_static(&self, key: &ModuleKey, id: &DeclarationId) -> String {
-        self.declaration_name(key, id)
+    fn finding_function(&self, finding: &Finding<'_>) -> String {
+        let module = self.module(finding.site.module);
+        match Self::place_owner(module, finding.site.node) {
+            Some(id) => self.decl(&id),
+            None => format!("{}#Startup", self.module_tag(finding.site.module)),
+        }
+    }
+
+    fn rejected_without_mir(&mut self, root: &RootReport<'g>) {
+        let report = self.report;
+        let site = root.site();
+        let root_owner = match root.owner() {
+            BodyOwner::Startup => None,
+            BodyOwner::Declaration(id) => Some((*id).clone()),
+        };
+        let findings: Vec<&Finding<'g>> = report
+            .findings()
+            .iter()
+            .filter(|finding| {
+                finding.site.module == site.module
+                    && Self::place_owner(self.module(finding.site.module), finding.site.node)
+                        == root_owner
+            })
+            .collect();
+        if !findings.is_empty() {
+            for finding in findings {
+                let line = print_finding(self.graph, report, finding);
+                self.push(0, line);
+            }
+            return;
+        }
+        let mut printed = false;
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for dependency in root.dependencies() {
+            let bodies = if dependency.contract == DependencyContract::ActiveDisposer {
+                report.active_disposers()
+            } else {
+                report.roots()
+            };
+            let target = bodies.iter().find(|other| {
+                matches!(
+                    other.owner(),
+                    BodyOwner::Declaration(id) if id == dependency.declaration
+                )
+            });
+            let Some(target) = target else { continue };
+            if target.ordinary_completion() != Completion::SourceRejected {
+                continue;
+            }
+            let disposer = report
+                .active_disposers()
+                .iter()
+                .any(|other| std::ptr::eq(other, target));
+            let name = self.root_name(target, disposer);
+            if seen.insert(name.clone()) {
+                let line = format!("rejected through {name}");
+                self.push(0, line);
+                printed = true;
+            }
+        }
+        if !printed {
+            let disposer = report
+                .active_disposers()
+                .iter()
+                .any(|other| std::ptr::eq(other, root));
+            panic!(
+                "a rejected root without MIR holds neither a finding nor a rejected dependency: {}",
+                self.root_name(root, disposer)
+            );
+        }
     }
 
     fn finish(self) -> String {
-        let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut groups: BTreeMap<(String, Option<String>), Vec<usize>> = BTreeMap::new();
         for (index, token) in self.tokens.iter().enumerate() {
-            groups.entry(token.base.clone()).or_default().push(index);
+            groups
+                .entry((token.base.clone(), token.owner.clone()))
+                .or_default()
+                .push(index);
         }
         let mut resolved: Vec<Option<String>> = vec![None; self.tokens.len()];
-        for (base, members) in groups {
+        for ((base, _owner), members) in groups {
             let mut identities: Vec<(Identity, (usize, usize))> = Vec::new();
             for &index in &members {
                 let token = &self.tokens[index];
@@ -460,6 +558,9 @@ impl<'g, 'a> Printer<'g, 'a> {
                 let token = &self.tokens[index];
                 out.push_str(resolved[index].as_deref().unwrap_or(&token.base));
                 out.push_str(&token.suffix);
+                if let Some(owner) = &token.owner {
+                    out.push_str(&format!(" of {owner}"));
+                }
                 rest = &after[end + TOKEN.len_utf8()..];
             }
             out.push_str(rest);
@@ -506,7 +607,19 @@ impl<'g, 'a> Printer<'g, 'a> {
             heading.push_str(&format!(", blocked at {}", self.site(*site)));
         }
         self.push(0, heading);
-        let _ = (site, owner);
+        self.home = Some((
+            site.module.clone(),
+            match owner {
+                BodyOwner::Startup => None,
+                BodyOwner::Declaration(id) => Some((*id).clone()),
+            },
+        ));
+        if root.completion() == Completion::SourceRejected
+            && root.mir().is_none()
+            && root.ordinary_mir().is_none()
+        {
+            self.rejected_without_mir(root);
+        }
         let mut annotations: BTreeMap<usize, Vec<String>> = BTreeMap::new();
         let mut extra_successors: BTreeMap<usize, &CancellationSuccessor<'g>> = BTreeMap::new();
         if let Delivery::Proved(cancellation) = enabled_frame {
@@ -1034,6 +1147,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             .get(block)
             .expect("a block of the checked active disposer MIR");
         let mut sub = Printer::new(self.graph, self.report);
+        sub.home = self.home.clone();
         sub.operation(&b.operation, 0);
         sub.finish()
             .lines()
@@ -2304,7 +2418,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn element_disposal(&self, element: &ElementDisposal<'g>) -> String {
         match element {
             ElementDisposal::Owner(owner) => {
-                format!("Owner({})", self.decl_static(&owner.module, owner))
+                format!("Owner({})", self.decl(owner))
             }
         }
     }
@@ -2312,16 +2426,16 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn text_element_disposal(&self, element: &TextElementDisposal<'g>) -> String {
         format!(
             "{{ implementation={} bridge={} }}",
-            self.decl_static(&element.implementation.module, element.implementation),
-            self.decl_static(&element.bridge.module, element.bridge)
+            self.decl(element.implementation),
+            self.decl(element.bridge)
         )
     }
 
     fn option_text_disposal(&self, element: &OptionTextDisposal<'g>) -> String {
         format!(
             "{{ some={} none={} payload={} }}",
-            self.decl_static(&element.some.module, element.some),
-            self.decl_static(&element.none.module, element.none),
+            self.decl(element.some),
+            self.decl(element.none),
             self.text_element_disposal(&element.payload)
         )
     }
@@ -2329,7 +2443,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn record_text_disposal(&self, element: &RecordTextDisposal<'g>) -> String {
         format!(
             "{{ record={} field={} }}",
-            self.decl_static(&element.record.module, element.record),
+            self.decl(element.record),
             self.text_element_disposal(&element.field)
         )
     }
@@ -2357,7 +2471,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             } => format!(
                 "Scalar {{ field={} implementation={} primitive={primitive:?} }}",
                 self.site_text_static(*field),
-                self.decl_static(&implementation.module, implementation)
+                self.decl(implementation)
             ),
             CaptureCopyEffect::Text {
                 field,
@@ -2428,8 +2542,8 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn collection_repr(&self, repr: &CollectionRepresentation<'g>) -> String {
         format!(
             "{} {} {:?}",
-            self.decl_static(&repr.declaration.id.module, &repr.declaration.id),
-            self.decl_static(&repr.element.id.module, &repr.element.id),
+            self.decl(&repr.declaration.id),
+            self.decl(&repr.element.id),
             repr.storage
         )
     }
@@ -2437,11 +2551,8 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn collection_provider(&self, provider: &CollectionProvider<'g>) -> String {
         format!(
             "{} {} {}",
-            self.decl_static(
-                &provider.implementation.id.module,
-                &provider.implementation.id
-            ),
-            self.decl_static(&provider.bridge.id.module, &provider.bridge.id),
+            self.decl(&provider.implementation.id),
+            self.decl(&provider.bridge.id),
             provider.artifact.link()
         )
     }
@@ -2452,11 +2563,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             TypeTerm::Parameter {
                 declaration,
                 position,
-            } => format!(
-                "{}[{}]",
-                self.decl_static(&declaration.module, declaration),
-                position
-            ),
+            } => format!("{}[{}]", self.decl(declaration), position),
             TypeTerm::Reference { mutable, referent } => format!(
                 "&{}{}",
                 if *mutable { "mut " } else { "" },
@@ -2467,25 +2574,17 @@ impl<'g, 'a> Printer<'g, 'a> {
                 arguments,
             } => {
                 if arguments.is_empty() {
-                    self.decl_static(&declaration.module, declaration)
+                    self.decl(declaration)
                 } else {
                     let arguments: Vec<String> =
                         arguments.iter().map(|ty| self.type_text(ty)).collect();
-                    format!(
-                        "{}<{}>",
-                        self.decl_static(&declaration.module, declaration),
-                        arguments.join(", ")
-                    )
+                    format!("{}<{}>", self.decl(declaration), arguments.join(", "))
                 }
             }
             TypeTerm::Variant {
                 parent,
                 declaration,
-            } => format!(
-                "{}.{}",
-                self.type_text(parent),
-                self.decl_static(&declaration.module, declaration)
-            ),
+            } => format!("{}.{}", self.type_text(parent), self.decl(declaration)),
             TypeTerm::Tuple(items) => {
                 let items: Vec<String> = items.iter().map(|ty| self.type_text(ty)).collect();
                 format!("({})", items.join(", "))
@@ -2517,13 +2616,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("enabled frame rejected finding {code}");
+                let line = format!(
+                    "enabled frame rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }
@@ -2543,13 +2645,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("{name} rejected finding {code}");
+                let line = format!(
+                    "{name} rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }
@@ -2609,13 +2714,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("forwarded call rejected finding {code}");
+                let line = format!(
+                    "forwarded call rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }
@@ -2669,13 +2777,16 @@ impl<'g, 'a> Printer<'g, 'a> {
                 finding_id,
                 via_call: _,
             } => {
-                let code = self
+                let finding = self
                     .report
                     .findings()
                     .get(*finding_id)
-                    .map(|f| f.code())
                     .expect("a finding of this report");
-                let line = format!("replacement rejected finding {code}");
+                let line = format!(
+                    "replacement rejected finding {} in {}",
+                    finding.code(),
+                    self.finding_function(finding)
+                );
                 self.push(0, line);
             }
         }
@@ -2717,64 +2828,57 @@ impl<'g, 'a> Printer<'g, 'a> {
             DependencyContract::ScopedJoin {
                 bridge,
                 arrow_bodies: _,
-            } => format!(
-                "ScopedJoin bridge={}",
-                self.decl_static(&bridge.module, bridge)
-            ),
+            } => format!("ScopedJoin bridge={}", self.decl(bridge)),
             DependencyContract::DeclaredSignature => "DeclaredSignature".to_string(),
             DependencyContract::ActiveDisposer => "ActiveDisposer".to_string(),
             DependencyContract::BuiltinDispose => "BuiltinDispose".to_string(),
-            DependencyContract::ProtectedRelease { entry } => format!(
-                "ProtectedRelease entry={}",
-                self.decl_static(&entry.module, entry)
-            ),
-            DependencyContract::ListI32Disposal { bridge } => format!(
-                "ListI32Disposal bridge={}",
-                self.decl_static(&bridge.module, bridge)
-            ),
+            DependencyContract::ProtectedRelease { entry } => {
+                format!("ProtectedRelease entry={}", self.decl(entry))
+            }
+            DependencyContract::ListI32Disposal { bridge } => {
+                format!("ListI32Disposal bridge={}", self.decl(bridge))
+            }
             DependencyContract::ListElementDisposal { bridge, element } => format!(
                 "ListElementDisposal bridge={} element={}",
-                self.decl_static(&bridge.module, bridge),
+                self.decl(bridge),
                 self.element_disposal(element)
             ),
-            DependencyContract::ListLookup { bridge } => format!(
-                "ListLookup bridge={}",
-                self.decl_static(&bridge.module, bridge)
-            ),
+            DependencyContract::ListLookup { bridge } => {
+                format!("ListLookup bridge={}", self.decl(bridge))
+            }
             DependencyContract::ListI32Iteration { operation, bridge } => format!(
                 "ListI32Iteration operation={} bridge={}",
                 operation.rust_item(),
-                self.decl_static(&bridge.module, bridge)
+                self.decl(bridge)
             ),
             DependencyContract::ListTextCollection { operation, bridge } => format!(
                 "ListTextCollection operation={} bridge={}",
                 operation.rust_item(),
-                self.decl_static(&bridge.module, bridge)
+                self.decl(bridge)
             ),
-            DependencyContract::ListTextElementDisposal { bridge } => format!(
-                "ListTextElementDisposal bridge={}",
-                self.decl_static(&bridge.module, bridge)
-            ),
+            DependencyContract::ListTextElementDisposal { bridge } => {
+                format!("ListTextElementDisposal bridge={}", self.decl(bridge))
+            }
             DependencyContract::ListOptionTextCollection { operation, bridge } => format!(
                 "ListOptionTextCollection operation={} bridge={}",
                 operation.rust_item(),
-                self.decl_static(&bridge.module, bridge)
+                self.decl(bridge)
             ),
             DependencyContract::OptionTextElementDisposal { some, none, bridge } => format!(
                 "OptionTextElementDisposal some={} none={} bridge={}",
-                self.decl_static(&some.module, some),
-                self.decl_static(&none.module, none),
-                self.decl_static(&bridge.module, bridge)
+                self.decl(some),
+                self.decl(none),
+                self.decl(bridge)
             ),
             DependencyContract::ListRecordTextCollection { operation, bridge } => format!(
                 "ListRecordTextCollection operation={} bridge={}",
                 operation.rust_item(),
-                self.decl_static(&bridge.module, bridge)
+                self.decl(bridge)
             ),
             DependencyContract::RecordTextElementDisposal { record, bridge } => format!(
                 "RecordTextElementDisposal record={} bridge={}",
-                self.decl_static(&record.module, record),
-                self.decl_static(&bridge.module, bridge)
+                self.decl(record),
+                self.decl(bridge)
             ),
             DependencyContract::ResultConstructor => "ResultConstructor".to_string(),
             DependencyContract::FreshResultConstructor {
@@ -2783,17 +2887,14 @@ impl<'g, 'a> Printer<'g, 'a> {
                 storage_source: _,
             } => format!(
                 "FreshResultConstructor variant={} wrapper={}",
-                self.decl_static(&variant.module, variant),
-                self.decl_static(&wrapper.module, wrapper)
+                self.decl(variant),
+                self.decl(wrapper)
             ),
             DependencyContract::FreshResultErrorDisposal {
                 origin: _,
                 variant,
                 storage_source: _,
-            } => format!(
-                "FreshResultErrorDisposal variant={}",
-                self.decl_static(&variant.module, variant)
-            ),
+            } => format!("FreshResultErrorDisposal variant={}", self.decl(variant)),
             DependencyContract::RetainedErrorDisplay => "RetainedErrorDisplay".to_string(),
         }
     }
