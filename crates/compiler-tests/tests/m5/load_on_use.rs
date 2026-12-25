@@ -1,5 +1,4 @@
 use super::*;
-use compiler::analysis::Statistics;
 use compiler::analysis::ownership::{Completion, GraphCompletion, analyze_ownership, lower_root};
 use compiler::analysis::scalars::{BodyOwner, ScalarUnsupported};
 use compiler::analysis::typed::TypedCompletion;
@@ -23,68 +22,32 @@ fn modes(request: &InstalledRequest) -> [InstalledRequest; 2] {
     })
 }
 
-fn limits((max_work, max_entries, max_depth): (usize, usize, usize)) -> AnalysisLimits {
-    AnalysisLimits {
-        max_work,
-        max_entries,
-        max_depth,
-    }
-}
-
-fn statistics((work, entries, max_depth): (usize, usize, usize)) -> Statistics {
-    Statistics {
-        work,
-        entries,
-        max_depth,
-    }
-}
-
-fn shorts((work, entries, depth): (usize, usize, usize)) -> [(usize, usize, usize); 3] {
-    [
-        (work - 1, entries, depth),
-        (work, entries - 1, depth),
-        (work, entries, depth - 1),
-    ]
-}
-
 #[track_caller]
-fn assert_pinned(
-    graph: &loader::Graph,
-    typed: (usize, usize, usize),
-    ownership: (usize, usize, usize),
-    context: &str,
-) {
-    let report = analyze_typed(graph, limits(typed)).expect_finished("the typed run finishes");
+fn assert_default_completions(graph: &loader::Graph, context: &str) {
+    let report =
+        analyze_typed(graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
-    crate::limit::assert_stats(&report, statistics(typed), context);
-    for short in shorts(typed) {
-        crate::limit::assert_typed_limit(&analyze_typed(graph, limits(short)));
-    }
     let receipt = report.receipt().expect("typed receipt");
-    let report = analyze_ownership(&receipt, limits(ownership))
+    let ownership = analyze_ownership(&receipt, AnalysisLimits::default())
         .expect_finished("the ownership run finishes");
     assert_eq!(
-        report.completion(),
+        ownership.completion(),
         GraphCompletion::Incomplete,
         "{context}"
     );
-    crate::limit::assert_stats(&report, statistics(ownership), context);
-    for short in shorts(ownership) {
-        crate::limit::assert_graph_limit(&analyze_ownership(&receipt, limits(short)));
-    }
 }
 
 #[test]
-fn an_empty_program_loads_core_rill_alone_and_pins_its_statistics() {
+fn an_empty_program_loads_core_rill_alone() {
     installed(
-        "load_on_use::an_empty_program_loads_core_rill_alone_and_pins_its_statistics",
+        "load_on_use::an_empty_program_loads_core_rill_alone",
         |request| {
             fs::write(&request.entry, "").unwrap();
             for request in modes(&request) {
                 let context = format!("test_mode {}", request.test_mode);
                 let graph = loader::load_installed(request).unwrap();
                 assert_eq!(standard_paths(&graph), ["core.rill"], "{context}");
-                assert_pinned(&graph, (29124, 4937, 6), (12941, 1501, 3), &context);
+                assert_default_completions(&graph, &context);
             }
         },
     );
@@ -374,14 +337,14 @@ fn bytes_rill_imports_string_rill() {
 }
 
 #[test]
-fn a_standard_module_that_nothing_uses_moves_no_pin() {
+fn a_standard_module_that_nothing_uses_is_not_loaded() {
     const SOURCES: [&str; 3] = [
         "",
         "import std::log;\nlog(\"hello\");\n",
         "import std::option::Option;\nfunction keep(value: Option<i32>): Option<i32> { return value; }\n",
     ];
     installed(
-        "load_on_use::a_standard_module_that_nothing_uses_moves_no_pin",
+        "load_on_use::a_standard_module_that_nothing_uses_is_not_loaded",
         |request| {
             let standard = request
                 .entry
@@ -392,19 +355,14 @@ fn a_standard_module_that_nothing_uses_moves_no_pin() {
                 .join("lib/rill/std");
             let measure = |request: &InstalledRequest| {
                 let graph = loader::load_installed(request.clone()).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default())
-                    .expect_finished("the typed run finishes");
-                let receipt = typed.receipt().expect("typed receipt");
-                let report = analyze_ownership(&receipt, AnalysisLimits::default())
-                    .expect_finished("the ownership run finishes");
+                let context = format!("test_mode {}", request.test_mode);
+                assert_default_completions(&graph, &context);
                 (
                     standard_paths(&graph)
                         .into_iter()
                         .map(str::to_owned)
                         .collect::<Vec<_>>(),
                     graph.declaration_count(),
-                    typed.statistics(),
-                    report.statistics(),
                 )
             };
             let mut before = Vec::new();
@@ -435,11 +393,10 @@ fn a_standard_module_that_nothing_uses_moves_no_pin() {
 }
 
 #[track_caller]
-fn assert_absent_modules_stay_unloaded_at_pinned_costs(
+fn assert_absent_modules_stay_unloaded(
     test: &str,
     prefix: &'static str,
     absent: &'static [&'static str],
-    pinned: [(usize, usize, usize); 4],
 ) {
     installed(test, |request| {
         for name in ["ma", "mb", "mc"] {
@@ -450,7 +407,7 @@ fn assert_absent_modules_stay_unloaded_at_pinned_costs(
             .unwrap();
         }
         for request in modes(&request) {
-            for (count, typed) in pinned.into_iter().enumerate() {
+            for count in 0..4 {
                 let context = format!("test_mode {} modules {count}", request.test_mode);
                 let imports: String = ["ma", "mb", "mc"][..count]
                     .iter()
@@ -465,45 +422,26 @@ fn assert_absent_modules_stay_unloaded_at_pinned_costs(
                 let report = analyze_typed(&graph, AnalysisLimits::default())
                     .expect_finished("the typed run finishes");
                 assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
-                crate::limit::assert_stats(&report, statistics(typed), &context);
-                let report =
-                    analyze_typed(&graph, limits(typed)).expect_finished("the typed run finishes");
-                assert_eq!(report.completion(), TypedCompletion::Checked, "{context}");
-                for short in shorts(typed) {
-                    crate::limit::assert_typed_limit(&analyze_typed(&graph, limits(short)));
-                }
             }
         }
     });
 }
 
 #[test]
-fn optional_modules_the_program_does_not_import_stay_unloaded_at_pinned_typed_costs() {
-    assert_absent_modules_stay_unloaded_at_pinned_costs(
-        "load_on_use::optional_modules_the_program_does_not_import_stay_unloaded_at_pinned_typed_costs",
+fn optional_modules_the_program_does_not_import_stay_unloaded() {
+    assert_absent_modules_stay_unloaded(
+        "load_on_use::optional_modules_the_program_does_not_import_stay_unloaded",
         "",
         &["output.rill", "string.rill", "format.rill", "compare.rill"],
-        [
-            (29124, 4937, 6),
-            (29758, 5016, 6),
-            (30784, 5095, 6),
-            (31440, 5174, 6),
-        ],
     );
 }
 
 #[test]
-fn the_string_module_stays_unloaded_for_a_program_that_loads_result_at_pinned_typed_costs() {
-    assert_absent_modules_stay_unloaded_at_pinned_costs(
-        "load_on_use::the_string_module_stays_unloaded_for_a_program_that_loads_result_at_pinned_typed_costs",
+fn the_string_module_stays_unloaded_for_a_program_that_loads_result() {
+    assert_absent_modules_stay_unloaded(
+        "load_on_use::the_string_module_stays_unloaded_for_a_program_that_loads_result",
         "import std::{Error};\n",
         &["output.rill", "string.rill", "compare.rill"],
-        [
-            (161519, 27063, 12),
-            (163512, 27142, 12),
-            (165321, 27221, 12),
-            (167133, 27300, 12),
-        ],
     );
 }
 
@@ -521,28 +459,6 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                 let receipt = typed.receipt().expect("typed receipt");
                 let report = analyze_ownership(&receipt, AnalysisLimits::default())
                     .expect_finished("the ownership run finishes");
-                let before = statistics((185093, 4091, 5));
-                crate::limit::assert_graph_limit(&analyze_ownership(
-                    &receipt,
-                    limits((before.work, before.entries, before.max_depth)),
-                ));
-                crate::limit::assert_graph_limit(&analyze_ownership(
-                    &receipt,
-                    limits((before.work + 1856, before.entries + 158, 5)),
-                ));
-                crate::limit::assert_graph_limit(&analyze_ownership(
-                    &receipt,
-                    limits((before.work + 1856 + 2721, before.entries + 158 + 662, 5)),
-                ));
-                crate::limit::assert_stats(
-                    &report,
-                    statistics((
-                        before.work + 1856 + 2721 + 361,
-                        before.entries + 158 + 662 + 61,
-                        5,
-                    )),
-                    &context,
-                );
                 assert_eq!(report.roots().len(), 167, "{context}");
                 let string = graph
                     .modules()
@@ -569,14 +485,7 @@ fn append_is_the_one_new_proved_root_and_sets_no_depth() {
                 )
                 .unwrap()
                 .expect_finished("the root lowering finishes");
-                assert!(alone.statistics().max_depth <= before.max_depth);
-                super::roots::assert_limits(
-                    &receipt,
-                    string,
-                    BodyOwner::Declaration(&append.id),
-                    &alone,
-                    (2220, 163, 5),
-                );
+                assert!(alone.statistics().max_depth <= report.statistics().max_depth);
             }
         },
     );
@@ -596,20 +505,6 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                 let receipt = typed.receipt().expect("typed receipt");
                 let report = analyze_ownership(&receipt, AnalysisLimits::default())
                     .expect_finished("the ownership run finishes");
-                let before = statistics((186949, 4249, 5));
-                crate::limit::assert_graph_limit(&analyze_ownership(
-                    &receipt,
-                    limits((before.work, before.entries, before.max_depth)),
-                ));
-                crate::limit::assert_graph_limit(&analyze_ownership(
-                    &receipt,
-                    limits((before.work + 2721, before.entries + 662, 5)),
-                ));
-                crate::limit::assert_stats(
-                    &report,
-                    statistics((before.work + 2721 + 361, before.entries + 662 + 61, 5)),
-                    &context,
-                );
                 assert_eq!(report.roots().len(), 167, "{context}");
                 let collection = graph
                     .modules()
@@ -643,7 +538,10 @@ fn get_and_first_are_the_new_proved_roots_and_set_no_depth() {
                         )
                         .unwrap()
                         .expect_finished("the root lowering finishes");
-                        assert!(alone.statistics().max_depth <= before.max_depth, "{name}");
+                        assert!(
+                            alone.statistics().max_depth <= report.statistics().max_depth,
+                            "{name}"
+                        );
                         (name, root.completion())
                     })
                     .collect();

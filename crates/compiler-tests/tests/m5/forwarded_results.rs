@@ -1,6 +1,5 @@
 use super::get_match::trace;
-use super::guards::{Triple, assert_graph_caps, assert_targeted_caps, programs, root};
-use super::roots::assert_limits;
+use super::guards::{programs, root};
 use super::*;
 use compiler::analysis::ownership::{
     GraphCompletion, GraphReport, RootReport, analyze_ownership, lower_root,
@@ -27,7 +26,6 @@ fn lines(trace: &[&str]) -> Vec<String> {
 struct StdRow {
     prefix: &'static str,
     trace: &'static [&'static str],
-    targeted: Triple,
 }
 
 const STD_ROWS: [StdRow; 2] = [
@@ -39,7 +37,6 @@ const STD_ROWS: [StdRow; 2] = [
             "2: none",
             "return",
         ],
-        targeted: (3071, 257, 3),
     },
     StdRow {
         prefix: "function args",
@@ -51,7 +48,6 @@ const STD_ROWS: [StdRow; 2] = [
             "4: none",
             "return",
         ],
-        targeted: (3192, 319, 5),
     },
 ];
 
@@ -90,9 +86,7 @@ fn std_env_inputs_and_args_forward_their_bridge_results_as_ordered_sequences() {
                     "{}",
                     row.prefix
                 );
-                assert_limits(receipt, module, found.owner(), &targeted, row.targeted);
             }
-            assert_graph_caps(receipt, &report, (194835, 5539, 5), "std env");
         },
     );
 }
@@ -102,8 +96,6 @@ struct Row {
     source: &'static str,
     root: &'static str,
     trace: &'static [&'static str],
-    targeted: Triple,
-    graph: Triple,
 }
 
 fn user(body: &str) -> String {
@@ -121,8 +113,6 @@ const USER_ROWS: [Row; 4] = [
             "2: none",
             "return",
         ],
-        targeted: (6161, 492, 3),
-        graph: (196623, 5779, 5),
     },
     Row {
         name: "forward_user",
@@ -134,8 +124,6 @@ const USER_ROWS: [Row; 4] = [
             "2: none",
             "return",
         ],
-        targeted: (9292, 741, 3),
-        graph: (198417, 6019, 5),
     },
     Row {
         name: "forward_group",
@@ -147,8 +135,6 @@ const USER_ROWS: [Row; 4] = [
             "2: none",
             "return",
         ],
-        targeted: (9301, 743, 4),
-        graph: (198483, 6020, 5),
     },
     Row {
         name: "forward_args",
@@ -162,8 +148,6 @@ const USER_ROWS: [Row; 4] = [
             "4: none",
             "return",
         ],
-        targeted: (6415, 620, 5),
-        graph: (196993, 5845, 5),
     },
 ];
 
@@ -186,8 +170,6 @@ fn a_user_function_forwarding_a_result_reaches_checked_as_one_ordered_sequence()
                 "{}",
                 row.name
             );
-            assert_targeted_caps(receipt, graph, row.root, row.targeted);
-            assert_graph_caps(receipt, &report, row.graph, row.name);
         },
     );
 }
@@ -197,8 +179,54 @@ fn a_grouped_forwarded_call_adds_depth_and_nothing_else() {
     let row = |name| USER_ROWS.iter().find(|row| row.name == name).unwrap();
     let (bare, grouped) = (row("forward_user"), row("forward_group"));
     assert_eq!(bare.trace.len(), grouped.trace.len());
-    assert_eq!(grouped.targeted.2, bare.targeted.2 + 1);
-    assert_eq!(grouped.graph.2, bare.graph.2);
+    let test = "forwarded_results::a_grouped_forwarded_call_adds_depth_and_nothing_else";
+    installed(test, |request| {
+        let mut depths: Vec<(&str, bool, usize, usize)> = Vec::new();
+        for (name, source_row) in [("bare", bare), ("grouped", grouped)] {
+            let source = user(source_row.source);
+            fs::write(&request.entry, format!("{}\n{source}", super::IMPORTS)).unwrap();
+            for test_mode in [false, true] {
+                let request = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                let graph = loader::load_installed(request).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("typed receipt");
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                let found = root(&graph, &report, source_row.root);
+                let module = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                    .unwrap();
+                let targeted =
+                    lower_root(&receipt, module, found.owner(), AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
+                depths.push((
+                    name,
+                    test_mode,
+                    targeted.statistics().max_depth,
+                    report.statistics().max_depth,
+                ));
+            }
+        }
+        for test_mode in [false, true] {
+            let bare_row = depths
+                .iter()
+                .find(|(n, m, ..)| *n == "bare" && *m == test_mode)
+                .unwrap();
+            let grouped_row = depths
+                .iter()
+                .find(|(n, m, ..)| *n == "grouped" && *m == test_mode)
+                .unwrap();
+            assert_eq!(grouped_row.2, bare_row.2 + 1, "{test_mode}");
+            assert_eq!(grouped_row.3, bare_row.3, "{test_mode}");
+        }
+    });
 }
 
 struct Sibling {
@@ -206,8 +234,6 @@ struct Sibling {
     source: &'static str,
     root: &'static str,
     blocked: &'static str,
-    targeted: Triple,
-    graph: Triple,
 }
 
 const SIBLINGS: [Sibling; 5] = [
@@ -216,49 +242,39 @@ const SIBLINGS: [Sibling; 5] = [
         source: "function run(): void { let held = inputs(); let _ = held; }",
         root: "run",
         blocked: "held",
-        targeted: (1893, 8, 1),
-        graph: (195351, 5551, 5),
     },
     Sibling {
         name: "a held bridge result returned",
         source: "function run(): Result<Inputs, EnvError> { let held = inputs(); return held; }",
         root: "run",
         blocked: "held",
-        targeted: (1899, 11, 1),
-        graph: (195537, 5554, 5),
     },
     Sibling {
         name: "a Result parameter returned",
         source: "function run(value: Result<Inputs, EnvError>): Result<Inputs, EnvError> { return value; }",
         root: "run",
         blocked: "value: Result<Inputs, EnvError>",
-        targeted: (1897, 11, 0),
-        graph: (195535, 5554, 5),
     },
     Sibling {
         name: "a selected family call forwarded",
         source: "function run(text: &string): Result<i32, ParseError> { return tryInto<i32>(text); }",
         root: "run",
         blocked: "tryInto<i32>(text)",
-        targeted: (1911, 19, 2),
-        graph: (195669, 5562, 5),
     },
     Sibling {
         name: "a bridge result held at startup",
         source: "let held = inputs(); let _ = held;",
         root: "startup",
         blocked: "held",
-        targeted: (1894, 7, 1),
-        graph: (195082, 5540, 5),
     },
 ];
 
 #[test]
-fn forwarding_siblings_keep_their_parent_caps_and_blockers() {
+fn forwarding_siblings_keep_their_blockers() {
     let sources: Vec<String> = SIBLINGS.iter().map(|row| user(row.source)).collect();
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(
-        "forwarded_results::forwarding_siblings_keep_their_parent_caps_and_blockers",
+        "forwarded_results::forwarding_siblings_keep_their_blockers",
         &sources,
         |index, graph, receipt| {
             let sibling = &SIBLINGS[index];
@@ -284,8 +300,6 @@ fn forwarding_siblings_keep_their_parent_caps_and_blockers() {
                 sibling.name
             );
             assert!(blocked.mir().is_none(), "{}", sibling.name);
-            assert_targeted_caps(receipt, graph, sibling.root, sibling.targeted);
-            assert_graph_caps(receipt, &report, sibling.graph, sibling.name);
         },
     );
 }

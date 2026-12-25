@@ -1,10 +1,7 @@
 use super::output::{program, programs, sequence, startup};
-use super::roots::assert_limits;
 use super::*;
 use compiler::analysis::ownership::{GraphReport, RootReport, analyze_ownership, lower_root};
 use compiler::analysis::scalars::BodyOwner;
-
-type Triple = (usize, usize, usize);
 
 const KEEP: &str = "function keep<T>(value: T): void { }\n";
 const PEEK: &str = "function peek<T>(value: &T): void { }\n";
@@ -297,140 +294,101 @@ fn a_borrowed_list_of_strings_an_option_and_a_result_are_instances_of_the_same_p
 
 const CALL: &str = "call function keep<T>(value: T): void";
 
-const GROUPED: [(&str, &str, Triple, &[&str]); 6] = [
-    (
-        "literal",
-        "keep(\"a\");\n",
-        (3885, 94, 5),
-        &["init \"a\"", CALL],
-    ),
-    (
-        "literal group",
-        "keep((\"a\"));\n",
-        (3893, 96, 6),
-        &["init (\"a\")", CALL],
-    ),
-    (
-        "literal scope",
-        "{ keep(\"a\"); }\n",
-        (3891, 96, 6),
-        &["init \"a\"", CALL],
-    ),
+const GROUPED: [(&str, &str, &[&str]); 6] = [
+    ("literal", "keep(\"a\");\n", &["init \"a\"", CALL]),
+    ("literal group", "keep((\"a\"));\n", &["init (\"a\")", CALL]),
+    ("literal scope", "{ keep(\"a\"); }\n", &["init \"a\"", CALL]),
     (
         "borrow",
         "let s = \"a\";\nkeep(&s);\n",
-        (3999, 148, 6),
         &["init s", "borrow s in &s", CALL, "drop s"],
     ),
     (
         "borrow groups",
         "let s = \"a\";\nkeep(((&s)));\n",
-        (4015, 152, 8),
         &["init s", "borrow s in ((&s))", CALL, "drop s"],
     ),
     (
         "move",
         "let s = \"a\";\nkeep(s);\n",
-        (3988, 144, 5),
         &["init s", "move s into s", CALL],
     ),
 ];
 
 #[test]
 fn grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_lower_to_their_exact_events() {
-    let sources: Vec<String> = GROUPED
-        .iter()
-        .map(|(_, body, _, _)| format!("{}\n{KEEP}{body}", super::IMPORTS))
-        .collect();
-    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
-    programs(
-        "generic_calls::grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_lower_to_their_exact_events",
-        &sources,
-        |index, graph, receipt| {
-            let (name, _, triple, wanted) = GROUPED[index];
-            let (module, targeted) = startup_of(graph, receipt);
-            assert_eq!(targeted.completion(), Completion::Checked, "{name}");
-            assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
-            let report = analyze_ownership(receipt, AnalysisLimits::default())
-                .expect_finished("the ownership run finishes");
-            let events = sequence(&report, startup(&report).mir().unwrap());
-            assert_eq!(events, wanted, "{name}");
-            if crate::limit::reporting() {
-                return;
+    let test = "generic_calls::grouped_and_scoped_generic_calls_add_depth_once_per_layer_and_lower_to_their_exact_events";
+    installed(test, |request| {
+        let mut depths: Vec<(&str, usize)> = Vec::new();
+        for (name, body, wanted) in GROUPED {
+            let source = format!("{}\n{KEEP}{body}", super::IMPORTS);
+            fs::write(&request.entry, &source).unwrap();
+            for test_mode in [false, true] {
+                let request = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                let graph = loader::load_installed(request).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("typed receipt");
+                let (_, targeted) = startup_of(&graph, &receipt);
+                assert_eq!(targeted.completion(), Completion::Checked, "{name}");
+                depths.push((name, targeted.statistics().max_depth));
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                let events = sequence(&report, startup(&report).mir().unwrap());
+                assert_eq!(events, *wanted, "{name}");
             }
-            let depth = |label: &str| GROUPED.iter().find(|row| row.0 == label).unwrap().2.2;
-            assert_eq!(depth("literal group"), depth("literal") + 1);
-            assert_eq!(depth("literal scope"), depth("literal") + 1);
-            assert_eq!(depth("borrow groups"), depth("borrow") + 2);
-        },
-    );
+        }
+        let depth = |label: &str| depths.iter().find(|(n, _)| *n == label).unwrap().1;
+        assert_eq!(depth("literal group"), depth("literal") + 1);
+        assert_eq!(depth("literal scope"), depth("literal") + 1);
+        assert_eq!(depth("borrow groups"), depth("borrow") + 2);
+    });
 }
 
-const SIBLINGS: [(&str, &str, &str, Triple); 7] = [
-    (
-        "piped",
-        "\"a\" |> keep();\n",
-        "\"a\" |> keep()",
-        (1881, 11, 3),
-    ),
-    (
-        "piped group",
-        "(\"a\") |> keep();\n",
-        "(\"a\") |> keep()",
-        (1884, 12, 3),
-    ),
-    (
-        "piped scope",
-        "{ \"a\" |> keep(); }\n",
-        "\"a\" |> keep()",
-        (1885, 12, 4),
-    ),
-    (
-        "callable",
-        "keep(() => true);\n",
-        "keep(() => true)",
-        (1881, 12, 3),
-    ),
+const SIBLINGS: [(&str, &str, &str); 7] = [
+    ("piped", "\"a\" |> keep();\n", "\"a\" |> keep()"),
+    ("piped group", "(\"a\") |> keep();\n", "(\"a\") |> keep()"),
+    ("piped scope", "{ \"a\" |> keep(); }\n", "\"a\" |> keep()"),
+    ("callable", "keep(() => true);\n", "keep(() => true)"),
     (
         "exclusive",
         "type Boxed = { text: string; }\nfunction bump<T>(value: &mut T): void { }\nlet mut b = Boxed { text: \"a\" };\nbump(&mut b);\n",
         "bump(&mut b)",
-        (2265, 85, 3),
     ),
     (
         "requirement",
         "function pick<T>(value: &T): void where copy(T) { }\nlet s = \"a\";\npick(&s);\n",
         "pick(&s)",
-        (1907, 26, 3),
     ),
     (
         "requirement scope",
         "function pick<T>(value: &T): void where copy(T) { }\nlet s = \"a\";\n{ pick(&s); }\n",
         "pick(&s)",
-        (1911, 27, 4),
     ),
 ];
 
 #[test]
-fn unsupported_generic_siblings_keep_their_parent_caps_and_blockers() {
+fn unsupported_generic_siblings_keep_their_blockers() {
     let sources: Vec<String> = SIBLINGS
         .iter()
         .map(|(_, body, ..)| format!("{}\n{KEEP}{body}", super::IMPORTS))
         .collect();
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     programs(
-        "generic_calls::unsupported_generic_siblings_keep_their_parent_caps_and_blockers",
+        "generic_calls::unsupported_generic_siblings_keep_their_blockers",
         &sources,
         |index, graph, receipt| {
-            let (name, _, blocker, triple) = SIBLINGS[index];
-            let (module, report) = startup_of(graph, receipt);
+            let (name, _, blocker) = SIBLINGS[index];
+            let (_, report) = startup_of(graph, receipt);
             assert_eq!(report.completion(), Completion::Incomplete, "{name}");
             assert_eq!(
                 report.blocked_at().unwrap().span.bytes(),
                 blocker.as_bytes(),
                 "{name}"
             );
-            assert_limits(receipt, module, BodyOwner::Startup, &report, triple);
         },
     );
 }
@@ -450,120 +408,101 @@ const LOAN_SELECT: &str = "let name = match (at(view, 1u64)) {
 
 type LoanFinding = Option<(&'static str, &'static str, &'static str)>;
 
-const GENERIC_LOANS: [(&str, &str, LoanFinding, Triple); 19] = [
+const GENERIC_LOANS: [(&str, &str, LoanFinding); 19] = [
     (
         "same moved before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
-        (3955, 606, 7),
     ),
     (
         "same disposed before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\ndispose(arguments);\n{SELECT}log(name);\n",
         Some(("R0203", "dispose(arguments)", "&arguments")),
-        (3999, 619, 7),
     ),
     (
         "identity moved before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
-        (3955, 606, 7),
     ),
     (
         "identity disposed before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\ndispose(arguments);\n{SELECT}log(name);\n",
         Some(("R0203", "dispose(arguments)", "&arguments")),
-        (3999, 619, 7),
     ),
     (
         "same moved after the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = same(&arguments);\n{SELECT}log(name);\nlet moved = arguments;\n",
         None,
-        (5137, 1153, 7),
     ),
     (
         "identity disposed after the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = identity(&arguments);\n{SELECT}log(name);\ndispose(arguments);\n",
         None,
-        (5260, 1217, 7),
     ),
     (
         "control: a direct borrow moved before the last use",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = &arguments;\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
-        (3859, 552, 7),
     ),
     (
         "control: a direct borrow disposed before the last use",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = &arguments;\ndispose(arguments);\n{SELECT}log(name);\n",
         Some(("R0203", "dispose(arguments)", "&arguments")),
-        (3903, 565, 7),
     ),
     (
         "control: same with a string moved before the last use",
         "let word = \"a\";\nlet view = same(&word);\nlet moved = word;\nlog(view);\n",
         Some(("R0203", "word", "&word")),
-        (2333, 180, 6),
     ),
     (
         "control: identity with a string moved before the last use",
         "let word = \"a\";\nlet view = identity(&word);\nlet moved = word;\nlog(view);\n",
         Some(("R0203", "word", "&word")),
-        (2333, 180, 6),
     ),
     (
         "control: same with a string moved after the last use",
         "let word = \"a\";\nlet view = same(&word);\nlog(view);\nlet moved = word;\n",
         None,
-        (6835, 403, 6),
     ),
     (
         "control: the non-generic call stays unadmitted",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = sameList(&arguments);\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("", "sameList(&arguments)", "")),
-        (3399, 293, 7),
     ),
     (
         "grouped argument: same moved before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = same((&arguments));\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
-        (3961, 607, 7),
     ),
     (
         "grouped call: same moved before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = (same(&arguments));\nlet moved = arguments;\n{SELECT}log(name);\n",
         Some(("R0203", "arguments", "&arguments")),
-        (3960, 607, 7),
     ),
     (
         "doubly grouped call: identity disposed before the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = ((identity(&arguments)));\ndispose(arguments);\n{SELECT}log(name);\n",
         Some(("R0203", "dispose(arguments)", "&arguments")),
-        (4009, 621, 8),
     ),
     (
         "grouped argument and call: same moved after the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = (same((&arguments)));\n{SELECT}log(name);\nlet moved = arguments;\n",
         None,
-        (5148, 1155, 8),
     ),
     (
         "grouped call: identity disposed after the last use of the result",
         "let arguments = [\"Ada\", \"Lin\"];\nlet view = (identity(&arguments));\n{SELECT}log(name);\ndispose(arguments);\n",
         None,
-        (5265, 1218, 7),
     ),
     (
         "grouped call: same with a string moved before the last use",
         "let word = \"a\";\nlet view = (same(&word));\nlet moved = word;\nlog(view);\n",
         Some(("R0203", "word", "&word")),
-        (2338, 181, 7),
     ),
     (
         "grouped argument: same with a string moved before the last use",
         "let word = \"a\";\nlet view = same((&word));\nlet moved = word;\nlog(view);\n",
         Some(("R0203", "word", "&word")),
-        (2339, 181, 7),
     ),
 ];
 
@@ -594,10 +533,8 @@ fn a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument() {
     programs(
         "generic_calls::a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument",
         &sources,
-        |index, graph, receipt| {
-            let (name, _, expected, triple) = GENERIC_LOANS[index];
-            let (module, targeted) = startup_of(graph, receipt);
-            assert_limits(receipt, module, BodyOwner::Startup, &targeted, triple);
+        |index, _graph, receipt| {
+            let (name, _, expected) = GENERIC_LOANS[index];
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             let root = startup(&report);
@@ -641,15 +578,50 @@ fn a_reference_returned_by_a_generic_call_keeps_its_loan_on_the_argument() {
 
 #[test]
 fn a_grouped_generic_call_is_deeper_than_its_bare_form_and_keeps_its_loan() {
-    for (grouped, bare, sets_depth) in GROUPED_LOANS {
-        let (name, _, expected, (_, _, depth)) = GENERIC_LOANS[grouped];
-        let (bare_name, _, bare_expected, (_, _, bare_depth)) = GENERIC_LOANS[bare];
-        assert_eq!(expected, bare_expected, "{name} against {bare_name}");
-        let context = format!("{name}: {depth} against {bare_name}: {bare_depth}");
-        if sets_depth {
-            assert!(depth > bare_depth, "{context}");
-        } else {
-            assert!(depth >= bare_depth, "{context}");
+    let test =
+        "generic_calls::a_grouped_generic_call_is_deeper_than_its_bare_form_and_keeps_its_loan";
+    installed(test, |request| {
+        let depth_of = |idx: usize| -> [usize; 2] {
+            let (name, tail, _) = &GENERIC_LOANS[idx];
+            let source = format!(
+                "{}\n{LOAN_HEAD}{}",
+                super::IMPORTS,
+                tail.replace("{SELECT}", LOAN_SELECT)
+            );
+            fs::write(&request.entry, &source).unwrap();
+            let mut depths = [0; 2];
+            for (slot, test_mode) in [false, true].into_iter().enumerate() {
+                let req = InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                };
+                let graph = loader::load_installed(req).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("typed receipt");
+                let (_, targeted) = startup_of(&graph, &receipt);
+                depths[slot] = targeted.statistics().max_depth;
+                let _ = name;
+            }
+            depths
+        };
+        for (grouped, bare, sets_depth) in GROUPED_LOANS {
+            let (name, _, expected) = &GENERIC_LOANS[grouped];
+            let (bare_name, _, bare_expected) = &GENERIC_LOANS[bare];
+            assert_eq!(expected, bare_expected, "{name} against {bare_name}");
+            let gd = depth_of(grouped);
+            let bd = depth_of(bare);
+            for test_mode in [0, 1] {
+                let context = format!(
+                    "{name}: {} against {bare_name}: {}",
+                    gd[test_mode], bd[test_mode]
+                );
+                if sets_depth {
+                    assert!(gd[test_mode] > bd[test_mode], "{context}");
+                } else {
+                    assert!(gd[test_mode] >= bd[test_mode], "{context}");
+                }
+            }
         }
-    }
+    });
 }

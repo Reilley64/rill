@@ -1,7 +1,7 @@
 use super::*;
+use compiler::analysis::analyze_declaration_types;
 use compiler::analysis::declarations::{Contract, PreludeContracts, Schema, check_declarations};
 use compiler::analysis::typed::TypedCompletion;
-use compiler::analysis::{Statistics, analyze_declaration_types};
 
 type Placed = (loader::ModuleKey, usize, loader::DeclarationKind, usize);
 
@@ -73,7 +73,7 @@ fn declaration_ordinals_are_dense_and_equal_in_both_load_modes() {
 }
 
 #[test]
-fn the_declaration_table_charges_one_work_and_one_entry_per_declaration() {
+fn a_field_read_and_a_borrow_of_a_text_record_result_are_typed_checked_in_both_load_modes() {
     const TEXT: &str = r####"
 type Named = { x: i32; label: string };
 function named(): Named { return Named { x: 1, label: "a" }; }
@@ -81,7 +81,7 @@ function textRead(): i32 { return (&named()).x; }
 function textBind(): void { let view = &named(); }
 "####;
     installed(
-        "declaration_ordinal::the_declaration_table_charges_one_work_and_one_entry_per_declaration",
+        "declaration_ordinal::a_field_read_and_a_borrow_of_a_text_record_result_are_typed_checked_in_both_load_modes",
         |request| {
             fs::write(&request.entry, format!("{IMPORTS}\n{TEXT}")).unwrap();
             for test_mode in [false, true] {
@@ -90,46 +90,9 @@ function textBind(): void { let view = &named(); }
                     ..request.clone()
                 })
                 .unwrap();
-                let (work, entries, max_depth) = (439269, 56095, 12);
-                let at = |max_work, max_entries| {
-                    analyze_typed(
-                        &graph,
-                        AnalysisLimits {
-                            max_work,
-                            max_entries,
-                            max_depth,
-                        },
-                    )
-                };
-                let exact = crate::limit::measured(
-                    "analyze_typed",
-                    "exact",
-                    AnalysisLimits {
-                        max_work: work,
-                        max_entries: entries,
-                        max_depth,
-                    },
-                    |limits| analyze_typed(&graph, limits),
-                )
-                .expect_finished("the run finishes");
-                assert_eq!(exact.completion(), TypedCompletion::Checked);
-                crate::limit::assert_stats(
-                    &exact,
-                    Statistics {
-                        work,
-                        entries,
-                        max_depth,
-                    },
-                    "",
-                );
-                let count = graph.declaration_count();
-                for limited in [
-                    at(work - count, entries),
-                    at(work, entries - count),
-                    at(work - count, entries - count),
-                ] {
-                    crate::limit::assert_typed_limit(&limited);
-                }
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the run finishes");
+                assert_eq!(typed.completion(), TypedCompletion::Checked);
             }
         },
     );

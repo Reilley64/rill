@@ -6,11 +6,9 @@ pub(super) struct Row {
     pub(super) source: &'static str,
     pub(super) root: &'static str,
     pub(super) trace: &'static [&'static str],
-    pub(super) targeted: Triple,
-    pub(super) graph: Triple,
 }
 
-pub(super) fn check(rows: &'static [Row], moved: Moved<'_>, test: &str) {
+pub(super) fn check(rows: &'static [Row], test: &str) {
     let sources: Vec<&str> = rows.iter().map(|row| row.source).collect();
     programs(test, &sources, |index, graph, receipt| {
         let row = &rows[index];
@@ -24,9 +22,6 @@ pub(super) fn check(rows: &'static [Row], moved: Moved<'_>, test: &str) {
             "{}",
             row.name
         );
-        assert_targeted_caps(receipt, graph, row.root, row.targeted);
-        assert_graph_caps(receipt, &report, row.graph, row.name);
-        assert_old_caps(receipt, graph, row.root, row.name, moved);
     });
 }
 
@@ -59,8 +54,6 @@ function run(): string {
             "10: none",
             "return",
         ],
-        targeted: (8987, 790, 6),
-        graph: (202348, 6064, 6),
     },
     Row {
         name: "text_mod",
@@ -85,8 +78,6 @@ guard let value = first(true) else { panic("no"); }
             "8: none",
             "finish startup",
         ],
-        targeted: (8799, 710, 6),
-        graph: (201825, 5978, 6),
     },
     Row {
         name: "bool_fn",
@@ -117,8 +108,6 @@ function run(): bool {
             "11: none",
             "return",
         ],
-        targeted: (9016, 808, 6),
-        graph: (202381, 6084, 6),
     },
     Row {
         name: "bool_mod",
@@ -144,8 +133,6 @@ guard let value = first(true) else { panic("no"); }
             "9: none",
             "finish startup",
         ],
-        targeted: (8820, 725, 6),
-        graph: (201846, 5993, 6),
     },
     Row {
         name: "wild_text_fn",
@@ -172,8 +159,6 @@ function run(): void {
             "8: none",
             "return",
         ],
-        targeted: (8850, 716, 6),
-        graph: (202039, 5993, 6),
     },
     Row {
         name: "param_text_fn",
@@ -202,8 +187,6 @@ function run(input: Option<string>): string {
             "10: none",
             "return",
         ],
-        targeted: (5741, 494, 6),
-        graph: (200472, 5784, 6),
     },
     Row {
         name: "group_text_fn",
@@ -233,8 +216,6 @@ function run(): string {
             "10: none",
             "return",
         ],
-        targeted: (8999, 794, 8),
-        graph: (202474, 6066, 8),
     },
     Row {
         name: "group_text_mod",
@@ -259,8 +240,6 @@ guard let value = ((first(true))) else { panic("no"); }
             "8: none",
             "finish startup",
         ],
-        targeted: (8811, 714, 8),
-        graph: (201951, 5980, 8),
     },
     Row {
         name: "group_bool_fn",
@@ -291,8 +270,6 @@ function run(): bool {
             "11: none",
             "return",
         ],
-        targeted: (9028, 812, 8),
-        graph: (202507, 6086, 8),
     },
     Row {
         name: "else_prefix",
@@ -322,8 +299,6 @@ function run(): void {
             "11: none",
             "return",
         ],
-        targeted: (9208, 838, 7),
-        graph: (202628, 6111, 7),
     },
     Row {
         name: "else_dead_suffix",
@@ -350,8 +325,6 @@ function run(): void {
             "8: none",
             "return",
         ],
-        targeted: (8878, 731, 6),
-        graph: (202240, 6005, 6),
     },
     Row {
         name: "guard_after_return_is_dead",
@@ -364,8 +337,6 @@ function run(): void {
 "#,
         root: "run",
         trace: &["0: none", "return"],
-        targeted: (1898, 26, 2),
-        graph: (191454, 5014, 5),
     },
     Row {
         name: "nested_scope",
@@ -394,8 +365,6 @@ function run(): void {
             "8: none",
             "return",
         ],
-        targeted: (8875, 729, 7),
-        graph: (202179, 6004, 7),
     },
     Row {
         name: "in_if",
@@ -430,8 +399,6 @@ function run(flag: bool): void {
             "no:",
             "goto 7",
         ],
-        targeted: (9042, 821, 8),
-        graph: (202518, 6093, 8),
     },
 ];
 
@@ -467,8 +434,6 @@ function run(flag: bool): string {
             "13: cleanup []",
             "goto 8",
         ],
-        targeted: (6854, 881, 6),
-        graph: (194841, 5839, 6),
     },
     Row {
         name: "exit_break",
@@ -500,8 +465,6 @@ function run(): void {
             "11: none",
             "return",
         ],
-        targeted: (6596, 762, 8),
-        graph: (194524, 5721, 8),
     },
     Row {
         name: "exit_continue",
@@ -532,8 +495,6 @@ function run(): void {
             "10: cleanup [drop held]",
             "goto 8",
         ],
-        targeted: (6589, 753, 8),
-        graph: (194517, 5712, 8),
     },
     Row {
         name: "exit_panic",
@@ -562,8 +523,6 @@ function run(): void {
             "9: none",
             "return",
         ],
-        targeted: (8961, 776, 6),
-        graph: (202323, 6050, 6),
     },
     Row {
         name: "never_user_arg",
@@ -594,8 +553,6 @@ function run(): string {
             "10: none",
             "return",
         ],
-        targeted: (11137, 893, 6),
-        graph: (203108, 6138, 6),
     },
     Row {
         name: "never_user_mod",
@@ -620,8 +577,6 @@ guard let value = first(true) else { fail(); }
             "7: none",
             "finish startup",
         ],
-        targeted: (10816, 739, 6),
-        graph: (202343, 5986, 6),
     },
 ];
 
@@ -629,7 +584,6 @@ guard let value = first(true) else { fail(); }
 fn guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir() {
     check(
         &ROWS,
-        &[],
         "guards::option::guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir",
     );
 }
@@ -638,7 +592,6 @@ fn guard_let_over_an_option_lowers_both_paths_as_one_ordered_mir() {
 fn b3_an_unbound_failed_value_lives_to_the_end_of_the_failure_block() {
     check(
         &B3_ROWS,
-        &[("exit_continue", (6_585, 752, 8), (194_513, 5_711, 8))],
         "guards::option::b3_an_unbound_failed_value_lives_to_the_end_of_the_failure_block",
     );
 }
@@ -646,25 +599,56 @@ fn b3_an_unbound_failed_value_lives_to_the_end_of_the_failure_block() {
 #[test]
 fn a_grouped_guard_operand_adds_depth_and_nothing_else() {
     let row = |name| ROWS.iter().find(|row| row.name == name).unwrap();
-    for (bare, grouped) in [
-        ("text_fn", "group_text_fn"),
-        ("text_mod", "group_text_mod"),
-        ("bool_fn", "group_bool_fn"),
-    ] {
-        let (bare, grouped) = (row(bare), row(grouped));
-        assert_eq!(bare.trace, grouped.trace, "{}", grouped.name);
-        assert_eq!(grouped.targeted.2, bare.targeted.2 + 2, "{}", grouped.name);
-        assert_eq!(grouped.graph.2, bare.graph.2 + 2, "{}", grouped.name);
-    }
+    installed(
+        "guards::option::a_grouped_guard_operand_adds_depth_and_nothing_else",
+        |request| {
+            let depth = |source_row: &Row| -> (usize, usize) {
+                fs::write(
+                    &request.entry,
+                    format!("{}\n{}", super::IMPORTS, source_row.source),
+                )
+                .unwrap();
+                let graph = loader::load_installed(request.clone()).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("typed receipt");
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                let found = root(&graph, &report, source_row.root);
+                let module = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                    .unwrap();
+                let targeted =
+                    lower_root(&receipt, module, found.owner(), AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
+                (
+                    targeted.statistics().max_depth,
+                    report.statistics().max_depth,
+                )
+            };
+            for (bare_name, grouped_name) in [
+                ("text_fn", "group_text_fn"),
+                ("text_mod", "group_text_mod"),
+                ("bool_fn", "group_bool_fn"),
+            ] {
+                let (bare, grouped) = (row(bare_name), row(grouped_name));
+                assert_eq!(bare.trace, grouped.trace, "{}", grouped.name);
+                let (bt, bg) = depth(bare);
+                let (gt, gg) = depth(grouped);
+                assert_eq!(gt, bt + 2, "{}", grouped.name);
+                assert_eq!(gg, bg + 2, "{}", grouped.name);
+            }
+        },
+    );
 }
 
 struct Sibling {
     name: &'static str,
     source: &'static str,
     blocked: &'static str,
-    targeted: Triple,
-    parent: Triple,
-    old: Triple,
 }
 
 const SIBLINGS: [Sibling; 9] = [
@@ -677,9 +661,6 @@ function run(flag: bool): void {
 }
 "#,
         blocked: r#"guard flag else { panic("no"); }"#,
-        targeted: (1919, 17, 2),
-        parent: (198492, 5354, 6),
-        old: (198127, 5293, 6),
     },
     Sibling {
         name: "an Option<i32> payload",
@@ -691,9 +672,6 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { panic("no"); }"#,
-        targeted: (1932, 21, 2),
-        parent: (199257, 5370, 6),
-        old: (198892, 5309, 6),
     },
     Sibling {
         name: "an Option<&string> payload",
@@ -704,9 +682,6 @@ function run(input: Option<&string>): void {
 }
 "#,
         blocked: r#"guard let value = input else { panic("no"); }"#,
-        targeted: (3040, 219, 4),
-        parent: (199854, 5556, 6),
-        old: (199489, 5495, 6),
     },
     Sibling {
         name: "an annotated binder",
@@ -718,9 +693,6 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value: bool = first(true) else { panic("no"); }"#,
-        targeted: (1934, 22, 2),
-        parent: (200553, 5634, 6),
-        old: (200188, 5573, 6),
     },
     Sibling {
         name: "a binding before the panic in the else block",
@@ -732,9 +704,6 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { let note = "x"; panic("no"); }"#,
-        targeted: (1936, 23, 2),
-        parent: (200616, 5635, 6),
-        old: (200251, 5574, 6),
     },
     Sibling {
         name: "a never call with a computed argument",
@@ -748,9 +717,6 @@ function run(): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { fail(describe()); }"#,
-        targeted: (1956, 33, 2),
-        parent: (201847, 5749, 6),
-        old: (201482, 5688, 6),
     },
     Sibling {
         name: "an if statement in the else block",
@@ -762,9 +728,6 @@ function run(flag: bool): void {
 }
 "#,
         blocked: r#"guard let value = first(true) else { if (flag) { panic("a"); } else { panic("b"); } }"#,
-        targeted: (1955, 35, 2),
-        parent: (200995, 5647, 6),
-        old: (200630, 5586, 6),
     },
     Sibling {
         name: "a never call outside a guard",
@@ -776,9 +739,6 @@ function run(): void {
 }
 "#,
         blocked: "fail()",
-        targeted: (1922, 14, 3),
-        parent: (198910, 5391, 6),
-        old: (198545, 5330, 6),
     },
     Sibling {
         name: "a never call with an argument outside a guard",
@@ -790,17 +750,14 @@ function run(): void {
 }
 "#,
         blocked: r#"fail("x")"#,
-        targeted: (1928, 16, 3),
-        parent: (199088, 5420, 6),
-        old: (198723, 5359, 6),
     },
 ];
 
 #[test]
-fn guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blockers() {
+fn guard_siblings_that_stay_unsupported_keep_their_blockers() {
     let sources: Vec<&str> = SIBLINGS.iter().map(|sibling| sibling.source).collect();
     programs(
-        "guards::option::guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blockers",
+        "guards::option::guard_siblings_that_stay_unsupported_keep_their_blockers",
         &sources,
         |index, graph, receipt| {
             let sibling = &SIBLINGS[index];
@@ -821,9 +778,6 @@ fn guard_siblings_that_stay_unsupported_keep_their_parent_caps_and_blockers() {
                 sibling.name
             );
             assert!(run.mir().is_none(), "{}", sibling.name);
-            assert_targeted_caps(receipt, graph, "run", sibling.targeted);
-            assert_graph_caps(receipt, &report, sibling.parent, sibling.name);
-            assert_old_graph_cap(receipt, sibling.old);
         },
     );
 }

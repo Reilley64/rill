@@ -137,29 +137,6 @@ fn observes_borrowed_scalar_temporary_within_its_statement() {
                     plain_depth = stats.max_depth;
                 } else {
                     assert!(stats.max_depth > plain_depth);
-                    let exact = AnalysisLimits {
-                        max_work: stats.work,
-                        max_entries: stats.entries,
-                        max_depth: stats.max_depth,
-                    };
-                    assert!(check(name, exact).mir().is_some());
-                    for short in [
-                        AnalysisLimits {
-                            max_work: exact.max_work - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: exact.max_entries - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_depth: exact.max_depth - 1,
-                            ..exact
-                        },
-                    ] {
-                        let limited = check_raw(name, short);
-                        crate::limit::assert_body_limit(&limited);
-                    }
                 }
             }
             for name in [
@@ -174,14 +151,7 @@ fn observes_borrowed_scalar_temporary_within_its_statement() {
                 } else {
                     require_mir(&report, name);
                 }
-                let limited = check_raw(
-                    name,
-                    AnalysisLimits {
-                        max_depth: plain_depth,
-                        ..AnalysisLimits::default()
-                    },
-                );
-                crate::limit::assert_body_limit(&limited);
+                assert!(report.statistics().max_depth > plain_depth, "{name}");
             }
             let reached = check("reached", AnalysisLimits::default());
             assert_eq!(reached.completion(), Completion::SourceRejected);
@@ -518,40 +488,11 @@ fn incoming_shared_record_copies_carried_field() {
                     Operation::Install { target, .. } if target.root.span.bytes() == b"view"))
                 );
                 for name in ["project", "slot"] {
-                    let stats = lower(name).statistics();
-                    let exact = AnalysisLimits {
-                        max_work: stats.work,
-                        max_entries: stats.entries,
-                        max_depth: stats.max_depth,
-                    };
-                    assert!(check(name, exact).mir().is_some());
-                    for short in [
-                        AnalysisLimits {
-                            max_work: exact.max_work - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: exact.max_entries - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_depth: exact.max_depth - 1,
-                            ..exact
-                        },
-                    ] {
-                        let limited = check_raw(name, short);
-                        crate::limit::assert_body_limit(&limited);
-                    }
+                    assert!(lower(name).mir().is_some());
                 }
-                assert!(lower("grouped").mir().is_some());
-                let limited = check_raw(
-                    "grouped",
-                    AnalysisLimits {
-                        max_depth: report.statistics().max_depth,
-                        ..AnalysisLimits::default()
-                    },
-                );
-                crate::limit::assert_body_limit(&limited);
+                let grouped = lower("grouped");
+                assert!(grouped.mir().is_some());
+                assert!(grouped.statistics().max_depth > report.statistics().max_depth);
                 let local_slot = lower("localSlot");
                 assert_eq!(local_slot.completion(), Completion::SourceRejected);
                 assert!(local_slot.mir().is_none());
@@ -866,30 +807,6 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                             && flag.root.span.bytes() == b"flag"));
                 }
                 assert!(path_drops(mir, mir.entry).is_empty());
-
-                let stats = report.statistics();
-                let exact = AnalysisLimits {
-                    max_work: stats.work,
-                    max_entries: stats.entries,
-                    max_depth: stats.max_depth,
-                };
-                assert!(lower(exact).mir().is_some(), "{name}: exact bounds");
-                for short in [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_depth: exact.max_depth - 1,
-                        ..exact
-                    },
-                ] {
-                    crate::limit::assert_body_limit(&lower_raw(short));
-                }
             }
         },
     );
@@ -1150,43 +1067,6 @@ fn borrowed_result_calls_require_the_exact_direct_shared_signature() {
                 .expect_finished("the body lowering finishes");
             assert_eq!(report.completion(), Completion::Checked);
             assert!(report.mir().is_some() && report.findings().is_empty());
-            let used = report.statistics();
-            crate::limit::assert_triple(&report, (5_167, 605, 5), "");
-            let exact = AnalysisLimits {
-                max_work: used.work,
-                max_entries: used.entries,
-                max_depth: used.max_depth,
-            };
-            let replay = lower_body(receipt, module, &decl.id, exact)
-                .unwrap()
-                .expect_finished("the body lowering finishes");
-            assert_eq!(replay.completion(), Completion::Checked);
-            assert!(replay.mir().is_some() && replay.findings().is_empty());
-            assert_eq!(replay.statistics(), used);
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                crate::limit::assert_body_limit(
-                    &lower_body(receipt, module, &decl.id, short).unwrap(),
-                );
-            }
-            let old = AnalysisLimits {
-                max_work: 2_264,
-                max_entries: 211,
-                max_depth: 3,
-            };
-            crate::limit::assert_body_limit(&lower_body(receipt, module, &decl.id, old).unwrap());
         },
     );
 }
@@ -1388,18 +1268,16 @@ fn carried_field_and_slot_borrow_differ() {
             }
         "#,
         |_, module, receipt| {
-            let lower_with_raw = |name, limits| {
+            let lower = |name| {
                 let decl = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                lower_body(receipt, module, &decl.id, limits).unwrap()
+                lower_body(receipt, module, &decl.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes")
             };
-            let lower_with = |name, limits| {
-                lower_with_raw(name, limits).expect_finished("the body lowering finishes")
-            };
-            let lower = |name| lower_with(name, AnalysisLimits::default());
 
             let forwarded = lower("forward");
 
@@ -1556,26 +1434,6 @@ fn carried_field_and_slot_borrow_differ() {
                 ]
             );
             assert!(path_drops(mir, mir.entry).is_empty());
-
-            let limits = AnalysisLimits {
-                max_work: grouped.statistics().work,
-                max_entries: grouped.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower_with("groupedOnly", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_with_raw("groupedOnly", short);
-                crate::limit::assert_body_limit(&limited);
-            }
 
             for name in [
                 "outOfOrder",

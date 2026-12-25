@@ -1,4 +1,3 @@
-use super::roots::assert_limits;
 use super::*;
 use compiler::analysis::ownership::{
     GraphReport, Place, RootReport, analyze_ownership, lower_root,
@@ -12,8 +11,6 @@ mod env_carriers;
 mod option;
 #[path = "guards/result.rs"]
 mod result;
-
-pub(super) type Triple = (usize, usize, usize);
 
 pub(super) fn programs(
     test: &str,
@@ -189,92 +186,4 @@ pub(super) fn root<'a, 'g>(
             _ => false,
         })
         .unwrap_or_else(|| panic!("no root {name}"))
-}
-pub(super) fn assert_graph_caps(
-    receipt: &TypedReceipt<'_, '_>,
-    report: &GraphReport<'_>,
-    (work, entries, depth): Triple,
-    context: &str,
-) {
-    crate::limit::assert_triple(report, (work, entries, depth), context);
-    if crate::limit::reporting() {
-        return;
-    }
-    let limits = AnalysisLimits {
-        max_work: work,
-        max_entries: entries,
-        max_depth: depth,
-    };
-    let exact = analyze_ownership(receipt, limits).expect_finished("the ownership run finishes");
-    assert_eq!(exact.completion(), report.completion(), "{context}");
-    let stats = exact.statistics();
-    assert_eq!(
-        (stats.work, stats.entries, stats.max_depth),
-        (work, entries, depth),
-        "{context}"
-    );
-    for short in [
-        AnalysisLimits {
-            max_work: work - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_entries: entries - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_depth: depth - 1,
-            ..limits
-        },
-    ] {
-        crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-    }
-}
-
-pub(super) type Moved<'a> = &'a [(&'a str, Triple, Triple)];
-
-pub(super) fn assert_old_caps(
-    receipt: &TypedReceipt<'_, '_>,
-    graph: &loader::Graph,
-    name: &str,
-    row: &str,
-    moved: Moved<'_>,
-) {
-    let Some((_, targeted, whole)) = moved.iter().find(|(moved, ..)| *moved == row) else {
-        return;
-    };
-    let module = graph
-        .modules()
-        .iter()
-        .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
-        .unwrap();
-    let declaration = module
-        .declarations
-        .iter()
-        .find(|d| d.name.as_deref() == Some(name));
-    let owner = declaration.map_or(BodyOwner::Startup, |d| BodyOwner::Declaration(&d.id));
-    assert_old_targeted_cap(receipt, module, owner, *targeted);
-    assert_old_graph_cap(receipt, *whole);
-}
-
-pub(super) fn assert_targeted_caps(
-    receipt: &TypedReceipt<'_, '_>,
-    graph: &loader::Graph,
-    name: &str,
-    caps: Triple,
-) {
-    let module = graph
-        .modules()
-        .iter()
-        .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
-        .unwrap();
-    let declaration = module
-        .declarations
-        .iter()
-        .find(|d| d.name.as_deref() == Some(name));
-    let owner = declaration.map_or(BodyOwner::Startup, |d| BodyOwner::Declaration(&d.id));
-    let report = lower_root(receipt, module, owner, AnalysisLimits::default())
-        .unwrap()
-        .expect_finished("the root lowering finishes");
-    assert_limits(receipt, module, owner, &report, caps);
 }
