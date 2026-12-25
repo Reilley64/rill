@@ -430,6 +430,7 @@ struct WorkItem<'a, 'g> {
     blocked_at: Option<Site<'g>>,
     ordinary: Option<Mir<'g>>,
     empty_entry: Option<Site<'g>>,
+    retains: bool,
     trace: Option<flow::CancellationTrace<'a, 'g>>,
     replacement: Option<(flow::ReplacementCandidate<'g>, usize, usize)>,
     replacement_proof: Option<Box<ReplacementCancellation<'g>>>,
@@ -521,6 +522,7 @@ fn push_body<'a, 'g>(
         blocked_at: None,
         ordinary: None,
         empty_entry: None,
+        retains: false,
         trace: None,
         replacement: None,
         replacement_proof: None,
@@ -675,6 +677,7 @@ fn analyze<'g>(
                 trace,
                 replacement,
                 empty_entry,
+                retains,
             }) => {
                 let mut displaced_body = None;
                 let mut post_install_leaf = None;
@@ -795,6 +798,7 @@ fn analyze<'g>(
                 let item = &mut work[index];
                 item.ordinary = Some(mir);
                 item.trace = trace;
+                item.retains = retains;
                 item.replacement = replacement
                     .zip(displaced_body)
                     .zip(post_install_leaf)
@@ -823,6 +827,7 @@ fn analyze<'g>(
     propagate(&mut work, &mut queue, Completion::Incomplete);
     check_enabled_frames(&mut work, report, &mut findings, budget)?;
     check_selected_calls(&mut work, report, budget)?;
+    guard_retained_deliveries(&mut work, report, budget)?;
 
     budget.step(work.len())?;
     budget.reserve(work.len())?;
@@ -888,6 +893,40 @@ fn propagate(work: &mut [WorkItem<'_, '_>], queue: &mut VecDeque<usize>, complet
             }
         }
     }
+}
+
+fn guard_retained_deliveries<'g>(
+    work: &mut [WorkItem<'_, 'g>],
+    report: &mut Draft<'g>,
+    budget: &mut Budget,
+) -> Result<(), ()> {
+    let mut marked = false;
+    for index in 0..report.source_roots {
+        budget.step(1)?;
+        let item = &work[index];
+        if item.retains
+            && item.module.key.origin == Origin::Application
+            && item.ordinary_completion == Completion::Checked
+            && item.enabled_proof.is_none()
+            && item.selected_proof.is_none()
+            && item.forwarded_proof.is_none()
+            && !matches!(report.bodies[index].enabled_frame, Delivery::Rejected { .. })
+            && !matches!(report.bodies[index].selected_call, Delivery::Rejected { .. })
+            && !matches!(report.bodies[index].forwarded_call, Delivery::Rejected { .. })
+        {
+            let site = report.bodies[index].site;
+            work[index].ordinary_completion = Completion::Incomplete;
+            work[index].blocked_at.get_or_insert(site);
+            marked = true;
+        }
+    }
+    if marked {
+        budget.step(work.len())?;
+        budget.reserve(work.len())?;
+        let mut queue = VecDeque::with_capacity(work.len());
+        propagate(work, &mut queue, Completion::Incomplete);
+    }
+    Ok(())
 }
 
 fn check_enabled_frames<'g>(
