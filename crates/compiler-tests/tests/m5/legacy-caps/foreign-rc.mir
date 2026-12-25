@@ -1,0 +1,168 @@
+left.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+left.rill#Function:unsafeBody SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Goto L2
+L2
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L3 no=L4
+L3
+  None
+  Goto L2
+L4
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame rejected finding R0202
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+left.rill#Function:bad SourceRejected (ordinary Checked)
+L1 (entry)
+  Initialize prior
+  Initialize input
+  Borrow source=prior holder=slot exclusive=false
+  Borrow source=slot holder=<&mut slot> exclusive=true
+  Borrow source=input holder=<&input> exclusive=false
+  Copy from=enter into=<enter>
+  CallRetainingWithBool callee=left.rill#Function:unsafeBody destination=Local(slot) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call rejected via call at left.rill unsafeBody(&mut slot, &input, enter) callee left.rill#Function:unsafeBody
+  None
+  Cleanup
+    EndStorage slot
+    EndStorage input
+    EndStorage prior
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot prior : bool
+slot input : bool
+slot slot : &bool
+slot <unsafeBody(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call rejected finding R0202
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall left.rill#Function:unsafeBody at left.rill unsafeBody(&mut slot, &input, enter)
+
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:rejected SourceRejected (ordinary Checked)
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=left.rill#Function:bad arguments=[<enter>] into=<unsafeMiddle(enter)>
+  forwarded call rejected via call at main.rill unsafeMiddle(enter) callee left.rill#Function:bad
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <unsafeMiddle(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call rejected finding R0202
+replacement unresolved
+dependency OrdinaryCall left.rill#Function:bad at main.rill unsafeMiddle(enter)
+
+main.rill#Function:other Checked
+L1 (entry)
+  Copy from=enter into=<enter>
+  Call callee=right.rill#Function:bad arguments=[<enter>] into=<otherMiddle(enter)>
+  None
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot <otherMiddle(enter)> : void
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall right.rill#Function:bad at main.rill otherMiddle(enter)
+
+main.rill#Function:blocked Incomplete, blocked at right.rill [13i32, 29i32]
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall right.rill#Function:unavailable at main.rill unavailable(enter)
+
+right.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+right.rill#Function:bad Checked
+L1 (entry)
+  Initialize text
+  Cleanup
+    Drop text
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot text : string
+enabled frame proved
+  cancellation entry at right.rill { let text = "ordinary"; }
+  entry delivery retains nothing
+  EndStorage enter
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+right.rill#Function:unavailable Incomplete, blocked at right.rill [13i32, 29i32]
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+completion SourceRejected
+finding R0202 site=left.rill * slot = &flag; related=left.rill &flag

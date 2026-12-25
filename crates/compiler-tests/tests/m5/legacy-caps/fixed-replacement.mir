@@ -1,0 +1,243 @@
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:budgetLeaf Checked
+L1 (entry)
+  None
+  Return
+enabled frame proved
+  cancellation entry at main.rill { }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Implementation:release(value: Bag): void Incomplete, blocked at main.rill implement release(value: Bag): void { let saved = value.transferred; otherLeaf(); let manual = value.manual; }
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:replaceInitialized Checked
+L1 (entry)
+  Move from=old into=current
+  Move from=incoming into=<incoming>
+  Cleanup
+    InvokeDisposer operand=current implementation=main.rill#Implementation:release(value: Bag): void
+  Install target=current incoming=<incoming>
+  Call callee=main.rill#Function:budgetLeaf arguments=[] into=<budgetLeaf()>
+  None
+  Move from=current into=<current>
+  Export <current>
+  Cleanup []
+  Cleanup []
+  None
+  Return
+slot old : Record:Bag
+slot old : string
+slot old : string
+slot old : string
+slot old : string
+slot incoming : Record:Bag
+slot incoming : string
+slot incoming : string
+slot incoming : string
+slot incoming : string
+slot current : Record:Bag
+slot current : string
+slot current : string
+slot current : string
+slot current : string
+slot <current> : Record:Bag
+slot <current> : string
+slot <current> : string
+slot <current> : string
+slot <current> : string
+slot <budgetLeaf()> : void
+slot <incoming> : Record:Bag
+slot <incoming> : string
+slot <incoming> : string
+slot <incoming> : string
+slot <incoming> : string
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ActiveDisposer main.rill#Implementation:release(value: Bag): void at main.rill current = incoming;
+dependency OrdinaryCall main.rill#Function:budgetLeaf at main.rill budgetLeaf()
+
+main.rill#Function:replaceVacant Checked
+L1 (entry)
+  Move from=old into=current
+  Move from=current into=prior
+  Move from=incoming into=<incoming>
+  Cleanup []
+  Install target=current incoming=<incoming>
+  Call callee=main.rill#Function:budgetLeaf arguments=[] into=<budgetLeaf()>
+  None
+  Move from=current into=<current>
+  Export <current>
+  Cleanup
+    InvokeDisposer operand=prior implementation=main.rill#Implementation:release(value: Bag): void
+  Cleanup []
+  None
+  Return
+slot old : Record:Bag
+slot old : string
+slot old : string
+slot old : string
+slot old : string
+slot incoming : Record:Bag
+slot incoming : string
+slot incoming : string
+slot incoming : string
+slot incoming : string
+slot current : Record:Bag
+slot current : string
+slot current : string
+slot current : string
+slot current : string
+slot prior : Record:Bag
+slot prior : string
+slot prior : string
+slot prior : string
+slot prior : string
+slot <current> : Record:Bag
+slot <current> : string
+slot <current> : string
+slot <current> : string
+slot <current> : string
+slot <budgetLeaf()> : void
+slot <incoming> : Record:Bag
+slot <incoming> : string
+slot <incoming> : string
+slot <incoming> : string
+slot <incoming> : string
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:budgetLeaf at main.rill budgetLeaf()
+dependency ActiveDisposer main.rill#Implementation:release(value: Bag): void at main.rill { let mut current = old; let prior = current; current = incoming; budgetLeaf(); return current; }
+
+main.rill#Function:otherLeaf Checked
+L1 (entry)
+  None
+  Return
+enabled frame proved
+  cancellation entry at main.rill { }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:nonempty Checked
+L1 (entry)
+  Initialize unrelated
+  Cleanup
+    Drop unrelated
+  None
+  Return
+slot unrelated : string
+enabled frame proved
+  cancellation entry at main.rill { let unrelated = "local"; }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:replaceNoEntry Checked
+L1 (entry)
+  Move from=old into=current
+  Move from=incoming into=<incoming>
+  Cleanup
+    InvokeDisposer operand=current implementation=main.rill#Implementation:release(value: Bag): void
+  Install target=current incoming=<incoming>
+  Call callee=main.rill#Function:nonempty arguments=[] into=<nonempty()>
+  None
+  Move from=current into=<current>
+  Export <current>
+  Cleanup []
+  Cleanup []
+  None
+  Return
+slot old : Record:Bag
+slot old : string
+slot old : string
+slot old : string
+slot old : string
+slot incoming : Record:Bag
+slot incoming : string
+slot incoming : string
+slot incoming : string
+slot incoming : string
+slot current : Record:Bag
+slot current : string
+slot current : string
+slot current : string
+slot current : string
+slot <current> : Record:Bag
+slot <current> : string
+slot <current> : string
+slot <current> : string
+slot <current> : string
+slot <nonempty()> : void
+slot <incoming> : Record:Bag
+slot <incoming> : string
+slot <incoming> : string
+slot <incoming> : string
+slot <incoming> : string
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ActiveDisposer main.rill#Implementation:release(value: Bag): void at main.rill current = incoming;
+dependency OrdinaryCall main.rill#Function:nonempty at main.rill nonempty()
+
+disposer main.rill#Implementation:release(value: Bag): void Checked
+L1 (entry)
+  Move from=value.transferred into=saved
+  Call callee=main.rill#Function:otherLeaf arguments=[] into=<otherLeaf()>
+  None
+  Move from=value.manual into=manual
+  Cleanup
+    Drop manual
+    Drop saved
+  Cleanup
+    DeferDisposerFields from=value into=<{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }>
+  Cleanup
+    Drop <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }>.tail
+    Drop <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }>.head
+    EndStorage <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }>
+  None
+  Return
+slot value : Record:Bag
+slot value : string
+slot value : string
+slot value : string
+slot value : string
+slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : Record:Bag
+slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : string
+slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : string
+slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : string
+slot <{ let saved = value.transferred; otherLeaf(); let manual = value.manual; }> : string
+slot saved : string
+slot manual : string
+slot <otherLeaf()> : void
+active leaf main.rill#Function:otherLeaf
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:otherLeaf at main.rill otherLeaf()
+
+completion Incomplete

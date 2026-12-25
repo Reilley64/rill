@@ -19,6 +19,24 @@ pub fn print_root(
     printer.finish()
 }
 
+/// Print one finding as a single line: its code and the source text of both
+/// its sites, without positions. The text depends only on the analyzed
+/// program, so a comment-only source edit leaves it unchanged, and it charges
+/// no budget.
+pub fn print_finding(
+    graph: &loader::Graph,
+    report: &GraphReport<'_>,
+    finding: &Finding<'_>,
+) -> String {
+    let printer = Printer::new(graph, report);
+    format!(
+        "finding {} site={} related={}",
+        finding.code(),
+        printer.site_text_full(finding.site),
+        printer.site_text_full(finding.related)
+    )
+}
+
 const TOKEN: char = '\u{1}';
 const CUT: usize = 120;
 
@@ -2361,6 +2379,15 @@ impl<'g, 'a> Printer<'g, 'a> {
         )
     }
 
+    fn site_text_full(&self, site: Site<'g>) -> String {
+        let module = self.module(site.module);
+        format!(
+            "{} {}",
+            self.module_tag(site.module),
+            self.token_source_text(module, site.span.start(), site.span.end())
+        )
+    }
+
     fn element_index(&mut self, index: &ElementIndex<Place<'g>>) -> String {
         match index {
             ElementIndex::Literal(literal) => literal.to_string(),
@@ -2976,11 +3003,11 @@ impl<'g, 'a> Printer<'g, 'a> {
             {
                 consumed[other] = true;
                 let text = format!("EnterChild slot={slot} yielded=false,true");
-                self.join_successor(text, next, names, indent + 2);
+                self.join_successor(text, next, names, index, indent + 2);
                 continue;
             }
             let text = join_event_text(event);
-            self.join_successor(text, next, names, indent + 2);
+            self.join_successor(text, next, names, index, indent + 2);
         }
     }
 
@@ -2989,10 +3016,15 @@ impl<'g, 'a> Printer<'g, 'a> {
         text: String,
         next: &JoinNext<'g>,
         names: &[String],
+        index: usize,
         indent: usize,
     ) {
         match next {
             JoinNext::Waiting(target) => {
+                if *target == index {
+                    self.push(indent, format!("{text} stays"));
+                    return;
+                }
                 let name: String = names
                     .get(*target)
                     .cloned()

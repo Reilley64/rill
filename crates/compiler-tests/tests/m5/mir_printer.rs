@@ -304,19 +304,6 @@ fn heading_of(text: &str) -> &str {
     text.lines().next().expect("the printer prints a heading")
 }
 
-fn root_name_of(heading: &str) -> &str {
-    let heading = heading
-        .rsplit_once(", blocked at ")
-        .map_or(heading, |(name, _)| name);
-    heading.rsplit_once(' ').map_or(heading, |(name, word)| {
-        if matches!(word, "Checked" | "SourceRejected" | "Incomplete") {
-            name
-        } else {
-            heading
-        }
-    })
-}
-
 #[test]
 fn root_names_are_unique_and_hold_no_offset() {
     installed(
@@ -326,6 +313,7 @@ fn root_names_are_unique_and_hold_no_offset() {
             let mut fixtures: Vec<String> = fs::read_dir(tests.join("legacy-caps"))
                 .unwrap()
                 .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .filter(|name| tests.join("legacy-caps").join(name).is_dir())
                 .collect();
             fixtures.sort();
             for fixture in &fixtures {
@@ -359,7 +347,7 @@ fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
                 for root in report.roots().iter().chain(report.active_disposers()) {
                     let text = print_root(graph, report, root);
                     let heading = heading_of(&text).to_string();
-                    let name = root_name_of(&heading).to_string();
+                    let name = snapshots::root_name_of(&heading).to_string();
                     assert!(
                         !name.contains('@'),
                         "{fixture} {mode}: the name {name} holds an offset"
@@ -414,8 +402,10 @@ fn check_join_sections(text: &str) -> usize {
                 }
             }
         }
+        let fixture = format!("{}:{}:", text.lines().next().unwrap_or("?"), index);
         let mut definitions: Vec<String> = Vec::new();
         let mut targets: Vec<String> = Vec::new();
+        let mut current_wait: Option<(usize, String)> = None;
         for (offset, line) in lines
             .iter()
             .enumerate()
@@ -426,14 +416,28 @@ fn check_join_sections(text: &str) -> usize {
                 continue;
             }
             let trimmed = line.trim_start();
+            let depth = indent_of(line);
             if let Some(name) = trimmed.strip_prefix("wait ") {
+                current_wait = Some((depth, name.to_string()));
                 definitions.push(name.to_string());
             }
+            if trimmed.ends_with(" stays") {
+                assert!(
+                    current_wait.as_ref().is_some_and(|(at, _)| depth > *at),
+                    "{fixture} line {offset}: stays outside a wait state: {line}"
+                );
+            }
             if let Some(at) = trimmed.rfind("waiting ") {
-                targets.push(trimmed[at + "waiting ".len()..].to_string());
+                let target = trimmed[at + "waiting ".len()..].to_string();
+                if let Some((_, name)) = current_wait.as_ref().filter(|(at, _)| depth > *at) {
+                    assert_ne!(
+                        target, *name,
+                        "{fixture} line {offset}: a transition inside {name} waits for itself and must print stays: {line}"
+                    );
+                }
+                targets.push(target);
             }
         }
-        let fixture = format!("{}:{}:", text.lines().next().unwrap_or("?"), index);
         for (position, name) in definitions.iter().enumerate() {
             assert!(
                 !definitions[position + 1..].contains(name),

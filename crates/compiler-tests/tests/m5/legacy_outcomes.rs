@@ -22,7 +22,11 @@ fn replays_every_published_outcome() {
                 }
             }
             for entry in fs::read_dir(&fixtures).unwrap() {
-                let name = entry.unwrap().file_name().into_string().unwrap();
+                let entry = entry.unwrap();
+                if !entry.file_type().unwrap().is_dir() {
+                    continue;
+                }
+                let name = entry.file_name().into_string().unwrap();
                 assert!(
                     rows.contains_key(name.as_str()),
                     "{name} has no manifest row"

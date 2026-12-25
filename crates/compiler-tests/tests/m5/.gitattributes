@@ -1,2 +1,4 @@
 # Byte-exact captures of the sources the published caps were measured on. Their indentation and trailing blanks stay.
 legacy-caps/** -whitespace
+# MIR snapshots are compared byte for byte; keep them free of EOL conversion so both modes match on every platform.
+legacy-caps/*.mir -text

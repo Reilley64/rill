@@ -1,0 +1,167 @@
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:entryOnly Checked
+L1 (entry)
+  Borrow source=xs holder=<&xs> exclusive=false
+  ReadListI32 view=<&xs> backing=xs exclusive=false index=0 into=<(&xs) [0u64]> owner=std/collection.rill#Record:List representation=Representation provider=Provider
+  Cleanup
+    EndStorage <&xs>
+  Export <(&xs) [0u64]>
+  Cleanup
+    DisposeListI32 operand=xs implementation=std/collection.rill#Implementation:<T> dispose(value: List<T>): void bridge=std/collection.rill#Family:disposeList
+  None
+  Return
+slot xs : Record:List<i32>
+slot <(&xs) [0u64]> : i32
+slot <&xs> : &Record:List<i32>
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { return(&xs) [0u64]; }
+
+main.rill#Function:noop Checked
+L1 (entry)
+  None
+  Return
+enabled frame proved
+  cancellation entry at main.rill { }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:across Checked
+L1 (entry)
+  Call callee=main.rill#Function:noop arguments=[] into=<noop()>
+  None
+  Goto L2
+L2
+  Copy from=again into=None
+  None
+  BranchOn test=again yes=L3 no=L4
+L3
+  None
+  Goto L2
+L4
+  Cleanup
+    DisposeListI32 operand=xs implementation=std/collection.rill#Implementation:<T> dispose(value: List<T>): void bridge=std/collection.rill#Family:disposeList
+  Initialize <dispose(xs)>
+  None
+  Cleanup
+    EndStorage again
+  None
+  Return
+slot xs : Record:List<i32>
+slot again : bool
+slot <dispose(xs)> : void
+slot <noop()> : void
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:noop at main.rill noop()
+dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(xs)
+
+main.rill#Function:veto Checked
+L1 (entry)
+  Copy from=again into=gate
+  Goto L2
+L2
+  Copy from=gate into=None
+  None
+  BranchOn test=gate yes=L3 no=L4
+L3
+  None
+  Goto L2
+L4
+  Cleanup
+    DisposeListI32 operand=xs implementation=std/collection.rill#Implementation:<T> dispose(value: List<T>): void bridge=std/collection.rill#Family:disposeList
+  Initialize <dispose(xs)>
+  None
+  Cleanup
+    EndStorage gate
+  Cleanup
+    EndStorage again
+  None
+  Return
+slot xs : Record:List<i32>
+slot again : bool
+slot gate : bool
+slot <dispose(xs)> : void
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill dispose(xs)
+
+main.rill#Function:impossible Checked
+L1 (entry)
+  Copy from=again into=None
+  None
+  BranchOn test=again yes=L2 no=L3
+L2
+  Copy from=again into=None
+  Goto L4
+L3
+  Cleanup
+    EndStorage again
+    DisposeListI32 operand=xs implementation=std/collection.rill#Implementation:<T> dispose(value: List<T>): void bridge=std/collection.rill#Family:disposeList
+  Goto L5
+L4
+  None
+  BranchOn test=again yes=L3 no=L6
+L5
+  None
+  Return
+L6
+  None
+  Goto L1
+slot xs : Record:List<i32>
+slot again : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { while(again) { if(again) { break; } } }
+
+main.rill#Function:nested Checked
+L1 (entry)
+  Borrow source=xs holder=view exclusive=false
+  Goto L2
+L2
+  Copy from=again into=None
+  None
+  BranchOn test=again yes=L3 no=L4
+L3
+  None
+  Goto L2
+L4
+  Copy from=view into=last
+  Cleanup
+    EndStorage last
+    EndStorage view
+  Cleanup
+    EndStorage again
+    DisposeListI32 operand=xs implementation=std/collection.rill#Implementation:<T> dispose(value: List<T>): void bridge=std/collection.rill#Family:disposeList
+  None
+  Return
+slot xs : Record:List<i32>
+slot again : bool
+slot view : &Record:List<i32>
+slot last : &Record:List<i32>
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency ListI32Disposal bridge=Family:disposeList std/collection.rill#Implementation:<T> dispose(value: List<T>): void at main.rill { { let view = &xs; while(again) { continue; } let last = view; } }
+
+completion Incomplete

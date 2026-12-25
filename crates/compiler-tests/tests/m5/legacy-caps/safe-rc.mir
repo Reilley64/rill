@@ -1,0 +1,293 @@
+main.rill#Startup Checked
+L1 (entry)
+  None
+  FinishStartup
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:nestedGoodWithOwner Checked
+L1 (entry)
+  Initialize outerText
+  Copy from=enter into=<enter>
+  Call callee=main.rill#Function:goodWithOwner arguments=[<enter>] into=<goodWithOwner(enter)>
+  forwarded call here at main.rill goodWithOwner(enter) callee main.rill#Function:goodWithOwner
+  None
+  Initialize outerSuffix
+  Cleanup
+    Drop outerSuffix
+    Drop outerText
+  Cleanup
+    EndStorage enter
+  None
+  Return
+slot enter : bool
+slot outerText : string
+slot outerSuffix : string
+slot <goodWithOwner(enter)> : bool
+slot <enter> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call proved
+  caller entry at main.rill { let outerText = "outer"; goodWithOwner(enter); let outerSuffix = "only on normal return"; }
+  caller entry delivery retains nothing
+  EndStorage enter
+  leaf checkpoint at main.rill while(enter) { continue; }
+  argument staged=<enter> parameter=enter#2
+  caller cleanup:
+    Drop outerText
+    EndStorage enter
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:goodWithOwner at main.rill goodWithOwner(enter)
+
+main.rill#Function:safeBody Checked
+L1 (entry)
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=input into=<input>
+  InstallThrough descriptor=slot incoming=<input>
+  Goto L2
+L2
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L3 no=L4
+L3
+  None
+  Goto L2
+  delivery at this block:
+    loop backedge
+    delivery retains slot last store main.rill * slot = input;
+    EndStorage flag
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+L4
+  None
+  Cleanup
+    EndStorage flag
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot flag : bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame proved
+  cancellation entry at main.rill { let flag = true; * slot = &flag; * slot = input; while((((((((enter)))))))) { continue; } }
+  entry delivery retains slot last store none
+  EndStorage enter
+  EndStorage input
+  EndStorage slot
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:good Checked
+L1 (entry)
+  Initialize prior
+  Initialize input#2
+  Borrow source=prior holder=slot#2 exclusive=false
+  Borrow source=slot#2 holder=<&mut slot> exclusive=true
+  Borrow source=input#2 holder=<&input> exclusive=false
+  Copy from=enter#2 into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:safeBody destination=Local(slot#2) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call here at main.rill safeBody(&mut slot, &input, enter) callee main.rill#Function:safeBody
+  None
+  Cleanup
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+  Cleanup
+    EndStorage enter#2
+  None
+  Return
+slot enter#2 : bool
+slot prior : bool
+slot input#2 : bool
+slot slot#2 : &bool
+slot <safeBody(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+enabled frame unresolved
+selected call proved
+  caller entry at main.rill { let prior = false; let input = true; let mut slot = &prior; safeBody(&mut slot, &input, enter); }
+  caller entry delivery retains nothing
+  EndStorage enter#2
+  argument staged=<&mut slot> parameter=slot
+  argument staged=<&input> parameter=input
+  argument staged=<enter> parameter=enter
+  destination=slot#2
+  possible backing prior
+  possible backing input#2
+  caller cleanup:
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+    EndStorage enter#2
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:safeBody at main.rill safeBody(&mut slot, &input, enter)
+
+main.rill#Function:safeWithOwner Checked
+L1 (entry)
+  Initialize calleeText
+  Initialize flag
+  Borrow source=flag holder=<&flag> exclusive=false
+  InstallThrough descriptor=slot incoming=<&flag>
+  Copy from=enter into=None
+  None
+  BranchOn test=enter yes=L2 no=L3
+L2
+  Copy from=input into=<input>
+  Goto L4
+L3
+  Copy from=enter into=None
+  Goto L5
+L4
+  InstallThrough descriptor=slot incoming=<input>
+  Goto L6
+L5
+  None
+  BranchOn test=enter yes=L7 no=L8
+L6
+  Copy from=enter into=None
+  Goto L9
+L7
+  None
+  Goto L3
+L8
+  Copy from=input into=<input>#2
+  Goto L10
+L9
+  None
+  BranchOn test=enter yes=L11 no=L12
+L10
+  InstallThrough descriptor=slot incoming=<input>#2
+  Goto L13
+L11
+  None
+  Goto L6
+  delivery at this block:
+    loop backedge
+    delivery retains slot last store main.rill * slot = input;
+    EndStorage flag
+    Drop calleeText
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+L12
+  Copy from=input into=<input>#2
+  Goto L14
+L13
+  Initialize calleeSuffix
+  Goto L15
+L14
+  InstallThrough descriptor=slot incoming=<input>#2
+  Goto L13
+L15
+  None
+  Cleanup
+    Drop calleeSuffix
+    EndStorage flag
+    Drop calleeText
+  Cleanup
+    EndStorage enter
+    EndStorage input
+    EndStorage slot
+  None
+  Return
+slot slot : &mut &bool
+slot slot : &bool
+slot input : &bool
+slot enter : bool
+slot calleeText : string
+slot flag : bool
+slot calleeSuffix : string
+slot <input>#2 : &bool
+slot <input> : &bool
+slot <&flag> : &bool
+enabled frame proved
+  cancellation entry at main.rill { let calleeText = "callee"; let flag = true; * slot = &flag; if(enter) { * slot = input; } while(enter) { continue; } *...
+  entry delivery retains slot last store none
+  EndStorage enter
+  EndStorage input
+  EndStorage slot
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:goodWithOwner Checked
+L1 (entry)
+  Initialize callerText
+  Initialize initial
+  Borrow source=initial holder=slot#2 exclusive=false
+  Initialize prior
+  Initialize input#2
+  Borrow source=prior holder=<&prior> exclusive=false
+  None
+  Install target=slot#2 incoming=<&prior>
+  Borrow source=slot#2 holder=<&mut slot> exclusive=true
+  Borrow source=input#2 holder=<&input> exclusive=false
+  Copy from=enter#2 into=<enter>
+  CallRetainingWithBool callee=main.rill#Function:safeWithOwner destination=Local(slot#2) arguments=[<&mut slot>, <&input>, <enter>] input=<&input> second input=None
+  selected call here at main.rill safeWithOwner(&mut slot, &input, enter) callee main.rill#Function:safeWithOwner
+  None
+  Initialize callerSuffix
+  Copy from=enter#2 into=<enter>#2
+  Export <enter>#2
+  Cleanup
+    Drop callerSuffix
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+    EndStorage initial
+    Drop callerText
+  Cleanup
+    EndStorage enter#2
+  None
+  Return
+slot enter#2 : bool
+slot callerText : string
+slot initial : bool
+slot slot#2 : &bool
+slot prior : bool
+slot input#2 : bool
+slot callerSuffix : string
+slot <enter>#2 : bool
+slot <safeWithOwner(&mut slot, &input, enter)> : void
+slot <&mut slot> : &mut &bool
+slot <&input> : &bool
+slot <enter> : bool
+slot <&prior> : &bool
+enabled frame unresolved
+selected call proved
+  caller entry at main.rill { let callerText = "caller"; let initial = false; let mut slot = &initial; let prior = false; let input = true; slot = &...
+  caller entry delivery retains nothing
+  EndStorage enter#2
+  argument staged=<&mut slot> parameter=slot
+  argument staged=<&input> parameter=input
+  argument staged=<enter> parameter=enter
+  destination=slot#2
+  possible backing prior
+  possible backing input#2
+  caller cleanup:
+    EndStorage slot#2
+    EndStorage input#2
+    EndStorage prior
+    EndStorage initial
+    Drop callerText
+    EndStorage enter#2
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:safeWithOwner at main.rill safeWithOwner(&mut slot, &input, enter)
+
+completion Incomplete
