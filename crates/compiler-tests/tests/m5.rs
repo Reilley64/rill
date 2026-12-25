@@ -68,6 +68,8 @@ mod limit;
 mod limit_sweep;
 #[path = "m5/load_on_use.rs"]
 mod load_on_use;
+#[path = "m5/mir_printer.rs"]
+mod mir_printer;
 #[path = "m5/o05_field_arithmetic.rs"]
 mod o05_field_arithmetic;
 #[path = "m5/o15_arithmetic.rs"]

@@ -7,6 +7,9 @@ use std::fmt;
 
 mod closed_release;
 mod forwarding;
+mod text;
+
+pub use text::print_root;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphCompletion {
