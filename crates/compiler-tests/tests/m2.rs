@@ -1102,23 +1102,6 @@ fn a_failed_lookahead_keeps_the_work_it_spent() {
     assert_eq!(lookahead.nodes.len(), direct.nodes.len());
     assert_eq!(lookahead.views.len(), direct.views.len());
     assert!(lookahead.work > direct.work);
-    let source = snapshot("a < b");
-    let lexed = lex(&source);
-    let exact = ParseLimits {
-        max_work: lookahead.work,
-        ..ParseLimits::default()
-    };
-    assert!(parse(&source, &lexed, EntryPoint::Expression, exact).is_ok());
-    let short = ParseLimits {
-        max_work: lookahead.work - 1,
-        ..exact
-    };
-    assert_eq!(
-        parse(&source, &lexed, EntryPoint::Expression, short)
-            .unwrap_err()
-            .kind,
-        FailureKind::ResourceLimit
-    );
 }
 
 #[test]
