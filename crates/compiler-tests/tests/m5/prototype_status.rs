@@ -225,7 +225,7 @@ fn committed_table_matches_the_pipeline() {
                         entry
                     }
                 };
-                for summary in pipeline::summarize(&request, &app, entry, false) {
+                for summary in pipeline::summarize(&request, &app, entry) {
                     computed += &row(&program.name, &summary);
                     computed.push('\n');
                 }
@@ -281,7 +281,7 @@ fn rows_count_the_roots_by_completion() {
                 function called(): i32 { let f = () => 1i32; return f(); }
             "#,
             );
-            let rows: Vec<String> = pipeline::summarize(&request, &app, "main.rill", false)
+            let rows: Vec<String> = pipeline::summarize(&request, &app, "main.rill")
                 .iter()
                 .map(|summary| row("counted", summary))
                 .collect();

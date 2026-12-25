@@ -78,7 +78,19 @@ impl std::fmt::Display for RootCompletion {
     }
 }
 
-pub(crate) fn summarize(
+pub(crate) fn summarize(request: &InstalledRequest, app: &Path, entry: &str) -> [ModeSummary; 2] {
+    summarize_with(request, app, entry, false)
+}
+
+pub(crate) fn summarize_with_rules(
+    request: &InstalledRequest,
+    app: &Path,
+    entry: &str,
+) -> [ModeSummary; 2] {
+    summarize_with(request, app, entry, true)
+}
+
+fn summarize_with(
     request: &InstalledRequest,
     app: &Path,
     entry: &str,

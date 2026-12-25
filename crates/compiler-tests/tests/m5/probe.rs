@@ -108,7 +108,7 @@ fn report(request: &InstalledRequest, sources: &str) -> String {
     for (name, source) in sections(sources) {
         writeln!(out, "=== {name}").unwrap();
         pipeline::replace_with_source(app, "main.rill", &format!("{}\n{source}", crate::IMPORTS));
-        for summary in pipeline::summarize(request, app, "main.rill", false) {
+        for summary in pipeline::summarize(request, app, "main.rill") {
             describe(&summary, &mut out);
         }
     }

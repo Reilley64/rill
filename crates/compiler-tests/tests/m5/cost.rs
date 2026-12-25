@@ -101,7 +101,7 @@ pub(crate) fn measure_list(
                 continue;
             }
         };
-        for summary in pipeline::summarize(request, app, &entry, true) {
+        for summary in pipeline::summarize_with_rules(request, app, &entry) {
             for row in rows(name, &summary) {
                 writeln!(file, "{row}").unwrap();
             }
@@ -360,12 +360,26 @@ fn a_list_measures_every_program_and_reports_what_has_no_answer() {
                 "no-main\t-\t-\tmissing entry main.rill\t-\t-\t-",
                 "good.rill\trun\ttyped\tChecked\t",
                 "good.rill\trun\tgraph\t",
+                "good.rill\trun\tcompilable\t",
+                "good.rill\trun\ttestable\t",
                 "good.rill\ttest\ttyped\tChecked\t",
                 "good.rill\ttest\tgraph\t",
+                "good.rill\ttest\ttestable\t",
                 "after.rill\trun\ttyped\tChecked\t",
                 "refused.rill\trun\tload\tSourceRejected:R0400\t-\t-\t-",
             ] {
                 assert!(text.contains(expected), "no {expected:?} in:\n{text}");
+            }
+            for forbidden in [
+                "good.rill\ttest\tcompilable",
+                "refused.rill\trun\tcompilable",
+                "refused.rill\trun\ttestable",
+                "refused.rill\ttest\ttestable",
+            ] {
+                assert!(
+                    !text.contains(forbidden),
+                    "unexpected {forbidden:?} in:\n{text}"
+                );
             }
             assert!(text.ends_with("DONE\n"), "{text}");
             let app_files: Vec<String> = fs::read_dir(&app)
