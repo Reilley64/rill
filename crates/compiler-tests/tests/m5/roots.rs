@@ -424,6 +424,46 @@ expect ((Decision {{ allowed: false, text: "scratch" }}).allowed);
 }
 
 #[test]
+fn a_grouped_expectation_is_deeper_than_the_same_expectation_without_the_group() {
+    let source = format!(
+        r#"{HELPER}
+type Decision = {{ allowed: bool; text: string; }}
+expect (Decision {{ allowed: false, text: "scratch" }}).allowed;
+expect ((Decision {{ allowed: false, text: "scratch" }}).allowed);
+"#
+    );
+    fixture(
+        "roots::a_grouped_expectation_is_deeper_than_the_same_expectation_without_the_group",
+        &[&source],
+        |_, _, graph, receipt, _| {
+            let (_, helper) = app_modules(graph);
+            let expectations: Vec<&Declaration> = helper
+                .declarations
+                .iter()
+                .filter(|d| d.id.kind == DeclarationKind::Expectation)
+                .collect();
+            let (bare, grouped) = (
+                expectations[expectations.len() - 2],
+                expectations[expectations.len() - 1],
+            );
+            let depth = |declaration: &Declaration| {
+                let result = lower_root(
+                    receipt,
+                    helper,
+                    BodyOwner::Declaration(&declaration.id),
+                    AnalysisLimits::default(),
+                )
+                .unwrap()
+                .expect_finished("the root lowering finishes");
+                assert_eq!(result.completion(), Completion::Checked);
+                result.statistics().max_depth
+            };
+            assert!(depth(grouped) > depth(bare));
+        },
+    );
+}
+
+#[test]
 fn startup_cleanup_blocker_points_to_the_last_startup_statement() {
     let source = format!(
         "{HELPER}\nlet flag = false; let seed = &flag;\nlet mut a: [&bool, bool] = [seed, false]; let mut b: [&bool, bool] = [seed, true];\na[0] = &b[1]; b[0] = &a[1];\nfunction other(): void {{}}\n"
