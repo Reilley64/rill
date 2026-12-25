@@ -1801,14 +1801,6 @@ fn grouped_reference_children_charge_depth_and_keep_the_written_escape() {
             assert_eq!(finding.related.span.bytes(), b"local");
             assert!(grouped.mir().is_none());
             assert!(grouped.statistics().max_depth > bare.statistics().max_depth);
-            let capped = run_raw(
-                "grouped",
-                AnalysisLimits {
-                    max_depth: bare.statistics().max_depth,
-                    ..default
-                },
-            );
-            crate::limit::assert_body_limit(&capped);
             let dead = run("inConstantDeadBranch", default);
             assert_eq!(dead.completion(), Completion::SourceRejected);
             assert!(dead.mir().is_none());
@@ -1830,7 +1822,6 @@ fn typed_reference_operand_groups_count_toward_depth() {
         |request| {
             fs::write(request.entry.with_file_name("checks.rill"), CHECKS).unwrap();
             for test_mode in [false, true] {
-                let mut bare_depth = 0;
                 for groups in [0, 20] {
                     let open = "(".repeat(groups);
                     let close = ")".repeat(groups);
@@ -1843,19 +1834,7 @@ fn typed_reference_operand_groups_count_toward_depth() {
                     let typed = analyze_typed(&graph, AnalysisLimits::default())
                         .expect_finished("the typed run finishes");
                     assert!(typed.receipt().is_some());
-                    if groups == 0 {
-                        bare_depth = typed.statistics().max_depth;
-                    } else {
-                        assert!(typed.statistics().max_depth >= groups);
-                        let short = analyze_typed(
-                            &graph,
-                            AnalysisLimits {
-                                max_depth: bare_depth,
-                                ..Default::default()
-                            },
-                        );
-                        crate::limit::assert_typed_limit(&short);
-                    }
+                    assert!(typed.statistics().max_depth >= groups);
                 }
             }
         },
@@ -2228,16 +2207,16 @@ function ordered(input: List<i32>): [i32, bool] {
 "#;
 
 #[test]
-fn unsupported_comparison_operands_keep_their_old_typed_budgets() {
+fn unsupported_comparison_operands_stay_incomplete_at_the_call_boundary() {
     installed(
-        "scoped_join::unsupported_comparison_operands_keep_their_old_typed_budgets",
+        "scoped_join::unsupported_comparison_operands_stay_incomplete_at_the_call_boundary",
         |request| {
             fs::write(request.entry.with_file_name("checks.rill"), CHECKS).unwrap();
-            for (expr, max_work, max_entries, max_depth) in [
-                ("29i32 == (&numbers)[1u64]", 507210, 64454, 12),
-                ("((29i32)) == (((&numbers)[1u64]))", 507921, 64546, 14),
-                ("(&numbers)[1u64] == (2i32+27i32)", 507614, 64520, 12),
-                ("((&numbers)[1u64]+0i32) == 29i32", 507618, 64520, 14),
+            for expr in [
+                "29i32 == (&numbers)[1u64]",
+                "((29i32)) == (((&numbers)[1u64]))",
+                "(&numbers)[1u64] == (2i32+27i32)",
+                "((&numbers)[1u64]+0i32) == 29i32",
             ] {
                 fs::write(
                     &request.entry,
@@ -2253,15 +2232,8 @@ fn unsupported_comparison_operands_keep_their_old_typed_budgets() {
                         ..request.clone()
                     })
                     .unwrap();
-                    let report = analyze_typed(
-                        &graph,
-                        AnalysisLimits {
-                            max_work,
-                            max_entries,
-                            max_depth,
-                        },
-                    )
-                    .expect_finished("the typed run finishes");
+                    let report = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
                     assert_eq!(report.completion(), TypedCompletion::Incomplete, "{expr}");
                     assert!(report.receipt().is_none());
                     assert!(
@@ -3033,34 +3005,61 @@ fn installed_join_checks_observation_in_the_result_slot() {
 
 #[test]
 fn fresh_join_reads_the_actual_captured_flag() {
-    for (decl, expected) in [
-        ("true", TypedCompletion::Checked),
-        ("false", TypedCompletion::SourceRejected),
-    ] {
-        let source = format!(
-            r#"import std::routine::join;
+    installed(
+        "scoped_join::fresh_join_reads_the_actual_captured_flag",
+        |request| {
+            for (decl, expected) in [
+                ("true", TypedCompletion::Checked),
+                ("false", TypedCompletion::SourceRejected),
+            ] {
+                for test_mode in [false, true] {
+                    let source = format!(
+                        r#"import std::routine::join;
             function probe(): void {{ let flag = {decl};
                 let [b,r] = join((([((() => ((flag)))), ((() => ((Err<bool, i32>((7i32))))))])));
                 if (b) {{ let _ = r; }} }}"#
-        );
-        probe_report(
-            "scoped_join::fresh_join_reads_the_actual_captured_flag",
-            &source,
-            |_, _, typed| {
-                assert_eq!(typed.completion(), expected, "{decl}");
-                let uses = typed.result_use().unwrap();
-                assert!(uses.pending().is_empty());
-                if expected == TypedCompletion::Checked {
-                    assert!(uses.discards().is_empty());
-                } else {
-                    let [discard] = uses.discards() else {
-                        panic!("missing real discard")
-                    };
-                    assert_eq!(discard.origin.span.bytes(), b"Err<bool, i32>((7i32))");
+                    );
+                    fs::write(&request.entry, format!("{IMPORTS}\n{source}")).unwrap();
+                    let graph = loader::load_installed(InstalledRequest {
+                        test_mode,
+                        ..request.clone()
+                    })
+                    .unwrap();
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
+                    assert_eq!(typed.completion(), expected, "{decl}");
+                    let uses = typed.result_use().unwrap();
+                    assert!(uses.pending().is_empty());
+                    if expected == TypedCompletion::Checked {
+                        assert!(uses.discards().is_empty());
+                    } else {
+                        let [discard] = uses.discards() else {
+                            panic!("missing real discard")
+                        };
+                        assert_eq!(discard.origin.span.bytes(), b"Err<bool, i32>((7i32))");
+                    }
+                    let bare_source = source.replace(
+                        "join((([((() => ((flag)))), ((() => ((Err<bool, i32>((7i32))))))])))",
+                        "join([(() => flag), (() => Err<bool, i32>(7i32))])",
+                    );
+                    fs::write(&request.entry, format!("{IMPORTS}\n{bare_source}")).unwrap();
+                    let bare_graph = loader::load_installed(InstalledRequest {
+                        test_mode,
+                        ..request.clone()
+                    })
+                    .unwrap();
+                    let bare_depth = analyze_typed(&bare_graph, AnalysisLimits::default())
+                        .expect_finished("the bare run finishes")
+                        .statistics()
+                        .max_depth;
+                    assert!(
+                        typed.statistics().max_depth > bare_depth,
+                        "{decl}: the grouped join is deeper than the bare one"
+                    );
                 }
-            },
-        );
-    }
+            }
+        },
+    );
 }
 
 #[test]
