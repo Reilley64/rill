@@ -99,9 +99,9 @@ fn old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends() 
 
 // docs/rfcs/0007-ownership-borrowing-mutation-and-cleanup.md
 #[test]
-fn nested_caller_and_rejected_are_source_rejected_at_their_slot_copy() {
+fn nested_caller_and_rejected_are_source_rejected_at_their_slot_write() {
     installed(
-        "legacy_outcomes::nested_caller_and_rejected_are_source_rejected_at_their_slot_copy",
+        "legacy_outcomes::nested_caller_and_rejected_are_source_rejected_at_their_slot_write",
         |request| {
             let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
             let app = request.entry.parent().unwrap();

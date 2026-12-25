@@ -1,5 +1,5 @@
 # Published fixture, subject, query, mode and outcome, replayed by m5::legacy_outcomes.
-# Columns: fixture, subject, query, mode, outcome. A cap column is gone: the replay runs at the default limits.
+# Columns: fixture, subject, query, mode, outcome. The replay runs at the default limits and asserts the outcomes.
 # Queries: standard-modules (loaded Standard module count); typed, graph (whole-graph), body (lower_body), root (lower_root); graph-root
 # (that root's "completion/ordinary completion" in the graph report).
 baseline	-	standard-modules	normal	17
