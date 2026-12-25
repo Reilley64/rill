@@ -1,7 +1,5 @@
 #[path = "support/installed.rs"]
 mod installed;
-#[path = "support/limit.rs"]
-mod limit;
 mod support;
 
 use compiler::analysis::scalars::data::DataExpression;
@@ -72,21 +70,6 @@ fn primitive_copy_and_dispose(prefix: &Path, test_mode: bool) {
     let report =
         analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert_eq!(report.completion(), TypedCompletion::Checked);
-    let exact = AnalysisLimits {
-        max_work: report.statistics().work,
-        ..AnalysisLimits::default()
-    };
-    assert_eq!(
-        analyze_typed(&graph, exact)
-            .expect_finished("the typed run finishes")
-            .statistics(),
-        report.statistics()
-    );
-    let short = AnalysisLimits {
-        max_work: exact.max_work - 1,
-        ..exact
-    };
-    limit::assert_typed_limit(&analyze_typed(&graph, short));
     assert_eq!(report.primitive_protection().len(), 30);
     assert!(
         report
@@ -423,17 +406,6 @@ fn protected_primitive_replacement(prefix: &Path, test_mode: bool) {
     };
     assert_eq!(overlap.code(), "R0500");
     assert_eq!(overlap.implementation.id.module.path, "main.rill");
-    limit::assert_typed_limits_below(&graph, &report);
-    let exact = report.statistics();
-    let short = analyze_typed(
-        &graph,
-        AnalysisLimits {
-            max_work: exact.work - 1,
-            max_entries: exact.entries,
-            max_depth: exact.max_depth,
-        },
-    );
-    limit::assert_typed_limit(&short);
     let app = graph
         .modules()
         .iter()

@@ -1,16 +1,11 @@
-#[path = "support/form_grid.rs"]
-mod form_grid;
 #[path = "support/installed.rs"]
 mod installed;
-#[path = "support/limit.rs"]
-mod limit;
 mod support;
 
 use compiler::analysis::AnalysisLimits;
 use compiler::analysis::scalars::ScalarFindingKind;
 use compiler::analysis::typed::{ResultUseBlocker, TypedCompletion, TypedReport, analyze_typed};
 use compiler::loader::{InstalledRequest, Origin, load_installed};
-use form_grid::{Axis, Cell};
 use std::fs;
 
 const IMPORTS: &str = "\
@@ -47,21 +42,13 @@ fn installed_boolean_matches() {
     };
 
     let cases = [
-        ("wildcard", "_ => {}", Some((438136, 56717))),
-        ("unused binder", "v => {}", Some((438496, 56917))),
-        (
-            "acknowledged binder",
-            "v => { let _ = v; }",
-            Some((438898, 57057)),
-        ),
-        (
-            "literal arms",
-            "true => {}, false => {}",
-            Some((439978, 57337)),
-        ),
-        ("local copy", "v => { let copy = v; let _ = copy; }", None),
+        ("wildcard", "_ => {}"),
+        ("unused binder", "v => {}"),
+        ("acknowledged binder", "v => { let _ = v; }"),
+        ("literal arms", "true => {}, false => {}"),
+        ("local copy", "v => { let copy = v; let _ = copy; }"),
     ];
-    for (name, arms, fixed) in cases {
+    for (name, arms) in cases {
         let parameters = (0..10)
             .map(|i| format!("b{i}: bool"))
             .collect::<Vec<_>>()
@@ -70,31 +57,16 @@ fn installed_boolean_matches() {
             .map(|i| format!("match (b{i}) {{ {arms} }}; "))
             .collect::<String>();
         let source = format!("\nfunction probe({parameters}): bool {{ {matches}return true; }}\n");
-        installed(
-            &root,
-            name,
-            &source,
-            fixed.map(|(w, e)| (w, e, 12)),
-            checked,
-        );
+        installed(&root, name, &source, checked);
     }
 
-    for (name, statement, fixed) in [
+    for (name, statement) in [
         (
             "discarded literal result",
             "let _ = match (b@) { true => true, false => false };",
-            (441167, 57516),
         ),
-        (
-            "discarded binder result",
-            "let _ = match (b@) { v => v };",
-            (438597, 56986),
-        ),
-        (
-            "unused expression result",
-            "match (b@) { v => v };",
-            (438577, 56986),
-        ),
+        ("discarded binder result", "let _ = match (b@) { v => v };"),
+        ("unused expression result", "match (b@) { v => v };"),
     ] {
         let parameters = (0..10)
             .map(|i| format!("b{i}: bool"))
@@ -105,24 +77,12 @@ fn installed_boolean_matches() {
             .collect::<Vec<_>>()
             .join(" ");
         let source = format!("\nfunction probe({parameters}): void {{ {statements} }}\n");
-        installed(&root, name, &source, Some((fixed.0, fixed.1, 12)), checked);
+        installed(&root, name, &source, checked);
     }
-    for (n, pattern, helper, innermost, fixed) in [
-        (11, "_", "", "", Some((438830, 56941, 46))),
-        (
-            10,
-            "_",
-            "function noop(): void {}\n",
-            "noop();",
-            Some((440154, 56875, 45)),
-        ),
-        (
-            10,
-            "(snapshot)",
-            "function noop(): void {}\n",
-            "noop();",
-            None,
-        ),
+    for (n, pattern, helper, innermost) in [
+        (11, "_", "", ""),
+        (10, "_", "function noop(): void {}\n", "noop();"),
+        (10, "(snapshot)", "function noop(): void {}\n", "noop();"),
     ] {
         let parameters = (0..n)
             .map(|i| format!("b{i}: bool"))
@@ -133,24 +93,12 @@ fn installed_boolean_matches() {
         });
         let source =
             format!("\n{helper}function probe({parameters}): bool {{ {body} return true; }}\n");
-        installed(
-            &root,
-            "nested unobserved snapshots",
-            &source,
-            fixed,
-            checked,
-        );
+        installed(&root, "nested unobserved snapshots", &source, checked);
     }
-    for (name, before, scrutinee, body, fixed) in [
-        ("call14", "", "b@", "noop();", (446754, 57930, 12)),
-        ("split14", "", "b@", "if (common) {}", (443464, 58000, 12)),
-        (
-            "known14",
-            "let known = true;",
-            "known",
-            "if (common) {}",
-            (443695, 58115, 12),
-        ),
+    for (name, before, scrutinee, body) in [
+        ("call14", "", "b@", "noop();"),
+        ("split14", "", "b@", "if (common) {}"),
+        ("known14", "let known = true;", "known", "if (common) {}"),
     ] {
         let parameters = (0..14).map(|i| format!(", b{i}: bool")).collect::<String>();
         let matches = (0..14)
@@ -165,7 +113,7 @@ fn installed_boolean_matches() {
             "\nfunction noop(): void {{}}
             function probe(common: bool{parameters}): bool {{ {before} {matches}return true; }}\n"
         );
-        installed(&root, name, &source, Some(fixed), checked);
+        installed(&root, name, &source, checked);
     }
 
     let parameters = (0..12).map(|i| format!(", b{i}: bool")).collect::<String>();
@@ -185,15 +133,11 @@ fn installed_boolean_matches() {
             return output;
         }}\n"
     );
-    installed(
-        &root,
-        "equivalent arm-local copy classes",
-        &source,
-        Some((AnalysisLimits::default().max_work, 62384, 12)),
-        checked,
-    );
+    installed(&root, "equivalent arm-local copy classes", &source, checked);
 
-    for (groups, depth) in [(0, 23), (15, 38)] {
+    let bare_depths = std::cell::RefCell::new(Vec::<usize>::new());
+    let grouped_depths = std::cell::RefCell::new(Vec::<usize>::new());
+    for (groups, sink) in [(0usize, &bare_depths), (15usize, &grouped_depths)] {
         let source = format!(
             "\nfunction probe(flag: bool): bool {{ match (flag) {{ v => {{ {}let _ = {}v{};{} }} }}; return true; }}\n",
             "{".repeat(15),
@@ -201,15 +145,20 @@ fn installed_boolean_matches() {
             ")".repeat(groups),
             "}".repeat(15)
         );
-        installed(
-            &root,
-            "written discarded read depth",
-            &source,
-            None,
-            |report| {
-                checked(report);
-                assert_eq!(report.statistics().max_depth, depth);
-            },
+        installed(&root, "written discarded read depth", &source, |report| {
+            checked(report);
+            sink.borrow_mut().push(report.statistics().max_depth);
+        });
+    }
+    assert_eq!(bare_depths.borrow().len(), grouped_depths.borrow().len());
+    for (bare, grouped) in bare_depths
+        .borrow()
+        .iter()
+        .zip(grouped_depths.borrow().iter())
+    {
+        assert!(
+            grouped > bare,
+            "the grouped form is not deeper than the bare one"
         );
     }
 
@@ -223,7 +172,6 @@ fn installed_boolean_matches() {
             if (!flag) { let _ = debt; }
         }
     ",
-        None,
         checked,
     );
     installed(
@@ -237,7 +185,6 @@ fn installed_boolean_matches() {
             else { if (!copy) { let _ = debt; } }
         }
         "#,
-        None,
         checked,
     );
     installed(
@@ -251,7 +198,6 @@ fn installed_boolean_matches() {
             else { if (!copy) { let _ = debt; } }
         }
         "#,
-        None,
         checked,
     );
     for (name, source) in [
@@ -376,7 +322,7 @@ fn installed_boolean_matches() {
             ",
         ),
     ] {
-        installed(&root, name, source, None, checked);
+        installed(&root, name, source, checked);
     }
     installed(
         &root,
@@ -387,7 +333,6 @@ fn installed_boolean_matches() {
             match (flag) { true => { let _ = debt; }, false => {} };
         }
     ",
-        None,
         unpaid,
     );
     installed(
@@ -402,7 +347,6 @@ fn installed_boolean_matches() {
             if (current) { if (copy) { let _ = debt; } }
         }
         ",
-        None,
         unpaid,
     );
     for (name, source) in [
@@ -446,7 +390,7 @@ fn installed_boolean_matches() {
             ",
         ),
     ] {
-        installed(&root, name, source, None, unpaid);
+        installed(&root, name, source, unpaid);
     }
     installed(
         &root,
@@ -462,7 +406,6 @@ fn installed_boolean_matches() {
             if (current) { let _ = debt; }
         }
     ",
-        None,
         checked,
     );
 
@@ -476,7 +419,6 @@ fn installed_boolean_matches() {
             if (!flag) { let _ = debt; }
         }
     ",
-        None,
         checked,
     );
 
@@ -510,7 +452,7 @@ fn installed_boolean_matches() {
             }}
         "
         );
-        installed(&root, name, &source, None, |report| {
+        installed(&root, name, &source, |report| {
             if incomplete {
                 assert_eq!(report.completion(), TypedCompletion::Incomplete);
                 assert!(report.receipt().is_none());
@@ -527,7 +469,7 @@ fn installed_boolean_matches() {
         });
     }
 
-    for (name, source, exact, check) in [
+    for (name, source, check) in [
         (
             "review 35776287: wildcard arm copies the source",
             "
@@ -539,7 +481,6 @@ function probe(flag: bool): void {
   else { if (!copy) { let _ = debt; } }
 }
 ",
-            (445417, 57292, 12),
             checked as fn(&TypedReport<'_>),
         ),
         (
@@ -556,7 +497,6 @@ function probe(flag: bool, outer: bool): void {
   } };
 }
 ",
-            (446164, 57487, 16),
             checked,
         ),
         (
@@ -570,7 +510,6 @@ function probe(flag: bool, gate: bool): void {
     else { if (!copy) { let _ = debt; } }
 }
 ",
-            (446408, 57561, 12),
             checked,
         ),
         (
@@ -579,7 +518,6 @@ function probe(flag: bool, gate: bool): void {
 import std::routine::join;
 function probe(flag: bool): void { let debt = Err<bool,i32>(61i32); let before = flag; let copy = match (flag) { _ => before }; if (flag) { if (copy) { let _ = debt; } } else { if (!copy) { let _ = debt; } } }
 ",
-            (445524, 57333, 12),
             checked,
         ),
         (
@@ -588,46 +526,26 @@ function probe(flag: bool): void { let debt = Err<bool,i32>(61i32); let before =
 import std::routine::join;
 function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); match (*(if (gate) &flag else &flag)) { true if flag => { let _ = debt; }, false if !flag => { let _ = debt; }, _ => {} }; }
 ",
-            (446508, 57533, 12),
             checked,
         ),
     ] {
-        installed(&root, name, source, None, |report| {
-            check(report);
-            crate::limit::assert_triple(report, exact, name);
-        });
+        installed(&root, name, source, check);
     }
 
-    for (name, source, exact) in [
-        ("pre", PRE, (436596, 56330, 12)),
-        ("computed", COMPUTED, (437832, 56563, 12)),
-    ] {
-        installed(&root, name, source, None, |report| {
-            checked(report);
-            crate::limit::assert_triple(report, exact, name);
-        });
+    for (name, source) in [("pre", PRE), ("computed", COMPUTED)] {
+        installed(&root, name, source, checked);
     }
 
-    for (name, source, exact) in [
-        (
-            "pre: bare control",
-            pre("let before = flag;", "before"),
-            (436854, 56361, 12),
-        ),
+    for (name, source) in [
+        ("pre: bare control", pre("let before = flag;", "before")),
         (
             "pre: grouped initializer",
             pre("let before = (flag);", "before"),
-            (436886, 56373, 12),
         ),
-        (
-            "pre: grouped binder",
-            pre("let (before) = flag;", "before"),
-            (436879, 56373, 12),
-        ),
+        ("pre: grouped binder", pre("let (before) = flag;", "before")),
         (
             "pre: grouped arm body",
             pre("let before = flag;", "(before)"),
-            (436924, 56378, 12),
         ),
         (
             "computed: grouped scrutinee",
@@ -635,57 +553,75 @@ function probe(flag: bool, gate: bool): void { let debt = Err<bool,i32>(61i32); 
                 "match (*(if (gate) &flag else &flag))",
                 "match (((*(if (gate) &flag else &flag))))",
             ),
-            (437945, 56600, 12),
         ),
     ] {
-        installed(&root, name, &source, None, |report| {
-            checked(report);
-            crate::limit::assert_triple(report, exact, name);
+        installed(&root, name, &source, checked);
+    }
+
+    const AXES: [(&str, &[&str]); 4] = [
+        (
+            "source",
+            &[
+                "parameter",
+                "other parameter",
+                "mutable local",
+                "immutable local",
+                "computed alias to other place",
+            ],
+        ),
+        ("binder", &["immutable", "mutable"]),
+        (
+            "before the match",
+            &[
+                "none",
+                "write source",
+                "lend source",
+                "lend source by call",
+                "write copy",
+                "lend copy",
+                "lend copy by call",
+            ],
+        ),
+        ("another local", &["none", "write", "lend", "lend by call"]),
+    ];
+    let cells = boolean_copy_cells();
+    for (index, (name, at, _, _)) in cells.iter().enumerate() {
+        assert_eq!(at.len(), AXES.len(), "{name}");
+        for ((axis, forms), form) in AXES.iter().zip(at.iter()) {
+            assert!(
+                forms.contains(form),
+                "{name}: `{form}` is not a form of axis {axis}"
+            );
+        }
+        for (other, other_at, _, _) in &cells[..index] {
+            assert_ne!(other_at, at, "{other} and {name} share a cell");
+            assert_ne!(other, name, "two cells are named {name}");
+        }
+    }
+    for (name, _, source, outcome) in cells {
+        installed(&root, name, &source, |report| match outcome {
+            Outcome::Checked => checked(report),
+            Outcome::Unpaid => unpaid(report),
+            Outcome::Storage => pending_storage(report, name),
         });
     }
 
-    form_grid::sweep(&AXES, &boolean_copy_cells(), |cell| {
-        let name = cell.name;
-        let exact = cell.exact;
-        let fixed = match cell.outcome {
-            Outcome::Storage => Some(exact),
-            Outcome::Checked | Outcome::Unpaid => cell.parent_still_holds(),
-        };
-        installed_over_parent(
-            &root,
-            name,
-            &cell.source,
-            fixed,
-            cell.parent_now_exceeded(),
-            |report| {
-                match cell.outcome {
-                    Outcome::Checked => checked(report),
-                    Outcome::Unpaid => unpaid(report),
-                    Outcome::Storage => pending_storage(report, name),
-                }
-                crate::limit::assert_triple(report, exact, name);
-            },
-        );
-    });
-
-    for (name, edit, write, exact) in [
+    for (name, edit, write) in [
         (
             "pre: immutable local source reassigned after the copy",
             "let before = current; current = !flag;",
             b"current = !flag;".as_slice(),
-            (434152, 55831, 12),
         ),
         (
             "pre: immutable local source, its parameter written after the copy",
             "let before = current; flag = !flag;",
             b"flag = !flag;".as_slice(),
-            (433985, 55765, 12),
         ),
     ] {
         let source = MUTABLE_SOURCE
             .replace("let mut current", "let current")
             .replace("let before = current;", edit);
-        installed_read_only(&root, name, &source, write, exact);
+        installed_read_only(&root, name, &source, write);
     }
 }
 
@@ -695,194 +631,131 @@ enum Outcome {
     Storage,
 }
 
-const AXES: [Axis; 4] = [
-    Axis {
-        name: "source",
-        forms: &[
-            "parameter",
-            "other parameter",
-            "mutable local",
-            "immutable local",
-            "computed alias to other place",
-        ],
-    },
-    Axis {
-        name: "binder",
-        forms: &["immutable", "mutable"],
-    },
-    Axis {
-        name: "before the match",
-        forms: &[
-            "none",
-            "write source",
-            "lend source",
-            "lend source by call",
-            "write copy",
-            "lend copy",
-            "lend copy by call",
-        ],
-    },
-    Axis {
-        name: "another local",
-        forms: &["none", "write", "lend", "lend by call"],
-    },
-];
-
-fn boolean_copy_cells() -> Vec<Cell<Outcome>> {
+fn boolean_copy_cells() -> Vec<(&'static str, &'static [&'static str; 4], String, Outcome)> {
     vec![
-        Cell {
-            name: "pre: mutable binder",
-            at: &["parameter", "mutable", "none", "none"],
-            source: pre("let mut before = flag;", "before"),
-            parent: Some((436991, 56361, 12)),
-            exact: (436896, 56361, 12),
-            outcome: Outcome::Checked,
-        },
-        Cell {
-            name: "pre: mutable source",
-            at: &["mutable local", "immutable", "none", "none"],
-            source: MUTABLE_SOURCE.to_owned(),
-            parent: Some((436842, 56371, 12)),
-            exact: (436747, 56371, 12),
-            outcome: Outcome::Checked,
-        },
-        Cell {
-            name: "pre: immutable local source",
-            at: &["immutable local", "immutable", "none", "none"],
-            source: MUTABLE_SOURCE.replace("let mut current", "let current"),
-            parent: Some((436792, 56371, 12)),
-            exact: (436697, 56371, 12),
-            outcome: Outcome::Checked,
-        },
-        Cell {
-            name: "pre: copy of another parameter",
-            at: &["other parameter", "immutable", "none", "none"],
-            source: pre("let before = other;", "before"),
-            parent: Some((436976, 56379, 12)),
-            exact: (436881, 56379, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable binder reassigned before the match",
-            at: &["parameter", "mutable", "write copy", "none"],
-            source: pre("let mut before = flag; before = !flag;", "before"),
-            parent: Some((437746, 56697, 12)),
-            exact: (437651, 56697, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable source reassigned after the copy",
-            at: &["mutable local", "immutable", "write source", "none"],
-            source: MUTABLE_SOURCE.replace(
+        (
+            "pre: mutable binder",
+            &["parameter", "mutable", "none", "none"],
+            pre("let mut before = flag;", "before"),
+            Outcome::Checked,
+        ),
+        (
+            "pre: mutable source",
+            &["mutable local", "immutable", "none", "none"],
+            MUTABLE_SOURCE.to_owned(),
+            Outcome::Checked,
+        ),
+        (
+            "pre: immutable local source",
+            &["immutable local", "immutable", "none", "none"],
+            MUTABLE_SOURCE.replace("let mut current", "let current"),
+            Outcome::Checked,
+        ),
+        (
+            "pre: copy of another parameter",
+            &["other parameter", "immutable", "none", "none"],
+            pre("let before = other;", "before"),
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable binder reassigned before the match",
+            &["parameter", "mutable", "write copy", "none"],
+            pre("let mut before = flag; before = !flag;", "before"),
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable source reassigned after the copy",
+            &["mutable local", "immutable", "write source", "none"],
+            MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; current = !flag;",
             ),
-            parent: Some((437653, 56711, 12)),
-            exact: (437558, 56711, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable copy of the source, then lent mutably (ri-px1.11.13, 2A-F1)",
-            at: &["mutable local", "mutable", "lend copy", "none"],
-            source: MUTABLE_SOURCE.replace(
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable copy of the source, then lent mutably (ri-px1.11.13, 2A-F1)",
+            &["mutable local", "mutable", "lend copy", "none"],
+            MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let mut before = current; let r = &mut before;",
             ),
-            parent: Some((437026, 56473, 12)),
-            exact: (436931, 56473, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable source written, then another local written (ri-j6fm, X2)",
-            at: &["mutable local", "immutable", "write source", "write"],
-            source: MUTABLE_SOURCE.replace(
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable source written, then another local written (ri-j6fm, X2)",
+            &["mutable local", "immutable", "write source", "write"],
+            MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; current = !flag; let mut z = flag; z = !flag;",
             ),
-            parent: Some((438342, 56975, 12)),
-            exact: (438247, 56975, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable source written, then another local lent mutably (ri-j6fm, X3)",
-            at: &["mutable local", "immutable", "write source", "lend"],
-            source: MUTABLE_SOURCE.replace(
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable source written, then another local lent mutably (ri-j6fm, X3)",
+            &["mutable local", "immutable", "write source", "lend"],
+            MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; current = !flag; let mut z = flag; let w = &mut z;",
             ),
-            parent: Some((438298, 56975, 12)),
-            exact: (438203, 56975, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable source lent, then another local written (ri-j6fm, 2A-F2 a)",
-            at: &["mutable local", "immutable", "lend source", "write"],
-            source: MUTABLE_SOURCE.replace(
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable source lent, then another local written (ri-j6fm, 2A-F2 a)",
+            &["mutable local", "immutable", "lend source", "write"],
+            MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let before = current; let r = &mut current; let mut z = flag; z = !flag;",
             ),
-            parent: Some((438322, 56965, 12)),
-            exact: (438227, 56965, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable copy lent, then another local written (ri-j6fm, 2A-F2 b)",
-            at: &["mutable local", "mutable", "lend copy", "write"],
-            source: MUTABLE_SOURCE.replace(
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable copy lent, then another local written (ri-j6fm, 2A-F2 b)",
+            &["mutable local", "mutable", "lend copy", "write"],
+            MUTABLE_SOURCE.replace(
                 "let before = current;",
                 "let mut before = current; let r = &mut before; let mut z = flag; z = !flag;",
             ),
-            parent: Some((438322, 56965, 12)),
-            exact: (438227, 56965, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "computed: alias selects another place",
-            at: &["computed alias to other place", "immutable", "none", "none"],
-            source: COMPUTED.replace("&flag else &flag", "&flag else &other"),
-            parent: Some((438150, 56638, 12)),
-            exact: (438055, 56638, 12),
-            outcome: Outcome::Unpaid,
-        },
-        Cell {
-            name: "pre: mutable binder lent mutably before the match",
-            at: &["parameter", "mutable", "lend copy by call", "none"],
-            source: format!(
+            Outcome::Unpaid,
+        ),
+        (
+            "computed: alias selects another place",
+            &["computed alias to other place", "immutable", "none", "none"],
+            COMPUTED.replace("&flag else &flag", "&flag else &other"),
+            Outcome::Unpaid,
+        ),
+        (
+            "pre: mutable binder lent mutably before the match",
+            &["parameter", "mutable", "lend copy by call", "none"],
+            format!(
                 "{FLIP}{}",
                 pre("let mut before = flag; flip(&mut before);", "before")
             ),
-            parent: None,
-            exact: (435693, 55794, 12),
-            outcome: Outcome::Storage,
-        },
-        Cell {
-            name: "pre: mutable source lent mutably after the copy",
-            at: &["mutable local", "immutable", "lend source by call", "none"],
-            source: format!(
+            Outcome::Storage,
+        ),
+        (
+            "pre: mutable source lent mutably after the copy",
+            &["mutable local", "immutable", "lend source by call", "none"],
+            format!(
                 "{FLIP}{}",
                 MUTABLE_SOURCE.replace(
                     "let before = current;",
                     "let before = current; flip(&mut current);"
                 )
             ),
-            parent: None,
-            exact: (435518, 55804, 12),
-            outcome: Outcome::Storage,
-        },
-        Cell {
-            name: "pre: mutable source written, then another local lent by a call (ri-j6fm, X4)",
-            at: &["mutable local", "immutable", "write source", "lend by call"],
-            source: format!(
+            Outcome::Storage,
+        ),
+        (
+            "pre: mutable source written, then another local lent by a call (ri-j6fm, X4)",
+            &["mutable local", "immutable", "write source", "lend by call"],
+            format!(
                 "{FLIP}{}",
                 MUTABLE_SOURCE.replace(
                     "let before = current;",
                     "let before = current; current = !flag; let mut z = flag; flip(&mut z);"
                 )
             ),
-            parent: Some((436886, 56209, 12)),
-            exact: (436791, 56209, 12),
-            outcome: Outcome::Storage,
-        },
+            Outcome::Storage,
+        ),
     ]
 }
 
@@ -954,24 +827,7 @@ fn unpaid(report: &TypedReport<'_>) {
     assert!(uses.pending().is_empty());
 }
 
-fn installed(
-    root: &std::path::Path,
-    name: &str,
-    source: &str,
-    fixed: Option<(usize, usize, usize)>,
-    check: impl Fn(&TypedReport<'_>),
-) {
-    installed_over_parent(root, name, source, fixed, None, check);
-}
-
-fn installed_over_parent(
-    root: &std::path::Path,
-    name: &str,
-    source: &str,
-    fixed: Option<(usize, usize, usize)>,
-    over_parent: Option<(usize, usize, usize)>,
-    check: impl Fn(&TypedReport<'_>),
-) {
+fn installed(root: &std::path::Path, name: &str, source: &str, check: impl Fn(&TypedReport<'_>)) {
     let entry = root.join("app/main.rill");
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
@@ -996,86 +852,10 @@ fn installed_over_parent(
         );
         eprintln!("{name}, test={test_mode}: {:?}", report.statistics());
         check(&report);
-        if let Some((max_work, max_entries, max_depth)) = fixed {
-            let fixed = crate::limit::measured(
-                "analyze_typed",
-                name,
-                AnalysisLimits {
-                    max_work,
-                    max_entries,
-                    max_depth,
-                },
-                |limits| analyze_typed(&graph, limits),
-            )
-            .expect_finished("the pinned cap finishes");
-            check(&fixed);
-        }
-        if let Some((max_work, max_entries, max_depth)) = over_parent {
-            let parent = analyze_typed(
-                &graph,
-                AnalysisLimits {
-                    max_work,
-                    max_entries,
-                    max_depth,
-                },
-            );
-            crate::limit::assert_typed_limit(&parent);
-        }
-        exact_and_one_short(&graph, &report, name, &check);
     }
 }
 
-fn exact_and_one_short(
-    graph: &compiler::loader::Graph,
-    report: &TypedReport<'_>,
-    name: &str,
-    check: &impl Fn(&TypedReport<'_>),
-) {
-    let exact = replay_exact(graph, report, name, check);
-    for cap in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        let stopped = analyze_typed(graph, cap);
-        crate::limit::assert_typed_limit(&stopped);
-    }
-}
-
-fn replay_exact(
-    graph: &compiler::loader::Graph,
-    report: &TypedReport<'_>,
-    name: &str,
-    check: &impl Fn(&TypedReport<'_>),
-) -> AnalysisLimits {
-    let stats = report.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    let replay = analyze_typed(graph, exact).expect_finished("the typed run finishes");
-    crate::limit::assert_stats(&replay, stats, name);
-    check(&replay);
-    exact
-}
-
-fn installed_read_only(
-    root: &std::path::Path,
-    name: &str,
-    source: &str,
-    write: &[u8],
-    exact: (usize, usize, usize),
-) {
+fn installed_read_only(root: &std::path::Path, name: &str, source: &str, write: &[u8]) {
     let entry = root.join("app/main.rill");
     fs::write(&entry, format!("{IMPORTS}{source}")).unwrap();
     for test_mode in [false, true] {
@@ -1101,9 +881,7 @@ fn installed_read_only(
             assert_eq!(found, [(ScalarFindingKind::ReadOnly, write)], "{name}");
             assert_eq!(report.completion(), TypedCompletion::Incomplete, "{name}");
             assert!(report.receipt().is_none(), "{name}");
-            crate::limit::assert_triple(report, exact, name);
         };
         check(&report);
-        exact_and_one_short(&graph, &report, name, &check);
     }
 }

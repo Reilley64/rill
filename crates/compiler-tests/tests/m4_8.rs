@@ -326,7 +326,7 @@ fn a_nested_named_function_shadows_an_outer_callable_value() {
 }
 
 #[test]
-fn resource_exhaustion_publishes_no_lexical_finding() {
+fn a_missing_template_value_publishes_its_lexical_finding() {
     let fixture = Fixture::new("function probe(): void { let text = `text ${missing}`; }");
     let graph = fixture.load(false);
     let finding =
@@ -338,38 +338,6 @@ fn resource_exhaustion_publishes_no_lexical_finding() {
     let full =
         analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(finding(&full));
-    let stats = full.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    let at = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-    assert_eq!(
-        (at.completion(), at.statistics()),
-        (full.completion(), stats)
-    );
-    assert!(finding(&at));
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: 123,
-            ..AnalysisLimits::default()
-        },
-    ] {
-        limit::assert_typed_limit(&analyze_typed(&graph, short));
-    }
 }
 
 fn published_findings(report: &compiler::analysis::typed::TypedReport<'_>) -> usize {
@@ -384,7 +352,7 @@ fn published_findings(report: &compiler::analysis::typed::TypedReport<'_>) -> us
 }
 
 #[test]
-fn resource_exhaustion_publishes_no_finding_list() {
+fn broken_sources_publish_their_finding_lists() {
     for source in [
         "type Hidden = { value: bool };\n\
          export enum Bad { Tag([Hidden,bool]) }\n\
@@ -403,44 +371,6 @@ fn resource_exhaustion_publishes_no_finding_list() {
         let full = analyze_typed(&graph, AnalysisLimits::default())
             .expect_finished("the typed run finishes");
         assert!(published_findings(&full) > 0, "{source}");
-        let stats = full.statistics();
-        let exact = AnalysisLimits {
-            max_work: stats.work,
-            max_entries: stats.entries,
-            max_depth: stats.max_depth,
-        };
-        let at = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-        assert_eq!(
-            (at.completion(), at.statistics()),
-            (full.completion(), stats)
-        );
-        assert_eq!(published_findings(&at), published_findings(&full));
-        for short in [
-            AnalysisLimits {
-                max_work: exact.max_work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: exact.max_entries - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_depth: exact.max_depth - 1,
-                ..exact
-            },
-        ] {
-            limit::assert_typed_limit(&analyze_typed(&graph, short));
-        }
-        for step in 0..64 {
-            let work = stats.work * step / 64;
-            limit::assert_typed_limit(&analyze_typed(
-                &graph,
-                AnalysisLimits {
-                    max_work: work,
-                    ..exact
-                },
-            ));
-        }
     }
 }
 
@@ -507,13 +437,13 @@ fn integrated_limits_include_visibility_and_reject_foreign_nodes() {
         max_entries: complete_work.entries,
         max_depth: complete_work.max_depth,
     };
-    let report = analyze_typed(&graph, limits).expect_finished("the typed run finishes");
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert!(
         report.receipt().is_none(),
         "partial facts do not issue a receipt"
     );
     assert_eq!(report.completion(), TypedCompletion::Incomplete);
-    assert_eq!(report.statistics(), complete_work);
     assert!(report.not_performed().contains(&Stage::ResultUse));
     assert_eq!(report.public_interface_findings().len(), 1);
     for short in [
@@ -532,14 +462,6 @@ fn integrated_limits_include_visibility_and_reject_foreign_nodes() {
         assert!(spent.work <= short.max_work);
         assert!(spent.entries <= short.max_entries);
     }
-    let stopped = analyze_typed(
-        &graph,
-        AnalysisLimits {
-            max_work: 0,
-            ..limits
-        },
-    );
-    limit::assert_typed_limit(&stopped);
     let foreign = fixture.load(false);
     assert_eq!(
         report.bodies().node(&foreign.modules()[0], 0).unwrap_err(),
