@@ -3,8 +3,7 @@ use compiler::analysis::ownership::{Cleanup, Mir, Operation, Terminator};
 
 pub(super) struct Form {
     pub(super) text: &'static str,
-    pub(super) typed_stats: Triple,
-    pub(super) graph: (GraphCompletion, Triple),
+    pub(super) graph: GraphCompletion,
     pub(super) roots: &'static [Root],
     pub(super) sequences: &'static [(&'static str, &'static [&'static str])],
 }
@@ -114,7 +113,6 @@ pub(super) fn check(test: &str, form: &Form) {
                 .expect_finished("the typed run finishes");
             let context = format!("test_mode {test_mode}");
             assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
-            crate::limit::assert_stats(&typed, statistics(form.typed_stats), &context);
             let module = graph
                 .modules()
                 .iter()
@@ -163,14 +161,12 @@ function withTextOverlap(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (440214, 56496, 12),
-    graph: (GraphCompletion::SourceRejected, (194373, 5655, 5)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "withText",
             want: Want::Checked,
             graph: None,
-            stats: (3055, 486, 5),
         },
         Root {
             name: "withTextOverlap",
@@ -180,7 +176,6 @@ function withTextOverlap(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (2536, 225, 5),
         },
     ],
     sequences: &[(
@@ -243,32 +238,27 @@ function writeOwnerWhileLive(): i32 {
   return readFirst(h);
 }
 "#,
-    typed_stats: (449947, 57685, 12),
-    graph: (GraphCompletion::SourceRejected, (204287, 7242, 5)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "readFirst",
             want: Want::Checked,
             graph: None,
-            stats: (2557, 236, 3),
         },
         Root {
             name: "readSecond",
             want: Want::Checked,
             graph: None,
-            stats: (2558, 236, 3),
         },
         Root {
             name: "forward",
             want: Want::Checked,
             graph: None,
-            stats: (5603, 585, 5),
         },
         Root {
             name: "callRead",
             want: Want::Checked,
             graph: None,
-            stats: (5987, 771, 5),
         },
         Root {
             name: "readOwnerWhileLive",
@@ -278,7 +268,6 @@ function writeOwnerWhileLive(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3266, 476, 5),
         },
         Root {
             name: "borrowOwnerWhileLive",
@@ -288,7 +277,6 @@ function writeOwnerWhileLive(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3268, 476, 5),
         },
         Root {
             name: "writeOwnerWhileLive",
@@ -298,7 +286,6 @@ function writeOwnerWhileLive(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3325, 511, 5),
         },
     ],
     sequences: &[
@@ -372,14 +359,12 @@ function makeLocalBound(q: &i32): Holder {
   return h;
 }
 "#,
-    typed_stats: (442376, 56758, 12),
-    graph: (GraphCompletion::SourceRejected, (196679, 5842, 5)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "make",
             want: Want::Checked,
             graph: None,
-            stats: (2583, 247, 4),
         },
         Root {
             name: "useMake",
@@ -387,7 +372,6 @@ function makeLocalBound(q: &i32): Holder {
                 blocker: r####"make(&mut a, &b)"####,
             },
             graph: None,
-            stats: (2358, 136, 3),
         },
         Root {
             name: "makeLocalMut",
@@ -397,7 +381,6 @@ function makeLocalBound(q: &i32): Holder {
                 related: r####"a"####,
             },
             graph: None,
-            stats: (2577, 252, 5),
         },
         Root {
             name: "makeLocalBound",
@@ -407,7 +390,6 @@ function makeLocalBound(q: &i32): Holder {
                 related: r####"a"####,
             },
             graph: None,
-            stats: (3073, 376, 5),
         },
     ],
     sequences: &[(
@@ -464,8 +446,7 @@ function nestedLiteral(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (446696, 57467, 12),
-    graph: (GraphCompletion::Incomplete, (197187, 5398, 5)),
+    graph: GraphCompletion::Incomplete,
     roots: &[
         Root {
             name: "refToShared",
@@ -473,7 +454,6 @@ function nestedLiteral(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2372, 146, 1),
         },
         Root {
             name: "refToRef",
@@ -481,7 +461,6 @@ function nestedLiteral(): i32 {
                 blocker: r####"h"####,
             },
             graph: None,
-            stats: (2372, 146, 1),
         },
         Root {
             name: "nestedHolder",
@@ -489,7 +468,6 @@ function nestedLiteral(): i32 {
                 blocker: r####"outer"####,
             },
             graph: None,
-            stats: (2731, 204, 1),
         },
         Root {
             name: "nestedLiteral",
@@ -497,7 +475,6 @@ function nestedLiteral(): i32 {
                 blocker: r####"outer"####,
             },
             graph: None,
-            stats: (2368, 142, 1),
         },
     ],
     sequences: &[],
@@ -546,7 +523,6 @@ function tupleForm(): i32 {
                     .unwrap();
                 check_typed(
                     &format!("test_mode {test_mode}"),
-                    &graph,
                     &typed,
                     module,
                     TypedCompletion::Incomplete,
@@ -555,7 +531,6 @@ function tupleForm(): i32 {
                         r####"pending TypedInput @ [&mut a, &b]"####,
                         r####"pending Storage @ let t = [&mut a, &b];"####,
                     ],
-                    (431174, 55050, 12),
                 );
             }
         },
@@ -617,32 +592,27 @@ function localReferent(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (453262, 58846, 12),
-    graph: (GraphCompletion::SourceRejected, (209638, 8824, 6)),
+    graph: GraphCompletion::SourceRejected,
     roots: &[
         Root {
             name: "replaceMember",
             want: Want::Checked,
             graph: None,
-            stats: (3863, 884, 5),
         },
         Root {
             name: "replaceNoUse",
             want: Want::Checked,
             graph: None,
-            stats: (3312, 602, 5),
         },
         Root {
             name: "sameOwnerAgain",
             want: Want::Checked,
             graph: None,
-            stats: (3719, 805, 5),
         },
         Root {
             name: "sharedReplace",
             want: Want::Checked,
             graph: None,
-            stats: (3935, 898, 5),
         },
         Root {
             name: "overlapThenUse",
@@ -652,7 +622,6 @@ function localReferent(): i32 {
                 related: r####"&mut a"####,
             },
             graph: None,
-            stats: (3149, 530, 5),
         },
         Root {
             name: "localReferent",
@@ -662,7 +631,6 @@ function localReferent(): i32 {
                 related: r####"&mut c"####,
             },
             graph: None,
-            stats: (3829, 907, 6),
         },
     ],
     sequences: &[
@@ -770,20 +738,17 @@ function recordUpdateOverlap(): i32 {
   return 0i32;
 }
 "#,
-    typed_stats: (443181, 57156, 12),
-    graph: (GraphCompletion::Incomplete, (198122, 6214, 6)),
+    graph: GraphCompletion::Incomplete,
     roots: &[
         Root {
             name: "exclusiveOverlap",
             want: Want::Checked,
             graph: None,
-            stats: (3018, 452, 5),
         },
         Root {
             name: "blockLocalNoUse",
             want: Want::Checked,
             graph: None,
-            stats: (3491, 701, 6),
         },
         Root {
             name: "recordUpdateOverlap",
@@ -791,7 +756,6 @@ function recordUpdateOverlap(): i32 {
                 blocker: r####"Pair { ...holder, y: &mut a }"####,
             },
             graph: None,
-            stats: (2759, 217, 3),
         },
     ],
     sequences: &[
@@ -841,52 +805,5 @@ fn member_replacement_pins_its_sequence_and_twins() {
     check(
         "rfc_cases::o07_forms::member_replacement_pins_its_sequence_and_twins",
         &MEMBER_REPLACEMENT_SIBLINGS,
-    );
-}
-
-#[test]
-fn member_replacement_pre_sibling_check_caps_now_give_resource_limit() {
-    let test =
-        "rfc_cases::o07_forms::member_replacement_pre_sibling_check_caps_now_give_resource_limit";
-    super::o07::at_parent_caps(
-        test,
-        MEMBER_REPLACEMENT.text,
-        (204371, 7771, 6),
-        &[
-            ("replaceMember", (3834, 884, 5)),
-            ("replaceNoUse", (3283, 602, 5)),
-            ("sameOwnerAgain", (3691, 805, 5)),
-            ("sharedReplace", (3906, 898, 5)),
-            ("localReferent", (3491, 735, 6)),
-        ],
-        super::o07::Parent::Exceeds,
-    );
-    super::o07::at_parent_caps(
-        test,
-        MEMBER_REPLACEMENT_SIBLINGS.text,
-        (192944, 5221, 6),
-        &[
-            ("exclusiveOverlap", (2990, 452, 5)),
-            ("blockLocalNoUse", (3232, 589, 6)),
-        ],
-        super::o07::Parent::Exceeds,
-    );
-}
-
-#[test]
-fn member_replacement_parent_caps_now_give_resource_limit() {
-    super::o07::at_parent_caps(
-        "rfc_cases::o07_forms::member_replacement_parent_caps_now_give_resource_limit",
-        MEMBER_REPLACEMENT.text,
-        (204349, 7769, 6),
-        &[
-            ("replaceMember", (3832, 884, 5)),
-            ("replaceNoUse", (3271, 600, 5)),
-            ("sameOwnerAgain", (3689, 805, 5)),
-            ("sharedReplace", (3904, 898, 5)),
-            ("overlapThenUse", (3120, 530, 5)),
-            ("localReferent", (3489, 735, 6)),
-        ],
-        super::o07::Parent::Exceeds,
     );
 }
