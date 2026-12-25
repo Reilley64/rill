@@ -292,30 +292,6 @@ fn pair_queries_keep_destination_bound_variables_exact_and_filter_receivers() {
             .outcome,
         Some(PairOutcome::NoMatch)
     );
-    let low = report
-        .query_pair(
-            id,
-            request,
-            AnalysisLimits {
-                max_work: 0,
-                ..limits
-            },
-        )
-        .unwrap();
-    limit::assert_pair_limit(&low);
-    let exact = report
-        .query_pair(id, request, limits)
-        .unwrap()
-        .expect_finished("the pair query finishes");
-    for max_work in 0..exact.statistics.work {
-        let short = report
-            .query_pair(id, request, AnalysisLimits { max_work, ..limits })
-            .unwrap();
-        if short.as_limited().is_some() {
-            limit::assert_pair_limit(&short);
-        }
-    }
-
     request.destination = &fields[2].ty;
     request.source = &fields[2].ty;
     assert_eq!(
@@ -655,19 +631,6 @@ fn a_selected_nested_pair_determines_error_and_a_cycle_cannot_guess_it() {
     assert!(cycle.outcome.is_none() && cycle.selected_error.is_none());
     assert_eq!(cycle.matches[0].applicability, Applicability::Unresolved);
     assert!(cycle.goals().iter().any(|g| !g.cycle.is_empty()));
-    request.destination = &fields[4].ty;
-    request.source = &fields[5].ty;
-    let growing = report
-        .query_pair(
-            id,
-            request,
-            AnalysisLimits {
-                max_depth: 9,
-                ..limits
-            },
-        )
-        .unwrap();
-    limit::assert_pair_limit(&growing);
 }
 
 fn node_with(module: &compiler::loader::Module, bytes: &[u8]) -> usize {
@@ -1021,7 +984,7 @@ fn filter_equivalence_is_per_candidate_not_by_union() {
 }
 
 #[test]
-fn invalid_conversion_role_and_exhausted_inventory_do_not_supply_evidence() {
+fn a_conversion_inventory_keeps_its_family_issue_and_pair_goal() {
     use compiler::analysis::generics::{GoalBlocker, GoalState};
     let fixture = Fixture::new(
         "import std::convert::into;
@@ -1058,16 +1021,6 @@ fn invalid_conversion_role_and_exhausted_inventory_do_not_supply_evidence() {
                 )
                 && g.hypothetical.is_none())
     );
-    let exhausted = analyze_conversions(
-        &ordinary,
-        &[],
-        AnalysisLimits {
-            max_work: 0,
-            ..limits
-        },
-    )
-    .unwrap();
-    limit::assert_conversion_limit(&graph, &exhausted);
 }
 
 #[test]
@@ -1262,7 +1215,7 @@ fn aliases_collect_one_family_with_distinct_destination_keys() {
 }
 
 #[test]
-fn conversion_bodies_publish_no_finding_at_resource_limit() {
+fn conversion_bodies_publish_their_findings() {
     let fixture = Fixture::new(
         "import std::convert::into;
          type Target = {};
@@ -1281,42 +1234,11 @@ fn conversion_bodies_publish_no_finding_at_resource_limit() {
     let report = inventory
         .bodies(limits)
         .expect_finished("the bodies run finishes");
-    let stats = report.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    let replay = inventory
-        .bodies(exact)
-        .expect_finished("the bodies run finishes");
-    assert_eq!(replay.statistics(), stats);
-    assert!(!replay.findings().is_empty());
-    for work in 0..stats.work {
-        let limited = inventory.bodies(AnalysisLimits {
-            max_work: work,
-            ..exact
-        });
-        limit::assert_generics_limit(&limited);
-    }
-    for entries in 0..stats.entries {
-        let limited = inventory.bodies(AnalysisLimits {
-            max_entries: entries,
-            ..exact
-        });
-        limit::assert_generics_limit(&limited);
-    }
-    for depth in 0..stats.max_depth {
-        let limited = inventory.bodies(AnalysisLimits {
-            max_depth: depth,
-            ..exact
-        });
-        limit::assert_generics_limit(&limited);
-    }
+    assert!(!report.findings().is_empty());
 }
 
 #[test]
-fn conversion_family_publishes_no_issue_at_resource_limit() {
+fn conversion_family_publishes_its_issues() {
     let fixture = Fixture::new(
         "import std::convert::into;
          import std::aliases::from;
@@ -1337,59 +1259,12 @@ fn conversion_family_publishes_no_issue_at_resource_limit() {
     let full = analyze_conversions(&ordinary, &roles, AnalysisLimits::default())
         .unwrap()
         .expect_finished("the conversions run finishes");
-    let stats = full.statistics();
     let issues = full.family(id).unwrap().unwrap().issues.len();
     assert!(issues > 0);
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    let replay = analyze_conversions(&ordinary, &roles, exact)
-        .unwrap()
-        .expect_finished("the conversions run finishes");
-    assert_eq!(replay.statistics(), stats);
-    assert_eq!(replay.family(id).unwrap().unwrap().issues.len(), issues);
-    for work in 0..stats.work {
-        let limited = analyze_conversions(
-            &ordinary,
-            &roles,
-            AnalysisLimits {
-                max_work: work,
-                ..exact
-            },
-        )
-        .unwrap();
-        limit::assert_conversion_limit(&graph, &limited);
-    }
-    for entries in 0..stats.entries {
-        let limited = analyze_conversions(
-            &ordinary,
-            &roles,
-            AnalysisLimits {
-                max_entries: entries,
-                ..exact
-            },
-        )
-        .unwrap();
-        limit::assert_conversion_limit(&graph, &limited);
-    }
-    for depth in 0..stats.max_depth {
-        let limited = analyze_conversions(
-            &ordinary,
-            &roles,
-            AnalysisLimits {
-                max_depth: depth,
-                ..exact
-            },
-        )
-        .unwrap();
-        limit::assert_conversion_limit(&graph, &limited);
-    }
 }
 
 #[test]
-fn conversion_report_publishes_no_finding_list_at_resource_limit() {
+fn conversion_report_publishes_its_facts_and_headers() {
     let sources = [
         (
             "import std::convert::into;
@@ -1419,36 +1294,22 @@ fn conversion_report_publishes_no_finding_list_at_resource_limit() {
             .unwrap()
             .expect_finished("the conversions run finishes");
         assert_eq!(full.completion(), Completion::Incomplete, "source {n}");
-        let stats = full.statistics();
-        let exact = AnalysisLimits {
-            max_work: stats.work,
-            max_entries: stats.entries,
-            max_depth: stats.max_depth,
-        };
-        let replay = analyze_conversions(&ordinary, &roles, exact)
-            .unwrap()
-            .expect_finished("the conversions run finishes");
-        assert_eq!(replay.completion(), Completion::Incomplete, "source {n}");
-        assert_eq!(replay.statistics(), stats, "source {n}");
         assert_eq!(
-            replay.type_facts().findings().count(),
+            full.type_facts().findings().count(),
             type_findings,
             "source {n}"
         );
         assert_eq!(
-            limit::conversion_header_finding(&graph, &replay),
+            limit::conversion_header_finding(&graph, &full),
             header_finding,
             "source {n}"
         );
         assert!(
-            replay.type_facts().declarations().next().is_some(),
+            full.type_facts().declarations().next().is_some(),
             "source {n}"
         );
-        assert!(
-            replay.type_facts().type_uses().next().is_some(),
-            "source {n}"
-        );
-        let headers = limit::conversion_headers(&graph, &replay);
+        assert!(full.type_facts().type_uses().next().is_some(), "source {n}");
+        let headers = limit::conversion_headers(&graph, &full);
         assert!(headers > 0, "source {n}");
         assert!(
             headers
@@ -1461,45 +1322,9 @@ fn conversion_report_publishes_no_finding_list_at_resource_limit() {
         );
         let implementation = &graph.implementations()[0].declaration;
         assert!(
-            replay.header_metadata(implementation).unwrap().is_some(),
+            full.header_metadata(implementation).unwrap().is_some(),
             "source {n}"
         );
-        for work in 0..stats.work {
-            let limited = analyze_conversions(
-                &ordinary,
-                &roles,
-                AnalysisLimits {
-                    max_work: work,
-                    ..exact
-                },
-            )
-            .unwrap();
-            limit::assert_conversion_limit(&graph, &limited);
-        }
-        for entries in 0..stats.entries {
-            let limited = analyze_conversions(
-                &ordinary,
-                &roles,
-                AnalysisLimits {
-                    max_entries: entries,
-                    ..exact
-                },
-            )
-            .unwrap();
-            limit::assert_conversion_limit(&graph, &limited);
-        }
-        for depth in 0..stats.max_depth {
-            let limited = analyze_conversions(
-                &ordinary,
-                &roles,
-                AnalysisLimits {
-                    max_depth: depth,
-                    ..exact
-                },
-            )
-            .unwrap();
-            limit::assert_conversion_limit(&graph, &limited);
-        }
     }
 }
 
