@@ -2425,16 +2425,16 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn text_element_disposal(&self, element: &TextElementDisposal<'g>) -> String {
         format!(
             "{{ implementation={} bridge={} }}",
-            self.decl(&element.implementation),
-            self.decl(&element.bridge)
+            self.decl(element.implementation),
+            self.decl(element.bridge)
         )
     }
 
     fn option_text_disposal(&self, element: &OptionTextDisposal<'g>) -> String {
         format!(
             "{{ some={} none={} payload={} }}",
-            self.decl(&element.some),
-            self.decl(&element.none),
+            self.decl(element.some),
+            self.decl(element.none),
             self.text_element_disposal(&element.payload)
         )
     }
@@ -2442,7 +2442,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     fn record_text_disposal(&self, element: &RecordTextDisposal<'g>) -> String {
         format!(
             "{{ record={} field={} }}",
-            self.decl(&element.record),
+            self.decl(element.record),
             self.text_element_disposal(&element.field)
         )
     }
