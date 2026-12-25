@@ -1616,7 +1616,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                 }
                 let state_names: Vec<String> = waiting
                     .iter()
-                    .map(|wait| self.join_wait_fields(wait).join(" "))
+                    .map(|wait| self.compact_state_name(wait))
                     .collect();
                 self.join_entries(entries, &state_names, indent + 2);
                 for wait in waiting {
@@ -2865,6 +2865,65 @@ impl<'g, 'a> Printer<'g, 'a> {
             }
         }
         fields
+    }
+
+    fn compact_state_name(&mut self, wait: &JoinWait<'g>) -> String {
+        let JoinWait {
+            delivery,
+            deferred,
+            children,
+            stop_requested,
+            initialized_results,
+            retained_backings,
+            environment_backings,
+            exclusive_backings,
+            retained_results,
+            successors: _,
+        } = wait;
+        let mut parts = Vec::new();
+        if delivery.enabled || delivery.pending {
+            let mut flags = Vec::new();
+            if delivery.enabled {
+                flags.push("enabled");
+            }
+            if delivery.pending {
+                flags.push("pending");
+            }
+            parts.push(flags.join(" "));
+        }
+        if *deferred {
+            parts.push("deferred".to_string());
+        }
+        let child_states: Vec<String> = children.iter().map(|c| format!("{c:?}")).collect();
+        if child_states.iter().any(|s| s != "Entry") {
+            parts.push(child_states.join(", "));
+        }
+        for (i, &stop) in stop_requested.iter().enumerate() {
+            if stop {
+                parts.push(format!("stop {i}"));
+            }
+        }
+        for (i, &init) in initialized_results.iter().enumerate() {
+            if init {
+                parts.push(format!("result {i}"));
+            }
+        }
+        for (name, list) in [
+            ("rb", retained_backings),
+            ("eb", environment_backings),
+            ("xb", exclusive_backings),
+            ("rr", retained_results),
+        ] {
+            if list.iter().any(Option::is_some) {
+                let places: Vec<String> = list.iter().map(|p| self.option_place(p)).collect();
+                parts.push(format!("{name}=[{}]", places.join(",")));
+            }
+        }
+        if parts.is_empty() {
+            "[]".to_string()
+        } else {
+            format!("[{}]", parts.join(" | "))
+        }
     }
 
     fn join_wait(&mut self, wait: &JoinWait<'g>, names: &[String], indent: usize) {
