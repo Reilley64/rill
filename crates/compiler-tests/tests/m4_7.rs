@@ -631,6 +631,12 @@ fn a_selected_nested_pair_determines_error_and_a_cycle_cannot_guess_it() {
     assert!(cycle.outcome.is_none() && cycle.selected_error.is_none());
     assert_eq!(cycle.matches[0].applicability, Applicability::Unresolved);
     assert!(cycle.goals().iter().any(|g| !g.cycle.is_empty()));
+    request.destination = &fields[4].ty;
+    request.source = &fields[5].ty;
+    let growing = report
+        .query_pair(id, request, AnalysisLimits::default())
+        .unwrap();
+    limit::assert_pair_limit(&growing);
 }
 
 fn node_with(module: &compiler::loader::Module, bytes: &[u8]) -> usize {
