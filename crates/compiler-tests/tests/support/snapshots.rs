@@ -5,6 +5,25 @@ pub(crate) const BLESS_COMMAND: &str = "RILL_BLESS_MIR=1 mise run test:m5 -- mir
 const DIFF_CAP: usize = 240;
 const DIFF_CELLS: u64 = 16_000_000;
 
+pub(crate) fn bless_decision(
+    bless: Option<&std::ffi::OsStr>,
+    ci: Option<&std::ffi::OsStr>,
+) -> Result<bool, String> {
+    let Some(value) = bless else {
+        return Ok(false);
+    };
+    if ci.is_some() {
+        return Err("RILL_BLESS_MIR is set while CI is set; bless outside CI".to_string());
+    }
+    if value != std::ffi::OsStr::new("1") {
+        return Err(format!(
+            "RILL_BLESS_MIR must be 1 to bless, not {:?}",
+            value.to_string_lossy()
+        ));
+    }
+    Ok(true)
+}
+
 pub(crate) fn unified_diff(old_label: &str, new_label: &str, old: &str, new: &str) -> String {
     let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
     let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
@@ -543,6 +562,22 @@ fn bless_joins_when_the_modes_agree() {
         "bless left the split file"
     );
     assert_eq!(fs::read_to_string(dir.join("prog.mir")).unwrap(), "same\n");
+}
+
+#[test]
+fn bless_decision_takes_only_the_value_one_and_never_under_ci() {
+    use std::ffi::OsStr;
+    let one = Some(OsStr::new("1"));
+    assert_eq!(bless_decision(None, None), Ok(false));
+    assert_eq!(bless_decision(one, None), Ok(true));
+    assert_eq!(bless_decision(None, Some(OsStr::new("true"))), Ok(false));
+    assert!(bless_decision(one, Some(OsStr::new("true"))).is_err());
+    for value in ["", "0", "true", "yes"] {
+        assert!(
+            bless_decision(Some(OsStr::new(value)), None).is_err(),
+            "{value:?} blessed"
+        );
+    }
 }
 
 #[test]

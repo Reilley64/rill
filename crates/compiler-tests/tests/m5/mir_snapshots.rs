@@ -10,7 +10,11 @@ fn emitted_mir_matches_snapshot_files() {
         "mir_snapshots::emitted_mir_matches_snapshot_files",
         |request| {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5/legacy-caps");
-            let bless = std::env::var_os(BLESS).is_some();
+            let bless = snapshots::bless_decision(
+                std::env::var_os(BLESS).as_deref(),
+                std::env::var_os("CI").as_deref(),
+            )
+            .unwrap_or_else(|error| panic!("{error}"));
             let mut fixtures: Vec<String> = fs::read_dir(&dir)
                 .unwrap()
                 .map(|entry| entry.unwrap().file_name().into_string().unwrap())
