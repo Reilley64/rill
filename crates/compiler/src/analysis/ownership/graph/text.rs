@@ -22,8 +22,8 @@ pub fn print_root(
 const TOKEN: char = '\u{1}';
 const CUT: usize = 120;
 
-#[derive(PartialEq, Eq, PartialOrd, Ord, Clone)]
-struct Identity(u8, String, usize);
+#[derive(PartialEq, Eq, Clone)]
+struct Identity(ModuleKey, usize);
 
 struct TextToken {
     identity: Option<Identity>,
@@ -206,14 +206,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             self.module_tag(site.module),
             self.token_source(module, site.span)
         );
-        let identity = Identity(
-            match site.module.origin {
-                Origin::Application => 0,
-                Origin::Standard => 1,
-            },
-            site.module.path.clone(),
-            site.node,
-        );
+        let identity = Identity(site.module.clone(), site.node);
         let sort = (site.span.start(), site.node);
         self.token(Some(identity), sort, base, String::new())
     }
@@ -370,14 +363,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         if let Some(projection) = projection {
             suffix = self.projection(projection);
         }
-        let identity = Identity(
-            match module.key.origin {
-                Origin::Application => 0,
-                Origin::Standard => 1,
-            },
-            module.key.path.clone(),
-            node,
-        );
+        let identity = Identity(module.key.clone(), node);
         let sort = (module.syntax.nodes[node].span.start(), node);
         self.token(Some(identity), sort, base, suffix)
     }
