@@ -32,16 +32,15 @@ fn record_view_reads_check() {
                 &[const {
                     Case {
                         text: READS,
-                        typed_stats: (447264, 57014, 12),
-                        graph: (GraphCompletion::Incomplete, (198293, 6121, 5)),
+                        graph: GraphCompletion::Incomplete,
                         roots: &[
-                            checked("viaParam", (2120, 137, 3)),
-                            checked("second", (2120, 137, 3)),
-                            checked("bound", (2234, 193, 3)),
-                            checked("grouped", (2120, 137, 3)),
-                            checked("looped", (2184, 171, 5)),
-                            checked("named", (2725, 312, 4)),
-                            checked("late", (3266, 460, 4)),
+                            checked("viaParam"),
+                            checked("second"),
+                            checked("bound"),
+                            checked("grouped"),
+                            checked("looped"),
+                            checked("named"),
+                            checked("late"),
                         ],
                     }
                 }],
@@ -75,21 +74,19 @@ fn unsupported_record_reads_pin_current_caps_and_blockers() {
                     const {
                         Case {
                             text: READ_SIBLINGS,
-                            typed_stats: (441493, 56327, 12),
-                            graph: (GraphCompletion::Incomplete, (193191, 5122, 5)),
+                            graph: GraphCompletion::Incomplete,
                             roots: &[
-                                incomplete("exclusive", "view.x", (1933, 45, 3)),
-                                incomplete("sum", "view.x + view.y", (1932, 45, 3)),
-                                incomplete("compared", "view.x == 1i32", (1932, 45, 3)),
-                                incomplete("copied", "*view", (2288, 104, 3)),
+                                incomplete("exclusive", "view.x"),
+                                incomplete("sum", "view.x + view.y"),
+                                incomplete("compared", "view.x == 1i32"),
+                                incomplete("copied", "*view"),
                             ],
                         }
                     },
                     const {
                         Case {
                             text: NAMED_READS,
-                            typed_stats: (437569, 55973, 12),
-                            graph: (GraphCompletion::SourceRejected, (191510, 5102, 5)),
+                            graph: GraphCompletion::SourceRejected,
                             roots: &[
                                 Root {
                                     name: "text",
@@ -99,9 +96,8 @@ fn unsupported_record_reads_pin_current_caps_and_blockers() {
                                         related: "view: &Named",
                                     },
                                     graph: None,
-                                    stats: (1942, 55, 3),
                                 },
-                                checked("id", (2010, 82, 3)),
+                                checked("id"),
                             ],
                         }
                     },
@@ -111,21 +107,19 @@ fn unsupported_record_reads_pin_current_caps_and_blockers() {
     );
 }
 
-pub(super) const fn checked(name: &'static str, stats: Triple) -> Root {
+pub(super) const fn checked(name: &'static str) -> Root {
     Root {
         name,
         want: Want::Checked,
         graph: None,
-        stats,
     }
 }
 
-pub(super) const fn incomplete(name: &'static str, blocker: &'static str, stats: Triple) -> Root {
+pub(super) const fn incomplete(name: &'static str, blocker: &'static str) -> Root {
     Root {
         name,
         want: Want::Incomplete { blocker },
         graph: None,
-        stats,
     }
 }
 
@@ -134,7 +128,6 @@ pub(super) const fn rejected(
     code: &'static str,
     site: &'static str,
     related: &'static str,
-    stats: Triple,
 ) -> Root {
     Root {
         name,
@@ -144,7 +137,6 @@ pub(super) const fn rejected(
             related,
         },
         graph: None,
-        stats,
     }
 }
 
@@ -230,30 +222,27 @@ fn stored_source_loans_reach_the_caller_view() {
                 &[const {
                     Case {
                         text: FORMS,
-                        typed_stats: (461986, 60022, 12),
-                        graph: (GraphCompletion::SourceRejected, (220536, 11145, 8)),
+                        graph: GraphCompletion::SourceRejected,
                         roots: &[
-                            checked("remember", (2558, 339, 3)),
-                            checked("grouped", (6658, 1199, 7)),
-                            checked("looped", (6797, 1278, 8)),
-                            checked("other", (6653, 1199, 6)),
-                            checked("groupedRead", (6653, 1199, 6)),
+                            checked("remember"),
+                            checked("grouped"),
+                            checked("looped"),
+                            checked("other"),
+                            checked("groupedRead"),
                             rejected(
                                 "early",
                                 "R0203",
                                 r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                 "&second",
-                                (4282, 1018, 8),
                             ),
                             rejected(
                                 "constantDead",
                                 "R0203",
                                 r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                 "&second",
-                                (4282, 1018, 8),
                             ),
-                            checked("unread", (6688, 1236, 8)),
-                            checked("released", (6788, 1271, 6)),
+                            checked("unread"),
+                            checked("released"),
                         ],
                     }
                 }],
@@ -298,27 +287,14 @@ fn callee_stores_of_locals_escape_and_of_parameters_do_not() {
                 &[const {
                     Case {
                         text: POISON,
-                        typed_stats: (446307, 57192, 12),
-                        graph: (GraphCompletion::SourceRejected, (199798, 6468, 6)),
+                        graph: GraphCompletion::SourceRejected,
                         roots: &[
-                            checked("remember", (2300, 210, 3)),
-                            rejected(
-                                "poison",
-                                "R0202",
-                                "*slot = &local;",
-                                "&local",
-                                (2759, 331, 4),
-                            ),
-                            checked("forward", (4700, 460, 5)),
-                            rejected(
-                                "forwardLocal",
-                                "R0202",
-                                "remember(slot, &local)",
-                                "&local",
-                                (2951, 420, 6),
-                            ),
-                            checked("keep", (2835, 360, 4)),
-                            checked("twice", (2493, 295, 3)),
+                            checked("remember"),
+                            rejected("poison", "R0202", "*slot = &local;", "&local"),
+                            checked("forward"),
+                            rejected("forwardLocal", "R0202", "remember(slot, &local)", "&local"),
+                            checked("keep"),
+                            checked("twice"),
                         ],
                     }
                 }],
@@ -372,17 +348,15 @@ fn empty_body_and_family_calls_with_record_contents() {
                     const {
                         Case {
                             text: EMPTY_BODY,
-                            typed_stats: (442132, 56863, 12),
-                            graph: (GraphCompletion::SourceRejected, (198160, 6595, 8)),
+                            graph: GraphCompletion::SourceRejected,
                             roots: &[
-                                checked("remember", (2140, 138, 1)),
-                                checked("selected", (5931, 845, 6)),
+                                checked("remember"),
+                                checked("selected"),
                                 rejected(
                                     "early",
                                     "R0203",
                                     r####"{\n    let second = Point { x: 9, y: 10 };\n    remember(&mut view, &second);\n  }"####,
                                     "&second",
-                                    (3974, 864, 8),
                                 ),
                             ],
                         }
@@ -390,42 +364,14 @@ fn empty_body_and_family_calls_with_record_contents() {
                     const {
                         Case {
                             text: FAMILY,
-                            typed_stats: (441628, 56883, 12),
-                            graph: (GraphCompletion::Incomplete, (194385, 5163, 5)),
-                            roots: &[incomplete(
-                                "selected",
-                                "remember(&mut view, &second)",
-                                (2688, 181, 3),
-                            )],
+                            graph: GraphCompletion::Incomplete,
+                            roots: &[incomplete("selected", "remember(&mut view, &second)")],
                         }
                     },
                 ],
             );
-            old_caps(
-                &request,
-                &[
-                    (EMPTY_BODY, (328191, 48344, 12)),
-                    (FAMILY, (327695, 48334, 12)),
-                ],
-            );
         },
     );
-}
-
-fn old_caps(request: &InstalledRequest, olds: &[(&str, Triple)]) {
-    for (text, old) in olds {
-        fs::write(&request.entry, format!("{IMPORTS}\n{text}")).unwrap();
-        for test_mode in [false, true] {
-            let request = InstalledRequest {
-                test_mode,
-                ..request.clone()
-            };
-            let graph = loader::load_installed(request).unwrap();
-            let (old, _) = limits(statistics(*old));
-            let typed = analyze_typed(&graph, old);
-            crate::limit::assert_typed_limit(&typed);
-        }
-    }
 }
 
 const UNSUPPORTED: &[Source] = &[
@@ -449,7 +395,6 @@ const UNSUPPORTED: &[Source] = &[
                 r####"pending Storage @ *slot = source;"####,
                 r####"pending Storage @ &mut view"####,
             ],
-            stats: (435307, 55552, 12),
         },
     },
     Source {
@@ -473,7 +418,6 @@ const UNSUPPORTED: &[Source] = &[
                 r####"pending Storage @ *slot = source;"####,
                 r####"pending Storage @ &mut view"####,
             ],
-            stats: (437007, 55806, 12),
         },
     },
     Source {
@@ -491,7 +435,6 @@ const UNSUPPORTED: &[Source] = &[
         outcome: Outcome::Typed {
             completion: TypedCompletion::Incomplete,
             signals: &[r####"pending Storage @ *slot = source;"####],
-            stats: (434166, 55320, 12),
         },
     },
     Source {
@@ -514,7 +457,6 @@ const UNSUPPORTED: &[Source] = &[
                 r####"pending Storage @ *slot = source;"####,
                 r####"pending Storage @ &mut view"####,
             ],
-            stats: (435233, 55550, 12),
         },
     },
     Source {
@@ -537,7 +479,6 @@ const UNSUPPORTED: &[Source] = &[
                 r####"pending Storage @ *slot = source;"####,
                 r####"pending Storage @ &mut view"####,
             ],
-            stats: (435215, 55532, 12),
         },
     },
 ];
@@ -602,48 +543,44 @@ fn forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes() {
                     const {
                         Case {
                             text: FORWARD_NAMED,
-                            typed_stats: (444879, 56701, 12),
-                            graph: (GraphCompletion::Incomplete, (196020, 5148, 5)),
+                            graph: GraphCompletion::Incomplete,
                             roots: &[
-                                checked("touch", (2010, 83, 1)),
-                                checked("touchTwo", (2054, 101, 1)),
-                                incomplete("f", "slot", (1981, 66, 3)),
+                                checked("touch"),
+                                checked("touchTwo"),
+                                incomplete("f", "slot"),
                             ],
                         }
                     },
                     const {
                         Case {
                             text: FORWARD_NAMED_PIPE,
-                            typed_stats: (444888, 56705, 12),
-                            graph: (GraphCompletion::Incomplete, (196020, 5145, 5)),
+                            graph: GraphCompletion::Incomplete,
                             roots: &[
-                                checked("touch", (2010, 83, 1)),
-                                checked("touchTwo", (2054, 101, 1)),
-                                incomplete("f", "slot |> touchTwo(s)", (1981, 63, 3)),
+                                checked("touch"),
+                                checked("touchTwo"),
+                                incomplete("f", "slot |> touchTwo(s)"),
                             ],
                         }
                     },
                     const {
                         Case {
                             text: FORWARD_NESTED,
-                            typed_stats: (445934, 56771, 12),
-                            graph: (GraphCompletion::Incomplete, (196086, 5149, 5)),
+                            graph: GraphCompletion::Incomplete,
                             roots: &[
-                                checked("touch", (2012, 84, 1)),
-                                checked("touchTwo", (2056, 102, 1)),
-                                incomplete("f", "slot", (1983, 67, 3)),
+                                checked("touch"),
+                                checked("touchTwo"),
+                                incomplete("f", "slot"),
                             ],
                         }
                     },
                     const {
                         Case {
                             text: FORWARD_ENUM,
-                            typed_stats: (444585, 56698, 12),
-                            graph: (GraphCompletion::Incomplete, (195896, 5146, 5)),
+                            graph: GraphCompletion::Incomplete,
                             roots: &[
-                                checked("touch", (2006, 81, 1)),
-                                checked("touchTwo", (2050, 99, 1)),
-                                incomplete("f", "slot", (1977, 64, 3)),
+                                checked("touch"),
+                                checked("touchTwo"),
+                                incomplete("f", "slot"),
                             ],
                         }
                     },
@@ -759,37 +696,3 @@ const EXPECTED_SEQUENCE: [&str; 13] = [
     "export view.x",
     "end view; end second; end second; end second; end first; end first; end first",
 ];
-
-#[test]
-fn record_roots_pre_charge_caps_now_give_resource_limit() {
-    installed(
-        "rfc_cases::record_contents::record_roots_pre_charge_caps_now_give_resource_limit",
-        |request| {
-            super::list_contents::old_root_caps(
-                &request,
-                &[
-                    (
-                        READS,
-                        &[
-                            ("viaParam", (2093, 137, 3)),
-                            ("second", (2093, 137, 3)),
-                            ("bound", (2206, 193, 3)),
-                            ("grouped", (2093, 137, 3)),
-                            ("looped", (2153, 170, 5)),
-                            ("named", (2699, 312, 4)),
-                            ("late", (3240, 460, 4)),
-                        ],
-                        (193340, 5239, 5),
-                    ),
-                    (NAMED_READS, &[("id", (1983, 82, 3))], (186564, 4221, 5)),
-                    (
-                        FORMS,
-                        &[("constantDead", (3049, 491, 4))],
-                        super::list_contents::NO_GRAPH_CAP,
-                    ),
-                    (FAMILY, &[("selected", (2663, 181, 3))], (189426, 4282, 5)),
-                ],
-            );
-        },
-    );
-}

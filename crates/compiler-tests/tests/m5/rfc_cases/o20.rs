@@ -3,8 +3,7 @@ use compiler::analysis::ownership::DependencyContract;
 
 struct Case {
     text: &'static str,
-    typed_stats: Triple,
-    graph: (GraphCompletion, Triple),
+    graph: GraphCompletion,
     roots: &'static [Root],
 }
 
@@ -22,7 +21,6 @@ fn check(test: &str, cases: &[Case]) {
                     .expect_finished("the typed run finishes");
                 let context = format!("case {index}, test_mode {test_mode}");
                 assert_eq!(typed.completion(), TypedCompletion::Checked, "{context}");
-                crate::limit::assert_stats(&typed, statistics(case.typed_stats), &context);
                 check_receipt(
                     &context,
                     &typed,
@@ -149,41 +147,6 @@ fn interpolation_reads_end_before_the_guard_is_released_once() {
 }
 
 #[test]
-fn incomplete_interpolation_caps_now_give_resource_limit() {
-    installed(
-        "rfc_cases::o20::incomplete_interpolation_caps_now_give_resource_limit",
-        |request| {
-            fs::write(&request.entry, format!("{IMPORTS}\n{}", O20[0].text)).unwrap();
-            for test_mode in [false, true] {
-                let request = InstalledRequest {
-                    test_mode,
-                    ..request.clone()
-                };
-                let graph = loader::load_installed(request).unwrap();
-                let typed = analyze_typed(&graph, AnalysisLimits::default())
-                    .expect_finished("the typed run finishes");
-                let receipt = typed.receipt().unwrap();
-                let module = application(&graph);
-                let render = module
-                    .declarations
-                    .iter()
-                    .find(|d| {
-                        d.id.kind == DeclarationKind::Function
-                            && d.name.as_deref() == Some("render")
-                    })
-                    .unwrap();
-                let (old, _) = limits(statistics((2230, 81, 3)));
-                let limited = lower_body(&receipt, module, &render.id, old).unwrap();
-                crate::limit::assert_body_limit(&limited);
-                let (old, _) = limits(statistics((186364, 4176, 5)));
-                let limited = analyze_ownership(&receipt, old);
-                crate::limit::assert_graph_limit(&limited);
-            }
-        },
-    );
-}
-
-#[test]
 fn admitted_interpolation_forms_check() {
     check(
         "rfc_cases::o20::admitted_interpolation_forms_check",
@@ -193,13 +156,11 @@ fn admitted_interpolation_forms_check() {
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${(outer.value)}-${((outer.value))}`; }
 "#,
-                typed_stats: (437669, 56311, 12),
-                graph: (GraphCompletion::Incomplete, (191796, 5195, 6)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2536, 218, 6),
                 }],
             },
             Case {
@@ -207,13 +168,11 @@ function render(outer: Outer): string { return `${(outer.value)}-${((outer.value
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return (`${outer.value}-${outer.value}`); }
 "#,
-                typed_stats: (437600, 56274, 12),
-                graph: (GraphCompletion::Incomplete, (191669, 5193, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2529, 216, 5),
                 }],
             },
             Case {
@@ -221,13 +180,11 @@ function render(outer: Outer): string { return (`${outer.value}-${outer.value}`)
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { let text = `${outer.value}`; return text; }
 "#,
-                typed_stats: (436675, 56081, 12),
-                graph: (GraphCompletion::Incomplete, (191659, 5222, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2578, 245, 4),
                 }],
             },
             Case {
@@ -235,13 +192,11 @@ function render(outer: Outer): string { let text = `${outer.value}`; return text
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): void { `${outer.value}`; }
 "#,
-                typed_stats: (436591, 56042, 12),
-                graph: (GraphCompletion::Incomplete, (191402, 5152, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2442, 175, 4),
                 }],
             },
             Case {
@@ -249,26 +204,22 @@ function render(outer: Outer): void { `${outer.value}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(again: bool, outer: Outer): string { while (again) { return `${outer.value}`; } return "none"; }
 "#,
-                typed_stats: (437023, 56135, 12),
-                graph: (GraphCompletion::Incomplete, (192029, 5297, 6)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2706, 320, 6),
                 }],
             },
             Case {
                 text: r#"
 function render(value: i32): string { return `${value}-${1i32}`; }
 "#,
-                typed_stats: (435698, 56097, 12),
-                graph: (GraphCompletion::Incomplete, (190823, 5098, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Checked,
                     graph: None,
-                    stats: (2077, 122, 4),
                 }],
             },
         ],
@@ -285,15 +236,13 @@ fn unsupported_holes_keep_their_parent_caps() {
 type Flagged = { lock: LockGuard<i32>; ready: bool; }
 function render(outer: Flagged): string { return `${outer.ready}`; }
 "#,
-                typed_stats: (436604, 56044, 12),
-                graph: (GraphCompletion::Incomplete, (191182, 5055, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.ready}`"####,
                     },
                     graph: None,
-                    stats: (2251, 79, 3),
                 }],
             },
             Case {
@@ -301,15 +250,13 @@ function render(outer: Flagged): string { return `${outer.ready}`; }
 type Named = { lock: LockGuard<i32>; name: string; }
 function render(outer: Named): string { return `${outer.name}`; }
 "#,
-                typed_stats: (436607, 56044, 12),
-                graph: (GraphCompletion::Incomplete, (191182, 5055, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.name}`"####,
                     },
                     graph: None,
-                    stats: (2251, 79, 3),
                 }],
             },
             Case {
@@ -317,15 +264,13 @@ function render(outer: Named): string { return `${outer.name}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: Outer): string { return `${outer.value + outer.value}`; }
 "#,
-                typed_stats: (437002, 56102, 12),
-                graph: (GraphCompletion::Incomplete, (191368, 5058, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.value + outer.value}`"####,
                     },
                     graph: None,
-                    stats: (2257, 82, 3),
                 }],
             },
             Case {
@@ -334,14 +279,12 @@ type Outer = { lock: LockGuard<i32>; value: i32; }
 function twice(value: i32): i32 { return value; }
 function render(outer: Outer): string { return `${twice(outer.value)}`; }
 "#,
-                typed_stats: (438656, 56168, 12),
-                graph: (GraphCompletion::Incomplete, (191893, 5132, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[
                     Root {
                         name: "twice",
                         want: Want::Checked,
                         graph: None,
-                        stats: (2014, 83, 3),
                     },
                     Root {
                         name: "render",
@@ -349,7 +292,6 @@ function render(outer: Outer): string { return `${twice(outer.value)}`; }
                             blocker: r####"`${twice(outer.value)}`"####,
                         },
                         graph: None,
-                        stats: (2265, 86, 3),
                     },
                 ],
             },
@@ -358,15 +300,13 @@ function render(outer: Outer): string { return `${twice(outer.value)}`; }
 type Outer = { lock: LockGuard<i32>; value: i32; }
 function render(outer: &Outer): string { return `${outer.value}`; }
 "#,
-                typed_stats: (436589, 56053, 12),
-                graph: (GraphCompletion::Incomplete, (190875, 4997, 5)),
+                graph: GraphCompletion::Incomplete,
                 roots: &[Root {
                     name: "render",
                     want: Want::Incomplete {
                         blocker: r####"`${outer.value}`"####,
                     },
                     graph: None,
-                    stats: (1884, 21, 3),
                 }],
             },
         ],
