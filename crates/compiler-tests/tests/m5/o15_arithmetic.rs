@@ -246,28 +246,27 @@ expect seven() == 7i32 && true;
                     "expect seven() == 7i32 && true;",
                 ],
             );
-            for (root, blocker) in [("expect wide() == 7i64;", "wide() == 7i64")] {
-                let decl = written(module, root);
-                let query = |cap| {
-                    lower_root(receipt, module, BodyOwner::Declaration(&decl.id), cap)
-                        .unwrap()
-                        .expect_finished("the root lowering finishes")
-                };
-                let target = query(AnalysisLimits::default());
-                assert_eq!(target.completion(), Completion::Incomplete, "{root}");
-                assert!(target.mir().is_none() && target.findings().is_empty());
-                assert_eq!(
-                    target.blocked_at().unwrap().span.bytes(),
-                    blocker.as_bytes()
-                );
-                let graph_root = graph_root(&graph, module, decl.node);
-                assert_eq!(graph_root.ordinary_completion(), Completion::Incomplete);
-                assert!(graph_root.ordinary_mir().is_none());
-                assert_eq!(
-                    graph_root.blocked_at().unwrap().span.bytes(),
-                    blocker.as_bytes()
-                );
-            }
+            let (root, blocker) = ("expect wide() == 7i64;", "wide() == 7i64");
+            let decl = written(module, root);
+            let query = |cap| {
+                lower_root(receipt, module, BodyOwner::Declaration(&decl.id), cap)
+                    .unwrap()
+                    .expect_finished("the root lowering finishes")
+            };
+            let target = query(AnalysisLimits::default());
+            assert_eq!(target.completion(), Completion::Incomplete, "{root}");
+            assert!(target.mir().is_none() && target.findings().is_empty());
+            assert_eq!(
+                target.blocked_at().unwrap().span.bytes(),
+                blocker.as_bytes()
+            );
+            let graph_root = graph_root(&graph, module, decl.node);
+            assert_eq!(graph_root.ordinary_completion(), Completion::Incomplete);
+            assert!(graph_root.ordinary_mir().is_none());
+            assert_eq!(
+                graph_root.blocked_at().unwrap().span.bytes(),
+                blocker.as_bytes()
+            );
         },
     );
 }
@@ -625,25 +624,24 @@ function screened(xs: List<i32>, left: i32, right: i32): i32 {
                 &graph,
                 &["direct", "computed", "grouped", "scoped"],
             );
-            for (name, expected) in [(
+            let (name, expected) = (
                 "screened",
                 "for (let item of xs) { return left * (4i32 + 6i32) + right; }",
-            )] {
-                let decl = named(module, name);
-                let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
-                let target =
-                    query(AnalysisLimits::default()).expect_finished("the body lowering finishes");
-                assert_eq!(target.completion(), Completion::Incomplete, "{name}");
-                assert!(target.mir().is_none() && target.findings().is_empty());
-                assert_eq!(
-                    target.blocked_at().unwrap().span.bytes(),
-                    expected.as_bytes()
-                );
-                let root = graph_root(&graph, module, decl.node);
-                assert_eq!(root.ordinary_completion(), Completion::Incomplete, "{name}");
-                assert!(root.ordinary_mir().is_none());
-                assert_eq!(root.blocked_at().unwrap().span.bytes(), expected.as_bytes());
-            }
+            );
+            let decl = named(module, name);
+            let query = |cap| lower_body(receipt, module, &decl.id, cap).unwrap();
+            let target =
+                query(AnalysisLimits::default()).expect_finished("the body lowering finishes");
+            assert_eq!(target.completion(), Completion::Incomplete, "{name}");
+            assert!(target.mir().is_none() && target.findings().is_empty());
+            assert_eq!(
+                target.blocked_at().unwrap().span.bytes(),
+                expected.as_bytes()
+            );
+            let root = graph_root(&graph, module, decl.node);
+            assert_eq!(root.ordinary_completion(), Completion::Incomplete, "{name}");
+            assert!(root.ordinary_mir().is_none());
+            assert_eq!(root.blocked_at().unwrap().span.bytes(), expected.as_bytes());
         },
     );
 }
