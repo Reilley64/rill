@@ -1188,7 +1188,7 @@ class ConcurrencyTests(unittest.TestCase):
 class ScaffoldScopeTests(unittest.TestCase):
     SCOPE = "Setup: Decide whether code paths changed"
     GATE = "steps.scope.outputs.code == 'true'"
-    DOCS = "Policy: Check the documentation, the comments and the re-pins"
+    DOCS = "Policy: Check the documentation and the comments"
     COST_REPORT = "Test: Report the corpus cost against the base"
     UPLOAD = "Publish: Upload the cost report"
     COMMENT = "Publish: Comment the cost report on the pull request"

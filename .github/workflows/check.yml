@@ -71,7 +71,7 @@ jobs:
       - name: "Setup: Install the locked tools"
         run: mise install --locked
 
-      - name: "Policy: Check the documentation, the comments and the re-pins"
+      - name: "Policy: Check the documentation and the comments"
         if: steps.scope.outputs.code != 'true'
         run: |
           mise run check:docs
