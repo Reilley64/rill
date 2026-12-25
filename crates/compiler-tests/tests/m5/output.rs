@@ -150,6 +150,31 @@ fn r01_r03_hello_world_moves_the_literal_into_log_and_startup_disposes_nothing()
 }
 
 #[test]
+fn the_hello_prototype_is_typed_checked_in_both_load_modes() {
+    const HELLO: &str = include_str!("../../../../prototypes/00-hello.rill");
+    installed(
+        "output::the_hello_prototype_is_typed_checked_in_both_load_modes",
+        |request| {
+            fs::write(&request.entry, HELLO).unwrap();
+            for test_mode in [false, true] {
+                let graph = loader::load_installed(InstalledRequest {
+                    test_mode,
+                    ..request.clone()
+                })
+                .unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                assert_eq!(
+                    typed.completion(),
+                    compiler::analysis::typed::TypedCompletion::Checked,
+                    "test_mode {test_mode}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
 fn r01_r03_a_borrowed_text_stays_owned_by_startup_and_is_dropped_by_it() {
     program(
         "output::r01_r03_a_borrowed_text_stays_owned_by_startup_and_is_dropped_by_it",
@@ -365,6 +390,55 @@ fn unsupported_output_siblings_stay_incomplete_at_their_call() {
                 report.blocked_at().unwrap().span.bytes(),
                 blocker.as_bytes(),
                 "{name}"
+            );
+            assert!(report.mir().is_none(), "{name}");
+        },
+    );
+}
+
+#[test]
+fn the_diverging_scope_pays_more_of_the_divergence_walk_than_the_log_scope() {
+    const NAMES: [&str; 4] = ["piped", "piped scope", "piped panic", "piped panic scope"];
+    let rows: Vec<&(&str, &str, &str)> = SIBLINGS
+        .iter()
+        .filter(|row| NAMES.contains(&row.0))
+        .collect();
+    let sources: Vec<String> = rows
+        .iter()
+        .map(|(_, body, ..)| format!("{}\n{body}", super::IMPORTS))
+        .collect();
+    installed(
+        "output::the_diverging_scope_pays_more_of_the_divergence_walk_than_the_log_scope",
+        |request| {
+            let mut costs: Vec<(&str, usize, usize)> = Vec::new();
+            for (index, source) in sources.iter().enumerate() {
+                fs::write(&request.entry, source).unwrap();
+                for test_mode in [false, true] {
+                    let request = InstalledRequest {
+                        test_mode,
+                        ..request.clone()
+                    };
+                    let graph = loader::load_installed(request).unwrap();
+                    let typed = analyze_typed(&graph, AnalysisLimits::default())
+                        .expect_finished("the typed run finishes");
+                    let receipt = typed.receipt().expect("typed receipt");
+                    let (name, ..) = *rows[index];
+                    let (_, report) = startup_report(&graph, &receipt);
+                    costs.push((name, report.statistics().work, report.statistics().entries));
+                }
+            }
+            let cost = |name: &str| *costs.iter().find(|(row, ..)| *row == name).unwrap();
+            let (_, bare_log_work, bare_log_entries) = cost("piped");
+            let (_, scoped_log_work, scoped_log_entries) = cost("piped scope");
+            let (_, bare_panic_work, bare_panic_entries) = cost("piped panic");
+            let (_, scoped_panic_work, scoped_panic_entries) = cost("piped panic scope");
+            assert!(scoped_log_work > bare_log_work && scoped_panic_work > bare_panic_work);
+            assert!(
+                scoped_log_entries > bare_log_entries && scoped_panic_entries > bare_panic_entries
+            );
+            assert!(scoped_panic_work - bare_panic_work > scoped_log_work - bare_log_work);
+            assert!(
+                scoped_panic_entries - bare_panic_entries > scoped_log_entries - bare_log_entries
             );
         },
     );
