@@ -31,8 +31,7 @@ fn root_named<'a, 'g>(
                         .find(|m| m.key.path == module_path)
                         .and_then(|m| m.declarations.iter().find(|d| &d.id == id))
                         .is_some_and(|d| {
-                            d.name.as_deref() == Some(name)
-                                && id.kind == DeclarationKind::Function
+                            d.name.as_deref() == Some(name) && id.kind == DeclarationKind::Function
                         }),
                 }
         })
@@ -41,19 +40,21 @@ fn root_named<'a, 'g>(
 
 #[test]
 fn a_checked_root_prints_its_verdict_blocks_and_slots() {
-    installed("mir_printer::a_checked_root_prints_its_verdict_blocks_and_slots", |request| {
-        stage_fixture(&request, "baseline");
-        let graph = loader::load_installed(request).unwrap();
-        let typed = analyze_typed(&graph, AnalysisLimits::default())
-            .expect_finished("the typed run finishes");
-        let receipt = typed.receipt().expect("the program type-checks");
-        let report = analyze_ownership(&receipt, AnalysisLimits::default())
-            .expect_finished("the ownership run finishes");
-        let root = root_named(&graph, &report, "checks.rill", "ready");
-        let text = print_root(&graph, &report, root);
-        assert_eq!(
-            text,
-            "\
+    installed(
+        "mir_printer::a_checked_root_prints_its_verdict_blocks_and_slots",
+        |request| {
+            stage_fixture(&request, "baseline");
+            let graph = loader::load_installed(request).unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
+            let receipt = typed.receipt().expect("the program type-checks");
+            let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let root = root_named(&graph, &report, "checks.rill", "ready");
+            let text = print_root(&graph, &report, root);
+            assert_eq!(
+                text,
+                "\
 checks.rill#Function:ready Checked
 L1
   Initialize <true>
@@ -71,8 +72,9 @@ selected call unresolved
 forwarded call unresolved
 replacement unresolved
 "
-        );
-    });
+            );
+        },
+    );
 }
 fn copy_tree(from: &Path, to: &Path) {
     for entry in fs::read_dir(from).unwrap() {
@@ -89,15 +91,14 @@ fn copy_tree(from: &Path, to: &Path) {
 
 fn print_retired_parent_error(request: InstalledRequest) -> (String, String) {
     let graph = loader::load_installed(request).unwrap();
-    let typed = analyze_typed(&graph, AnalysisLimits::default())
-        .expect_finished("the typed run finishes");
+    let typed =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     let receipt = typed.receipt().expect("the program type-checks");
     let report = analyze_ownership(&receipt, AnalysisLimits::default())
         .expect_finished("the ownership run finishes");
     let root = root_named(&graph, &report, "main.rill", "retiredParentError");
     (format!("{root:?}"), print_root(&graph, &report, root))
 }
-
 
 #[test]
 fn a_comment_edit_to_the_standard_library_leaves_the_text_unchanged() {
@@ -117,7 +118,11 @@ fn a_comment_edit_to_the_standard_library_leaves_the_text_unchanged() {
                 "import std::extra_probe::P;\nfunction take(p: &P): i32 { return 0i32; }\n",
             )
             .unwrap();
-            fs::write(stdlib.join("extra_probe.rill"), "export type P = { x: i32 };\n").unwrap();
+            fs::write(
+                stdlib.join("extra_probe.rill"),
+                "export type P = { x: i32 };\n",
+            )
+            .unwrap();
             let print_take = |request: InstalledRequest| -> (String, String) {
                 let graph = loader::load_installed(request).unwrap();
                 let typed = analyze_typed(&graph, AnalysisLimits::default())
@@ -149,7 +154,13 @@ fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
         |request| {
             stage_fixture(&request, "live-parent-err");
             let target = env!("RILL_ANALYSIS_TARGET");
-            let install = request.entry.parent().unwrap().parent().unwrap().to_path_buf();
+            let install = request
+                .entry
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .to_path_buf();
             let (_debug, text) = print_retired_parent_error(request.clone());
             let second = std::env::temp_dir().join(format!(
                 "rill-m5-second-install-{}-{}",
@@ -164,7 +175,10 @@ fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
             };
             let (_debug, second_text) = print_retired_parent_error(request);
             fs::remove_dir_all(&second).unwrap();
-            assert_eq!(text, second_text, "the same text from two installs at different paths");
+            assert_eq!(
+                text, second_text,
+                "the same text from two installs at different paths"
+            );
             let canonical = fs::canonicalize(&install).unwrap();
             for (what, needle) in [
                 ("an install path", install.display().to_string()),
@@ -178,15 +192,16 @@ fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
                 assert!(
                     !text.contains(&needle),
                     "the text holds {what}: {}",
-                    &text[text.floor_char_boundary(text.find(&needle).unwrap_or(0).saturating_sub(80))
-                        ..text.ceil_char_boundary((text.find(&needle).unwrap_or(0) + 80).min(text.len()))]
+                    &text[text
+                        .floor_char_boundary(text.find(&needle).unwrap_or(0).saturating_sub(80))
+                        ..text.ceil_char_boundary(
+                            (text.find(&needle).unwrap_or(0) + 80).min(text.len())
+                        )]
                 );
             }
         },
     );
 }
-
-
 
 fn heading_of(text: &str) -> &str {
     text.lines().next().expect("the printer prints a heading")
@@ -194,28 +209,31 @@ fn heading_of(text: &str) -> &str {
 
 #[test]
 fn root_names_are_unique_and_hold_no_offset() {
-    installed("mir_printer::root_names_are_unique_and_hold_no_offset", |request| {
-        let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5");
-        let mut fixtures: Vec<String> = fs::read_dir(tests.join("legacy-caps"))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        fixtures.sort();
-        for fixture in fixtures {
-            stage_fixture(&request, &fixture);
-            assert_program_root_names(&request, &fixture);
-        }
-        fs::write(
-            request.entry.clone(),
-            "\
+    installed(
+        "mir_printer::root_names_are_unique_and_hold_no_offset",
+        |request| {
+            let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5");
+            let mut fixtures: Vec<String> = fs::read_dir(tests.join("legacy-caps"))
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            fixtures.sort();
+            for fixture in fixtures {
+                stage_fixture(&request, &fixture);
+                assert_program_root_names(&request, &fixture);
+            }
+            fs::write(
+                request.entry.clone(),
+                "\
 function ready(): bool { return true; }
 expect ready();
 expect ready();
 ",
-        )
-        .unwrap();
-        assert_program_root_names(&request, "equal-expectations");
-    });
+            )
+            .unwrap();
+            assert_program_root_names(&request, "equal-expectations");
+        },
+    );
 }
 
 fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
