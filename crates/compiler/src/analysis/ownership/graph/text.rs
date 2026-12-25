@@ -20,7 +20,8 @@ pub fn print_root(
 }
 
 /// Print one finding as a single line: its code and the source text of both
-/// its sites, without positions. The text depends only on the analyzed
+/// its sites, plus the delivery site when a cancellation escape exposes the
+/// stored reference, without positions. The text depends only on the analyzed
 /// program, so a comment-only source edit leaves it unchanged, and it charges
 /// no budget.
 pub fn print_finding(
@@ -29,12 +30,16 @@ pub fn print_finding(
     finding: &Finding<'_>,
 ) -> String {
     let printer = Printer::new(graph, report);
-    format!(
+    let mut line = format!(
         "finding {} site={} related={}",
         finding.code(),
         printer.site_text_full(finding.site),
         printer.site_text_full(finding.related)
-    )
+    );
+    if let Some(delivery) = finding.cancellation_delivery {
+        line.push_str(&format!(" delivery={}", printer.site_text_full(delivery)));
+    }
+    line
 }
 
 const TOKEN: char = '\u{1}';

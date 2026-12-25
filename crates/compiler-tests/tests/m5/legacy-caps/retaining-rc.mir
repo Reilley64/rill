@@ -1172,8 +1172,8 @@ replacement unresolved
 dependency OrdinaryCall main.rill#Function:nestedCaller at main.rill nestedCaller(value.enter)
 
 completion SourceRejected
-finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
-finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
-finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
-finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
-finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill leaf()
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }

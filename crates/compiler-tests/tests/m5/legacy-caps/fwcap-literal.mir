@@ -96,4 +96,4 @@ forwarded call unresolved
 replacement unresolved
 
 completion SourceRejected
-finding R0202 site=main.rill * slot = &flag; related=main.rill &flag
+finding R0202 site=main.rill * slot = &flag; related=main.rill &flag delivery=main.rill while(enter) { continue; }
