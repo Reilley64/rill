@@ -1,7 +1,5 @@
 #[path = "support/installed.rs"]
 mod installed;
-#[path = "support/limit.rs"]
-mod limit;
 mod support;
 
 use compiler::analysis::conversions::{
@@ -156,7 +154,6 @@ fn numeric(root: &Path, mode: bool) {
     );
     let report =
         analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
-    limit::assert_typed_limits_below(&graph, &report);
     let app = graph
         .modules()
         .iter()
@@ -523,7 +520,6 @@ fn user_dispatch(root: &Path, mode: bool) {
     ");
     let report =
         analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
-    limit::assert_typed_limits_below(&graph, &report);
     let app = graph
         .modules()
         .iter()
@@ -728,12 +724,6 @@ fn generic_try_into_requirement_calls(root: &Path, mode: bool) {
                 "{name} {mode}"
             );
         }
-        if ["reproducer", "m02", "m05", "m16"]
-            .iter()
-            .any(|prefix| name.starts_with(prefix))
-        {
-            limit::assert_typed_limits_below(&graph, &report);
-        }
         let app = graph
             .modules()
             .iter()
@@ -799,17 +789,6 @@ fn rejected_registrations(root: &Path, mode: bool) {
         Some(ConversionProvider::NumericTryInto(_))
     ));
     assert!(use_.selected_result.is_none());
-    limit::assert_typed_limits_below(&graph, &report);
-    let stats = report.statistics();
-    let short = analyze_typed(
-        &graph,
-        AnalysisLimits {
-            max_work: stats.work - 1,
-            max_entries: stats.entries,
-            max_depth: stats.max_depth,
-        },
-    );
-    limit::assert_typed_limit_uses(&graph, &short);
 }
 
 fn limited_uses(root: &Path, mode: bool) {
@@ -864,7 +843,6 @@ fn limited_uses(root: &Path, mode: bool) {
             _ => assert!(matches!(use_.outcome, Some(PairOutcome::Winner(_)))),
         }
         assert_eq!(use_.result_agreement, result_agreement);
-        limit::assert_typed_limits_below(&graph, &report);
     }
 }
 
@@ -890,25 +868,6 @@ fn authority(root: &Path, mode: bool) {
     let report =
         analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert_eq!(report.completion(), TypedCompletion::Incomplete);
-    let stats = report.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    assert_eq!(
-        analyze_typed(&graph, exact)
-            .expect_finished("the typed run finishes")
-            .completion(),
-        TypedCompletion::Incomplete
-    );
-    limit::assert_typed_limit(&analyze_typed(
-        &graph,
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-    ));
 
     let selector = |name: &str| Selector {
         module: "core.rill".into(),

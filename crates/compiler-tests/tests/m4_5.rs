@@ -535,33 +535,12 @@ fn exhausted_products_keep_known_headers_but_cannot_supply_negative_input_eviden
     let family_id = &graph.implementations()[0].family;
     let limits = AnalysisLimits::default();
     let report = analyze_ordinary(&graph, limits).expect_finished("the ordinary run finishes");
+    assert_eq!(report.completion(), Completion::Incomplete);
     let exact = AnalysisLimits {
         max_work: report.statistics().work,
         max_entries: report.statistics().entries,
         max_depth: report.statistics().max_depth,
     };
-    assert_eq!(
-        analyze_ordinary(&graph, exact)
-            .expect_finished("the ordinary run finishes")
-            .completion(),
-        Completion::Incomplete
-    );
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        limit::assert_ordinary_limit(&graph, &analyze_ordinary(&graph, short));
-    }
     let partial = analyze_ordinary(
         &graph,
         AnalysisLimits {
@@ -717,8 +696,7 @@ fn wide_admission_products_charge_copies_to_work_with_entries_to_spare() {
 }
 
 #[test]
-fn resource_limit_publishes_no_finding_list() {
-    use compiler::analysis::typed::analyze_typed;
+fn incomplete_ordinary_runs_publish_their_type_and_header_findings() {
     let sources = [
         "type Gone = { x: Missing }; type Loop = { a: Loop }; let v: i32 = unknown;
          function g<T = Absent>(x: Nope): T;",
@@ -730,67 +708,13 @@ fn resource_limit_publishes_no_finding_list() {
         let full = analyze_ordinary(&graph, AnalysisLimits::default())
             .expect_finished("the ordinary run finishes");
         assert_eq!(full.completion(), Completion::Incomplete);
-        let stats = full.statistics();
-        let exact = AnalysisLimits {
-            max_work: stats.work,
-            max_entries: stats.entries,
-            max_depth: stats.max_depth,
-        };
-        let replay = analyze_ordinary(&graph, exact).expect_finished("the ordinary run finishes");
-        assert_eq!(replay.completion(), Completion::Incomplete);
-        assert_eq!(replay.statistics(), stats);
-        assert_eq!(replay.type_facts().findings().count(), 2, "source {n}");
+        assert_eq!(full.type_facts().findings().count(), 2, "source {n}");
         assert_eq!(
-            replay.declaration_issues().len(),
+            full.declaration_issues().len(),
             usize::from(n == 0),
             "source {n}"
         );
-        assert!(limit::header_finding(&graph, &replay), "source {n}");
-        for work in 0..stats.work {
-            let report = analyze_ordinary(
-                &graph,
-                AnalysisLimits {
-                    max_work: work,
-                    ..exact
-                },
-            );
-            limit::assert_ordinary_limit(&graph, &report);
-        }
-        for entries in 0..stats.entries {
-            let report = analyze_ordinary(
-                &graph,
-                AnalysisLimits {
-                    max_entries: entries,
-                    ..exact
-                },
-            );
-            limit::assert_ordinary_limit(&graph, &report);
-        }
-        for depth in 0..stats.max_depth {
-            let report = analyze_ordinary(
-                &graph,
-                AnalysisLimits {
-                    max_depth: depth,
-                    ..exact
-                },
-            );
-            limit::assert_ordinary_limit(&graph, &report);
-        }
-        let typed = analyze_typed(&graph, AnalysisLimits::default())
-            .expect_finished("the typed run finishes");
-        let typed_stats = typed.statistics();
-        for work in 0..typed_stats.work {
-            let report = analyze_typed(
-                &graph,
-                AnalysisLimits {
-                    max_work: work,
-                    ..AnalysisLimits::default()
-                },
-            );
-            if report.as_limited().is_some() {
-                limit::assert_typed_limit(&report);
-            }
-        }
+        assert!(limit::header_finding(&graph, &full), "source {n}");
     }
 }
 

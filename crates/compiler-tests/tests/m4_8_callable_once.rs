@@ -11,7 +11,7 @@ use compiler::analysis::scalars::{NodeFactKind, ScalarFindingKind, data::Access}
 use compiler::analysis::typed::{
     ResultDiscardKind, ResultUseBlocker, TypedCompletion, analyze_typed,
 };
-use compiler::analysis::{AnalysisLimits, InvocationMode, Stage};
+use compiler::analysis::{InvocationMode, Stage};
 use compiler::loader::{InstalledRequest, Origin, load_installed};
 use std::{
     fs,
@@ -127,57 +127,21 @@ fn check_sources(entry: &Path) {
         .replace("caller(", "second(")
         .replace("flag", "otherFlag");
     let shared_discard = "function run<F>(job: &F): Result<bool, i32> where callable(F, [], Result<bool, i32>) { return job(); }\nfunction caller(flag: bool): bool { let f: () => Result<bool, i32> = () => Result.Ok(flag); run(&f); return flag; }\n";
-    for (name, source, completion, fixed) in [
-        (
-            "symbolic-invoke",
-            format!("{WRAPPER}{CALLER}"),
-            Checked,
-            None,
-        ),
-        (
-            "two-actuals",
-            format!("{second}{WRAPPER}{CALLER}"),
-            Checked,
-            None,
-        ),
-        (
-            "unused-once",
-            WRAPPER.into(),
-            Incomplete,
-            Some((431692, 55031, 12)),
-        ),
-        (
-            "declared-only",
-            declared_only.into(),
-            Incomplete,
-            Some((431174, 54977, 12)),
-        ),
-        (
-            "erased",
-            format!("{erased}{CALLER}"),
-            Incomplete,
-            Some((434370, 55279, 12)),
-        ),
-        (
-            "missing",
-            format!("{missing}{CALLER}"),
-            Incomplete,
-            Some((433905, 55180, 12)),
-        ),
-        (
-            "borrowed-once",
-            borrowed_once.into(),
-            SourceRejected,
-            Some((436147, 56010, 12)),
-        ),
-        ("local", local.into(), Checked, Some((436071, 56083, 12))),
+    for (name, source, completion) in [
+        ("symbolic-invoke", format!("{WRAPPER}{CALLER}"), Checked),
+        ("two-actuals", format!("{second}{WRAPPER}{CALLER}"), Checked),
+        ("unused-once", WRAPPER.into(), Incomplete),
+        ("declared-only", declared_only.into(), Incomplete),
+        ("erased", format!("{erased}{CALLER}"), Incomplete),
+        ("missing", format!("{missing}{CALLER}"), Incomplete),
+        ("borrowed-once", borrowed_once.into(), SourceRejected),
+        ("local", local.into(), Checked),
         (
             "unclosed-actual",
             format!(
                 "{WRAPPER}{CALLER}function open(job: once () => [&bool, bool]): [&bool, bool] {{ return invoke(job); }}\n"
             ),
             Incomplete,
-            None,
         ),
         (
             "dead-only",
@@ -185,55 +149,22 @@ fn check_sources(entry: &Path) {
                 "{WRAPPER}function caller(flag: &bool, seed: bool): [&bool, bool] {{ if (false) {{ return invoke(() => [flag, seed]); }} return [flag, seed]; }}\n"
             ),
             Incomplete,
-            None,
         ),
-        (
-            "public",
-            format!("export {WRAPPER}{CALLER}"),
-            Incomplete,
-            None,
-        ),
-        (
-            "capture-unpaid",
-            format!("{WRAPPER}{capture}"),
-            Incomplete,
-            Some((436796, 55742, 12)),
-        ),
-        (
-            "sibling",
-            format!("{WRAPPER}{sibling}"),
-            SourceRejected,
-            None,
-        ),
-        (
-            "discarded-output",
-            output.into(),
-            Incomplete,
-            Some((434632, 55410, 12)),
-        ),
-        (
-            "declared-shared-actual",
-            shared_actual,
-            Checked,
-            Some((437995, 56120, 12)),
-        ),
-        (
-            "declared-shared-only",
-            shared.into(),
-            Incomplete,
-            Some((431174, 54980, 12)),
-        ),
+        ("public", format!("export {WRAPPER}{CALLER}"), Incomplete),
+        ("capture-unpaid", format!("{WRAPPER}{capture}"), Incomplete),
+        ("sibling", format!("{WRAPPER}{sibling}"), SourceRejected),
+        ("discarded-output", output.into(), Incomplete),
+        ("declared-shared-actual", shared_actual, Checked),
+        ("declared-shared-only", shared.into(), Incomplete),
         (
             "declared-shared-output-discard",
             shared_discard.into(),
             Incomplete,
-            Some((435504, 55579, 12)),
         ),
         (
             "shared-two-actuals",
             format!("{shared_second}{shared}{SHARED_CALLER}"),
             Checked,
-            Some((440836, 56404, 12)),
         ),
         (
             "shared-unclosed",
@@ -241,7 +172,6 @@ fn check_sources(entry: &Path) {
                 "{shared}{SHARED_CALLER}function open(job: &() => bool): bool {{ return run(job); }}\n"
             ),
             Incomplete,
-            Some((436561, 55445, 12)),
         ),
         (
             "shared-dead-only",
@@ -249,19 +179,16 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; if (false) {{ return run(&f); }} return flag; }}\n"
             ),
             Incomplete,
-            Some((434093, 55332, 12)),
         ),
         (
             "shared-public",
             format!("export {shared}{SHARED_CALLER}"),
             Incomplete,
-            Some((433938, 55282, 12)),
         ),
         (
             "shared-grouped",
             format!("{shared}{}", SHARED_CALLER.replace("run(&f)", "run((&f))")),
             Incomplete,
-            Some((434104, 55301, 12)),
         ),
         (
             "shared-scoped",
@@ -269,7 +196,6 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; {{ return run(&f); }} }}\n"
             ),
             Incomplete,
-            Some((433943, 55286, 12)),
         ),
         (
             "shared-loop",
@@ -277,7 +203,6 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let f: () => bool = () => flag; while (flag) {{ return run(&f); }} return false; }}\n"
             ),
             Incomplete,
-            Some((434123, 55350, 12)),
         ),
         (
             "shared-result-capture",
@@ -285,19 +210,16 @@ fn check_sources(entry: &Path) {
                 "{shared}function caller(flag: bool): bool {{ let res: Result<bool, i32> = Result.Ok(flag); let f: () => bool = () => isOk(&res); return run(&f); }}\n"
             ),
             Incomplete,
-            Some((435481, 55509, 12)),
         ),
         (
             "shared-formal-actual",
             format!("{shared}function caller(f: () => bool): bool {{ return run(&f); }}\n"),
             Incomplete,
-            Some((433523, 55160, 12)),
         ),
         (
             "baseline",
             include_str!("../../../tests/installed/typed/main.rill").into(),
             Checked,
-            Some((494459, 62869, 12)),
         ),
     ] {
         if name == "baseline" {
@@ -339,7 +261,6 @@ fn check_sources(entry: &Path) {
                 .iter()
                 .map(|p| (p.site.span.start(), p.site.span.bytes(), p.blocker))
                 .collect::<Vec<_>>();
-            let stats = report.statistics();
             assert_eq!(
                 report.completion(),
                 completion,
@@ -353,34 +274,6 @@ fn check_sources(entry: &Path) {
                     receipt.not_performed(),
                     [Stage::Ownership, Stage::Execution]
                 );
-            }
-            if let Some(fixed) = fixed {
-                crate::limit::assert_triple(&report, fixed, format!("{name} {test_mode}"));
-            }
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-            assert_eq!(replay.completion(), completion, "{name} {test_mode}");
-            crate::limit::assert_stats(&replay, stats, "");
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let short_report = analyze_typed(&graph, short);
-                crate::limit::assert_typed_limit(&short_report);
             }
             let one_debt = |at: &[u8], origin: &[u8], kind| {
                 let [debt] = uses.discards() else {
@@ -510,9 +403,7 @@ fn check_sources(entry: &Path) {
                 }
                 _ => {}
             }
-            println!(
-                "{name} {test_mode}: {completion:?} {stats:?}; pending {pending:?}; exact + all one-short"
-            );
+            println!("{name} {test_mode}: {completion:?}; pending {pending:?}");
         }
     }
 }

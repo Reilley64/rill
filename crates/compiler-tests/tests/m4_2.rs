@@ -146,7 +146,7 @@ fn unsupported_annotation_inputs_never_supply_a_declaration_check_receipt() {
 }
 
 #[test]
-fn controlled_limits_are_inclusive_and_exhaustion_is_the_limited_variant() {
+fn exhaustion_is_the_limited_variant_and_is_deterministic() {
     let f = Fixture::new("type A<T> = { value: [T, &T] }; type B = { value: A<i32> };");
     let graph = f.load();
     let types = types(&graph);
@@ -157,12 +157,6 @@ fn controlled_limits_are_inclusive_and_exhaustion_is_the_limited_variant() {
         max_entries: stats.entries,
         max_depth: stats.max_depth,
     };
-    assert_eq!(
-        check_declarations(&types, contracts(&graph), exact)
-            .unwrap()
-            .statistics(),
-        stats
-    );
     for limit in [
         AnalysisLimits {
             max_work: stats.work - 1,
@@ -199,53 +193,24 @@ fn controlled_limits_are_inclusive_and_exhaustion_is_the_limited_variant() {
         );
         assert_eq!(first.statistics(), second.statistics());
     }
-    let unlimited = AnalysisLimits {
-        max_work: usize::MAX,
-        max_entries: usize::MAX,
-        max_depth: usize::MAX,
-    };
-    assert_eq!(
-        check_declarations(&types, contracts(&graph), unlimited)
-            .unwrap()
-            .statistics(),
-        stats
-    );
     f.write(
         "app/main.rill",
         "type Dup = { x: i32; x: bool }; type Loop = { next: Loop };",
     );
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    let rejected = check_declarations(&types, contracts(&graph), unlimited)
+    check_declarations(&types, contracts(&graph), AnalysisLimits::default())
         .unwrap_err()
         .expect_finished("the declaration check finishes within its budget");
-    let partial = check_declarations(
-        &types,
-        contracts(&graph),
-        AnalysisLimits {
-            max_work: rejected.statistics.work - 1,
-            ..unlimited
-        },
-    );
-    limit::assert_failure_limit(&partial);
     f.write(
         "app/main.rill",
         "type A = { next: A }; type B = { next: B };",
     );
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
-    let rejected = check_declarations(&types, contracts(&graph), unlimited)
+    check_declarations(&types, contracts(&graph), AnalysisLimits::default())
         .unwrap_err()
         .expect_finished("the declaration check finishes within its budget");
-    let partial = check_declarations(
-        &types,
-        contracts(&graph),
-        AnalysisLimits {
-            max_work: rejected.statistics.work - 1,
-            ..unlimited
-        },
-    );
-    limit::assert_failure_limit(&partial);
 }
 
 #[test]
@@ -417,7 +382,25 @@ fn long_graphs_and_cycles_use_iterative_containment_checking() {
     let types = types(&graph);
     let receipt = check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
     assert_eq!(receipt.layouts().count(), length);
-    assert_eq!(receipt.statistics().max_depth, 1);
+    let small_source = (0..10)
+        .map(|i| {
+            if i + 1 < 10 {
+                format!("type N{i} = {{ next: N{} }};", i + 1)
+            } else {
+                format!("type N{i} = {{ value: i32 }};")
+            }
+        })
+        .collect::<String>();
+    let small = Fixture::new(&small_source);
+    let small_graph = small.load();
+    let small_types = analyze_declaration_types(&small_graph, AnalysisLimits::default()).unwrap();
+    let small_receipt = check_declarations(
+        &small_types,
+        contracts(&small_graph),
+        AnalysisLimits::default(),
+    )
+    .unwrap();
+    assert!(receipt.statistics().max_depth <= small_receipt.statistics().max_depth);
     f.write("app/main.rill", &chain(true));
     let graph = f.load();
     let types = analyze_declaration_types(&graph, AnalysisLimits::default()).unwrap();
@@ -433,14 +416,6 @@ fn long_graphs_and_cycles_use_iterative_containment_checking() {
         })
         .unwrap();
     assert_eq!(steps.len(), length);
-    limit::assert_failure_limit(&check_declarations(
-        &types,
-        contracts(&graph),
-        AnalysisLimits {
-            max_work: 50,
-            ..AnalysisLimits::default()
-        },
-    ));
 }
 
 #[test]

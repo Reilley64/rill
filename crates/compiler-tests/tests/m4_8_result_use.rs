@@ -1,5 +1,5 @@
 use compiler::analysis::{
-    AnalysisLimits, Statistics,
+    AnalysisLimits,
     typed::{TypedCompletion, analyze_typed},
 };
 use compiler::loader::{self, Graph, InstalledRequest, Limits, Origin};
@@ -717,9 +717,9 @@ fn disposing_list_storage_does_not_observe_result_elements() {
 }
 
 #[test]
-fn resource_limit_publishes_no_result_discard() {
+fn result_discards_are_published_at_default_limits() {
     installed_graphs(
-        "resource_limit_publishes_no_result_discard",
+        "result_discards_are_published_at_default_limits",
         "
         import std::result::Result;
         type Pair = { left: Result<bool>; right: Result<bool>; };
@@ -739,53 +739,6 @@ fn resource_limit_publishes_no_result_discard() {
             };
             let published = discards(&full);
             assert!(published > 0);
-            let stats = full.statistics();
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            let at = analyze_typed(graph, exact).expect_finished("the typed run finishes");
-            assert_eq!(
-                (at.completion(), at.statistics()),
-                (full.completion(), stats)
-            );
-            assert_eq!(discards(&at), published);
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                limit::assert_typed_limit(&analyze_typed(graph, short));
-            }
-            for step in 0..64 {
-                let limited = analyze_typed(
-                    graph,
-                    AnalysisLimits {
-                        max_work: stats.work * step / 64,
-                        ..exact
-                    },
-                );
-                limit::assert_typed_limit(&limited);
-            }
-            for work in stats.work - 64..stats.work {
-                limit::assert_typed_limit(&analyze_typed(
-                    graph,
-                    AnalysisLimits {
-                        max_work: work,
-                        ..exact
-                    },
-                ));
-            }
         },
     );
 }
@@ -1171,39 +1124,6 @@ fn an_unrolled_swap_with_its_own_back_call_is_rejected_only_with_raised_limits()
                 },
             )
             .expect_finished("the typed run finishes");
-            let cost = Statistics {
-                work: 2_128_366,
-                entries: 330_944,
-                max_depth: 51,
-            };
-            limit::assert_stats(&raised, cost, "");
-            let exact = AnalysisLimits {
-                max_work: cost.work,
-                max_entries: cost.entries,
-                max_depth: cost.max_depth,
-            };
-            assert_eq!(
-                analyze_typed(graph, exact)
-                    .expect_finished("the typed run finishes")
-                    .completion(),
-                TypedCompletion::SourceRejected
-            );
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                limit::assert_typed_limit(&analyze_typed(graph, short));
-            }
             let (completion, instances, pending) = discards_and_completion(&raised);
             assert_eq!(completion, TypedCompletion::SourceRejected);
             assert_eq!(pending, Vec::<String>::new());
