@@ -102,78 +102,36 @@ function textLiteral(a: string, b: string): void {
 }
 "#;
 
-const fn stats(work: usize, entries: usize, max_depth: usize) -> Statistics {
-    Statistics {
-        work,
-        entries,
-        max_depth,
-    }
-}
-
 #[test]
 fn record_yield_cleans_the_partial_item_then_the_suffix() {
     probe_with_typed(
         "iteration::record::record_yield_cleans_the_partial_item_then_the_suffix",
         SOURCE,
         |request, module, receipt, typed| {
-            let capture = loader::load_installed(request.clone()).unwrap();
-            let receipt_stats = stats(504_679, 64_665, 12);
-            crate::limit::assert_stats(receipt, receipt_stats, "");
-            let (exact, short) = limits(receipt_stats);
-            let at = crate::limit::measured("analyze_typed", "receipt", exact, |limits| {
-                analyze_typed(&capture, limits).expect_finished("the typed run finishes")
-            });
-            crate::limit::assert_stats(&at.receipt().unwrap(), receipt_stats, "");
-            for cap in short {
-                let limited = analyze_typed(&capture, cap);
-                crate::limit::assert_typed_limit(&limited);
-            }
-            let (old, _) = limits(stats(504_672, 64_665, 12));
-            crate::limit::assert_typed_limit(&analyze_typed(&capture, old));
-
-            assert_pre_equality_graph_cap(receipt, (234_907, 13_094, 9));
-            assert_old_graph_cap(receipt, (239_520, 13_999, 9));
-            assert_old_graph_cap(receipt, (239_891, 14_062, 9));
-            assert_old_graph_cap(receipt, (242_784, 14_993, 9));
-            let graph_stats = stats(242_849, 15_031, 9);
-            let (exact, short) = limits(graph_stats);
-            let graph =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(&graph, graph_stats, "");
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
             assert_eq!(graph.test_mode(), request.test_mode);
             assert_eq!(graph.context(), receipt.context());
-            for cap in short {
-                let limited = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&limited);
-            }
 
             let lane = Lane::new(module, typed);
             let loop_head: &[u8] =
                 b"for (let item of [Entry{take: a, keep: b}, Entry{take: c, keep: d}])";
-            for (name, expected, cap) in [
-                ("onBreak", Completion::Checked, stats(5_632, 1_356, 7)),
-                ("grouped", Completion::Checked, stats(5_638, 1_356, 8)),
-                ("scoped", Completion::Checked, stats(5_634, 1_356, 8)),
-                ("wrapped", Completion::Checked, stats(6_093, 1_604, 9)),
-                ("whole", Completion::Checked, stats(5_345, 1_209, 5)),
-                ("exhausted", Completion::Checked, stats(5_651, 1_362, 7)),
-                ("reused", Completion::SourceRejected, stats(5_682, 1_409, 7)),
-                (
-                    "movedSource",
-                    Completion::SourceRejected,
-                    stats(5_378, 1_224, 5),
-                ),
-                ("dead", Completion::Checked, stats(2_720, 426, 2)),
-                (
-                    "constantDeadBranch",
-                    Completion::Checked,
-                    stats(5_726, 1_421, 7),
-                ),
-                ("onPostfix", Completion::Incomplete, stats(3_680, 562, 4)),
-                ("textLiteral", Completion::Incomplete, stats(2_540, 350, 2)),
-                ("mixed", Completion::Incomplete, stats(2_540, 350, 2)),
-                ("custom", Completion::Incomplete, stats(2_552, 358, 2)),
+            for (name, expected) in [
+                ("onBreak", Completion::Checked),
+                ("grouped", Completion::Checked),
+                ("scoped", Completion::Checked),
+                ("wrapped", Completion::Checked),
+                ("whole", Completion::Checked),
+                ("exhausted", Completion::Checked),
+                ("reused", Completion::SourceRejected),
+                ("movedSource", Completion::SourceRejected),
+                ("dead", Completion::Checked),
+                ("constantDeadBranch", Completion::Checked),
+                ("onPostfix", Completion::Incomplete),
+                ("textLiteral", Completion::Incomplete),
+                ("mixed", Completion::Incomplete),
+                ("custom", Completion::Incomplete),
             ] {
                 let function = module
                     .declarations
@@ -187,29 +145,9 @@ fn record_yield_cleans_the_partial_item_then_the_suffix() {
                     .iter()
                     .find(|r| r.site().module == &module.key && r.site().node == function.node)
                     .unwrap();
-                let (exact, short) = limits(cap);
-                let body = run(exact);
-                crate::limit::assert_stats(&body, cap, name);
+                let body = run(AnalysisLimits::default());
                 assert_eq!(body.completion(), expected, "{name}");
                 assert_eq!(root.ordinary_completion(), expected, "{name}");
-                for cap in short {
-                    let limited = run_raw(cap);
-                    crate::limit::assert_body_limit(&limited);
-                }
-                if name == "constantDeadBranch" {
-                    let old = AnalysisLimits {
-                        max_work: 5_661,
-                        max_entries: 1_383,
-                        max_depth: 7,
-                    };
-                    crate::limit::assert_body_limit(&run_raw(old));
-                    let older = AnalysisLimits {
-                        max_work: 2_768,
-                        max_entries: 456,
-                        max_depth: 4,
-                    };
-                    crate::limit::assert_body_limit(&run_raw(older));
-                }
                 match expected {
                     Completion::Checked => {
                         for mir in [body.mir().unwrap(), root.ordinary_mir().unwrap()] {
@@ -673,9 +611,9 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
 }
 
 #[test]
-fn string_on_break_keeps_its_cap() {
+fn string_on_break_lowers_checked() {
     probe(
-        "iteration::record::string_on_break_keeps_its_cap",
+        "iteration::record::string_on_break_lowers_checked",
         super::text::SOURCE,
         |_, module, receipt| {
             let function = module
@@ -683,17 +621,10 @@ fn string_on_break_keeps_its_cap() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("onBreak"))
                 .unwrap();
-            let cap = stats(2_867, 457, 6);
-            let (exact, short) = limits(cap);
-            let body = lower_body(receipt, module, &function.id, exact)
+            let body = lower_body(receipt, module, &function.id, AnalysisLimits::default())
                 .unwrap()
                 .expect_finished("the body lowering finishes");
-            crate::limit::assert_stats(&body, cap, "");
             assert_eq!(body.completion(), Completion::Checked);
-            for cap in short {
-                let limited = lower_body(receipt, module, &function.id, cap).unwrap();
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }

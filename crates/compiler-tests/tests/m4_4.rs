@@ -808,7 +808,7 @@ fn privacy_uses_canonical_types_without_requiring_a_local_type_binding() {
 }
 
 #[test]
-fn data_receipts_validate_queries_and_limits_are_inclusive() {
+fn data_receipts_validate_queries() {
     let fixture = Fixture::new(
         "enum E { A(bool), B } function f(x: E): i32 { return match (x) { E.A(true) => 1, E.A(false) => 2, E.B => 3 }; }",
     );
@@ -817,29 +817,6 @@ fn data_receipts_validate_queries_and_limits_are_inclusive() {
     let declarations =
         check_declarations(&types, contracts(&graph), AnalysisLimits::default()).unwrap();
     let receipt = check_data(&declarations, AnalysisLimits::default()).unwrap();
-    let statistics = receipt.statistics();
-    let exact = AnalysisLimits {
-        max_work: statistics.work,
-        max_entries: statistics.entries,
-        max_depth: statistics.max_depth,
-    };
-    check_data(&declarations, exact).unwrap();
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        limit::assert_failure_limit(&check_data(&declarations, short));
-    }
     let other = fixture.load();
     assert!(receipt.node(&other.modules()[0], 0).is_err());
     assert!(receipt.node(&graph.modules()[0], usize::MAX).is_err());

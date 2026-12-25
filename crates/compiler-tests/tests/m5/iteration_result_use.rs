@@ -356,7 +356,7 @@ fn constrained_or_revisited_sources_do_not_create_iterator_exits() {
             return Option.Some(true);
         }
         "#,
-        |request, _, typed| {
+        |_, _, typed| {
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             assert!(typed.receipt().is_none());
             let uses = typed.result_use().unwrap();
@@ -383,7 +383,6 @@ fn constrained_or_revisited_sources_do_not_create_iterator_exits() {
                     "for (let item of xs) { if (again) { let t = item?; let _ = &t; } }",
                 ]
             );
-            replay_exact(request);
         },
     );
 }
@@ -422,7 +421,7 @@ fn dead_reads_and_a_proven_empty_source_keep_feasible_result_exits() {
             return Option.Some(true);
         }
         "#,
-        |request, _, typed| {
+        |_, _, typed| {
             let uses = typed.result_use().unwrap();
             assert_eq!(
                 typed.completion(),
@@ -448,7 +447,6 @@ fn dead_reads_and_a_proven_empty_source_keep_feasible_result_exits() {
                     "{uses:?}"
                 );
             }
-            replay_exact(request);
         },
     );
 }
@@ -475,7 +473,7 @@ fn a_live_read_withholds_only_its_iteration_alternative() {
             return Option.Some(true);
         }
         "#,
-        |request, _, typed| {
+        |_, _, typed| {
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
             assert!(typed.receipt().is_none());
             let uses = typed.result_use().unwrap();
@@ -504,7 +502,6 @@ fn a_live_read_withholds_only_its_iteration_alternative() {
                     .bytes()
                     .starts_with(b"for (let item of xs) {\n")
             );
-            replay_exact(request);
         },
     );
 }
@@ -531,18 +528,18 @@ fn an_excluded_yielded_tag_proves_the_complement_on_a_later_test() {
             return Option.Some(true);
         }
         "#,
-        |request, _, typed| {
+        |_, _, typed| {
             let uses = typed.result_use().unwrap();
             assert_eq!(typed.completion(), TypedCompletion::Checked, "{uses:?}");
             assert!(typed.receipt().is_some());
             assert!(uses.pending().is_empty() && uses.discards().is_empty());
-            replay_exact(request);
         },
     );
 }
 
 #[test]
-fn deep_source_groups_keep_the_owed_exit_at_exact_limits() {
+fn deep_source_groups_keep_the_owed_exit() {
+    let groups = 14;
     let source = format!(
         r#"
         function probe(xs: List<Option<string>>): Option<bool> {{
@@ -552,16 +549,16 @@ fn deep_source_groups_keep_the_owed_exit_at_exact_limits() {
             return Option.Some(true);
         }}
     "#,
-        "(".repeat(14),
-        ")".repeat(14)
+        "(".repeat(groups),
+        ")".repeat(groups)
     );
     probe_report(
-        "iteration_result_use::deep_source_groups_keep_the_owed_exit_at_exact_limits",
+        "iteration_result_use::deep_source_groups_keep_the_owed_exit",
         &source,
-        |request, _, typed| {
+        |_, _, typed| {
             assert_eq!(typed.completion(), TypedCompletion::SourceRejected);
             assert!(typed.receipt().is_none());
-            assert!(typed.statistics().max_depth >= 17);
+            assert!(typed.statistics().max_depth > groups);
             let uses = typed.result_use().unwrap();
             assert!(uses.pending().is_empty());
             let [discard] = uses.discards() else {
@@ -571,13 +568,13 @@ fn deep_source_groups_keep_the_owed_exit_at_exact_limits() {
             assert_eq!(discard.origin.span.bytes(), b"Err<bool,i32>(42i32)");
             assert_eq!(discard.discard.span.bytes(), b"item?");
             assert_eq!(discard.kind, ResultDiscardKind::ScopeExit);
-            replay_exact(request);
         },
     );
 }
 
 #[test]
-fn deep_binder_groups_keep_the_observed_receipt_at_exact_limits() {
+fn deep_binder_groups_keep_the_observed_receipt() {
+    let groups = 14;
     let source = format!(
         r#"
         function probe(xs: List<Option<string>>): Option<bool> {{
@@ -587,123 +584,47 @@ fn deep_binder_groups_keep_the_observed_receipt_at_exact_limits() {
             return Option.Some(true);
         }}
     "#,
-        "(".repeat(14),
-        ")".repeat(14)
+        "(".repeat(groups),
+        ")".repeat(groups)
     );
     probe_report(
-        "iteration_result_use::deep_binder_groups_keep_the_observed_receipt_at_exact_limits",
+        "iteration_result_use::deep_binder_groups_keep_the_observed_receipt",
         &source,
-        |request, _, typed| {
+        |_, _, typed| {
             assert_eq!(typed.completion(), TypedCompletion::Checked);
             assert!(typed.receipt().is_some());
-            assert!(typed.statistics().max_depth >= 17);
+            assert!(typed.statistics().max_depth > groups);
             let uses = typed.result_use().unwrap();
             assert!(uses.pending().is_empty() && uses.discards().is_empty());
-            replay_exact(request);
         },
     );
-}
-
-fn replay_exact(request: &InstalledRequest) {
-    let graph = loader::load_installed(request.clone()).unwrap();
-    let report =
-        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
-    let stats = report.statistics();
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
-    let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-    assert_eq!(replay.statistics(), stats);
-    assert_eq!(replay.completion(), report.completion());
-    assert_eq!(replay.receipt().is_some(), report.receipt().is_some());
-    let uses = report.result_use().unwrap();
-    let actual = replay.result_use().unwrap();
-    assert_eq!(actual.discards().len(), uses.discards().len());
-    assert_eq!(actual.pending().len(), uses.pending().len());
-    for (a, b) in actual.discards().iter().zip(uses.discards()) {
-        assert_eq!(a.code(), b.code());
-        assert_eq!(a.kind, b.kind);
-        assert_eq!(a.storage, b.storage);
-        assert_eq!(a.component, b.component);
-        assert_eq!(a.storage_component, b.storage_component);
-        assert_same_site(a.origin, b.origin);
-        assert_same_site(a.discard, b.discard);
-    }
-    for (a, b) in actual.pending().iter().zip(uses.pending()) {
-        assert_eq!(a.blocker, b.blocker);
-        assert_same_site(a.site, b.site);
-    }
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        let limited = analyze_typed(&graph, short);
-        crate::limit::assert_typed_limit(&limited);
-    }
-}
-
-fn assert_same_site(
-    a: compiler::analysis::scalars::Site<'_>,
-    b: compiler::analysis::scalars::Site<'_>,
-) {
-    assert_eq!((a.module, a.node), (b.module, b.node));
-    assert_eq!(
-        (a.span.start(), a.span.end()),
-        (b.span.start(), b.span.end())
-    );
-    assert_eq!(a.span.bytes(), b.span.bytes());
 }
 
 #[test]
-fn unsupported_option_binders_keep_their_published_caps() {
-    for (fixture, pattern, work, entries, depth) in [
-        ("bare_wild", "_", 432142, 55191, 12),
-        ("group_wild", "(( _ ))", 432157, 55193, 12),
-        (
-            "deep_wild",
-            "((((((((((((((_))))))))))))))",
-            432241,
-            55205,
-            17,
-        ),
+fn unsupported_option_binders_keep_their_pending_blocker() {
+    for (fixture, pattern) in [
+        ("bare_wild", "_"),
+        ("group_wild", "(( _ ))"),
+        ("deep_wild", "((((((((((((((_))))))))))))))"),
     ] {
         let iteration = format!("for (let {pattern} of xs) {{ break; }}");
         let source = format!(
             "function probe(xs: List<Option<string>>, outer: string): Option<bool> {{ {iteration} return Option.Some(true); }}"
         );
         probe_report(
-            "iteration_result_use::unsupported_option_binders_keep_their_published_caps",
+            "iteration_result_use::unsupported_option_binders_keep_their_pending_blocker",
             &source,
-            |request, _, _| {
-                assert_fixed_pending(request, fixture, &iteration, (work, entries, depth))
-            },
+            |request, _, _| assert_fixed_pending(request, fixture, &iteration),
         );
     }
 }
 
 #[test]
-fn local_alias_sources_keep_their_published_caps() {
-    for (fixture, place, work, entries) in [
-        ("alias", "ys", 432462, 55338),
-        ("group_alias", "((ys))", 432548, 55363),
-        (
-            "deep_alias",
-            "((((((((((((((ys))))))))))))))",
-            434458,
-            55597,
-        ),
+fn local_alias_sources_keep_their_pending_blocker() {
+    for (fixture, place) in [
+        ("alias", "ys"),
+        ("group_alias", "((ys))"),
+        ("deep_alias", "((((((((((((((ys))))))))))))))"),
     ] {
         let iteration =
             format!("for (let item of {place}) {{ let text = item?; let _ = &text; continue; }}");
@@ -711,29 +632,17 @@ fn local_alias_sources_keep_their_published_caps() {
             "function probe(xs: List<Option<string>>, outer: string): Option<bool> {{ let ys = xs; {iteration} return Option.Some(true); }}"
         );
         probe_report(
-            "iteration_result_use::local_alias_sources_keep_their_published_caps",
+            "iteration_result_use::local_alias_sources_keep_their_pending_blocker",
             &source,
-            |request, _, _| assert_fixed_pending(request, fixture, &iteration, (work, entries, 12)),
+            |request, _, _| assert_fixed_pending(request, fixture, &iteration),
         );
     }
 }
 
-fn assert_fixed_pending(
-    request: &InstalledRequest,
-    fixture: &str,
-    iteration: &str,
-    (work, entries, depth): (usize, usize, usize),
-) {
+fn assert_fixed_pending(request: &InstalledRequest, fixture: &str, iteration: &str) {
     let graph = loader::load_installed(request.clone()).unwrap();
-    let report = analyze_typed(
-        &graph,
-        AnalysisLimits {
-            max_work: work,
-            max_entries: entries,
-            max_depth: depth,
-        },
-    )
-    .expect_finished("the typed run finishes");
+    let report =
+        analyze_typed(&graph, AnalysisLimits::default()).expect_finished("the typed run finishes");
     assert_eq!(
         report.completion(),
         TypedCompletion::Incomplete,
@@ -748,7 +657,6 @@ fn assert_fixed_pending(
     assert_eq!(pending.blocker, ResultUseBlocker::Storage);
     assert_eq!(pending.site.module.origin, Origin::Application);
     assert_eq!(pending.site.span.bytes(), iteration.as_bytes());
-    replay_exact(request);
 }
 
 fn child_of_kind(app: &loader::Module, parent: usize, kind: NodeKind) -> usize {

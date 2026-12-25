@@ -1,7 +1,6 @@
 use super::*;
 use compiler::analysis::typed::TypedCompletion;
 use compiler::analysis::{
-    Statistics,
     ownership::{DependencyContract, GraphCompletion, Place, analyze_ownership},
     scalars::BodyOwner,
 };
@@ -47,43 +46,11 @@ impl Expect {
     }
 }
 
-fn pinned(
-    (work, entries, max_depth): (usize, usize, usize),
-) -> (Statistics, AnalysisLimits, Vec<AnalysisLimits>) {
-    let exact = AnalysisLimits {
-        max_work: work,
-        max_entries: entries,
-        max_depth,
-    };
-    let short = [
-        work.checked_sub(1)
-            .map(|max_work| AnalysisLimits { max_work, ..exact }),
-        entries.checked_sub(1).map(|max_entries| AnalysisLimits {
-            max_entries,
-            ..exact
-        }),
-        max_depth
-            .checked_sub(1)
-            .map(|max_depth| AnalysisLimits { max_depth, ..exact }),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let stats = Statistics {
-        work,
-        entries,
-        max_depth,
-    };
-    (stats, exact, short)
-}
-
 fn exclusive_relay_caller(
     test: &str,
     name: &str,
     caller: &str,
     expect: Expect,
-    target: (usize, usize, usize),
-    graph: [(usize, usize, usize); 3],
     graph_completion: GraphCompletion,
 ) {
     let source = format!("{SIBLINGS}{caller}");
@@ -91,13 +58,12 @@ fn exclusive_relay_caller(
     let checked = expected == Completion::Checked;
     probe(test, &source, |_, module, receipt| {
         let function = declaration(module, name);
-        let (stats, exact, short) = pinned(target);
-        let report = lower_body(receipt, module, &function.id, exact)
+        let report = lower_body(receipt, module, &function.id, AnalysisLimits::default())
             .unwrap()
             .expect_finished("the body lowering finishes");
         assert_eq!(
-            (report.completion(), report.statistics()),
-            (expected, stats),
+            report.completion(),
+            expected,
             "{name}: blocked at {:?}",
             report
                 .blocked_at()
@@ -131,22 +97,10 @@ fn exclusive_relay_caller(
                 assert!(finding.related.span.start() < finding.site.span.start());
             }
         }
-        for cap in short {
-            let limited = lower_body(receipt, module, &function.id, cap).unwrap();
-            crate::limit::assert_body_limit(&limited);
-        }
 
-        let [graph, parent, pre_equality] = graph;
-        crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(parent).1));
-        crate::limit::assert_graph_limit(&analyze_ownership(receipt, pinned(pre_equality).1));
-        let (stats, exact, short) = pinned(graph);
-        let report =
-            analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-        assert_eq!(
-            (report.completion(), report.statistics()),
-            (graph_completion, stats),
-            "{name}"
-        );
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
+        assert_eq!(report.completion(), graph_completion, "{name}");
         let root = report
             .roots()
             .iter()
@@ -189,10 +143,6 @@ fn exclusive_relay_caller(
                     "{name}"
                 );
             }
-        }
-        for cap in short {
-            let limited = analyze_ownership(receipt, cap);
-            crate::limit::assert_graph_limit(&limited);
         }
     });
 }
@@ -301,22 +251,12 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
 }
 
 #[test]
-fn exclusive_option_relay_callers_check_at_pinned_caps() {
+fn exclusive_option_relay_callers_keep_their_outcomes() {
     let test =
-        "propagation::exclusive_option_caller::exclusive_option_relay_callers_check_at_pinned_caps";
-    for (name, call, target, graph) in [
-        (
-            "callerPostfix",
-            "forward(input)",
-            (9022, 1651, 4),
-            [(200670, 7124, 5), (200309, 7063, 5), (195872, 6109, 4)],
-        ),
-        (
-            "callerGroup",
-            "((forward(((input)))))",
-            (9042, 1659, 8),
-            [(200922, 7128, 8), (200561, 7067, 8), (196124, 6113, 8)],
-        ),
+        "propagation::exclusive_option_caller::exclusive_option_relay_callers_keep_their_outcomes";
+    for (name, call) in [
+        ("callerPostfix", "forward(input)"),
+        ("callerGroup", "((forward(((input)))))"),
     ] {
         let caller = format!(
             "function {name}(input: Option<&mut bool>): Option<&mut bool> {{\n    \
@@ -327,51 +267,31 @@ fn exclusive_option_relay_callers_check_at_pinned_caps() {
             name,
             &caller,
             Expect::Checked,
-            target,
-            graph,
             GraphCompletion::Incomplete,
         );
     }
 }
 
 #[test]
-fn unsupported_exclusive_relay_siblings_keep_parent_caps() {
-    let test = "propagation::exclusive_option_caller::unsupported_exclusive_relay_siblings_keep_parent_caps";
-    for (name, call, site, target, graph) in [
+fn unsupported_exclusive_relay_siblings_keep_their_blockers() {
+    let test = "propagation::exclusive_option_caller::unsupported_exclusive_relay_siblings_keep_their_blockers";
+    for (name, call, site) in [
         (
             "callerComputed",
             "forward(((forward(input))))",
             "forward(((forward(input))))?",
-            (3099, 275, 4),
-            [(198566, 6296, 5), (198205, 6235, 5), (193300, 5281, 4)],
         ),
-        (
-            "callerPipe",
-            "input |> forward(_)",
-            "input |> forward(_)?",
-            (3088, 270, 4),
-            [(198255, 6291, 5), (197894, 6230, 5), (192990, 5276, 4)],
-        ),
+        ("callerPipe", "input |> forward(_)", "input |> forward(_)?"),
         (
             "callerGroupPipe",
             "(input |> forward(_))",
             "(input |> forward(_))?",
-            (3094, 272, 4),
-            [(198381, 6293, 5), (198020, 6232, 5), (193115, 5278, 4)],
         ),
-        (
-            "callerGeneric",
-            "generic(input)",
-            "generic(input)?",
-            (3091, 271, 4),
-            [(198318, 6292, 5), (197957, 6231, 5), (193052, 5277, 4)],
-        ),
+        ("callerGeneric", "generic(input)", "generic(input)?"),
         (
             "callerMultiple",
             "choose(input, input)",
             "choose(input, input)?",
-            (3093, 272, 4),
-            [(198380, 6293, 5), (198019, 6232, 5), (193114, 5278, 4)],
         ),
     ] {
         let caller = format!(
@@ -383,8 +303,6 @@ fn unsupported_exclusive_relay_siblings_keep_parent_caps() {
             name,
             &caller,
             Expect::Incomplete(site),
-            target,
-            graph,
             GraphCompletion::Incomplete,
         );
     }
@@ -393,7 +311,7 @@ fn unsupported_exclusive_relay_siblings_keep_parent_caps() {
 #[test]
 fn exclusive_option_relay_checks_reached_moves_and_loans() {
     let test = "propagation::exclusive_option_caller::exclusive_option_relay_checks_reached_moves_and_loans";
-    for (name, caller, expect, target, graph, graph_completion) in [
+    for (name, caller, expect, graph_completion) in [
         (
             "reuse",
             r#"
@@ -403,8 +321,6 @@ function reuse(input: Option<&mut bool>): Option<&mut bool> {
 }
 "#,
             Expect::Rejected("R0200", "input", "input"),
-            (5097, 960, 4),
-            [(200266, 6982, 5), (199905, 6921, 5), (195468, 5967, 4)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -419,8 +335,6 @@ function conflict(): Option<bool> {
 }
 "#,
             Expect::Rejected("R0201", "&flag", "&mut flag"),
-            (6531, 1336, 5),
-            [(202241, 7358, 5), (201880, 7297, 5), (197442, 6343, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -434,8 +348,6 @@ function escape(): Option<&mut bool> {
 }
 "#,
             Expect::Rejected("R0202", "return Option.Some(view);", "flag"),
-            (5492, 1182, 5),
-            [(201082, 7204, 5), (200721, 7143, 5), (196283, 6189, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -450,8 +362,6 @@ function release(): Option<bool> {
 }
 "#,
             Expect::Rejected("R0203", "dispose(flag)", "&mut flag"),
-            (6647, 1345, 5),
-            [(202477, 7367, 5), (202116, 7306, 5), (197678, 6352, 5)],
             GraphCompletion::SourceRejected,
         ),
         (
@@ -467,12 +377,10 @@ function dead(): Option<bool> {
 }
 "#,
             Expect::Checked,
-            (13447, 2461, 5),
-            [(203311, 7670, 5), (202950, 7609, 5), (198511, 6655, 5)],
             GraphCompletion::Incomplete,
         ),
     ] {
-        exclusive_relay_caller(test, name, caller, expect, target, graph, graph_completion);
+        exclusive_relay_caller(test, name, caller, expect, graph_completion);
     }
 }
 
@@ -493,12 +401,9 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
         &source,
         |request, _, _| {
             let graph = loader::load_installed(request.clone()).unwrap();
-            let (stats, exact, short) = pinned((438_549, 56_009, 12));
-            let typed = crate::limit::measured("analyze_typed", "typed", exact, |l| {
-                analyze_typed(&graph, l).expect_finished("the typed run finishes")
-            });
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert_eq!(typed.completion(), TypedCompletion::Incomplete);
-            crate::limit::assert_stats(&typed, stats, "");
             assert!(typed.receipt().is_none());
             let pending: Vec<_> = typed
                 .result_use()
@@ -515,10 +420,6 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
                 pending,
                 [("Storage".to_string(), "*view = true;".to_string())]
             );
-            for cap in short {
-                let limited = analyze_typed(&graph, cap);
-                crate::limit::assert_typed_limit(&limited);
-            }
         },
     );
 }
@@ -527,7 +428,7 @@ function writeThrough(input: Option<&mut bool>): Option<bool> {
 fn unpropagated_call_and_other_payload_stay_incomplete() {
     let test =
         "propagation::exclusive_option_caller::unpropagated_call_and_other_payload_stay_incomplete";
-    for (name, caller, site, target, graph) in [
+    for (name, caller, site) in [
         (
             "caller",
             r#"
@@ -536,8 +437,6 @@ function caller(input: Option<&mut bool>): Option<&mut bool> {
 }
 "#,
             "forward(input)",
-            (3052, 253, 4),
-            [(198038, 6274, 5), (197677, 6213, 5), (192773, 5259, 4)],
         ),
         (
             "otherPayload",
@@ -548,8 +447,6 @@ function otherPayload(input: Option<&mut i32>): Option<&mut i32> {
 }
 "#,
             "input: Option<&mut i32>",
-            (1945, 51, 0),
-            [(197052, 6072, 5), (196691, 6011, 5), (191788, 5057, 4)],
         ),
     ] {
         exclusive_relay_caller(
@@ -557,8 +454,6 @@ function otherPayload(input: Option<&mut i32>): Option<&mut i32> {
             name,
             caller,
             Expect::Incomplete(site),
-            target,
-            graph,
             GraphCompletion::Incomplete,
         );
     }

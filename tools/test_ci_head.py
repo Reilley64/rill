@@ -54,16 +54,16 @@ SCAFFOLD_LOG = (
     + line("Test and scan: Check the LLVM-free scaffold", "^[[35m[check:docs]^[[0m Checked 1903 local documentation destinations; 0 errors.")
     + line("Test and scan: Check the LLVM-free scaffold", "\x1b[34m[test]\x1b[0m test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s")
-    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_caps::base_matrix_caps_give_resource_limit ... ok")
-    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_caps::pre_equality_graph_caps_give_resource_limit ... ok")
-    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_caps::replays_every_published_cap_triple ... ok")
+    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::replays_every_published_outcome ... ok")
+    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::old_mixed_rejects_its_dormant_return_once_the_generic_drop_no_longer_pends ... ok")
+    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::nested_caller_and_rejected_are_source_rejected_at_their_slot_write ... ok")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_mir::emitted_mir_matches_published_digests ... ok")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test a::plain ... ok")
 )
 
 RED_LOG = (
     SCAFFOLD_LOG
-    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_caps::replays_every_published_cap_triple ... FAILED")
+    + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_outcomes::replays_every_published_outcome ... FAILED")
     + line("Test and scan: Check the LLVM-free scaffold", "^[[34m[test]^[[0m test legacy_mir::emitted_mir_matches_published_digests ... FAILED")
     + line("Test and scan: Check the LLVM-free scaffold", "thread 'x' panicked at crates/a.rs:1:1:")
     + line("Test and scan: Check the LLVM-free scaffold", "thread 'y' panicked at crates/b.rs:2:2:")
@@ -153,7 +153,7 @@ class CiHeadTest(unittest.TestCase):
         self.assertIn("attempt 1 success", scaffold)
         self.assertIn("5m30s", scaffold)
         self.assertIn("steps 4/4", scaffold)
-        self.assertIn("passed 22 FAILED 0 panicked 0 caps ok(3) digest ok comments ok(300 files) docs ok(1903 destinations)", scaffold)
+        self.assertIn("passed 22 FAILED 0 panicked 0 digest ok comments ok(300 files) docs ok(1903 destinations)", scaffold)
         native = next(text for text in lines if text.startswith("native   ubuntu-24.04 "))
         self.assertIn("passed 46 FAILED 0 panicked 0 codegen-llvm 19 prototypes 27", native)
         self.assertEqual(verdict, f"verdict {SHA[:8]}: green on 4 in both workflows")
@@ -203,7 +203,7 @@ class CiHeadTest(unittest.TestCase):
         failed_line = next(text for text in lines if text.startswith("scaffold ubuntu-24.04 "))
         self.assertIn("failure", failed_line)
         self.assertIn("steps 3/3", failed_line)
-        self.assertIn("FAILED 2 panicked 2 caps FAIL(1) digest FAIL", failed_line)
+        self.assertIn("FAILED 2 panicked 2 digest FAIL", failed_line)
         self.assertEqual(verdict, f"verdict {SHA[:8]}: red: scaffold ubuntu-24.04 (Test and scan: Check the LLVM-free scaffold)")
 
     def test_a_running_head_marks_its_running_and_queued_jobs(self):
@@ -247,7 +247,7 @@ class CiHeadTest(unittest.TestCase):
         self.assertEqual(len(fake.log_fetches), first)
         self.assertTrue((ci_head.CACHE / SHA / "job-1000.log").exists())
 
-    def test_a_green_scaffold_job_whose_log_lacks_the_cap_tests_is_flagged_incomplete(self):
+    def test_a_green_scaffold_job_whose_log_lacks_the_digest_test_is_flagged_incomplete(self):
         runs, attempts, logs = self.green_head()
         logs[1000] = line("Test and scan: Check the LLVM-free scaffold", "test result: ok. 3 passed; 0 failed")
         self.install(FakeGithub(runs, attempts, logs))

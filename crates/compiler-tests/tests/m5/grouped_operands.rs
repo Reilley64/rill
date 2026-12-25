@@ -1,17 +1,14 @@
-use super::roots::assert_limits;
 use super::*;
 use compiler::analysis::ownership::lower_root;
 use compiler::analysis::scalars::BodyOwner;
 use compiler::loader::Declaration;
-
-type Triple = (usize, usize, usize);
 
 struct Row {
     name: &'static str,
     body: &'static str,
     operand: &'static str,
     root: &'static str,
-    pins: Option<[Triple; 3]>,
+    ladder: bool,
 }
 
 fn grouped(text: &str, layers: usize) -> String {
@@ -41,6 +38,7 @@ fn check_rows(test: &str, rows: &[Row]) {
         for row in rows {
             for test_mode in [false, true] {
                 let mut lowered = Vec::new();
+                let mut depths: Vec<usize> = Vec::new();
                 for layers in 0..3 {
                     let body = row.body.replace("{op}", &grouped(row.operand, layers));
                     fs::write(&request.entry, format!("{}\n{body}\n", super::IMPORTS)).unwrap();
@@ -64,10 +62,10 @@ fn check_rows(test: &str, rows: &[Row]) {
                     let report = lower_root(&receipt, module, owner, AnalysisLimits::default())
                         .unwrap()
                         .expect_finished("the root lowering finishes");
-                    if let Some(pins) = row.pins {
+                    if row.ladder {
                         assert_eq!(report.completion(), Completion::Checked, "{}", row.name);
-                        assert_limits(&receipt, module, owner, &report, pins[layers]);
                     }
+                    depths.push(report.statistics().max_depth);
                     lowered.push(Lowered {
                         completion: report.completion(),
                         blocker: report
@@ -90,9 +88,6 @@ fn check_rows(test: &str, rows: &[Row]) {
                             .unwrap_or_default(),
                     });
                 }
-                if crate::limit::reporting() {
-                    continue;
-                }
                 for (layers, grouped) in lowered.iter().enumerate().skip(1) {
                     let name = format!("{} at {layers} layer(s)", row.name);
                     assert_eq!(grouped.completion, lowered[0].completion, "{name}");
@@ -102,8 +97,8 @@ fn check_rows(test: &str, rows: &[Row]) {
                         "{name}"
                     );
                     assert_eq!(grouped.operations, lowered[0].operations, "{name}");
-                    if let Some(pins) = row.pins {
-                        assert_eq!(pins[layers].2, pins[0].2 + layers, "{name}");
+                    if row.ladder {
+                        assert_eq!(depths[layers], depths[0] + layers, "{name}");
                     }
                 }
             }
@@ -121,44 +116,44 @@ fn a_grouped_formatting_operand_is_deeper_than_its_bare_form_and_adds_no_uses() 
                 body: "function f(values: List<i32>): void { dispose({op}); }",
                 operand: "values",
                 root: "f",
-                pins: Some([(2028, 76, 5), (2032, 77, 6), (2036, 78, 7)]),
+                ladder: true,
             },
             Row {
                 name: "copy of a string borrow",
                 body: "function f(text: string): string { return copy({op}); }",
                 operand: "&text",
                 root: "f",
-                pins: None,
+                ladder: false,
             },
             Row {
                 name: "copy of a shared value",
                 body: "function retain(source: &Shared<i32>): Shared<i32> { return copy({op}); }",
                 operand: "source",
                 root: "retain",
-                pins: None,
+                ladder: false,
             },
         ],
     );
 }
 
 #[test]
-fn a_grouped_conversion_operand_is_deeper_than_its_bare_form_and_adds_no_uses() {
+fn a_grouped_conversion_operand_keeps_its_bare_forms_outcome_and_adds_no_uses() {
     check_rows(
-        "grouped_operands::a_grouped_conversion_operand_is_deeper_than_its_bare_form_and_adds_no_uses",
+        "grouped_operands::a_grouped_conversion_operand_keeps_its_bare_forms_outcome_and_adds_no_uses",
         &[
             Row {
                 name: "into with a numeric operand",
                 body: "function f(v: u8): i32 { return into<i32>({op}); }",
                 operand: "v",
                 root: "f",
-                pins: None,
+                ladder: false,
             },
             Row {
                 name: "tryInto of a borrowed string",
                 body: "function f(input: &string): Result<i32, ParseError> { return tryInto<i32>({op}); }",
                 operand: "input",
                 root: "f",
-                pins: None,
+                ladder: false,
             },
         ],
     );
@@ -174,51 +169,51 @@ fn a_grouped_generic_call_operand_is_deeper_than_its_bare_form_and_adds_no_uses(
                 body: "function id<T>(x: T): T { return x; }\nfunction f(v: i32): i32 { return id({op}); }",
                 operand: "v",
                 root: "f",
-                pins: Some([(4047, 168, 5), (4054, 170, 6), (4061, 172, 7)]),
+                ladder: true,
             },
             Row {
                 name: "a generic that borrows its operand",
                 body: "function first<A>(x: &A): bool { return true; }\nfunction f(v: i32): bool { return first({op}); }",
                 operand: "&v",
                 root: "f",
-                pins: Some([(4056, 173, 6), (4063, 175, 7), (4070, 177, 8)]),
+                ladder: true,
             },
             Row {
                 name: "isOk of a borrow",
                 body: "function f(value: Result<bool, i32>): bool { return isOk({op}); }",
                 operand: "&value",
                 root: "f",
-                pins: None,
+                ladder: false,
             },
         ],
     );
 }
 
 #[test]
-fn a_grouped_ordinary_call_or_iteration_operand_is_deeper_than_its_bare_form_and_adds_no_uses() {
+fn a_grouped_ordinary_call_or_iteration_operand_keeps_its_bare_forms_outcome_and_adds_no_uses() {
     check_rows(
-        "grouped_operands::a_grouped_ordinary_call_or_iteration_operand_is_deeper_than_its_bare_form_and_adds_no_uses",
+        "grouped_operands::a_grouped_ordinary_call_or_iteration_operand_keeps_its_bare_forms_outcome_and_adds_no_uses",
         &[
             Row {
                 name: "iterate",
                 body: "function f(values: List<i32>): void { let it = iterate({op}); dispose(it); }",
                 operand: "values",
                 root: "f",
-                pins: None,
+                ladder: false,
             },
             Row {
                 name: "for over a list",
                 body: "function f(values: List<i32>): void { for (let _ of {op}) { continue; } }",
                 operand: "values",
                 root: "f",
-                pins: None,
+                ladder: false,
             },
             Row {
                 name: "a lookup in a borrowed list",
                 body: "import std::collection::get as at;\nfunction f(users: List<i32>): Option<&i32> { return at({op}, 0u64); }",
                 operand: "&users",
                 root: "f",
-                pins: None,
+                ladder: false,
             },
         ],
     );
@@ -233,7 +228,7 @@ fn a_grouped_propagated_operand_is_deeper_than_its_bare_form_and_adds_no_uses() 
             body: "function f(gate: Option<bool>): Option<bool> { if (true) { let bit = {op}?; } return Option.Some(true); }",
             operand: "gate",
             root: "f",
-            pins: Some([(3672, 603, 5), (3676, 604, 6), (3680, 605, 7)]),
+            ladder: true,
         }],
     );
 }

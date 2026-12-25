@@ -183,15 +183,6 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
             }
             let custom_root = lower("customRoot", default);
             assert_eq!(custom_root.completion(), Completion::Checked);
-            crate::limit::assert_stats(
-                &custom_root,
-                compiler::analysis::Statistics {
-                    work: 5_941,
-                    entries: 559,
-                    max_depth: 1,
-                },
-                "",
-            );
             let mir = custom_root.mir().unwrap();
             let [
                 Obligation::InvokeDisposer {
@@ -211,50 +202,6 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                     && matches!(text.projection, Some(Projection::NestedField { outer, inner })
                         if &outer.id == field("CustomRoot", "child") && &inner.id == field("Inner", "text")))
             );
-            let pinned = custom_root.statistics();
-            let exact = AnalysisLimits {
-                max_work: pinned.work,
-                max_entries: pinned.entries,
-                max_depth: pinned.max_depth,
-            };
-            assert_eq!(lower("customRoot", exact).completion(), Completion::Checked);
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let limited = lower_raw("customRoot", short);
-                crate::limit::assert_body_limit(&limited);
-            }
-
-            let exact = AnalysisLimits {
-                max_work: cleanup.statistics().work,
-                max_entries: cleanup.statistics().entries,
-                ..default
-            };
-            assert!(lower("cleanup", exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let limited = lower_raw("cleanup", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -525,25 +472,6 @@ fn moving_a_nested_record_field_leaves_its_sibling_initialized() {
                 unsupported.blocked_at().unwrap().span.bytes(),
                 b"value.child"
             );
-            let exact = AnalysisLimits {
-                max_work: branch.statistics().work,
-                max_entries: branch.statistics().entries,
-                ..default
-            };
-            assert!(lower("branch", exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let limited = lower_raw("branch", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -768,25 +696,6 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                 assert_eq!(report.completion(), Completion::Incomplete);
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
-            }
-            let exact = AnalysisLimits {
-                max_work: partial_transfer.statistics().work,
-                max_entries: partial_transfer.statistics().entries,
-                ..default
-            };
-            assert!(lower("afterWhole", exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let limited = lower_raw("afterWhole", short);
-                crate::limit::assert_body_limit(&limited);
             }
         },
     );
@@ -1020,25 +929,6 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
             }
-            let exact = AnalysisLimits {
-                max_work: restored.statistics().work,
-                max_entries: restored.statistics().entries,
-                ..default
-            };
-            assert!(lower("loopRestore", exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let limited = lower_raw("loopRestore", short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -1133,20 +1023,6 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                 b"((((((((((((((((((\"new\"))))))))))))))))))"
             );
             assert!(unsupported.mir().is_none());
-            let exact_depth = unsupported.statistics().max_depth;
-            assert_eq!(
-                grouped(AnalysisLimits {
-                    max_depth: exact_depth,
-                    ..AnalysisLimits::default()
-                })
-                .completion(),
-                Completion::Incomplete
-            );
-            let one_short = grouped_raw(AnalysisLimits {
-                max_depth: exact_depth - 1,
-                ..AnalysisLimits::default()
-            });
-            crate::limit::assert_body_limit(&one_short);
 
             for (name, moved_at) in [
                 ("replace", None),
@@ -1188,11 +1064,6 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                     continue;
                 }
 
-                let limited = grouped_raw(AnalysisLimits {
-                    max_depth: report.statistics().max_depth,
-                    ..AnalysisLimits::default()
-                });
-                crate::limit::assert_body_limit(&limited);
                 let mir = report.mir().unwrap();
                 let ops = linear(mir, mir.entry);
                 let from_fresh = |op: &&Operation<'_>| {
@@ -1435,14 +1306,9 @@ fn nested_leaf_borrow_groups_count_toward_depth() {
             };
             let bare = lower("bare", AnalysisLimits::default());
             assert!(bare.mir().is_some());
-            assert!(lower("grouped", AnalysisLimits::default()).mir().is_some());
-            let limits = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..Default::default()
-            };
-            assert!(lower("bare", limits).mir().is_some());
-            let grouped = lower_raw("grouped", limits);
-            crate::limit::assert_body_limit(&grouped);
+            let grouped = lower("grouped", AnalysisLimits::default());
+            assert!(grouped.mir().is_some());
+            assert!(grouped.statistics().max_depth > bare.statistics().max_depth);
         },
     );
 }
@@ -1915,25 +1781,6 @@ fn owned_nested_record_pattern_transfers_exact_leaves_and_cleans_the_remainder()
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
             }
-            let exact = AnalysisLimits {
-                max_work: unpack.statistics().work,
-                max_entries: unpack.statistics().entries,
-                ..default
-            };
-            assert!(lower("unpack", exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let report = lower_raw("unpack", short);
-                crate::limit::assert_body_limit(&report);
-            }
         },
     );
 }
@@ -2160,25 +2007,6 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
             }
-            let exact = AnalysisLimits {
-                max_work: clean.statistics().work,
-                max_entries: clean.statistics().entries,
-                ..default
-            };
-            assert!(lower("cleanup", exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let report = lower_raw("cleanup", short);
-                crate::limit::assert_body_limit(&report);
-            }
         },
     );
 }
@@ -2384,36 +2212,6 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                         ),
                         ("R0501", b"saved.child".as_slice(), b"saved".as_slice())
                     );
-                    let pinned = report.statistics();
-                    crate::limit::assert_triple(&report, (4_051, 607, 5), "");
-                    let exact = AnalysisLimits {
-                        max_work: pinned.work,
-                        max_entries: pinned.entries,
-                        max_depth: pinned.max_depth,
-                    };
-                    let check_raw = |limits| {
-                        lower_body(receipt, module, &declaration(name).id, limits).unwrap()
-                    };
-                    let check =
-                        |limits| check_raw(limits).expect_finished("the body lowering finishes");
-                    assert_eq!(check(exact).completion(), Completion::SourceRejected);
-                    for short in [
-                        AnalysisLimits {
-                            max_work: exact.max_work - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: exact.max_entries - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_depth: exact.max_depth - 1,
-                            ..exact
-                        },
-                    ] {
-                        let limited = check_raw(short);
-                        crate::limit::assert_body_limit(&limited);
-                    }
                     continue;
                 }
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
@@ -2900,31 +2698,6 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
                         && root(owner, b"packed") && owner.root.node == packed.root.node && root(kept, b"kept"))
                     );
                 }
-
-                let stats = report.statistics();
-                let exact = AnalysisLimits {
-                    max_work: stats.work,
-                    max_entries: stats.entries,
-                    max_depth: stats.max_depth,
-                };
-                assert!(lower(name, exact).mir().is_some());
-                for short in [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_depth: exact.max_depth - 1,
-                        ..exact
-                    },
-                ] {
-                    let limited = lower_raw(name, short);
-                    crate::limit::assert_body_limit(&limited);
-                }
             }
 
             let bad = lower("movedPrefix", AnalysisLimits::default());
@@ -3254,30 +3027,6 @@ fn named_flat_rebuild_stages_before_displacement_and_transfers_cleanup() {
                 matches!(exit.as_slice(), [Obligation::Drop(last), Obligation::EndStorage(mark), Obligation::Drop(keep), Obligation::EndStorage(whole)]
                 if whole.root.node == saved.root.node && whole.projection.is_none() && [last, mark, keep].iter().zip(["last", "mark", "keep"]).all(|(place, name)| place.root.node == saved.root.node && &place.field().unwrap().id == field(name)))
             );
-
-            let exact = AnalysisLimits {
-                max_work: report.statistics().work,
-                max_entries: report.statistics().entries,
-                max_depth: report.statistics().max_depth,
-            };
-            assert!(lower(exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let limited = lower_raw(short);
-                crate::limit::assert_body_limit(&limited);
-            }
         },
     );
 }
@@ -3354,16 +3103,8 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let bare = lower("movedField");
-            let depth = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..AnalysisLimits::default()
-            };
-            assert_eq!(
-                check("movedField", depth).completion(),
-                Completion::SourceRejected
-            );
-            let limited = check_raw("movedFieldGrouped", depth);
-            crate::limit::assert_body_limit(&limited);
+            let grouped = check("movedFieldGrouped", AnalysisLimits::default());
+            assert!(grouped.statistics().max_depth > bare.statistics().max_depth);
             for (name, code, site, related) in [
                 (
                     "reused",

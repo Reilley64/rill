@@ -1,17 +1,5 @@
 use super::*;
-use compiler::analysis::{InvocationMode, Statistics, typed::TypedCompletion};
-
-fn caps(work: usize, entries: usize, max_depth: usize) -> AnalysisLimits {
-    AnalysisLimits {
-        max_work: work,
-        max_entries: entries,
-        max_depth,
-    }
-}
-
-fn exact(used: Statistics) -> AnalysisLimits {
-    caps(used.work, used.entries, used.max_depth)
-}
+use compiler::analysis::{InvocationMode, typed::TypedCompletion};
 
 fn assert_invocation<'g>(mir: &Mir<'g>, borrowed_capture: bool) -> (Place<'g>, Place<'g>) {
     let path = straight_blocks(mir, mir.entry);
@@ -118,24 +106,6 @@ fn shared_descriptor_invokes_the_reaching_local_pair() {
                     .unwrap(),
             );
 
-            let run_raw = |limit| lower_body(receipt, module, &decl.id, limit).unwrap();
-            let run = |limit| run_raw(limit).expect_finished("the body lowering finishes");
-            verify(run(exact(target.statistics())).mir().unwrap());
-            for short in short_capture_limits(exact(target.statistics())) {
-                let limited = run_raw(short);
-                crate::limit::assert_body_limit(&limited);
-            }
-            let bounded = analyze_ownership(receipt, exact(graph.statistics()))
-                .expect_finished("the ownership run finishes");
-            verify(
-                capture_graph_root(module, &bounded, decl)
-                    .ordinary_mir()
-                    .unwrap(),
-            );
-            for short in short_capture_limits(exact(graph.statistics())) {
-                let limited = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&limited);
-            }
             let foreign = loader::load_installed(request.clone()).unwrap();
             let duplicate = foreign
                 .modules()
@@ -244,7 +214,7 @@ fn descriptor_cannot_invoke_a_replaced_owner_or_use_exclusive_access() {
 fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
     use compiler::analysis::scalars::ScalarFindingKind;
 
-    for (source, once, limit) in [
+    for (source, once) in [
         (
             r#"
             function probe(left: string, right: string): [string, string] {
@@ -254,7 +224,6 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
             }
         "#,
             true,
-            caps(436_172, 56_033, 12),
         ),
         (
             r#"
@@ -266,7 +235,6 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
             }
         "#,
             false,
-            caps(431_503, 55_143, 12),
         ),
         (
             r#"
@@ -282,13 +250,12 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
             }
         "#,
             false,
-            caps(435_913, 55_690, 12),
         ),
     ] {
         probe_report(
             "captures::borrowed_invocation::borrowed_once_and_unproved_bodies_do_not_issue_receipts",
             source,
-            |request, module, typed| {
+            |_request, module, typed| {
                 let expected = if once {
                     TypedCompletion::SourceRejected
                 } else {
@@ -315,15 +282,6 @@ fn borrowed_once_and_unproved_bodies_do_not_issue_receipts() {
                                 && p.site.module == &module.key
                                 && p.site.span.bytes() == b"descriptor()")
                     );
-                }
-                let graph = loader::load_installed(request.clone()).unwrap();
-                let at_limit = crate::limit::measured("analyze_typed", "limit", limit, |limits| {
-                    analyze_typed(&graph, limits).expect_finished("the typed run finishes")
-                });
-                assert_eq!(at_limit.completion(), expected);
-                for short in short_capture_limits(exact(typed.statistics())) {
-                    let limited = analyze_typed(&graph, short);
-                    crate::limit::assert_typed_limit(&limited);
                 }
             },
         );

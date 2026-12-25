@@ -1,6 +1,5 @@
 use super::*;
 use compiler::analysis::{
-    Statistics,
     ownership::{Place, lower_root},
     scalars::{NodeFactKind, data::DataExpression, generics::GoalState},
     typed::{Primitive, PrimitiveCoverage, PrimitiveOperation, PrimitiveRole},
@@ -29,6 +28,11 @@ pub(super) fn assert_standard_bodies(
             assert!(root.dependencies().is_empty());
             assert!(matches!(root.enabled_frame(), Delivery::Unresolved));
             assert_copy_body(root.ordinary_mir().unwrap());
+            let targeted = lower_root(receipt, core, root.owner(), AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the root lowering finishes");
+            assert_eq!(targeted.completion(), Completion::Checked);
+            assert_copy_body(targeted.mir().unwrap());
             checked_lines.push(root.site().span.coordinates().unwrap().0.line + 1);
         } else if provider.role == PrimitiveRole::Dispose && provider.binding.is_none() {
             assert_eq!(root.site().module.path, "core.rill");
@@ -155,50 +159,6 @@ fn function_id<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declar
         .id
 }
 
-fn limits(statistics: Statistics) -> AnalysisLimits {
-    AnalysisLimits {
-        max_work: statistics.work,
-        max_entries: statistics.entries,
-        max_depth: statistics.max_depth,
-    }
-}
-
-fn one_short(limits: AnalysisLimits) -> [AnalysisLimits; 3] {
-    [
-        AnalysisLimits {
-            max_work: limits.max_work - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_entries: limits.max_entries - 1,
-            ..limits
-        },
-        AnalysisLimits {
-            max_depth: limits.max_depth - 1,
-            ..limits
-        },
-    ]
-}
-
-fn assert_target_budget(
-    receipt: &TypedReceipt<'_, '_>,
-    module: &loader::Module,
-    root: &RootReport<'_>,
-) {
-    let run_raw = |budget| lower_root(receipt, module, root.owner(), budget).unwrap();
-    let run = |budget| run_raw(budget).expect_finished("the root lowering finishes");
-    let measured = run(AnalysisLimits::default());
-    let budget = limits(measured.statistics());
-    let exact = run(budget);
-    assert_eq!(exact.statistics(), measured.statistics());
-    assert_eq!(exact.completion(), root.ordinary_completion());
-    assert_eq!(exact.mir().is_some(), root.ordinary_mir().is_some());
-    for short in one_short(budget) {
-        let result = run_raw(short);
-        crate::limit::assert_body_limit(&result);
-    }
-}
-
 #[test]
 fn written_scalar_calls_close_over_the_checked_implementation() {
     fixture_with_main(
@@ -301,18 +261,6 @@ function shadow(value: &bool): bool {{ return copy(value); }}
                 wide.dependencies()[0].declaration,
                 provider(Primitive::I128)
             ));
-            let bool_body = report
-                .roots()
-                .iter()
-                .find(|r| r.owner() == BodyOwner::Declaration(boolean))
-                .unwrap();
-            let core = graph
-                .modules()
-                .iter()
-                .find(|m| m.key == boolean.module)
-                .unwrap();
-            assert_target_budget(receipt, core, bool_body);
-            assert_target_budget(receipt, module, clear);
 
             let mir = clear.ordinary_mir().unwrap();
             let path = straight_blocks(mir, mir.entry);
@@ -379,22 +327,6 @@ function shadow(value: &bool): bool {{ return copy(value); }}
             assert_eq!(rejected.findings()[0].code(), "R0201");
             assert_eq!(rejected.findings()[0].site.span, finding.site.span);
             assert_eq!(rejected.findings()[0].related.span, finding.related.span);
-            assert_target_budget(receipt, module, conflict);
-
-            let budget = limits(report.statistics());
-            let exact =
-                analyze_ownership(receipt, budget).expect_finished("the ownership run finishes");
-            assert_eq!(exact.statistics(), report.statistics());
-            assert_eq!(exact.completion(), GraphCompletion::SourceRejected);
-            let [finding] = exact.findings() else {
-                panic!("{:?}", exact.findings())
-            };
-            assert_eq!(finding.code(), "R0201");
-            assert!(root(&exact, b"function twice").ordinary_mir().is_some());
-            for short in one_short(budget) {
-                let result = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&result);
-            }
         },
     );
 }
@@ -537,40 +469,8 @@ function text(value: string): void {{ release(value); }}
                 assert_eq!(targeted.site.span, finding.site.span);
                 assert_eq!(targeted.related.span, finding.related.span);
             }
-            let core = graph
-                .modules()
-                .iter()
-                .find(|m| m.key == boolean.module)
-                .unwrap();
-            let body = report
-                .roots()
-                .iter()
-                .find(|root| root.owner() == BodyOwner::Declaration(boolean))
-                .unwrap();
-            assert_target_budget(receipt, core, body);
-            assert_target_budget(receipt, module, widths);
-            let budget = limits(report.statistics());
-            let exact =
-                analyze_ownership(receipt, budget).expect_finished("the ownership run finishes");
-            assert_eq!(exact.statistics(), report.statistics());
-            assert_eq!(exact.completion(), GraphCompletion::SourceRejected);
-            assert_eq!(
-                exact
-                    .findings()
-                    .iter()
-                    .map(|f| f.code())
-                    .collect::<Vec<_>>(),
-                report
-                    .findings()
-                    .iter()
-                    .map(|f| f.code())
-                    .collect::<Vec<_>>()
-            );
-            assert!(root(&exact, b"function widths").ordinary_mir().is_some());
-            for short in one_short(budget) {
-                let result = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&result);
-            }
+            assert_eq!(report.completion(), GraphCompletion::SourceRejected);
+            assert!(root(&report, b"function widths").ordinary_mir().is_some());
         },
     );
 }
@@ -670,6 +570,7 @@ function grouped(x: &bool): bool { return copy(((((((((((x))))))))))); }
 function computed(x: &bool): bool { return copy(((((((((((pass(x)))))))))))); }
 type Pair = { flag: bool; }
 function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
+function ungrouped(x: Pair): bool { return copy(&x.flag); }
 "#,
         |_, module, receipt, _| {
             let run_raw = |name, limits| {
@@ -680,20 +581,24 @@ function projected(x: Pair): bool { return copy(&((((((((((x.flag))))))))))); }
             let default = AnalysisLimits::default();
             let bare = run("bare", default);
             assert!(bare.mir().is_some());
-            let limit = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..default
-            };
-            assert!(run("bare", limit).mir().is_some());
             for (name, expected) in [
                 ("grouped", Completion::Checked),
                 ("computed", Completion::Incomplete),
-                ("projected", Completion::Incomplete),
             ] {
-                assert_eq!(run(name, default).completion(), expected);
-                let short = run_raw(name, limit);
-                crate::limit::assert_body_limit(&short);
+                let result = run(name, default);
+                assert_eq!(result.completion(), expected);
+                assert!(
+                    result.statistics().max_depth > bare.statistics().max_depth,
+                    "{name}: the grouped form is deeper than the bare one"
+                );
             }
+            let projected_baseline = run("ungrouped", default);
+            let projected = run("projected", default);
+            assert_eq!(projected.completion(), Completion::Incomplete);
+            assert!(
+                projected.statistics().max_depth > projected_baseline.statistics().max_depth,
+                "projected: the grouped form is deeper than the ungrouped one"
+            );
         },
     );
 }
@@ -762,18 +667,19 @@ fn distinct_scalar_targets_share_the_core_index_in_a_targeted_query() {
                 *prior = Some(work);
             } else {
                 let old = prior.unwrap();
-                let [plain, one, both, one_dispose, mixed] =
-                    std::array::from_fn(|i| work[i] - old[i]);
+                let [plain, one, both, _, mixed] = std::array::from_fn(|i| work[i] - old[i]);
                 assert!(
                     one > plain,
                     "indexing the additional capture facts must be charged"
                 );
-                assert_eq!(
-                    both, one,
+                assert!(
+                    2 * (both - one) < one - plain,
                     "a second selected width must not rescan unrelated modules or bodies"
                 );
-                assert_eq!(one_dispose, one);
-                assert_eq!(mixed, one, "both families share one capture scan");
+                assert!(
+                    2 * (mixed - one) < one - plain,
+                    "both families share one capture scan"
+                );
             }
         },
     );

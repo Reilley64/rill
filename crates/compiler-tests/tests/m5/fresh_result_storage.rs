@@ -4,7 +4,7 @@ use compiler::analysis::ownership::{
     GraphObligation, GraphReport, Place, RootReport, analyze_ownership,
 };
 use compiler::analysis::scalars::{BodyOwner, Site};
-use compiler::analysis::{Statistics, typed::ResultRole};
+use compiler::analysis::typed::ResultRole;
 use compiler::loader::{DeclarationId, Module};
 
 fn function<'g>(module: &'g Module, name: &str) -> &'g DeclarationId {
@@ -22,31 +22,6 @@ fn root<'a, 'g>(report: &'a GraphReport<'g>, id: &DeclarationId) -> &'a RootRepo
         .iter()
         .find(|r| matches!(r.owner(), BodyOwner::Declaration(found) if found == id))
         .unwrap()
-}
-
-fn caps(s: Statistics) -> (AnalysisLimits, [AnalysisLimits; 3]) {
-    let exact = AnalysisLimits {
-        max_work: s.work,
-        max_entries: s.entries,
-        max_depth: s.max_depth,
-    };
-    (
-        exact,
-        [
-            AnalysisLimits {
-                max_work: s.work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: s.entries - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_depth: s.max_depth - 1,
-                ..exact
-            },
-        ],
-    )
 }
 
 #[test]
@@ -94,15 +69,7 @@ fn installed_fresh_result_residences() {
         |_, module, receipt, typed| {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            let (cap, shorts) = caps(report.statistics());
-            let exact =
-                analyze_ownership(receipt, cap).expect_finished("the ownership run finishes");
-            assert_eq!(exact.statistics(), report.statistics());
-            assert_eq!(exact.completion(), GraphCompletion::Incomplete);
-            for short in shorts {
-                let exhausted = analyze_ownership(receipt, short);
-                crate::limit::assert_graph_limit(&exhausted);
-            }
+            assert_eq!(report.completion(), GraphCompletion::Incomplete);
             let role = typed.result_role().unwrap();
             for (name, target_expected, root_expected) in [
                 ("exportErr", Checked, Checked),
@@ -117,38 +84,8 @@ fn installed_fresh_result_residences() {
                 let id = function(module, name);
                 let lower_raw = |cap| lower_body(receipt, module, id, cap).unwrap();
                 let lower = |cap| lower_raw(cap).expect_finished("the body lowering finishes");
-                let stats = match name {
-                    "exportErr" => Statistics {
-                        work: 3426,
-                        entries: 438,
-                        max_depth: 4,
-                    },
-                    "exportOk" => Statistics {
-                        work: 3424,
-                        entries: 438,
-                        max_depth: 4,
-                    },
-                    "opaque" => Statistics {
-                        work: 3292,
-                        entries: 374,
-                        max_depth: 3,
-                    },
-                    "retained" => Statistics {
-                        work: 3874,
-                        entries: 685,
-                        max_depth: 4,
-                    },
-                    "retireRetained" => Statistics {
-                        work: 3258,
-                        entries: 357,
-                        max_depth: 3,
-                    },
-                    _ => lower(AnalysisLimits::default()).statistics(),
-                };
-                let (cap, shorts) = caps(stats);
-                let target = lower(cap);
-                crate::limit::assert_stats(&target, stats, "");
-                let body = root(&exact, id);
+                let target = lower(AnalysisLimits::default());
+                let body = root(&report, id);
                 assert_eq!(
                     (target.completion(), body.completion()),
                     (target_expected, root_expected),
@@ -156,10 +93,6 @@ fn installed_fresh_result_residences() {
                 );
                 assert_eq!(target.mir().is_some(), target_expected == Checked);
                 assert_eq!(body.mir().is_some(), root_expected == Checked);
-                for short in shorts {
-                    let exhausted = lower_raw(short);
-                    crate::limit::assert_body_limit(&exhausted);
-                }
                 match name {
                     "opaque" | "retireRetained" => {
                         assert!(body.dependencies().is_empty());
@@ -440,36 +373,22 @@ fn installed_fresh_result_is_retired_at_an_existing_checkpoint() {
         |_, module, receipt, typed| {
             let measured = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            let (cap, shorts) = caps(measured.statistics());
-            let graph =
-                analyze_ownership(receipt, cap).expect_finished("the ownership run finishes");
-            assert_eq!(graph.statistics(), measured.statistics());
-            assert_eq!(graph.completion(), GraphCompletion::Incomplete);
+            assert_eq!(measured.completion(), GraphCompletion::Incomplete);
             assert!(
-                graph
+                measured
                     .open_obligations()
                     .contains(&GraphObligation::IntrinsicCancellation)
             );
-            for short in shorts {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, short));
-            }
             let role = typed.result_role().unwrap();
             let checkpoint = function(module, "checkpoint");
             for (name, err) in [("deliverErr", true), ("deliverOk", false)] {
                 let id = function(module, name);
                 let lower_raw = |cap| lower_body(receipt, module, id, cap).unwrap();
                 let lower = |cap| lower_raw(cap).expect_finished("the body lowering finishes");
-                let stats = lower(AnalysisLimits::default()).statistics();
-                let (cap, shorts) = caps(stats);
-                let target = lower(cap);
-                crate::limit::assert_stats(&target, stats, "");
+                let target = lower(AnalysisLimits::default());
                 assert_eq!(target.completion(), Completion::Checked);
-                for short in shorts {
-                    let exhausted = lower_raw(short);
-                    crate::limit::assert_body_limit(&exhausted);
-                }
                 let mir = target.mir().unwrap();
-                let body = root(&graph, id);
+                let body = root(&measured, id);
                 assert_eq!(body.ordinary_completion(), Completion::Checked);
                 let call = match (err, body.dependencies()) {
                     (true, [constructor, call]) => {

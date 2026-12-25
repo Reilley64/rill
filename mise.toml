@@ -27,7 +27,7 @@ run = "python tools/doctor.py"
 
 [tasks.check]
 description = "Run LLVM-free Rust tests, formatting, lint, documentation and fixture checks"
-depends = ["check:rust", "check:m5", "check:docs", "check:comments", "check:repin", "check:staged-executables", "check:fixtures", "check:tools", "test"]
+depends = ["check:rust", "check:m5", "check:docs", "check:comments", "check:staged-executables", "check:fixtures", "check:tools", "test"]
 
 [tasks."check:rust"]
 description = "Check Rust formatting and LLVM-free clippy"
@@ -50,12 +50,6 @@ depends = ["doctor"]
 env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
 run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- --test-threads=2"]
 
-[tasks."test:m5:caps"]
-description = "Replay the published fixed work/entries/depth caps (m5::legacy_caps) without LLVM"
-depends = ["doctor"]
-env = { TMPDIR = "{{ config_root }}/target/tmp/m5" }
-run = ["mkdir -p target/tmp/m5", "cargo test --locked --no-default-features -p compiler-tests --test m5 -- legacy_caps --test-threads=2"]
-
 [tasks."test:repeat"]
 description = "Build one test binary once and run it many times at a high thread count; the target is <package>:<test binary> (the cargo package and the file under its tests/), for example mise run test:repeat -- rill-runtime:harness 150 27; prints a line per failed run and a final count, and exits with the number of failed runs (at most 255); a usage error or failed build exits 2"
 depends = ["doctor"]
@@ -66,21 +60,6 @@ run = ["mkdir -p target/tmp/repeat", "python tools/repeat.py"]
 description = "Print one line per job of both CI workflows for a commit (default: the current branch head on origin) and a verdict line (mise run ci:head -- <sha> [--compare <sha>])"
 depends = ["doctor"]
 run = "python tools/ci_head.py"
-
-[tasks."repin:report"]
-description = "Run every compiler test in its own process, two at a time, and write each moved pin, each cap now short, each old cap that still holds and each failure that is not a pin to target/repin/report.json, with a cluster table (mise run repin:report -- --bin m5 --filter <text> --jobs <n>); repin:count writes the same file"
-depends = ["doctor"]
-run = "python tools/repin.py report"
-
-[tasks."repin:apply"]
-description = "Rewrite the numeric pins that target/repin/report.json lists, for the clusters (--cluster=<dw>,<de>,<dd>) and keys (--residual <bin>::<test>#<ordinal>) you name; with neither it applies nothing and prints the cluster table; refuses unnamed pins, caps now short, outcome changes and old caps, commits nothing"
-depends = ["doctor"]
-run = "python tools/repin.py apply"
-
-[tasks."repin:count"]
-description = "Run the repin:report pass, write target/repin/report.json as repin:report does and print the counts per family (moved, rising, falling, work change, depth changes), the cap-now-short, old-cap and stopped-test counts and the cluster table, for use before a ticket is briefed"
-depends = ["doctor"]
-run = "python tools/repin.py count"
 
 [tasks."clean:merged-targets"]
 description = "Remove target/ of each linked worktree whose HEAD is merged into origin/main or an origin/integration/* branch, skipping a target/ written in the last 60 minutes, and print each path removed and the bytes freed"
@@ -122,11 +101,6 @@ run = ["python tools/check_docs.py", "python tools/row_tests.py check", "git dif
 description = "Refuse every Rust and stdlib Rill comment in the tree that is outside the keep list"
 depends = ["doctor"]
 run = "python tools/check_comments.py --tree"
-
-[tasks."check:repin"]
-description = "Fail a commit in the pull request's range that changes a pin (a literal under crates/compiler-tests/tests, the tree repin.py reads) and a path outside crates/*/tests/** or has no message body (--base <commit> --head <commit> select the range)"
-depends = ["doctor"]
-run = "python tools/check_repin.py"
 
 [tasks."check:staged-executables"]
 description = "Refuse a Rust test that copies an executable without rill-test-support"

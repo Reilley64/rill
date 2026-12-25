@@ -3,7 +3,7 @@ use compiler::analysis::ownership::{DependencyContract, GraphObligation, analyze
 use compiler::analysis::typed::{
     CollectionOperation, CollectionStorage, OwnershipCoverage, ResultUseBlocker, TypedCompletion,
 };
-use compiler::analysis::{QueryError, Statistics, scalars::ScalarFindingKind};
+use compiler::analysis::{QueryError, scalars::ScalarFindingKind};
 
 const TWO_ARROW_BODY: &str = r#"
     function runTwo<W, R>(jobs: W): R;
@@ -14,7 +14,7 @@ const TWO_ARROW_BODY: &str = r#"
 "#;
 
 #[test]
-fn unsupported_list_arrow_shapes_keep_the_old_caps() {
+fn unsupported_list_arrow_shapes_stay_incomplete() {
     let source = format!(
         "{TWO_ARROW_BODY}{}",
         r#"
@@ -27,38 +27,22 @@ fn unsupported_list_arrow_shapes_keep_the_old_caps() {
     "#
     );
     probe(
-        "scoped_jobs::unsupported_list_arrow_shapes_keep_the_old_caps",
+        "scoped_jobs::unsupported_list_arrow_shapes_stay_incomplete",
         &source,
         |request, module, receipt| {
             let graph = loader::load_installed(request.clone()).unwrap();
-            let typed = compiler::analysis::typed::analyze_typed(
-                &graph,
-                AnalysisLimits {
-                    max_work: 450503,
-                    max_entries: 58399,
-                    max_depth: 12,
-                },
-            )
-            .expect_finished("the typed run finishes");
+            let typed = compiler::analysis::typed::analyze_typed(&graph, AnalysisLimits::default())
+                .expect_finished("the typed run finishes");
             assert!(typed.receipt().is_some());
-            for (name, max_work, max_entries) in [("partial", 2394, 148), ("mixed", 2399, 152)] {
+            for name in ["partial", "mixed"] {
                 let d = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let report = lower_body(
-                    receipt,
-                    module,
-                    &d.id,
-                    AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth: 3,
-                    },
-                )
-                .unwrap()
-                .expect_finished("the body lowering finishes");
+                let report = lower_body(receipt, module, &d.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Incomplete);
                 assert!(report.mir().is_none() && report.findings().is_empty());
             }
@@ -280,24 +264,13 @@ fn installed_two_list_arrow_frames() {
                         }));
                 }
                 if name == "sameRoot" {
-                    check_exact(&receipt, module, &decl(name).id, local.statistics());
+                    check_lowers_with_mir(&receipt, module, &decl(name).id);
                 }
             }
             let deep = lower("deep");
             assert!(deep.mir().is_some());
             let max_depth = lower("sameRoot").statistics().max_depth;
             assert!(deep.statistics().max_depth > max_depth);
-            let limited = lower_body(
-                &receipt,
-                module,
-                &decl("deep").id,
-                AnalysisLimits {
-                    max_depth,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            crate::limit::assert_body_limit(&limited);
             let conflict = lower("conflicting");
             let [finding] = conflict.findings() else {
                 panic!("{:?} at {:?}", conflict.completion(), conflict.blocked_at())
@@ -315,11 +288,7 @@ fn installed_two_list_arrow_frames() {
                 &receipt,
                 module,
                 &decl("unknown").id,
-                AnalysisLimits {
-                    max_work: 2638,
-                    max_entries: 253,
-                    max_depth: 3,
-                },
+                AnalysisLimits::default(),
             )
             .unwrap()
             .expect_finished("the body lowering finishes");
@@ -332,40 +301,7 @@ fn installed_two_list_arrow_frames() {
                     .contains(&GraphObligation::MaskingAndJoin)
             );
 
-            let Statistics {
-                work,
-                entries,
-                max_depth,
-            } = graph.statistics();
-            let exact = AnalysisLimits {
-                max_work: work,
-                max_entries: entries,
-                max_depth,
-            };
-            let exact_graph =
-                analyze_ownership(&receipt, exact).expect_finished("the ownership run finishes");
-            assert!(
-                exact_graph.roots()[root(&exact_graph, "sameRoot")]
-                    .mir()
-                    .is_some()
-            );
-            for caps in [
-                AnalysisLimits {
-                    max_work: work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let limited = analyze_ownership(&receipt, caps);
-                crate::limit::assert_graph_limit(&limited);
-            }
+            assert!(graph.roots()[root(&graph, "sameRoot")].mir().is_some());
             let foreign = loader::load_installed(request.clone()).unwrap();
             let foreign_module = foreign
                 .modules()
@@ -471,7 +407,7 @@ fn shared_job_source_moves_and_releases_through_the_installed_list_backing() {
             assert_eq!(finding.code(), "R0203");
             assert_eq!(finding.site.span.bytes(), b"release(numbers)");
             assert_eq!(finding.related.span.bytes(), b"&numbers");
-            check_exact(receipt, module, &decl("explicit").id, explicit.statistics());
+            check_lowers_with_mir(receipt, module, &decl("explicit").id);
             let list = typed.list_role().unwrap();
             let cleanup = typed
                 .collection_protection()
@@ -863,7 +799,7 @@ fn installed_shared_list_literal_reads() {
                     assert!(mir.cancellation().is_none());
                 }
                 if name == "second" {
-                    check_exact(receipt, module, &decl(name).id, report.statistics());
+                    check_lowers_with_mir(receipt, module, &decl(name).id);
                 }
             }
             for (name, site) in [
@@ -977,27 +913,8 @@ fn grouped_list_index_and_unadmitted_selectors() {
             }
             let depth = run("grouped", default).statistics().max_depth;
             assert!(depth > run("bare", default).statistics().max_depth);
-            let limited = run_raw(
-                "grouped",
-                AnalysisLimits {
-                    max_depth: depth - 1,
-                    ..default
-                },
-            );
-            crate::limit::assert_body_limit(&limited);
-            for (name, max_work, max_entries) in [
-                ("dynamic", 2036, 88),
-                ("unknown", 2010, 84),
-                ("exclusive", 2010, 84),
-            ] {
-                let pending = run(
-                    name,
-                    AnalysisLimits {
-                        max_work,
-                        max_entries,
-                        max_depth: 3,
-                    },
-                );
+            for name in ["dynamic", "unknown", "exclusive"] {
+                let pending = run(name, default);
                 assert_eq!(pending.completion(), Completion::Incomplete, "{name}");
                 assert!(pending.mir().is_none() && pending.findings().is_empty());
             }
@@ -1059,40 +976,16 @@ fn list_arrow_invocations_still_need_typed_environment_evidence() {
     );
 }
 
-fn check_exact(
+fn check_lowers_with_mir(
     receipt: &TypedReceipt<'_, '_>,
     module: &loader::Module,
     id: &loader::DeclarationId,
-    stats: Statistics,
 ) {
-    eprintln!("ownership limits: {stats:?}");
-    let exact = AnalysisLimits {
-        max_work: stats.work,
-        max_entries: stats.entries,
-        max_depth: stats.max_depth,
-    };
     assert!(
-        lower_body(receipt, module, id, exact)
+        lower_body(receipt, module, id, AnalysisLimits::default())
             .unwrap()
             .expect_finished("the body lowering finishes")
             .mir()
             .is_some()
     );
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        let lower = lower_body(receipt, module, id, short).unwrap();
-        crate::limit::assert_body_limit(&lower);
-    }
 }

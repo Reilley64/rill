@@ -1122,6 +1122,45 @@ fn a_failed_lookahead_keeps_the_work_it_spent() {
 }
 
 #[test]
+fn a_nested_source_parses_at_its_nesting_cap_and_one_short_is_a_limit() {
+    let layers = 5usize;
+    let source = snapshot(format!("{}x{}", "(".repeat(layers), ")".repeat(layers)));
+    let lexed = lex(&source);
+    let mut cap = 0;
+    loop {
+        let result = parse(
+            &source,
+            &lexed,
+            EntryPoint::Expression,
+            ParseLimits {
+                max_nesting: cap,
+                ..ParseLimits::default()
+            },
+        );
+        match result {
+            Ok(_) => break,
+            Err(error) => assert_eq!(error.kind, FailureKind::ResourceLimit),
+        }
+        cap += 1;
+    }
+    assert_eq!(
+        parse(
+            &source,
+            &lexed,
+            EntryPoint::Expression,
+            ParseLimits {
+                max_nesting: cap - 1,
+                ..ParseLimits::default()
+            },
+        )
+        .unwrap_err()
+        .kind,
+        FailureKind::ResourceLimit
+    );
+    assert_eq!(cap, layers + 1);
+}
+
+#[test]
 fn an_equals_residue_never_commits_an_instantiation_before_an_assignment() {
     let has_type_arguments = |syntax: &Syntax| {
         syntax

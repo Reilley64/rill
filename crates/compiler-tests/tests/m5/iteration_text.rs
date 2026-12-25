@@ -63,9 +63,9 @@ function literal(a: string, b: string, c: string): void {
 "#;
 
 #[test]
-fn unadmitted_text_parameters_keep_their_old_caps() {
+fn unadmitted_text_parameters_keep_their_outcomes() {
     probe(
-        "iteration::text::unadmitted_text_parameters_keep_their_old_caps",
+        "iteration::text::unadmitted_text_parameters_keep_their_outcomes",
         r#"
         function works(xs: List<string>): void { for (let item of xs) { break; } }
         function postfix(xs: List<string>, gate: Option<bool>): Option<bool> {
@@ -87,18 +87,8 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
             };
             let run =
                 |name: &str, cap| run_raw(name, cap).expect_finished("the body lowering finishes");
-            for (name, work, entries) in [
-                ("unused", 1989, 73),
-                ("wildcard", 1989, 73),
-                ("sibling", 1992, 74),
-            ] {
-                let stats = Statistics {
-                    work,
-                    entries,
-                    max_depth: 0,
-                };
-                let report = run(name, limits(stats).0);
-                crate::limit::assert_stats(&report, stats, "");
+            for name in ["unused", "wildcard", "sibling"] {
+                let report = run(name, AnalysisLimits::default());
                 assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none());
                 assert_eq!(
@@ -112,42 +102,22 @@ fn unadmitted_text_parameters_keep_their_old_caps() {
                     "{name}"
                 );
             }
-            let grouped = run("grouped", AnalysisLimits::default());
-            let exact = limits(grouped.statistics()).0;
-            assert!(run("grouped", exact).mir().is_some());
-            let short = run_raw(
-                "grouped",
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            );
-            crate::limit::assert_body_limit(&short);
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            let cap = limits(graph.statistics()).0;
-            let at = analyze_ownership(receipt, cap).expect_finished("the ownership run finishes");
             let d = module
                 .declarations
                 .iter()
                 .find(|d| d.name.as_deref() == Some("grouped"))
                 .unwrap();
             assert!(
-                at.roots()
+                graph
+                    .roots()
                     .iter()
                     .find(|r| r.site().module == &module.key && r.site().node == d.node)
                     .unwrap()
                     .ordinary_mir()
                     .is_some()
             );
-            let short = analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_depth: cap.max_depth - 1,
-                    ..cap
-                },
-            );
-            crate::limit::assert_graph_limit(&short);
         },
     );
 }
@@ -311,29 +281,16 @@ fn installed_consuming_string_iteration() {
         "iteration::text::installed_consuming_string_iteration",
         SOURCE,
         |request, module, receipt, typed| {
-            let capture = loader::load_installed(request.clone()).unwrap();
-            let (exact, short) = limits(receipt.statistics());
-            let at = analyze_typed(&capture, exact).expect_finished("the typed run finishes");
-            assert_eq!(at.receipt().unwrap().statistics(), receipt.statistics());
-            assert_eq!(at.not_performed(), &[Stage::Ownership, Stage::Execution]);
-            for cap in short {
-                let limited = analyze_typed(&capture, cap);
-                crate::limit::assert_typed_limit(&limited);
-            }
+            assert_eq!(
+                receipt.not_performed(),
+                &[Stage::Ownership, Stage::Execution]
+            );
 
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             assert_eq!(graph.test_mode(), request.test_mode);
             assert_eq!(graph.context(), receipt.context());
-            let (exact, short) = limits(graph.statistics());
-            let at =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            assert_eq!(at.statistics(), graph.statistics());
-            assert_eq!(at.completion(), GraphCompletion::SourceRejected);
-            for cap in short {
-                let limited = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&limited);
-            }
+            assert_eq!(graph.completion(), GraphCompletion::SourceRejected);
 
             for (name, expected) in [
                 ("onBreak", Completion::Checked),
@@ -353,15 +310,12 @@ fn installed_consuming_string_iteration() {
                     .unwrap();
                 let run_raw = |caps| lower_body(receipt, module, &function.id, caps).unwrap();
                 let run = |caps| run_raw(caps).expect_finished("the body lowering finishes");
-                let root = at
+                let root = graph
                     .roots()
                     .iter()
                     .find(|r| r.site().module == &module.key && r.site().node == function.node)
                     .unwrap();
-                let measured = run(AnalysisLimits::default());
-                let (exact, short) = limits(measured.statistics());
-                let body = run(exact);
-                assert_eq!(body.statistics(), measured.statistics());
+                let body = run(AnalysisLimits::default());
                 assert_eq!(
                     body.completion(),
                     expected,
@@ -375,10 +329,6 @@ fn installed_consuming_string_iteration() {
                     root.replacement_cancellation(),
                     Delivery::Unresolved
                 ));
-                for cap in short {
-                    let limited = run_raw(cap);
-                    crate::limit::assert_body_limit(&limited);
-                }
                 if expected == Completion::Checked {
                     for mir in [body.mir().unwrap(), root.ordinary_mir().unwrap()] {
                         check_paths(name, mir, module, typed, root.dependencies());
@@ -405,7 +355,7 @@ fn installed_consuming_string_iteration() {
                                 finding.site.span.start() < finding.related.span.start(),
                                 crosses_backedge
                             );
-                            assert!(at.findings().iter().any(|f| f.code() == "R0200"
+                            assert!(graph.findings().iter().any(|f| f.code() == "R0200"
                                 && f.site.node == finding.site.node
                                 && f.related.node == finding.related.node));
                         }

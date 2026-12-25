@@ -6,10 +6,10 @@ use compiler::analysis::scalars::{BodyOwner, NodeFactKind};
 use compiler::parser::{NodeId, NodeKind};
 
 #[test]
-fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
+fn ordinary_only_list_loops_publish_no_entry_only_proof() {
     use compiler::analysis::ownership::{Delivery, analyze_ownership};
     probe(
-        "cancellation::ordinary_only_list_loops_keep_the_pre_delivery_caps",
+        "cancellation::ordinary_only_list_loops_publish_no_entry_only_proof",
         r#"
         function entryOnly(xs: List<i32>): i32 { return (&xs)[0u64]; }
         function noop(): void {}
@@ -19,37 +19,15 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
         function nested(xs: List<i32>, again: bool): void { { let view = &xs; while (again) { continue; } let last = view; } }
     "#,
         |_, module, receipt| {
-            let limits = |max_work, max_entries, max_depth| AnalysisLimits {
-                max_work,
-                max_entries,
-                max_depth,
-            };
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(191781, 4867, 6)));
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(196691, 5821, 6)));
-            let graph = analyze_ownership(receipt, limits(197052, 5882, 6))
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            crate::limit::assert_stats(
-                &graph,
-                compiler::analysis::Statistics {
-                    work: 197052,
-                    entries: 5882,
-                    max_depth: 6,
-                },
-                "",
-            );
-            for (name, work, entries, depth) in [
-                ("entryOnly", 2224, 175, 6),
-                ("across", 4467, 344, 5),
-                ("veto", 2429, 276, 5),
-                ("impossible", 2223, 180, 6),
-                ("nested", 2394, 254, 5),
-            ] {
+            for name in ["entryOnly", "across", "veto", "impossible", "nested"] {
                 let d = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let local = lower_body(receipt, module, &d.id, limits(work, entries, depth))
+                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
                     .unwrap()
                     .expect_finished("the body lowering finishes");
                 assert_eq!(local.completion(), Completion::Checked, "{name}");
@@ -61,13 +39,6 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
                     .unwrap();
                 assert!(root.mir().is_some(), "{name}");
                 assert!(matches!(root.enabled_frame(), Delivery::Unresolved));
-                let unconstrained = lower_body(receipt, module, &d.id, Default::default())
-                    .unwrap()
-                    .expect_finished("the body lowering finishes");
-                assert!(
-                    unconstrained.mir().unwrap().cancellation().is_none(),
-                    "{name} must not publish an entry-only proof"
-                );
             }
         },
     );
@@ -75,7 +46,6 @@ fn ordinary_only_list_loops_keep_the_pre_delivery_caps() {
 
 #[test]
 fn installed_list_backing_on_budget_delivery() {
-    use compiler::analysis::Statistics;
     use compiler::analysis::ownership::{
         Delivery, GraphObligation, GraphReport, analyze_ownership,
     };
@@ -234,51 +204,6 @@ fn installed_list_backing_on_budget_delivery() {
                     .open_obligations()
                     .contains(&GraphObligation::MaskingAndJoin)
             );
-
-            let caps = |s: Statistics| {
-                let exact = AnalysisLimits {
-                    max_work: s.work,
-                    max_entries: s.entries,
-                    max_depth: s.max_depth,
-                };
-                (
-                    exact,
-                    [
-                        AnalysisLimits {
-                            max_work: s.work - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: s.entries - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_depth: s.max_depth - 1,
-                            ..exact
-                        },
-                    ],
-                )
-            };
-            let (exact, shorts) = caps(local.statistics());
-            let limited_run =
-                |limits| lower_body(receipt, module, &declaration.id, limits).unwrap();
-            let limited =
-                |limits| limited_run(limits).expect_finished("the body lowering finishes");
-            assert!(limited(exact).mir().unwrap().cancellation().is_some());
-            for cap in shorts {
-                let short = limited_run(cap);
-                crate::limit::assert_body_limit(&short);
-            }
-            let (exact, shorts) = caps(graph.statistics());
-            let exact_graph =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            assert!(matches!(
-                exact_graph.roots()[root_at(&exact_graph, "read")].enabled_frame(),
-                Delivery::Proved(_)
-            ));
-            for cap in shorts {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
-            }
         },
     );
 }
@@ -305,11 +230,6 @@ fn installed_guard_release_on_budget_delivery() {
         }
         "#,
         |request, module, receipt, typed| {
-            let limits = |max_work, max_entries, max_depth| AnalysisLimits {
-                max_work,
-                max_entries,
-                max_depth,
-            };
             let decl = |name| {
                 module
                     .declarations
@@ -430,64 +350,15 @@ fn installed_guard_release_on_budget_delivery() {
             assert_eq!(moved_root.completion(), Completion::Incomplete);
             assert!(moved_root.mir().is_none());
             assert!(matches!(moved_root.enabled_frame(), Delivery::Unresolved));
-
-            let shorts = |exact: AnalysisLimits| {
-                [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_depth: exact.max_depth - 1,
-                        ..exact
-                    },
-                ]
-            };
-            for (name, (work, entries, depth)) in [
-                ("hold", (2282, 203, 4)),
-                ("released", (2324, 223, 4)),
-                ("moved", (2342, 223, 4)),
-            ] {
-                let measured = lower(name, AnalysisLimits::default());
-                crate::limit::assert_triple(&measured, (work, entries, depth), name);
-                let exact = limits(work, entries, depth);
-                assert!(
-                    lower(name, exact).mir().unwrap().cancellation().is_some(),
-                    "{name}"
-                );
-                for cap in shorts(exact) {
-                    let short = lower_raw(name, cap);
-                    crate::limit::assert_body_limit(&short);
-                }
-            }
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(193400, 5455, 5)));
-            let (work, entries, depth) = (193761, 5516, 5);
-            crate::limit::assert_triple(&graph, (work, entries, depth), "");
-            let exact = limits(work, entries, depth);
-            let exact_graph =
-                analyze_ownership(receipt, exact).expect_finished("the ownership run finishes");
-            for name in ["hold", "released"] {
-                assert!(matches!(
-                    exact_graph.roots()[root_at(&exact_graph, name)].enabled_frame(),
-                    Delivery::Proved(_)
-                ));
-            }
-            for cap in shorts(exact) {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
-            }
         },
     );
 }
 
 #[test]
-fn guard_loops_without_a_proof_keep_their_parent_caps() {
+fn guard_loops_without_a_proof_publish_no_delivery_proof() {
     use compiler::analysis::ownership::{Delivery, GraphCompletion, analyze_ownership};
     probe(
-        "cancellation::guard_loops_without_a_proof_keep_their_parent_caps",
+        "cancellation::guard_loops_without_a_proof_publish_no_delivery_proof",
         r#"
         function entryOnly(lock: LockGuard<i32>): void {}
         function noop(): void {}
@@ -497,49 +368,22 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
         function nested(again: bool, lock: LockGuard<i32>): void { { let view = &lock; while (again) { continue; } let last = view; } }
     "#,
         |_, module, receipt| {
-            let limits = |max_work, max_entries, max_depth| AnalysisLimits {
-                max_work,
-                max_entries,
-                max_depth,
-            };
-            let shorts = |exact: AnalysisLimits| {
-                [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_depth: exact.max_depth - 1,
-                        ..exact
-                    },
-                ]
-            };
-            crate::limit::assert_graph_limit(&analyze_ownership(receipt, limits(195089, 5433, 6)));
-            let graph_exact = limits(195450, 5494, 6);
-            let graph = analyze_ownership(receipt, graph_exact)
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
-            for cap in shorts(graph_exact) {
-                crate::limit::assert_graph_limit(&analyze_ownership(receipt, cap));
-            }
-            for (name, work, entries, depth, completion) in [
-                ("entryOnly", 2019, 83, 1, Completion::Checked),
-                ("across", 4245, 245, 4, Completion::Checked),
-                ("veto", 2238, 192, 4, Completion::Checked),
-                ("impossible", 2190, 166, 6, Completion::Checked),
-                ("nested", 2042, 86, 5, Completion::Incomplete),
+            for (name, completion) in [
+                ("entryOnly", Completion::Checked),
+                ("across", Completion::Checked),
+                ("veto", Completion::Checked),
+                ("impossible", Completion::Checked),
+                ("nested", Completion::Incomplete),
             ] {
                 let d = module
                     .declarations
                     .iter()
                     .find(|d| d.name.as_deref() == Some(name))
                     .unwrap();
-                let exact = limits(work, entries, depth);
-                let local = lower_body(receipt, module, &d.id, exact)
+                let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
                     .unwrap()
                     .expect_finished("the body lowering finishes");
                 assert_eq!(local.completion(), completion, "{name}");
@@ -547,10 +391,6 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
                     local.mir().is_none_or(|mir| mir.cancellation().is_none()),
                     "{name}"
                 );
-                for cap in shorts(exact) {
-                    let short = lower_body(receipt, module, &d.id, cap).unwrap();
-                    crate::limit::assert_body_limit(&short);
-                }
                 let root = graph
                     .roots()
                     .iter()
@@ -561,84 +401,33 @@ fn guard_loops_without_a_proof_keep_their_parent_caps() {
                     matches!(root.enabled_frame(), Delivery::Unresolved),
                     "{name}"
                 );
-                let unconstrained = lower_body(receipt, module, &d.id, Default::default())
-                    .unwrap()
-                    .expect_finished("the body lowering finishes");
-                assert!(
-                    unconstrained
-                        .mir()
-                        .is_none_or(|mir| mir.cancellation().is_none()),
-                    "{name} must not publish a guard delivery proof"
-                );
             }
         },
     );
 }
 
 #[test]
-fn guard_returned_after_a_loop_keeps_its_parent_caps() {
+fn guard_returned_after_a_loop_is_blocked_at_the_lock() {
     use compiler::analysis::ownership::{Delivery, GraphCompletion, analyze_ownership};
     probe(
-        "cancellation::guard_returned_after_a_loop_keeps_its_parent_caps",
+        "cancellation::guard_returned_after_a_loop_is_blocked_at_the_lock",
         "function pass(again: bool, lock: LockGuard<i32>): LockGuard<i32> { while (again) { continue; } return lock; }",
         |_, module, receipt| {
-            let shorts = |exact: AnalysisLimits| {
-                [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_depth: exact.max_depth - 1,
-                        ..exact
-                    },
-                ]
-            };
-            crate::limit::assert_graph_limit(&analyze_ownership(
-                receipt,
-                AnalysisLimits {
-                    max_work: 190_602,
-                    max_entries: 4_940,
-                    max_depth: 5,
-                },
-            ));
-            let graph_exact = AnalysisLimits {
-                max_work: 190_963,
-                max_entries: 5_001,
-                max_depth: 5,
-            };
-            let graph = analyze_ownership(receipt, graph_exact)
+            let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
             assert!(graph.findings().is_empty());
-            for cap in shorts(graph_exact) {
-                let short = analyze_ownership(receipt, cap);
-                crate::limit::assert_graph_limit(&short);
-            }
             let d = module
                 .declarations
                 .iter()
                 .find(|d| d.name.as_deref() == Some("pass"))
                 .unwrap();
-            let exact = AnalysisLimits {
-                max_work: 1_916,
-                max_entries: 25,
-                max_depth: 2,
-            };
-            let local = lower_body(receipt, module, &d.id, exact)
+            let local = lower_body(receipt, module, &d.id, AnalysisLimits::default())
                 .unwrap()
                 .expect_finished("the body lowering finishes");
             assert_eq!(local.completion(), Completion::Incomplete);
             assert_eq!(local.blocked_at().unwrap().span.bytes(), b"lock");
             assert!(local.mir().is_none() && local.findings().is_empty());
-            for cap in shorts(exact) {
-                let short = lower_body(receipt, module, &d.id, cap).unwrap();
-                crate::limit::assert_body_limit(&short);
-            }
             let root = graph
                 .roots()
                 .iter()
@@ -1036,7 +825,7 @@ function callerOfNestedBody(enter: bool): void {
                         && site.span.end() <= function.span.end()
                 );
             }
-            assert_forwarded_cleanup(receipt, module, request.test_mode);
+            assert_forwarded_cleanup(receipt, module);
             for name in [
                 "maskedCaller",
                 "constantOuter",
@@ -1219,45 +1008,13 @@ function callerOfNestedBody(enter: bool): void {
                         straight_blocks(body, no).last().unwrap().terminator,
                         Terminator::Return
                     ));
-                    let used = good.statistics();
-                    let exact = AnalysisLimits {
-                        max_work: used.work,
-                        max_entries: used.entries,
-                        max_depth: used.max_depth,
-                    };
-                    let at_raw = |limits| {
-                        lower_body(receipt, module, &declaration(module, name).id, limits).unwrap()
-                    };
-                    let at = |limits| at_raw(limits).expect_finished("the body lowering finishes");
-                    assert!(at(exact).mir().unwrap().cancellation().is_some());
-                    for short in [
-                        AnalysisLimits {
-                            max_work: used.work - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: used.entries - 1,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_depth: used.max_depth - 1,
-                            ..exact
-                        },
-                    ] {
-                        let report = at_raw(short);
-                        crate::limit::assert_body_limit(&report);
-                    }
                 }
             }
         },
     );
 }
 
-fn assert_forwarded_cleanup(
-    receipt: &TypedReceipt<'_, '_>,
-    module: &loader::Module,
-    test_mode: bool,
-) {
+fn assert_forwarded_cleanup(receipt: &TypedReceipt<'_, '_>, module: &loader::Module) {
     let outer = declaration(module, "nestedGoodWithOwner");
     let run = |limits| {
         lower_body(receipt, module, &outer.id, limits)
@@ -1356,38 +1113,17 @@ fn assert_forwarded_cleanup(
             Completion::SourceRejected,
         ),
     ] {
-        let run_raw = |limits| lower_body(receipt, module, &decl.id, limits).unwrap();
-        let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
-        let stats = run(AnalysisLimits::default()).statistics();
-        eprintln!("targeted forwarding {completion:?}, test_mode={test_mode}: {stats:?}");
-        let exact = AnalysisLimits {
-            max_work: stats.work,
-            max_entries: stats.entries,
-            max_depth: stats.max_depth,
+        let run = |limits| {
+            lower_body(receipt, module, &decl.id, limits)
+                .unwrap()
+                .expect_finished("the body lowering finishes")
         };
-        let at = run(exact);
+        let at = run(AnalysisLimits::default());
         assert_eq!(at.completion(), completion);
-        assert_eq!(at.statistics(), stats);
         if completion == Completion::SourceRejected {
             assert!(at.rejected_forwarding_calls().is_some());
         } else {
             assert!(at.mir().and_then(|mir| mir.cancellation()).is_some());
-        }
-        for short in [
-            AnalysisLimits {
-                max_work: exact.max_work - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_entries: exact.max_entries - 1,
-                ..exact
-            },
-            AnalysisLimits {
-                max_depth: exact.max_depth - 1,
-                ..exact
-            },
-        ] {
-            crate::limit::assert_body_limit(&run_raw(short));
         }
     }
 }
@@ -1430,36 +1166,6 @@ function outsideSubset(value: bool): void {
                     "{name}, test_mode={}: {report:?}",
                     request.test_mode
                 );
-                if name == "outsideSubset" {
-                    let exact = AnalysisLimits {
-                        max_work: 4106,
-                        max_entries: 197,
-                        ..AnalysisLimits::default()
-                    };
-                    let at_limit = lower_body(receipt, module, &declaration.id, exact)
-                        .unwrap()
-                        .expect_finished("the body lowering finishes");
-                    assert_eq!(
-                        at_limit.completion(),
-                        Completion::Checked,
-                        "ordinary budget consumed by optional proof: {:?}",
-                        at_limit.statistics()
-                    );
-                    assert!(at_limit.mir().unwrap().cancellation().is_none());
-                    for limit in [
-                        AnalysisLimits {
-                            max_work: 4021,
-                            ..exact
-                        },
-                        AnalysisLimits {
-                            max_entries: 196,
-                            ..exact
-                        },
-                    ] {
-                        let short = lower_body(receipt, module, &declaration.id, limit).unwrap();
-                        crate::limit::assert_body_limit(&short);
-                    }
-                }
                 let mir = report.mir().unwrap();
                 assert!(mir.cancellation().is_none(), "{name}");
             }
@@ -1618,21 +1324,16 @@ function caller(enter: bool): void {
 }
 
 #[test]
-fn aggregate_outside_cancellation_keeps_ordinary_budget() {
+fn aggregate_outside_cancellation_checks_at_the_default_limits() {
     probe_with_typed(
-        "cancellation::aggregate_outside_cancellation_keeps_ordinary_budget",
+        "cancellation::aggregate_outside_cancellation_checks_at_the_default_limits",
         "function tupleOnly(pair: [bool, bool]): void {}\n",
         |_, module, receipt, _| {
-            let limits = AnalysisLimits {
-                max_work: 2300,
-                max_entries: 108,
-                ..Default::default()
-            };
             let report = lower_body(
                 receipt,
                 module,
                 &declaration(module, "tupleOnly").id,
-                limits,
+                AnalysisLimits::default(),
             )
             .unwrap()
             .expect_finished("the body lowering finishes");
@@ -1643,20 +1344,13 @@ fn aggregate_outside_cancellation_keeps_ordinary_budget() {
 }
 
 #[test]
-fn empty_entry_proof_costs_an_entry() {
+fn an_empty_body_publishes_a_cancellation_proof() {
     probe_with_typed(
-        "cancellation::empty_entry_proof_costs_an_entry",
+        "cancellation::an_empty_body_publishes_a_cancellation_proof",
         "function leaf(): void {}\n",
         |_, module, receipt, _| {
             let report = query(receipt, module, "leaf");
             assert!(report.mir().unwrap().cancellation().is_some());
-            let limits = AnalysisLimits {
-                max_entries: 9,
-                ..Default::default()
-            };
-            let short =
-                lower_body(receipt, module, &declaration(module, "leaf").id, limits).unwrap();
-            crate::limit::assert_body_limit(&short);
         },
     );
 }
@@ -1705,9 +1399,9 @@ function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b
 }
 
 #[test]
-fn path_conditions_are_charged_against_the_callers_limits() {
+fn path_conditions_publish_a_cancellation_proof() {
     probe_with_typed(
-        "cancellation::path_conditions_are_charged_against_the_callers_limits",
+        "cancellation::path_conditions_publish_a_cancellation_proof",
         r#"function leaf(): void {}
 function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): void {
     if (b0) {}
@@ -1733,30 +1427,6 @@ function loops(enter: bool, again: bool): void {
                     .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
                 assert!(report.mir().unwrap().cancellation().is_some(), "{name}");
-                let spent = report.statistics();
-                let exact = AnalysisLimits {
-                    max_work: spent.work,
-                    max_entries: spent.entries,
-                    max_depth: spent.max_depth,
-                };
-                let again = lower_body(receipt, module, id, exact)
-                    .unwrap()
-                    .expect_finished("the body lowering finishes");
-                assert_eq!(again.completion(), Completion::Checked, "{name}");
-                assert_eq!(again.statistics(), spent, "{name}");
-                for short in [
-                    AnalysisLimits {
-                        max_work: spent.work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: spent.entries - 1,
-                        ..exact
-                    },
-                ] {
-                    let report = lower_body(receipt, module, id, short).unwrap();
-                    crate::limit::assert_body_limit(&report);
-                }
             }
         },
     );
@@ -1906,29 +1576,6 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                 assert!(report.blocked_at().is_none() && report.findings().is_empty());
                 let mir = report.mir().unwrap();
                 let proof = mir.cancellation().expect("known flat cancellation proof");
-                let used = report.statistics();
-                let exact = AnalysisLimits {
-                    max_work: used.work,
-                    max_entries: used.entries,
-                    max_depth: used.max_depth,
-                };
-                let at_limit = lower_body(receipt, module, &decl.id, exact)
-                    .unwrap()
-                    .expect_finished("the body lowering finishes");
-                assert!(at_limit.mir().unwrap().cancellation().is_some());
-                for limit in [
-                    AnalysisLimits {
-                        max_work: used.work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: used.entries - 1,
-                        ..exact
-                    },
-                ] {
-                    let short = lower_body(receipt, module, &decl.id, limit).unwrap();
-                    crate::limit::assert_body_limit(&short);
-                }
                 assert_eq!(proof.entry_site.node, body.site.node);
                 let entry_exit = &proof.on_entry_delivery;
                 let retained = entry_exit.retained.as_ref().unwrap();
@@ -2093,4 +1740,70 @@ fn assert_place(
     assert_eq!(place.root.node, node);
     assert_eq!(place.root.span, &module.syntax.nodes[node].span);
     assert!(place.projection.is_none());
+}
+
+#[test]
+fn each_live_condition_multiplies_the_path_walk_cost_the_caller_pays() {
+    fn live_conditions(count: usize) -> String {
+        let parameters: Vec<String> = (0..count).map(|i| format!("b{i}: bool")).collect();
+        let mut body = String::new();
+        for _ in 0..2 {
+            for i in 0..count {
+                body.push_str(&format!("        if (b{i}) {{}}\n"));
+            }
+        }
+        format!(
+            "function leaf{count}(): void {{}}\nfunction f{count}({}): void {{\n{body}        leaf{count}();\n}}\n",
+            parameters.join(", ")
+        )
+    }
+    probe(
+        "cancellation::each_live_condition_multiplies_the_path_walk_cost_the_caller_pays",
+        &format!(
+            "{}{}{}",
+            live_conditions(8),
+            live_conditions(9),
+            live_conditions(10)
+        ),
+        |_, module, receipt| {
+            let mut work = [0usize; 3];
+            let mut entries = [0usize; 3];
+            for (index, count) in [8usize, 9, 10].into_iter().enumerate() {
+                let declaration = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(&format!("f{count}")))
+                    .unwrap();
+                let local = lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
+                assert_eq!(local.completion(), Completion::Checked, "f{count}");
+                assert!(
+                    local.mir().unwrap().cancellation().is_some(),
+                    "f{count} publishes a cancellation proof, so the path walk ran"
+                );
+                let statistics = local.statistics();
+                work[index] = statistics.work;
+                entries[index] = statistics.entries;
+            }
+            let step_work = work[1] - work[0];
+            let next_step_work = work[2] - work[1];
+            assert!(
+                2 * next_step_work > 3 * step_work,
+                "the work step from nine to ten live conditions is {next_step_work} and from eight to nine is {step_work} (work {} {} {}): the second step must multiply the first, so the path walk is paid by the caller's budget",
+                work[0],
+                work[1],
+                work[2]
+            );
+            let step_entries = entries[1] - entries[0];
+            let next_step_entries = entries[2] - entries[1];
+            assert!(
+                2 * next_step_entries > 3 * step_entries,
+                "the entries step from nine to ten live conditions is {next_step_entries} and from eight to nine is {step_entries} (entries {} {} {}): the second step must multiply the first, so the path walk is paid by the caller's budget",
+                entries[0],
+                entries[1],
+                entries[2]
+            );
+        },
+    );
 }

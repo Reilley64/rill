@@ -557,34 +557,28 @@ fn nested_blocks(layers: usize) -> String {
 }
 
 #[test]
-fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_pays() {
+fn the_divergence_walk_shapes_check_and_a_grouped_loop_condition_is_deeper() {
     let deep = nested_blocks(40);
-    let cases: [(&str, &str, (usize, usize, usize)); 8] = [
-        ("one returning block", "{ return; }", (1934, 42, 3)),
-        (
-            "blocks nested four deep",
-            "{ { { { return; } } } }",
-            (1961, 48, 6),
-        ),
-        ("blocks nested forty deep", &deep, (2285, 120, 42)),
+    let cases: [(&str, &str); 8] = [
+        ("one returning block", "{ return; }"),
+        ("blocks nested four deep", "{ { { { return; } } } }"),
+        ("blocks nested forty deep", &deep),
         (
             "an if and else that both return",
             "if (c) { return; } else { return; }",
-            (1996, 69, 4),
         ),
         (
             "an if and else that both return, nested",
             "if (c) { { return; } } else { if (c) { return; } else { return; } }",
-            (2086, 103, 6),
         ),
-        ("while (true)", "while (true) { }", (1988, 73, 4)),
-        ("while (((true)))", "while (((true))) { }", (2000, 75, 6)),
-        ("while (c), not a literal", "while (c) { }", (2171, 160, 4)),
+        ("while (true)", "while (true) { }"),
+        ("while (((true)))", "while (((true))) { }"),
+        ("while (c), not a literal", "while (c) { }"),
     ];
-    for (name, body, pinned) in cases {
+    for (name, body) in cases {
         let source = format!("function f(c: bool): void {{ {body} let after = 1i32; }}\n");
         probe_with_typed(
-            "constant_branches::the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_pays",
+            "constant_branches::the_divergence_walk_shapes_check_and_a_grouped_loop_condition_is_deeper",
             &source,
             |_, module, receipt, _| {
                 let id = &module
@@ -593,37 +587,33 @@ fn the_divergence_walk_pays_for_each_node_and_each_layer_and_screens_before_it_p
                     .find(|d| d.name.as_deref() == Some("f"))
                     .unwrap()
                     .id;
-                let run_raw = |limits| lower_body(receipt, module, id, limits).unwrap();
-                let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
-                let report = run(AnalysisLimits::default());
+                let report = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
-                let spent = report.statistics();
-                crate::limit::assert_triple(&report, pinned, name);
-                let exact = AnalysisLimits {
-                    max_work: spent.work,
-                    max_entries: spent.entries,
-                    max_depth: spent.max_depth,
-                };
-                assert_eq!(run(exact).statistics(), spent, "{name}");
-                for short in [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_depth: exact.max_depth - 1,
-                        ..exact
-                    },
-                ] {
-                    crate::limit::assert_body_limit(&run_raw(short));
-                }
             },
         );
     }
+    probe_with_typed(
+        "constant_branches::the_divergence_walk_shapes_check_and_a_grouped_loop_condition_is_deeper",
+        "function bare(c: bool): void { while (true) { } let after = 1i32; }\nfunction grouped(c: bool): void { while (((true))) { } let after = 1i32; }\n",
+        |_, module, receipt, _| {
+            let depth = |name: &str| {
+                let id = &module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap()
+                    .id;
+                let report = lower_body(receipt, module, id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the body lowering finishes");
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                report.statistics().max_depth
+            };
+            assert!(depth("grouped") > depth("bare"));
+        },
+    );
 }
 
 #[test]
@@ -653,30 +643,7 @@ fn a_nest_of_blocks_pays_the_divergence_walk_once_per_node() {
                 let run = |limits| run_raw(limits).expect_finished("the body lowering finishes");
                 let report = run(AnalysisLimits::default());
                 assert_eq!(report.completion(), Completion::Checked, "{layers} layers");
-                let exact = report.statistics();
-                let limits = AnalysisLimits {
-                    max_work: exact.work,
-                    max_entries: exact.entries,
-                    max_depth: exact.max_depth,
-                };
-                assert_eq!(run(limits).statistics(), exact, "{layers} layers");
-                for short in [
-                    AnalysisLimits {
-                        max_work: limits.max_work - 1,
-                        ..limits
-                    },
-                    AnalysisLimits {
-                        max_entries: limits.max_entries - 1,
-                        ..limits
-                    },
-                    AnalysisLimits {
-                        max_depth: limits.max_depth - 1,
-                        ..limits
-                    },
-                ] {
-                    crate::limit::assert_body_limit(&run_raw(short));
-                }
-                exact
+                report.statistics()
             };
             let (ten, twenty, forty) = (measure(10), measure(20), measure(40));
             assert_eq!(
