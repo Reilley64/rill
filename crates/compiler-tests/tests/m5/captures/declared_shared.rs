@@ -220,9 +220,9 @@ fn declared_shared_siblings_keep_their_outcomes_and_blockers() {
         |_, module, receipt| {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            assert_checked_at_caps(module, receipt, &graph, "plain");
+            assert_checked_at_the_default_limits(module, receipt, &graph, "plain");
             check_capture_blocker(module, receipt, &graph, "ignored", "skip(&f)");
-            assert_incomplete_at_caps(module, receipt, "ignored", "skip(&f)");
+            assert_incomplete_at_the_default_limits(module, receipt, "ignored", "skip(&f)");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
         },
     );
@@ -233,7 +233,7 @@ fn declared_shared_siblings_keep_their_outcomes_and_blockers() {
             let graph = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
             check_capture_blocker(module, receipt, &graph, "ignoredOther", "skipOther(&f)");
-            assert_incomplete_at_caps(module, receipt, "ignoredOther", "skipOther(&f)");
+            assert_incomplete_at_the_default_limits(module, receipt, "ignoredOther", "skipOther(&f)");
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
         },
     );
@@ -245,14 +245,14 @@ fn declared_shared_siblings_keep_their_outcomes_and_blockers() {
                 .expect_finished("the ownership run finishes");
             for (name, at) in [("local", "d()"), ("direct", "f()")] {
                 check_capture_blocker(module, receipt, &graph, name, at);
-                assert_incomplete_at_caps(module, receipt, name, at);
+                assert_incomplete_at_the_default_limits(module, receipt, name, at);
             }
             assert_eq!(graph.completion(), GraphCompletion::Incomplete);
         },
     );
 }
 
-fn assert_checked_at_caps(
+fn assert_checked_at_the_default_limits(
     module: &loader::Module,
     receipt: &TypedReceipt<'_, '_>,
     graph: &GraphReport<'_>,
@@ -271,7 +271,7 @@ fn assert_checked_at_caps(
     assert_eq!(root.ordinary_completion(), Completion::Checked, "{name}");
 }
 
-fn assert_incomplete_at_caps(
+fn assert_incomplete_at_the_default_limits(
     module: &loader::Module,
     receipt: &TypedReceipt<'_, '_>,
     name: &str,
