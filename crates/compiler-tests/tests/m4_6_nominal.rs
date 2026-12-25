@@ -259,10 +259,7 @@ fn a_repeating_default_is_pending_but_a_growing_application_exhausts_depth() {
         "type Cell<A> = { value: A }; type Grow<A, B = Grow<Cell<A>>> = { marker: bool };
          let c: Grow<bool> = Grow { marker: true };",
         &[],
-        AnalysisLimits {
-            max_depth: 24,
-            ..AnalysisLimits::default()
-        },
+        AnalysisLimits::default(),
         |_, report| limit::assert_generics_limit(report),
     );
 }
