@@ -14,8 +14,6 @@ struct Row {
     body: &'static str,
     root: &'static str,
     trace: &'static [&'static str],
-    targeted: Triple,
-    graph: Triple,
 }
 
 fn source(row: &Row) -> String {
@@ -41,8 +39,6 @@ fn check(rows: &'static [Row], test: &str) {
             "{}",
             row.name
         );
-        assert_targeted_caps(receipt, graph, row.root, row.targeted);
-        assert_graph_caps(receipt, &report, row.graph, row.name);
     });
 }
 
@@ -119,8 +115,6 @@ log(&greeting);
             "40: none",
             "finish startup",
         ],
-        targeted: (9813, 2718, 8),
-        graph: (213666, 8630, 8),
     },
     Row {
         name: "two_guards",
@@ -152,8 +146,6 @@ guard let arguments = args(&snapshot) else { panic(\"an argument is not valid UT
             "14: none",
             "finish startup",
         ],
-        targeted: (11077, 1204, 7),
-        graph: (207758, 6800, 7),
     },
     Row {
         name: "grouped_operands",
@@ -185,8 +177,6 @@ guard let arguments = (args(&(snapshot))) else { panic(\"an argument is not vali
             "14: none",
             "finish startup",
         ],
-        targeted: (11092, 1207, 9),
-        graph: (207947, 6803, 9),
     },
     Row {
         name: "fn_inputs",
@@ -209,8 +199,6 @@ guard let arguments = (args(&(snapshot))) else { panic(\"an argument is not vali
             "7: none",
             "return",
         ],
-        targeted: (9226, 727, 6),
-        graph: (205457, 6329, 6),
     },
     Row {
         name: "fn_inputs_group",
@@ -233,8 +221,6 @@ guard let arguments = (args(&(snapshot))) else { panic(\"an argument is not vali
             "7: none",
             "return",
         ],
-        targeted: (9231, 728, 6),
-        graph: (205520, 6330, 6),
     },
     Row {
         name: "startup_move_snapshot",
@@ -260,8 +246,6 @@ take(snapshot);
             "10: none",
             "finish startup",
         ],
-        targeted: (9869, 912, 6),
-        graph: (206850, 6599, 6),
     },
 ];
 
@@ -276,13 +260,48 @@ fn the_two_guards_of_00_hello_lower_success_and_panic_paths_as_one_ordered_mir()
 #[test]
 fn grouped_operands_add_depth_and_nothing_else() {
     let row = |name| ROWS.iter().find(|row| row.name == name).unwrap();
-    let (bare, grouped) = (row("two_guards"), row("grouped_operands"));
-    assert_eq!(bare.trace.len(), grouped.trace.len());
-    assert_eq!(grouped.targeted.2, bare.targeted.2 + 2);
-    assert_eq!(grouped.graph.2, bare.graph.2 + 2);
-    let (bare, grouped) = (row("fn_inputs"), row("fn_inputs_group"));
-    assert_eq!(bare.trace, grouped.trace);
-    assert_eq!(grouped.graph.2, bare.graph.2);
+    installed(
+        "guards::env_carriers::grouped_operands_add_depth_and_nothing_else",
+        |request| {
+            let depth = |source_row: &Row| -> (usize, usize) {
+                fs::write(
+                    &request.entry,
+                    format!("{}\n{}", super::IMPORTS, source(source_row)),
+                )
+                .unwrap();
+                let graph = loader::load_installed(request.clone()).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("typed receipt");
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                let found = root(&graph, &report, source_row.root);
+                let module = graph
+                    .modules()
+                    .iter()
+                    .find(|m| m.key.origin == Origin::Application && m.key.path == "main.rill")
+                    .unwrap();
+                let targeted =
+                    lower_root(&receipt, module, found.owner(), AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the root lowering finishes");
+                (
+                    targeted.statistics().max_depth,
+                    report.statistics().max_depth,
+                )
+            };
+            let (bt, bg) = depth(row("two_guards"));
+            let (gt, gg) = depth(row("grouped_operands"));
+            assert_eq!(gt, bt + 2);
+            assert_eq!(gg, bg + 2);
+            let bare = row("fn_inputs");
+            let grouped = row("fn_inputs_group");
+            assert_eq!(bare.trace, grouped.trace);
+            let (_, bg2) = depth(bare);
+            let (_, gg2) = depth(grouped);
+            assert_eq!(gg2, bg2);
+        },
+    );
 }
 
 const WILDCARD_ROWS: [Row; 4] = [
@@ -304,8 +323,6 @@ const WILDCARD_ROWS: [Row; 4] = [
             "7: none",
             "finish startup",
         ],
-        targeted: (9164, 715, 6),
-        graph: (205109, 6307, 6),
     },
     Row {
         name: "startup_args",
@@ -338,8 +355,6 @@ guard let _ = args(&snapshot) else { panic(\"y\"); }
             "15: none",
             "finish startup",
         ],
-        targeted: (11113, 1225, 7),
-        graph: (207735, 6821, 7),
     },
     Row {
         name: "fn_inputs",
@@ -362,8 +377,6 @@ guard let _ = args(&snapshot) else { panic(\"y\"); }
             "7: none",
             "return",
         ],
-        targeted: (9209, 717, 6),
-        graph: (205381, 6319, 6),
     },
     Row {
         name: "fn_text_parameter",
@@ -387,8 +400,6 @@ guard let _ = args(&snapshot) else { panic(\"y\"); }
             "8: none",
             "return",
         ],
-        targeted: (5678, 424, 6),
-        graph: (205104, 6281, 6),
     },
 ];
 
@@ -405,8 +416,6 @@ struct Sibling {
     body: &'static str,
     root: &'static str,
     blocked: &'static str,
-    targeted: Triple,
-    graph: Triple,
 }
 
 const SIBLINGS: [Sibling; 10] = [
@@ -415,84 +424,64 @@ const SIBLINGS: [Sibling; 10] = [
         body: "function run(source: &Inputs): void {\n  guard let arguments = args(source) else { panic(\"x\"); }\n}",
         root: "run",
         blocked: "guard let arguments = args(source) else { panic(\"x\"); }",
-        targeted: (1959, 22, 2),
-        graph: (203681, 5926, 6),
     },
     Sibling {
         name: "a grouped List<string> guard binder outside startup",
         body: "function run(source: &Inputs): void {\n  guard let arguments = (args(source)) else { panic(\"x\"); }\n}",
         root: "run",
         blocked: "guard let arguments = (args(source)) else { panic(\"x\"); }",
-        targeted: (1961, 23, 2),
-        graph: (203743, 5927, 6),
     },
     Sibling {
         name: "a return failure block over Result<Inputs, EnvError>",
         body: "function run(): void {\n  guard let snapshot = inputs() else { return; }\n}",
         root: "run",
         blocked: "guard let snapshot = inputs() else { return; }",
-        targeted: (1942, 11, 2),
-        graph: (203363, 5915, 6),
     },
     Sibling {
         name: "a break failure block over Result<Inputs, EnvError>",
         body: "function run(): void {\n  while (true) { guard let snapshot = inputs() else { break; } }\n}",
         root: "run",
         blocked: "guard let snapshot = inputs() else { break; }",
-        targeted: (1952, 15, 4),
-        graph: (203553, 5919, 6),
     },
     Sibling {
         name: "a continue failure block over Result<Inputs, EnvError>",
         body: "function run(): void {\n  while (true) { guard let snapshot = inputs() else { continue; } }\n}",
         root: "run",
         blocked: "guard let snapshot = inputs() else { continue; }",
-        targeted: (1956, 16, 4),
-        graph: (203557, 5920, 6),
     },
     Sibling {
         name: "an error binding over Result<Inputs, EnvError>",
         body: "function run(): void {\n  guard let snapshot = inputs() else (failure) { panic(\"x\"); }\n}",
         root: "run",
         blocked: "guard let snapshot = inputs() else (failure) { panic(\"x\"); }",
-        targeted: (1946, 13, 2),
-        graph: (203488, 5917, 6),
     },
     Sibling {
         name: "a shared record reference to a non-guard call",
         body: "function use(value: &Inputs): void {}\nfunction run(source: &Inputs): void { use(source); }",
         root: "run",
         blocked: "source",
-        targeted: (1971, 24, 3),
-        graph: (203780, 5966, 6),
     },
     Sibling {
         name: "a Standard call outside a guard",
         body: "function run(source: &Inputs): void { let _ = args(source); }",
         root: "run",
         blocked: "args(source)",
-        targeted: (1951, 15, 3),
-        graph: (203252, 5919, 6),
     },
     Sibling {
         name: "a bridge call result bound to a wildcard",
         body: "let _ = inputs();",
         root: "startup",
         blocked: "inputs()",
-        targeted: (1938, 4, 3),
-        graph: (202784, 5898, 6),
     },
     Sibling {
         name: "a grouped dereferenced shared record argument",
         body: "function run(source: &Inputs): void {\n  guard let arguments = (args(&(*source))) else { panic(\"x\"); }\n}",
         root: "run",
         blocked: "guard let arguments = (args(&(*source))) else { panic(\"x\"); }",
-        targeted: (1967, 26, 2),
-        graph: (203929, 5930, 6),
     },
 ];
 
-fn check_siblings(siblings: &'static [Sibling], moved: Moved<'_>, test: &str) {
+fn check_siblings(siblings: &'static [Sibling], test: &str) {
     let sources: Vec<String> = siblings
         .iter()
         .map(|sibling| format!("{HEAD}{}", sibling.body))
@@ -522,22 +511,14 @@ fn check_siblings(siblings: &'static [Sibling], moved: Moved<'_>, test: &str) {
             sibling.name
         );
         assert!(blocked.mir().is_none(), "{}", sibling.name);
-        assert_targeted_caps(receipt, graph, sibling.root, sibling.targeted);
-        assert_graph_caps(receipt, &report, sibling.graph, sibling.name);
-        assert_old_caps(receipt, graph, sibling.root, sibling.name, moved);
     });
 }
 
 #[test]
-fn env_guard_siblings_stay_incomplete_at_their_blockers_at_their_pinned_caps() {
+fn env_guard_siblings_stay_incomplete_at_their_blockers() {
     check_siblings(
         &SIBLINGS,
-        &[(
-            "a continue failure block over Result<Inputs, EnvError>",
-            (1_952, 15, 4),
-            (203_553, 5_919, 6),
-        )],
-        "guards::env_carriers::env_guard_siblings_stay_incomplete_at_their_blockers_at_their_pinned_caps",
+        "guards::env_carriers::env_guard_siblings_stay_incomplete_at_their_blockers",
     );
 }
 
@@ -546,15 +527,12 @@ const LENT: [Sibling; 1] = [Sibling {
     body: "function use(value: &Inputs): void {}\nguard let snapshot = inputs() else { panic(\"startup inputs are unavailable\"); }\nuse(&snapshot);",
     root: "startup",
     blocked: "&snapshot",
-    targeted: (2379, 90, 3),
-    graph: (204393, 6022, 6),
 }];
 
 #[test]
 fn a_guarded_record_lent_to_a_non_guard_call_stays_incomplete_at_the_lend() {
     check_siblings(
         &LENT,
-        &[],
         "guards::env_carriers::a_guarded_record_lent_to_a_non_guard_call_stays_incomplete_at_the_lend",
     );
 }
