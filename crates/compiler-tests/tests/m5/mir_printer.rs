@@ -74,3 +74,116 @@ replacement unresolved
         );
     });
 }
+fn copy_tree(from: &Path, to: &Path) {
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            fs::create_dir_all(&target).unwrap();
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
+fn print_retired_parent_error(request: InstalledRequest) -> (String, String) {
+    let graph = loader::load_installed(request).unwrap();
+    let typed = analyze_typed(&graph, AnalysisLimits::default())
+        .expect_finished("the typed run finishes");
+    let receipt = typed.receipt().expect("the program type-checks");
+    let report = analyze_ownership(&receipt, AnalysisLimits::default())
+        .expect_finished("the ownership run finishes");
+    let root = root_named(&graph, &report, "main.rill", "retiredParentError");
+    (format!("{root:?}"), print_root(&graph, &report, root))
+}
+
+
+#[test]
+fn a_comment_edit_to_the_standard_library_leaves_the_text_unchanged() {
+    installed(
+        "mir_printer::a_comment_edit_to_the_standard_library_leaves_the_text_unchanged",
+        |request| {
+            let app = request.entry.parent().unwrap();
+            let stdlib = request
+                .entry
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("lib/rill/std");
+            fs::write(
+                app.join("main.rill"),
+                "import std::extra_probe::P;\nfunction take(p: &P): i32 { return 0i32; }\n",
+            )
+            .unwrap();
+            fs::write(stdlib.join("extra_probe.rill"), "export type P = { x: i32 };\n").unwrap();
+            let print_take = |request: InstalledRequest| -> (String, String) {
+                let graph = loader::load_installed(request).unwrap();
+                let typed = analyze_typed(&graph, AnalysisLimits::default())
+                    .expect_finished("the typed run finishes");
+                let receipt = typed.receipt().expect("the program type-checks");
+                let report = analyze_ownership(&receipt, AnalysisLimits::default())
+                    .expect_finished("the ownership run finishes");
+                let root = root_named(&graph, &report, "main.rill", "take");
+                (format!("{root:?}"), print_root(&graph, &report, root))
+            };
+            let (before_debug, before_text) = print_take(request.clone());
+            let extra = stdlib.join("extra_probe.rill");
+            let original = fs::read_to_string(&extra).unwrap();
+            fs::write(&extra, format!("// one comment line\n{original}")).unwrap();
+            let (after_debug, after_text) = print_take(request);
+            assert_ne!(
+                before_debug, after_debug,
+                "the Debug text must move at this program so the test cannot pass vacuously"
+            );
+            assert_eq!(before_text, after_text);
+        },
+    );
+}
+
+#[test]
+fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
+    installed(
+        "mir_printer::the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout",
+        |request| {
+            stage_fixture(&request, "live-parent-err");
+            let target = env!("RILL_ANALYSIS_TARGET");
+            let install = request.entry.parent().unwrap().parent().unwrap().to_path_buf();
+            let (_debug, text) = print_retired_parent_error(request.clone());
+            let second = std::env::temp_dir().join(format!(
+                "rill-m5-second-install-{}-{}",
+                std::process::id(),
+                "mir_printer"
+            ));
+            fs::create_dir_all(&second).unwrap();
+            copy_tree(&install, &second);
+            let request = InstalledRequest {
+                entry: second.join("app/main.rill"),
+                ..request.clone()
+            };
+            let (_debug, second_text) = print_retired_parent_error(request);
+            fs::remove_dir_all(&second).unwrap();
+            assert_eq!(text, second_text, "the same text from two installs at different paths");
+            let canonical = fs::canonicalize(&install).unwrap();
+            for (what, needle) in [
+                ("an install path", install.display().to_string()),
+                (
+                    "the canonical install path",
+                    canonical.display().to_string(),
+                ),
+                ("a pointer", "0x".to_string()),
+                ("the target triple", target.to_string()),
+            ] {
+                assert!(
+                    !text.contains(&needle),
+                    "the text holds {what}: {}",
+                    &text[text.floor_char_boundary(text.find(&needle).unwrap_or(0).saturating_sub(80))
+                        ..text.ceil_char_boundary((text.find(&needle).unwrap_or(0) + 80).min(text.len()))]
+                );
+            }
+        },
+    );
+}
+
+

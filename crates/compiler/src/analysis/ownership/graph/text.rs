@@ -91,6 +91,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         self.push(0, heading);
         if let Some(mir) = root.ordinary_mir() {
             self.mir(mir, 0);
+            self.labels = Self::labels_of(mir);
         }
         self.enabled_frame(root.enabled_frame());
         self.selected_call(root.selected_call());
@@ -375,7 +376,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn mir(&mut self, mir: &Mir<'g>, indent: usize) {
-        self.labels = Self::labels_of(mir);
+        let saved = std::mem::replace(&mut self.labels, Self::labels_of(mir));
         let cancellation = mir.cancellation();
         for (index, block) in mir.blocks.iter().enumerate() {
             if let Some(label) = &self.labels[index].own {
@@ -413,6 +414,7 @@ impl<'g, 'a> Printer<'g, 'a> {
             let __line_3 = format!("active leaf {}", self.decl(leaf));
             self.push(indent, __line_3);
         }
+        self.labels = saved;
     }
 
     fn decl(&self, id: &DeclarationId) -> String {
