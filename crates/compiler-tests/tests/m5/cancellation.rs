@@ -1373,11 +1373,15 @@ function diamonds8(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b
 }
 "#,
         |_, module, receipt, _| {
+            let limits = AnalysisLimits {
+                max_entries: 2000,
+                ..Default::default()
+            };
             let report = lower_body(
                 receipt,
                 module,
                 &declaration(module, "diamonds8").id,
-                AnalysisLimits::default(),
+                limits,
             )
             .unwrap()
             .expect_finished("the body lowering finishes");
