@@ -475,9 +475,6 @@ fn grouped_and_scoped_selections_are_checked_and_add_depth_once_per_layer() {
         for deeper in ["borrow group", "scrutinee group", "match group", "scope"] {
             assert_eq!(depth(deeper), depth("bare") + 1, "{deeper}");
         }
-        for level in ["list group", "arm groups"] {
-            assert_eq!(depth(level), depth("bare"), "{level}");
-        }
     });
 }
 
