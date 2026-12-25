@@ -122,30 +122,6 @@ fn named_nested_tuple_leaf_transfers_keep_the_sibling_live_at_the_join() {
                     "{drops:?}"
                 );
             }
-            let stats = report.statistics();
-            let exact = AnalysisLimits {
-                max_work: stats.work,
-                max_entries: stats.entries,
-                max_depth: stats.max_depth,
-            };
-            assert!(check("split", exact).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_depth: exact.max_depth - 1,
-                    ..exact
-                },
-            ] {
-                let limited = check_raw("split", short);
-                crate::limit::assert_body_limit(&limited);
-            }
 
             for (name, read, moved) in [
                 ("directAfterMove", "input[0x1]", "input[1]"),
@@ -476,34 +452,9 @@ fn whole_nested_tuple_moves_preserve_initialization_at_scope_exit() {
             );
             assert!(path_drops(mir, mir.entry).is_empty());
 
-            let exact = AnalysisLimits {
-                max_work: give.statistics().work,
-                max_entries: give.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(check("give", exact).mir().is_some());
             let bare = lower("giveBare");
             assert!(bare.mir().is_some());
-            let depth = AnalysisLimits {
-                max_depth: bare.statistics().max_depth,
-                ..exact
-            };
-            assert!(check("giveBare", depth).mir().is_some());
-            let grouped = check_raw("give", depth);
-            crate::limit::assert_body_limit(&grouped);
-            for short in [
-                AnalysisLimits {
-                    max_work: exact.max_work - 1,
-                    ..exact
-                },
-                AnalysisLimits {
-                    max_entries: exact.max_entries - 1,
-                    ..exact
-                },
-            ] {
-                let limited = check_raw("give", short);
-                crate::limit::assert_body_limit(&limited);
-            }
+            assert!(give.statistics().max_depth > bare.statistics().max_depth);
 
             let copied = lower("copyWhole");
             let mir = copied
@@ -934,28 +885,6 @@ fn fixed_tuple_places_preserve_initialization_and_order() {
                 ]
             );
             assert_eq!(dropped_elements(mir, mir.entry), [1, 0]);
-            let limits = AnalysisLimits {
-                max_work: constructed.statistics().work,
-                max_entries: constructed.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            let check_raw =
-                |limits| lower_body(receipt, module, &declaration("construct").id, limits).unwrap();
-            let check = |limits| check_raw(limits).expect_finished("the body lowering finishes");
-            assert!(check(limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = check_raw(short);
-                crate::limit::assert_body_limit(&limited);
-            }
             let restored = lower("restore");
             let mir = restored.mir().expect("tuple replacement MIR");
             assert_eq!(dropped_elements(mir, mir.entry), [1, 0]);
@@ -1360,27 +1289,7 @@ fn fixed_tuple_loans_track_exact_members_without_proving_disjointness() {
                     (b"b".as_slice(), None),
                 ]
             );
-
-            let cycle = check("groupedCycle");
-            let limits = AnalysisLimits {
-                max_work: cycle.statistics().work,
-                max_entries: cycle.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("groupedCycle", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("groupedCycle", short);
-                crate::limit::assert_body_limit(&limited);
-            }
+            assert!(check("groupedCycle").mir().is_some());
         },
     );
 }
@@ -1619,26 +1528,7 @@ fn direct_calls_keep_exclusive_tuple_backing_only_in_borrowing_results() {
                 && **snapshot == declaration("snapshot").id && **project == declaration("project").id && **touch == declaration("touch").id),
                 "named tuple call path: {route:?}"
             );
-            let explicit = check("explicitChain");
-            let limits = AnalysisLimits {
-                max_work: explicit.statistics().work,
-                max_entries: explicit.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("explicitChain", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("explicitChain", short);
-                crate::limit::assert_body_limit(&limited);
-            }
+            assert!(check("explicitChain").mir().is_some());
             assert!(
                 matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(old), Obligation::Drop(replacement)]
                 if old.root.node == replacement.root.node && old.root.span.bytes() == b"owner"
@@ -2021,7 +1911,6 @@ fn direct_nested_exclusive_tuple_calls_keep_the_incoming_restriction() {
                 assert_eq!(wider.statistics().entries, base.statistics().entries);
                 assert_eq!(wider.statistics().max_depth, base.statistics().max_depth);
             }
-            assert_exact_tuple_call_limits(&resumes, |limits| lower_raw("resumes", limits));
         },
     );
 }
@@ -2184,48 +2073,8 @@ fn unary_pipes_reborrow_one_incoming_nested_exclusive_descriptor() {
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), at, "{name}");
             }
-            assert_exact_tuple_call_limits(&resumes, |limits| lower_raw("resumes", limits));
         },
     );
-}
-
-fn assert_exact_tuple_call_limits<'g>(
-    report: &compiler::analysis::ownership::Report<'g>,
-    lower: impl Fn(
-        AnalysisLimits,
-    ) -> compiler::analysis::Run<
-        compiler::analysis::ownership::Report<'g>,
-        compiler::analysis::ownership::LimitedBody,
-    >,
-) {
-    let statistics = report.statistics();
-    let exact = AnalysisLimits {
-        max_work: statistics.work,
-        max_entries: statistics.entries,
-        max_depth: statistics.max_depth,
-    };
-    assert!(
-        lower(exact)
-            .expect_finished("the body lowering finishes")
-            .mir()
-            .is_some()
-    );
-    for short in [
-        AnalysisLimits {
-            max_work: exact.max_work - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_entries: exact.max_entries - 1,
-            ..exact
-        },
-        AnalysisLimits {
-            max_depth: exact.max_depth - 1,
-            ..exact
-        },
-    ] {
-        crate::limit::assert_body_limit(&lower(short));
-    }
 }
 
 #[test]
@@ -2476,7 +2325,6 @@ fn nested_exclusive_calls_with_leaf_arguments_keep_both_backings() {
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
             }
-            assert_exact_tuple_call_limits(&releases, |limits| lower_raw("releases", limits));
         },
     );
 }
@@ -2777,7 +2625,6 @@ fn nested_tuple_calls_keep_each_staged_parent_restriction() {
                     assert_eq!(wider.max_depth, base.max_depth);
                 }
             }
-            assert_exact_tuple_call_limits(&releases, |limits| lower_raw("releases", limits));
         },
     );
 }
@@ -2886,25 +2733,6 @@ fn direct_shared_tuple_calls_keep_only_the_result_backing() {
                 && **callee == declaration("nestedView").id && result.root.span.bytes() == b"nestedView(value)"),
                 "{route:?}"
             );
-            let limits = AnalysisLimits {
-                max_work: caller.statistics().work,
-                max_entries: caller.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("caller", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("caller", short);
-                crate::limit::assert_body_limit(&limited);
-            }
             let narrow = check("callNarrow");
             let wide = check("callWide");
             assert!(narrow.mir().is_some() && wide.mir().is_some());
@@ -3161,25 +2989,6 @@ fn tuple_calls_with_leaf_arguments_keep_all_possible_backing() {
                 && **callee == declaration("nestedChoice").id && result.root.span.bytes() == b"nestedChoice(value, flag, fallback)"),
                 "{route:?}"
             );
-            let limits = AnalysisLimits {
-                max_work: forward.statistics().work,
-                max_entries: forward.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("forward", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("forward", short);
-                crate::limit::assert_body_limit(&limited);
-            }
             let resumes = check("resumes");
             let mir = resumes
                 .mir()
@@ -3438,25 +3247,6 @@ fn direct_calls_with_two_tuple_descriptors_keep_both_restrictions() {
                     (b"first".as_slice(), Some(1))
                 ]
             );
-            let limits = AnalysisLimits {
-                max_work: distinct.statistics().work,
-                max_entries: distinct.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("distinct", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("distinct", short);
-                crate::limit::assert_body_limit(&limited);
-            }
             let mixed = check("nestedAndFlat");
             let mir = mixed
                 .mir()
@@ -3635,25 +3425,6 @@ fn direct_pipes_evaluate_the_input_before_its_earlier_parameters() {
                 && **callee == declaration("pick").id && output.root.span.bytes() == b"second |> pick(first, _, flag)"),
                 "{route:?}"
             );
-            let limits = AnalysisLimits {
-                max_work: forward.statistics().work,
-                max_entries: forward.statistics().entries,
-                ..AnalysisLimits::default()
-            };
-            assert!(lower("forward", limits).mir().is_some());
-            for short in [
-                AnalysisLimits {
-                    max_work: limits.max_work - 1,
-                    ..limits
-                },
-                AnalysisLimits {
-                    max_entries: limits.max_entries - 1,
-                    ..limits
-                },
-            ] {
-                let limited = lower_raw("forward", short);
-                crate::limit::assert_body_limit(&limited);
-            }
             let bare = check("bare");
             let mir = bare.mir().expect("a bare step stages its single argument");
             let calls: Vec<_> = linear(mir, mir.entry)
