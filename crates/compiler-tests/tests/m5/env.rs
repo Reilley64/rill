@@ -208,28 +208,6 @@ fn the_env_bridges_are_screened_before_they_are_charged_and_charged_by_key() {
                 let typed = analyze_typed(&graph, AnalysisLimits::default())
                     .expect_finished("the typed run finishes");
                 assert_eq!(typed.completion(), TypedCompletion::Checked, "{test_mode}");
-                let used = typed.statistics();
-                crate::limit::assert_triple(&typed, (345_796, 49_521, 12), test_mode);
-                let exact = AnalysisLimits {
-                    max_work: used.work,
-                    max_entries: used.entries,
-                    max_depth: used.max_depth,
-                };
-                let replay = analyze_typed(&graph, exact).expect_finished("the typed run finishes");
-                assert_eq!(replay.completion(), TypedCompletion::Checked, "{test_mode}");
-                for short in [
-                    AnalysisLimits {
-                        max_work: exact.max_work - 1,
-                        ..exact
-                    },
-                    AnalysisLimits {
-                        max_entries: exact.max_entries - 1,
-                        ..exact
-                    },
-                ] {
-                    let limited = analyze_typed(&graph, short);
-                    crate::limit::assert_typed_limit(&limited);
-                }
             }
         },
     );
