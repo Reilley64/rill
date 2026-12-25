@@ -64,9 +64,9 @@ function id(view: &Named): i32 { return view.id; }
 "####;
 
 #[test]
-fn unsupported_record_reads_pin_current_caps_and_blockers() {
+fn unsupported_record_reads_keep_their_blockers() {
     installed(
-        "rfc_cases::record_contents::unsupported_record_reads_pin_current_caps_and_blockers",
+        "rfc_cases::record_contents::unsupported_record_reads_keep_their_blockers",
         |request| {
             check_cases(
                 &request,
@@ -533,9 +533,9 @@ function f(slot: &mut &T, s: &T): void { touchTwo(slot, s); }
 "####;
 
 #[test]
-fn forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes() {
+fn forwarded_record_slot_roots_keep_their_outcomes() {
     installed(
-        "rfc_cases::record_contents::forwarded_record_slot_roots_keep_their_parent_caps_and_outcomes",
+        "rfc_cases::record_contents::forwarded_record_slot_roots_keep_their_outcomes",
         |request| {
             check_cases(
                 &request,

@@ -905,9 +905,9 @@ fn list_destination_siblings_keep_their_outcomes_and_blockers() {
 }
 
 #[test]
-fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
+fn list_parameter_siblings_keep_their_outcomes() {
     installed(
-        "rfc_cases::list_contents::list_parameter_siblings_keep_their_parent_caps_and_outcomes",
+        "rfc_cases::list_contents::list_parameter_siblings_keep_their_outcomes",
         |request| {
             check_cases(
                 &request,
@@ -996,9 +996,9 @@ fn list_parameter_siblings_keep_their_parent_caps_and_outcomes() {
 }
 
 #[test]
-fn list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps() {
+fn list_parameter_siblings_of_nested_records_and_enums_keep_their_outcomes() {
     installed(
-        "rfc_cases::list_contents::list_parameter_siblings_of_nested_records_and_enums_keep_their_parent_caps",
+        "rfc_cases::list_contents::list_parameter_siblings_of_nested_records_and_enums_keep_their_outcomes",
         |request| {
             check_cases(
                 &request,
@@ -1880,9 +1880,9 @@ function keepThree(a: List<&User>, b: List<&User>, c: List<&User>): void { }
 "####;
 
 #[test]
-fn list_reference_parameter_charges_its_insert() {
+fn list_reference_parameter_checks_its_roots() {
     installed(
-        "rfc_cases::list_contents::list_reference_parameter_charges_its_insert",
+        "rfc_cases::list_contents::list_reference_parameter_checks_its_roots",
         |request| {
             check_cases(
                 &request,

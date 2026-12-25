@@ -349,10 +349,10 @@ function computedPostfix(gate: Option<string>, a: string): Option<bool> {
 "#;
 
 #[test]
-fn grouped_computed_source_keeps_the_pre_literal_budget() {
+fn grouped_computed_source_keeps_its_blocker() {
     let source = CONTROLS.replace("make(gate?)", "(((make(gate?))))");
     probe(
-        "iteration::source::grouped_computed_source_keeps_the_pre_literal_budget",
+        "iteration::source::grouped_computed_source_keeps_its_blocker",
         &source,
         |_, module, receipt| {
             let f = module

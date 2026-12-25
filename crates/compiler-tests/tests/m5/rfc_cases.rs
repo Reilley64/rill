@@ -2210,9 +2210,9 @@ fn o06_reborrowing_calls_check_through_exclusive_deref_storage() {
 }
 
 #[test]
-fn o01_unadmitted_exclusive_writes_keep_their_parent_caps() {
+fn o01_unadmitted_exclusive_writes_keep_their_outcomes() {
     run(
-        "rfc_cases::o01_unadmitted_exclusive_writes_keep_their_parent_caps",
+        "rfc_cases::o01_unadmitted_exclusive_writes_keep_their_outcomes",
         EXCLUSIVE_WRITES_AT_PARENT,
     );
 }
@@ -2266,17 +2266,17 @@ fn o10_extracted_reference_checks_and_slot_reference_is_rejected() {
 }
 
 #[test]
-fn o10_extraction_siblings_keep_their_parent_caps() {
+fn o10_extraction_siblings_keep_their_outcomes() {
     run(
-        "rfc_cases::o10_extraction_siblings_keep_their_parent_caps",
+        "rfc_cases::o10_extraction_siblings_keep_their_outcomes",
         O10_SIBLINGS,
     );
 }
 
 #[test]
-fn o10_lookup_siblings_stay_incomplete_at_their_pinned_caps() {
+fn o10_lookup_siblings_stay_incomplete() {
     run(
-        "rfc_cases::o10_lookup_siblings_stay_incomplete_at_their_pinned_caps",
+        "rfc_cases::o10_lookup_siblings_stay_incomplete",
         O10_LOOKUP_SIBLINGS,
     );
 }
@@ -2306,9 +2306,9 @@ fn o11_unsupported_family_call_siblings_stay_incomplete_at_their_calls() {
 }
 
 #[test]
-fn o11_family_view_over_a_non_list_stays_at_its_parent_cap() {
+fn o11_family_view_over_a_non_list_stays_incomplete() {
     installed(
-        "rfc_cases::o11_family_view_over_a_non_list_stays_at_its_parent_cap",
+        "rfc_cases::o11_family_view_over_a_non_list_stays_incomplete",
         |request| {
             o12::check_cases(
                 &request,
@@ -2667,6 +2667,79 @@ fn o20_interpolation_reads_through_the_guard_owner_and_checks() {
 }
 
 #[test]
+fn o21_guard_release_replacement_reports_r0500() {
+    run(
+        "rfc_cases::o21_guard_release_replacement_reports_r0500",
+        O21,
+    );
+}
+
+const O21: &[Source] = &[
+    Source {
+        text: r#"
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+type Payload = { id: i32; }
+implement release(value: LockGuard<Payload>): void { }
+"#,
+        outcome: Outcome::Typed {
+            completion: TypedCompletion::SourceRejected,
+            signals: &[
+                r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
+            ],
+        },
+    },
+    Source {
+        text: r#"
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+type Payload = { id: i32; }
+implement release(value: LockGuard<Payload>): void { let text = "a"; let view = &text; release(view); }
+"#,
+        outcome: Outcome::Typed {
+            completion: TypedCompletion::SourceRejected,
+            signals: &[
+                r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { let text = \"a\"; let view = &text; release(view); } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
+            ],
+        },
+    },
+    Source {
+        text: r#"
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+type Payload = { id: i32; }
+implement release(value: LockGuard<Payload>): void { }
+function ended(owner: string): void {
+  let view = &owner;
+  release(view);
+}
+"#,
+        outcome: Outcome::Typed {
+            completion: TypedCompletion::SourceRejected,
+            signals: &[
+                r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
+            ],
+        },
+    },
+    Source {
+        text: r#"
+import std::core::dispose as release;
+import std::mutex::LockGuard;
+type Payload = { id: i32; }
+implement release(value: LockGuard<Payload>): void { let mut text = "a"; let view = &mut text; release(view); }
+"#,
+        outcome: Outcome::Typed {
+            completion: TypedCompletion::Incomplete,
+            signals: &[
+                r####"obligation FamilySelection @ release(view)"####,
+                r####"pending TypedInput @ release(view)"####,
+                r####"overlap R0500 @ implement release(value: LockGuard<Payload>): void { let mut text = \"a\"; let view = &mut text; release(view); } (related: mutex.rill implement<T> dispose(value: LockGuard<T>): void { releaseGuard(value); })"####,
+            ],
+        },
+    },
+];
+
+#[test]
 fn o22_descriptor_disposal_ends_only_that_descriptor_and_owner_disposal_rejects() {
     run(
         "rfc_cases::o22_descriptor_disposal_ends_only_that_descriptor_and_owner_disposal_rejects",
@@ -2860,9 +2933,9 @@ function afterLocals(view: &Point): i32 {
 "####;
 
 #[test]
-fn field_through_reference_charges_its_local_probe() {
+fn field_through_reference_checks_its_roots() {
     installed(
-        "rfc_cases::field_through_reference_charges_its_local_probe",
+        "rfc_cases::field_through_reference_checks_its_roots",
         |request| {
             o12::check_cases(
                 &request,
@@ -2891,9 +2964,9 @@ function plain(n: i32): bool { return n == 2i32; }
 "####;
 
 #[test]
-fn call_field_equality_reserves_its_scratch() {
+fn call_field_equality_checks_its_roots() {
     installed(
-        "rfc_cases::call_field_equality_reserves_its_scratch",
+        "rfc_cases::call_field_equality_checks_its_roots",
         |request| {
             o12::check_cases(
                 &request,

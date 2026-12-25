@@ -373,9 +373,9 @@ function literal(): &string { return &"static"; }
 }
 
 #[test]
-fn unsupported_siblings_keep_their_parent_caps() {
+fn unsupported_siblings_keep_their_outcomes() {
     check(
-        "rfc_cases::o12::unsupported_siblings_keep_their_parent_caps",
+        "rfc_cases::o12::unsupported_siblings_keep_their_outcomes",
         &[Case {
             text: r####"
 type Point = { x: i32; y: i32 };

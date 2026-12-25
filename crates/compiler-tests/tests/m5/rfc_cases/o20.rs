@@ -227,9 +227,9 @@ function render(value: i32): string { return `${value}-${1i32}`; }
 }
 
 #[test]
-fn unsupported_holes_keep_their_parent_caps() {
+fn unsupported_holes_keep_their_outcomes() {
     check(
-        "rfc_cases::o20::unsupported_holes_keep_their_parent_caps",
+        "rfc_cases::o20::unsupported_holes_keep_their_outcomes",
         &[
             Case {
                 text: r#"

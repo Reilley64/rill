@@ -204,12 +204,6 @@ fn owned_option_postfix_preserves_shared_text_backing() {
                 assert_eq!(finding.site.span.bytes(), site);
                 assert_eq!(finding.related.span.bytes(), related);
             }
-            for name in ["forward", "ended"] {
-                assert_eq!(
-                    check(name, AnalysisLimits::default()).completion(),
-                    Completion::Checked
-                );
-            }
         },
     );
 }
@@ -771,6 +765,10 @@ fn shared_option_copies_keep_the_named_carrier_and_its_backing() {
                 ));
                 assert!(linear(mir,yes).iter().any(|op| matches!(op,Operation::Copy { from, into: Some(_) } if from.root.span.bytes()==b"input: Option<&string>")));
             }
+            assert!(
+                run("grouped", default).statistics().max_depth
+                    > run("reuse", default).statistics().max_depth
+            );
             for name in ["live", "beforeTake"] {
                 let report = run(name, default);
                 assert_eq!(report.completion(), Completion::SourceRejected);
@@ -965,8 +963,6 @@ fn option_postfix_returns_through_initialized_cleanup() {
                 );
                 assert_return(&success, &role.some.id, true, &expected[1..]);
             }
-            assert!(check("paths", AnalysisLimits::default()).mir().is_some());
-
             let bad = lower("rejected");
             assert_eq!(bad.completion(), Completion::SourceRejected);
             assert!(bad.mir().is_none());
@@ -1189,7 +1185,6 @@ fn option_pipe_propagates_the_staged_call_output_once() {
                 );
                 assert!(unsupported.mir().is_none());
             }
-            assert!(lower("paths", AnalysisLimits::default()).mir().is_some());
         },
     );
 }
@@ -1489,10 +1484,6 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
                 )
             });
 
-            assert_eq!(
-                check("paths", AnalysisLimits::default()).completion(),
-                Completion::Checked
-            );
             for (name, site, related) in [
                 ("movedRhs", "message", "dispose(message)"),
                 ("movedLeft", "input", "input"),
@@ -1545,9 +1536,9 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
 }
 
 #[test]
-fn wrapping_rhs_keeps_ordinary_and_unadmitted_budgets() {
+fn wrapping_rhs_keeps_ordinary_and_unadmitted_outcomes() {
     probe(
-        "propagation::wrapping_rhs_keeps_ordinary_and_unadmitted_budgets",
+        "propagation::wrapping_rhs_keeps_ordinary_and_unadmitted_outcomes",
         r#"
         function marker(): Result<i32, i32> { return Err(7i32); }
         function number(value: i32): i32 { return value; }
@@ -1596,6 +1587,12 @@ fn wrapping_rhs_keeps_ordinary_and_unadmitted_budgets() {
             let direct = run("direct", AnalysisLimits::default());
             assert!(direct.mir().is_some());
             assert!(run("grouped", AnalysisLimits::default()).mir().is_some());
+            assert!(
+                run("grouped", AnalysisLimits::default())
+                    .statistics()
+                    .max_depth
+                    > direct.statistics().max_depth
+            );
         },
     );
 }
@@ -2349,8 +2346,6 @@ fn result_postfix_forwards_existing_failure_before_cleanup() {
                 assert_eq!(pending.completion(), Completion::Incomplete, "{name}");
                 assert!(pending.mir().is_none());
             }
-
-            assert!(check("paths", AnalysisLimits::default()).mir().is_some());
         },
     );
 }
@@ -5923,6 +5918,14 @@ fn option_text_factory_propagation_checks_the_reached_call_once() {
             );
             assert!(lower("flat", AnalysisLimits::default()).mir().is_some());
             assert!(lower("named", AnalysisLimits::default()).mir().is_some());
+            assert!(
+                lower("named", AnalysisLimits::default())
+                    .statistics()
+                    .max_depth
+                    > lower("flat", AnalysisLimits::default())
+                        .statistics()
+                        .max_depth
+            );
         },
     );
 }
@@ -6178,6 +6181,12 @@ fn option_text_pipe_propagation_stages_input_and_transfers_the_returned_owner() 
             let grouped = lower("grouped", default);
             assert!(grouped.mir().is_some());
             assert!(lower("named", AnalysisLimits::default()).mir().is_some());
+            assert!(
+                grouped.statistics().max_depth
+                    > lower("named", AnalysisLimits::default())
+                        .statistics()
+                        .max_depth
+            );
         },
     );
 }
@@ -6947,9 +6956,6 @@ fn one_composed_pipe_argument_keeps_inner_and_outer_cleanup_prefixes() {
                     .bytes(),
                 b"(second?) |> choose(carried)?"
             );
-            for (name, _) in [("nested", nested), ("skipInvalid", invalid)] {
-                assert!(lower(name, AnalysisLimits::default()).mir().is_some());
-            }
         },
     );
 }
@@ -7872,9 +7878,6 @@ fn recursive_pipe_operands_have_separate_failure_prefixes() {
             assert_eq!(finding.site.span.bytes(), b"dispose(message)");
             assert_eq!(finding.related.span.bytes(), b"dispose(message)");
             assert!(finding.related.span.start() < finding.site.span.start());
-            for (name, _) in [("deep", deep), ("skipped", skipped)] {
-                assert!(lower(name, AnalysisLimits::default()).mir().is_some());
-            }
         },
     );
 }
@@ -8165,14 +8168,18 @@ fn discarded_compound_call_cleans_only_the_materialized_success_result() {
                 |limits| bounded_run(limits).expect_finished("the body lowering finishes");
             assert!(bounded(AnalysisLimits::default()).mir().is_some());
             assert!(lower("groupedPair").mir().is_some());
+            assert!(
+                lower("groupedPair").statistics().max_depth
+                    > bounded(AnalysisLimits::default()).statistics().max_depth
+            );
         },
     );
 }
 
 #[test]
-fn nonpropagating_named_text_pair_keeps_the_ordinary_work_limit() {
+fn nonpropagating_named_text_pair_stays_checked() {
     probe(
-        "propagation::nonpropagating_named_text_pair_keeps_the_ordinary_work_limit",
+        "propagation::nonpropagating_named_text_pair_stays_checked",
         "function pair(bit: bool): [string, string] { return [\"left\", \"right\"]; }\nfunction plain(bit: bool): void { let output = pair(bit); }\n",
         |_, module, receipt| {
             let decl = module

@@ -943,9 +943,9 @@ function guarded(): i32 {
 };
 
 #[test]
-fn unsupported_reference_members_keep_their_parent_caps() {
+fn unsupported_reference_members_keep_their_outcomes() {
     check(
-        "rfc_cases::o07::unsupported_reference_members_keep_their_parent_caps",
+        "rfc_cases::o07::unsupported_reference_members_keep_their_outcomes",
         &SIBLINGS,
     );
 }
