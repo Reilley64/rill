@@ -187,3 +187,67 @@ fn the_text_holds_nothing_that_depends_on_the_platform_or_the_checkout() {
 }
 
 
+
+fn heading_of(text: &str) -> &str {
+    text.lines().next().expect("the printer prints a heading")
+}
+
+#[test]
+fn root_names_are_unique_and_hold_no_offset() {
+    installed("mir_printer::root_names_are_unique_and_hold_no_offset", |request| {
+        let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m5");
+        let mut fixtures: Vec<String> = fs::read_dir(tests.join("legacy-caps"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        fixtures.sort();
+        for fixture in fixtures {
+            stage_fixture(&request, &fixture);
+            assert_program_root_names(&request, &fixture);
+        }
+        fs::write(
+            request.entry.clone(),
+            "\
+function ready(): bool { return true; }
+expect ready();
+expect ready();
+",
+        )
+        .unwrap();
+        assert_program_root_names(&request, "equal-expectations");
+    });
+}
+
+fn assert_program_root_names(request: &InstalledRequest, fixture: &str) {
+    for test_mode in [false, true] {
+        let mode = if test_mode { "test" } else { "normal" };
+        let graph = loader::load_installed(InstalledRequest {
+            test_mode,
+            ..request.clone()
+        })
+        .unwrap();
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
+        let Some(receipt) = typed.receipt() else {
+            continue;
+        };
+        let report = analyze_ownership(&receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
+        let mut headings: Vec<String> = Vec::new();
+        for root in report.roots().iter().chain(report.active_disposers()) {
+            let text = print_root(&graph, &report, root);
+            let heading = heading_of(&text).to_string();
+            assert!(
+                !heading.contains('@'),
+                "{fixture} {mode}: the name {} holds an offset",
+                heading_of(&text)
+            );
+            assert!(
+                !headings.contains(&heading),
+                "{fixture} {mode}: two roots print the same name {}",
+                heading_of(&text)
+            );
+            headings.push(heading);
+        }
+    }
+}
