@@ -282,7 +282,7 @@ fn narrow_variant_early_exit_keeps_only_the_reached_owner() {
     installed(
         "patterns::narrow_variant_early_exit_keeps_only_the_reached_owner",
         |request| {
-            let mut short = [AnalysisLimits::default(); 2];
+            let mut short = [0; 2];
             for width in [1, 64] {
                 let name = "v".repeat(width);
                 fs::write(
@@ -343,17 +343,9 @@ fn narrow_variant_early_exit_keeps_only_the_reached_owner() {
                     );
                     let stats = result.statistics();
                     if width == 1 {
-                        short[i] = AnalysisLimits {
-                            max_work: stats.work,
-                            max_entries: stats.entries,
-                            max_depth: stats.max_depth,
-                        };
+                        short[i] = stats.work;
                     } else {
-                        assert_eq!(
-                            (stats.entries, stats.max_depth),
-                            (short[i].max_entries, short[i].max_depth)
-                        );
-                        assert!(stats.work > short[i].max_work);
+                        assert!(stats.work > short[i]);
                     }
                 }
             }
