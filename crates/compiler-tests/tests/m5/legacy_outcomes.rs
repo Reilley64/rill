@@ -1,8 +1,8 @@
 use super::*;
+use compiler::analysis::AnalysisLimits;
 use compiler::analysis::ownership::{analyze_ownership, lower_root};
 use compiler::analysis::scalars::BodyOwner;
 use compiler::analysis::typed::TypedCompletion;
-use compiler::analysis::AnalysisLimits;
 use std::collections::BTreeMap;
 
 const MANIFEST: &str = include_str!("legacy-outcomes.tsv");
@@ -146,7 +146,11 @@ fn nested_caller_and_rejected_are_source_rejected_at_their_slot_copy() {
                         .iter()
                         .map(|f| (f.code(), f.site.span.bytes(), f.related.span.bytes()))
                         .collect::<Vec<_>>();
-                    assert_eq!(now.completion(), Completion::SourceRejected, "{fixture} {name}");
+                    assert_eq!(
+                        now.completion(),
+                        Completion::SourceRejected,
+                        "{fixture} {name}"
+                    );
                     assert_eq!(
                         found,
                         [("R0202", &b"*slot = &flag;"[..], &b"&flag"[..])],
@@ -170,7 +174,11 @@ struct Row<'a> {
 impl<'a> Row<'a> {
     fn parse(text: &'a str, line: usize) -> Self {
         let cells = text.split('\t').collect::<Vec<_>>();
-        assert_eq!(cells.len(), 5, "legacy-outcomes.tsv:{line}: expected 5 columns");
+        assert_eq!(
+            cells.len(),
+            5,
+            "legacy-outcomes.tsv:{line}: expected 5 columns"
+        );
         assert!(
             matches!(cells[3], "normal" | "test"),
             "legacy-outcomes.tsv:{line}: unknown mode {}",
@@ -226,7 +234,9 @@ fn replay_fixture(
     if format!("{:?}", typed.completion()) != typed_row.outcome {
         failures.push(format!(
             "{} typed (legacy-outcomes.tsv:{}): published {}; now {:?}",
-            label, typed_row.line, typed_row.outcome,
+            label,
+            typed_row.line,
+            typed_row.outcome,
             typed.completion()
         ));
     }

@@ -600,7 +600,12 @@ fn assert_rule(test: &str, program: &str, verdict: Verdict<'_>) {
         let report = analyze_ownership(receipt, AnalysisLimits::default())
             .expect_finished("the ownership run finishes");
         assert_verdict(
-            outcome(compilable_program(graph, typed, &report, AnalysisLimits::default())),
+            outcome(compilable_program(
+                graph,
+                typed,
+                &report,
+                AnalysisLimits::default(),
+            )),
             verdict,
         );
     });
@@ -618,7 +623,12 @@ fn assert_test_rule(test: &str, program: &str, verdict: Verdict<'_>) {
         let report = analyze_ownership(receipt, AnalysisLimits::default())
             .expect_finished("the ownership run finishes");
         assert_verdict(
-            test_outcome(compilable_tests(graph, typed, &report, AnalysisLimits::default())),
+            test_outcome(compilable_tests(
+                graph,
+                typed,
+                &report,
+                AnalysisLimits::default(),
+            )),
             verdict,
         );
     });
