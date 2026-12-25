@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const BLESS_COMMAND: &str = "RILL_BLESS_MIR=1 mise run test:m5 -- mir_snapshots";
 const DIFF_CAP: usize = 240;
-const DIFF_BOUND: usize = 400;
+const DIFF_CELLS: u64 = 16_000_000;
 
 pub(crate) fn unified_diff(old_label: &str, new_label: &str, old: &str, new: &str) -> String {
     let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
@@ -27,7 +27,7 @@ pub(crate) fn unified_diff(old_label: &str, new_label: &str, old: &str, new: &st
         Old(&'a str),
         New(&'a str),
     }
-    let rows: Vec<Row> = if old_mid.len() + new_mid.len() <= DIFF_BOUND {
+    let rows: Vec<Row> = if (old_mid.len() as u64) * (new_mid.len() as u64) <= DIFF_CELLS {
         let n = old_mid.len();
         let m = new_mid.len();
         let mut dp = vec![vec![0u32; m + 1]; n + 1];
@@ -162,6 +162,7 @@ pub(crate) fn unified_diff(old_label: &str, new_label: &str, old: &str, new: &st
             out.push_str(line);
             if !line.ends_with('\n') {
                 out.push('\n');
+                out.push_str("\\ No newline at end of file\n");
             }
         }
         index = end;
@@ -283,9 +284,10 @@ pub(crate) fn check_snapshot_headings(text: &str, context: &str) -> Vec<String> 
         headings.push(first);
     }
     for (position, heading) in headings.iter().enumerate() {
+        let name = root_name_of(heading);
         if let Some(duplicate) = headings[position + 1..]
             .iter()
-            .find(|other| *other == heading)
+            .find(|other| root_name_of(other) == name)
         {
             failures.push(format!(
                 "{context}: two snapshot headings print the same name {duplicate:?}"
@@ -298,6 +300,19 @@ pub(crate) fn check_snapshot_headings(text: &str, context: &str) -> Vec<String> 
         }
     }
     failures
+}
+
+fn root_name_of(heading: &str) -> &str {
+    let heading = heading
+        .rsplit_once(", blocked at ")
+        .map_or(heading, |(name, _)| name);
+    heading.rsplit_once(' ').map_or(heading, |(name, word)| {
+        if matches!(word, "Checked" | "SourceRejected" | "Incomplete") {
+            name
+        } else {
+            heading
+        }
+    })
 }
 
 fn temp_case(name: &str) -> PathBuf {
@@ -365,9 +380,39 @@ fn the_diff_caps_a_large_change_and_counts_omitted() {
 fn the_diff_shows_a_missing_final_newline() {
     let diff = unified_diff("old", "new", "a\nb\n", "a\nb");
     assert!(
-        !diff.is_empty(),
-        "a missing final newline shows as no difference"
+        diff.contains("\\ No newline at end of file"),
+        "a missing final newline shows no marker:\n{diff}"
     );
+}
+
+#[test]
+fn the_diff_keeps_two_far_apart_changes_separate() {
+    let base: Vec<String> = (0..1500).map(|i| format!("line {i}")).collect();
+    let mut old = base.clone();
+    let mut new = base;
+    old[5] = "line 5 changed".to_string();
+    old[1495] = "line 1495 changed".to_string();
+    new[5] = "line 5 changed here".to_string();
+    new[1495] = "line 1495 changed here".to_string();
+    let old_text = format!("{}\n", old.join("\n"));
+    let new_text = format!("{}\n", new.join("\n"));
+    let diff = unified_diff("old", "new", &old_text, &new_text);
+    let removals = diff
+        .lines()
+        .filter(|line| line.starts_with('-') && !line.starts_with("---"))
+        .count();
+    let additions = diff
+        .lines()
+        .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
+        .count();
+    let hunks = diff.lines().filter(|line| line.starts_with("@@")).count();
+    assert_eq!(removals, 2, "the diff shows {removals} removals:\n{diff}");
+    assert_eq!(
+        additions, 2,
+        "the diff shows {additions} additions:\n{diff}"
+    );
+    assert_eq!(hunks, 2, "the diff shows {hunks} hunks:\n{diff}");
+    assert!(!diff.contains("left out"), "the diff omits lines:\n{diff}");
 }
 
 #[test]
@@ -474,6 +519,14 @@ fn headings_must_be_unique_and_hold_no_offset() {
     let failures = check_snapshot_headings(offset, "case");
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].contains('@'), "{}", failures[0]);
+    let equal_names = "main.rill#Expectation:expect x(); Checked\nL1\n\nmain.rill#Expectation:expect x(); SourceRejected\nL2\n";
+    let failures = check_snapshot_headings(equal_names, "case");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("main.rill#Expectation:expect x();"),
+        "{}",
+        failures[0]
+    );
 }
 
 #[test]
