@@ -2,7 +2,7 @@
 
 Apply this page to every diff under `crates/compiler/src/analysis/` and every test that measures work, entries or depth. Authors follow it while writing; Standards reviewers walk the rules against the diff and cite the rule number. Each rule states what it asks, why, and how it is held: a named test, type or lint that refuses the code, or the word **guidance**, where nothing fails automatically and review carries it.
 
-Vocabulary: a **cap** is one `(work, entries, depth)` limit in `AnalysisLimits`; the default budget is 1,000,000 work, 100,000 entries and depth 64. **Exact** is the cap equal to the measured statistics; **one short** lowers one axis by one.
+Vocabulary: a **cap** is one `(work, entries, depth)` limit in `AnalysisLimits`; the default budget is 2,000,000 work, 200,000 entries and depth 64. **Exact** is the cap equal to the measured statistics; **one short** lowers one axis by one.
 
 From M6 on the tests are the evidence: a ticket writes no evidence file, no ledger note and no prose list of tests or caps — what a test cannot hold goes in one `Not established` comment on the ticket's bead ([development guide](development.md) item 4). The probes and the cost report measure both installed load modes; they measure analysis, not Rill execution.
 

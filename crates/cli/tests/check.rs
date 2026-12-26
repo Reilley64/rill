@@ -884,7 +884,7 @@ fn an_expression_nested_past_the_parser_limit_exits_three_as_a_loader_limit_with
 fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_code() {
     let installation = Installation::stage("analysis-limit");
     let work = AnalysisLimits::default().max_work;
-    let terms = vec!["1i32"; 3000].join(" + ");
+    let terms = vec!["1i32"; 4323].join(" + ");
     let output = installation.check(&format!(
         "function total(): i32 {{ return {terms}; }}\nlet sum = total();\n"
     ));
@@ -902,7 +902,7 @@ fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_c
 #[test]
 fn a_program_past_the_ownership_limit_exits_three_with_no_code() {
     let installation = Installation::stage("ownership-limit");
-    let locals: String = (0..300).map(|n| format!("let a{n} = 1i32;\n")).collect();
+    let locals: String = (0..500).map(|n| format!("let a{n} = 1i32;\n")).collect();
     let output = installation.check(&format!(
         "function f(): i32 {{\n{locals}return a0;\n}}\nlet s = f();\n"
     ));

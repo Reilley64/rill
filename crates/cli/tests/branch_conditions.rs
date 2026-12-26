@@ -695,3 +695,72 @@ fn copy_shape_at_sixteen_ifs_deep_with_n_120_passes_check_build_and_run() {
     let test = "copy_shape_at_sixteen_ifs_deep_with_n_120_passes_check_build_and_run";
     assert_accepted(test, &copy_shape_source(16, 120), b"");
 }
+
+#[test]
+fn copy_shape_at_eight_ifs_deep_with_n_130_passes_check_build_and_run() {
+    let test = "copy_shape_at_eight_ifs_deep_with_n_130_passes_check_build_and_run";
+    assert_accepted(test, &copy_shape_source(8, 130), b"");
+}
+
+#[test]
+fn copy_shape_at_fourteen_ifs_deep_with_n_125_passes_check_build_and_run() {
+    let test = "copy_shape_at_fourteen_ifs_deep_with_n_125_passes_check_build_and_run";
+    assert_accepted(test, &copy_shape_source(14, 125), b"");
+}
+
+#[test]
+fn copy_shape_at_fifteen_ifs_deep_with_n_125_passes_check_build_and_run() {
+    let test = "copy_shape_at_fifteen_ifs_deep_with_n_125_passes_check_build_and_run";
+    assert_accepted(test, &copy_shape_source(15, 125), b"");
+}
+
+#[test]
+fn copy_shape_at_sixteen_ifs_deep_with_n_125_passes_check_build_and_run() {
+    let test = "copy_shape_at_sixteen_ifs_deep_with_n_125_passes_check_build_and_run";
+    assert_accepted(test, &copy_shape_source(16, 125), b"");
+}
+
+#[test]
+fn thirty_flat_bool_matches_called_where_the_arms_set_the_result_pass_check_build_and_run() {
+    let test =
+        "thirty_flat_bool_matches_called_where_the_arms_set_the_result_pass_check_build_and_run";
+    let mut params = Vec::new();
+    let mut matches = String::new();
+    for i in 0..30 {
+        params.push(format!("b{i}: bool"));
+        matches.push_str(&format!(
+            "    match (b{i}) {{ true => {{ total = 1i32; }}, false => {{ total = 2i32; }} }};\n"
+        ));
+    }
+    let source = format!(
+        "{IMPORT}function probe({}): i32 {{\n    let mut total: i32 = 0i32;\n{matches}    return total;\n}}\nlet r = probe(true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false);\nif (r == 2i32) {{ log(\"pass\"); }} else {{ log(\"wrong\"); }}\n",
+        params.join(", ")
+    );
+    assert_accepted(test, &source, b"pass\n");
+}
+
+#[test]
+fn the_99_711_entry_program_passes_check_build_and_run() {
+    let test = "the_99_711_entry_program_passes_check_build_and_run";
+    assert_accepted(test, INLOOP_SOURCE, b"");
+}
+
+const INLOOP_SOURCE: &str = "function probe(a0: bool, a1: bool, a2: bool, a3: bool, a4: bool, a5: bool, a6: bool): i32 {
+    let mut total: i32 = 0i32;
+    let mut k = 0i32;
+    while (k < 2i32) {
+    if (a0) { total = total + 1i32; }
+    if (a1) { total = total + 1i32; }
+    if (a2) { total = total + 1i32; }
+    if (a3) { total = total + 1i32; }
+    if (a4) { total = total + 1i32; }
+    if (a5) { total = total + 1i32; }
+    if (a6) { total = total + 1i32; }
+    k = k + 1i32;
+    }
+    return total;
+}
+function pad0(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
+function pad1(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
+function pad2(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
+function pad3(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }";

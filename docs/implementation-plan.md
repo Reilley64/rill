@@ -297,7 +297,7 @@ Failures retain known findings and explicitly partial typed facts. They disclose
 
 Analysis uses retained snapshots without filesystem reads. Later source changes cannot mutate those facts. Callers needing live-input validation use M3's existing validate_inputs operation separately. A receipt never claims continuous freshness.
 
-Implementation choices include arena storage, private lookup indexes and memoization. Proposed defaults are 1,000,000 charged work units, 100,000 retained type/use/substitution entries and 64 traversal levels. Charge before growth, including failed work and provenance copies. These numbers limit implementation work, not valid Rill programs. Host allocation failure and wall-clock bounds remain outside the guarantee.
+Implementation choices include arena storage, private lookup indexes and memoization. Proposed defaults are 2,000,000 charged work units, 200,000 retained type/use/substitution entries and 64 traversal levels. Charge before growth, including failed work and provenance copies. These numbers limit implementation work, not valid Rill programs. Host allocation failure and wall-clock bounds remain outside the guarantee.
 
 ### Public TDD seams and planned acceptance
 
