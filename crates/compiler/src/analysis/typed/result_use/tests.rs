@@ -835,6 +835,39 @@ fn distinct_keeps_equal_states_in_different_insertion_order_once() {
 }
 
 #[test]
+fn distinct_does_not_compare_states_whose_keys_differ() {
+    let run = |count: usize| {
+        let mut budget = unmetered();
+        let states: Vec<Residence<'static>> = (0..count)
+            .map(|marker| {
+                let mut state = Residence::default();
+                for index in 0..4 {
+                    state
+                        .store(
+                            Root::Temporary(index),
+                            &[ResultComponent::TupleElement(0); 2],
+                            Content::Unclassified(marker as _),
+                            &mut budget,
+                        )
+                        .unwrap();
+                }
+                state
+            })
+            .collect();
+        let kept = control::distinct(states, &mut budget).unwrap().len();
+        (kept, budget.statistics.work)
+    };
+    let (kept_small, work_small) = run(8);
+    let (kept_large, work_large) = run(16);
+    assert_eq!(kept_small, 8, "distinct states are all kept");
+    assert_eq!(kept_large, 16, "distinct states are all kept");
+    assert!(
+        work_large < 3 * work_small,
+        "doubling the states grows the work about linearly, not by comparing pairs: {work_small} then {work_large}"
+    );
+}
+
+#[test]
 fn normalize_charges_a_sorted_state_by_its_check_and_does_not_sort_it_again() {
     let build = |order: std::ops::Range<usize>| {
         let mut budget = unmetered();
