@@ -189,14 +189,47 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
-        let wildcard_at = matched
-            .arms
-            .iter()
-            .position(|arm| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard));
-        if info.boolean && wildcard_at.is_none() {
-            return self.bool_complete_match(node, matched, info, into, next, depth);
-        }
+        let wildcard_at = matched.arms.iter().position(|arm| {
+            matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard) && arm.guard.is_none()
+        });
+        let wildcard_at = match wildcard_at {
+            Some(at) => Some(at),
+            None if info.boolean
+                && matched
+                    .arms
+                    .iter()
+                    .any(|arm| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard)) =>
+            {
+                let yes = matched.arms.iter().position(|arm| {
+                    arm.guard.is_none()
+                        && matches!(
+                            arm.pattern.pattern.as_ref(),
+                            Pattern::Constructor(Constructor::Boolean(true), _, Some(_))
+                        )
+                });
+                let no = matched.arms.iter().position(|arm| {
+                    arm.guard.is_none()
+                        && matches!(
+                            arm.pattern.pattern.as_ref(),
+                            Pattern::Constructor(Constructor::Boolean(false), _, Some(_))
+                        )
+                });
+                match (yes, no) {
+                    (Some(yes), Some(no)) => Some(yes.max(no)),
+                    _ => None,
+                }
+            }
+            None => None,
+        };
         if wildcard_at.is_none() {
+            if info.boolean
+                && !matched
+                    .arms
+                    .iter()
+                    .any(|arm| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard))
+            {
+                return self.bool_complete_match(node, matched, info, into, next, depth);
+            }
             return Err(pending());
         }
         let wildcard_at = wildcard_at.ok_or_else(pending)?;
@@ -282,6 +315,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     )?;
                     self.emit(*site, Action::Init(literal), Edges::Next(copy))?
                 }
+                Pattern::Wildcard => entry,
                 _ => return Err(pending()),
             };
         }
