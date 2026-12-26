@@ -1126,13 +1126,33 @@ mod tests {
         }
     }
 
-    #[test]
-    fn compilability_without_a_receipt_finishes_at_its_measured_budget_and_gives_the_limited_variant_one_short()
-     {
-        let graph = load(request(
-            "tests/cost/compilable/a-typed-rejected-bool-return.rill",
-        ))
-        .expect("the typed-rejected program loads");
+    fn blocked_compilability<'a, 't, 'g>(analysis: &'a ProgramAnalysis<'t, 'g>) -> Blocker<'a, 'g> {
+        match analysis.compilability() {
+            Compilability::Blocked(blocker) => blocker,
+            Compilability::Compilable(program) => {
+                panic!("the rule must block the program, got {program:?}")
+            }
+        }
+    }
+
+    fn blocked_test_compilability<'a, 't, 'g>(
+        analysis: &'a ProgramAnalysis<'t, 'g>,
+    ) -> Blocker<'a, 'g> {
+        match analysis.test_compilability() {
+            TestCompilability::Blocked(blocker) => blocker,
+            TestCompilability::Testable(program) => {
+                panic!("the rule must block the test program, got {program:?}")
+            }
+        }
+    }
+
+    fn receiptless_rule_limits(
+        entry: &str,
+        decide: for<'a, 't, 'g> fn(&'a ProgramAnalysis<'t, 'g>) -> Blocker<'a, 'g>,
+        expect: impl Fn(&Blocker<'_, '_>) -> bool,
+        entries_spent: bool,
+    ) {
+        let graph = load(request(entry)).expect("the program loads");
         let typed = match analyze_typed(&graph, AnalysisLimits::default()) {
             Run::Finished(typed) => typed,
             Run::ResourceLimit(_) => panic!("the default limits finish"),
@@ -1144,12 +1164,17 @@ mod tests {
         let mut budget = budget(AnalysisLimits::default());
         let blocker = typed_blocker(&typed, &mut budget).expect("the rule finds a blocker");
         assert!(
-            matches!(blocker, Blocker::TypedRejected { .. }),
-            "the rule must reject the typed findings"
+            expect(&blocker),
+            "the rule must report the expected blocker"
         );
         let cost = budget.statistics;
         assert!(cost.work >= 1, "the rule spends no work: {cost:?}");
-        assert!(cost.entries >= 1, "the rule spends no entries: {cost:?}");
+        if entries_spent {
+            assert!(cost.entries >= 1, "the rule spends no entries: {cost:?}");
+        } else {
+            assert_eq!(cost.entries, 0, "the rule spends entries: {cost:?}");
+        }
+        assert_eq!(cost.max_depth, 0, "the rule spends depth: {cost:?}");
         let exact = AnalysisLimits {
             max_work: cost.work,
             max_entries: cost.entries,
@@ -1157,122 +1182,91 @@ mod tests {
         };
         let measured = format!(
             "{:?}",
-            ProgramAnalysis::new(&graph, &typed, AnalysisLimits::default()).compilability()
+            decide(&ProgramAnalysis::new(
+                &graph,
+                &typed,
+                AnalysisLimits::default()
+            ))
         );
-        let at_exact = format!(
-            "{:?}",
-            ProgramAnalysis::new(&graph, &typed, exact).compilability()
-        );
+        let at_exact = format!("{:?}", decide(&ProgramAnalysis::new(&graph, &typed, exact)));
         assert!(
             at_exact == measured,
             "the exact caps change what the rule reports"
         );
-        let analysis = ProgramAnalysis::new(
-            &graph,
-            &typed,
-            AnalysisLimits {
-                max_work: cost.work - 1,
-                ..exact
-            },
-        );
-        let limited = analysis.compilability();
-        assert!(
-            matches!(
-                limited,
-                Compilability::Blocked(Blocker::ResourceLimit { .. })
-            ),
-            "the work cap one short does not give the limited variant"
-        );
-        let analysis = ProgramAnalysis::new(
-            &graph,
-            &typed,
-            AnalysisLimits {
-                max_entries: cost.entries - 1,
-                ..exact
-            },
-        );
-        let limited = analysis.compilability();
-        assert!(
-            matches!(
-                limited,
-                Compilability::Blocked(Blocker::ResourceLimit { .. })
-            ),
-            "the entries cap one short does not give the limited variant"
+        for (base, base_name) in [
+            (exact, "the exact base"),
+            (AnalysisLimits::default(), "the default base"),
+        ] {
+            let analysis = ProgramAnalysis::new(
+                &graph,
+                &typed,
+                AnalysisLimits {
+                    max_work: cost.work - 1,
+                    ..base
+                },
+            );
+            assert!(
+                matches!(decide(&analysis), Blocker::ResourceLimit { .. }),
+                "the work cap one short on {base_name} does not give the limited variant"
+            );
+            if entries_spent {
+                let analysis = ProgramAnalysis::new(
+                    &graph,
+                    &typed,
+                    AnalysisLimits {
+                        max_entries: cost.entries - 1,
+                        ..base
+                    },
+                );
+                assert!(
+                    matches!(decide(&analysis), Blocker::ResourceLimit { .. }),
+                    "the entries cap one short on {base_name} does not give the limited variant"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn compilability_without_a_receipt_finishes_at_its_measured_budget_and_gives_the_limited_variant_one_short()
+     {
+        receiptless_rule_limits(
+            "tests/cost/compilable/a-typed-rejected-bool-return.rill",
+            blocked_compilability,
+            |blocker| matches!(blocker, Blocker::TypedRejected { .. }),
+            true,
         );
     }
 
     #[test]
     fn test_compilability_without_a_receipt_finishes_at_its_measured_budget_and_gives_the_limited_variant_one_short()
      {
-        let graph = load(request(
+        receiptless_rule_limits(
             "tests/cost/compilable/a-typed-rejected-bool-return.rill",
-        ))
-        .expect("the typed-rejected program loads");
-        let typed = match analyze_typed(&graph, AnalysisLimits::default()) {
-            Run::Finished(typed) => typed,
-            Run::ResourceLimit(_) => panic!("the default limits finish"),
-        };
-        assert!(
-            typed.receipt().is_none(),
-            "the program must carry no receipt"
+            blocked_test_compilability,
+            |blocker| matches!(blocker, Blocker::TypedRejected { .. }),
+            true,
         );
-        let mut budget = budget(AnalysisLimits::default());
-        let blocker = typed_blocker(&typed, &mut budget).expect("the rule finds a blocker");
-        assert!(
-            matches!(blocker, Blocker::TypedRejected { .. }),
-            "the rule must reject the typed findings"
+    }
+
+    #[test]
+    fn compilability_of_an_incomplete_blocker_without_a_receipt_finishes_at_its_measured_budget_and_gives_the_limited_variant_one_short()
+     {
+        receiptless_rule_limits(
+            "tests/cost/boolean-matching/computed-alias-selects-another-place.rill",
+            blocked_compilability,
+            |blocker| matches!(blocker, Blocker::Incomplete { .. }),
+            false,
         );
-        let cost = budget.statistics;
-        assert!(cost.work >= 1, "the rule spends no work: {cost:?}");
-        assert!(cost.entries >= 1, "the rule spends no entries: {cost:?}");
-        let exact = AnalysisLimits {
-            max_work: cost.work,
-            max_entries: cost.entries,
-            max_depth: cost.max_depth,
-        };
-        let measured = format!(
-            "{:?}",
-            ProgramAnalysis::new(&graph, &typed, AnalysisLimits::default()).test_compilability()
-        );
-        let at_exact = format!(
-            "{:?}",
-            ProgramAnalysis::new(&graph, &typed, exact).test_compilability()
-        );
-        assert!(
-            at_exact == measured,
-            "the exact caps change what the rule reports"
-        );
-        let analysis = ProgramAnalysis::new(
-            &graph,
-            &typed,
-            AnalysisLimits {
-                max_work: cost.work - 1,
-                ..exact
-            },
-        );
-        let limited = analysis.test_compilability();
-        assert!(
-            matches!(
-                limited,
-                TestCompilability::Blocked(Blocker::ResourceLimit { .. })
-            ),
-            "the work cap one short does not give the limited variant"
-        );
-        let analysis = ProgramAnalysis::new(
-            &graph,
-            &typed,
-            AnalysisLimits {
-                max_entries: cost.entries - 1,
-                ..exact
-            },
-        );
-        let limited = analysis.test_compilability();
-        assert!(
-            matches!(
-                limited,
-                TestCompilability::Blocked(Blocker::ResourceLimit { .. })
-            ),
-            "the entries cap one short does not give the limited variant"
+    }
+
+    #[test]
+    fn test_compilability_of_an_incomplete_blocker_without_a_receipt_finishes_at_its_measured_budget_and_gives_the_limited_variant_one_short()
+     {
+        receiptless_rule_limits(
+            "tests/cost/boolean-matching/computed-alias-selects-another-place.rill",
+            blocked_test_compilability,
+            |blocker| matches!(blocker, Blocker::Incomplete { .. }),
+            false,
         );
     }
 
