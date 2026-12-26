@@ -33,7 +33,9 @@ use loops::LoopExits;
 #[cfg(test)]
 mod tests;
 pub use storage::ResultComponent;
-use storage::{Address, Content, Located, Occurrence, OptionListSource, Residence, Root};
+use storage::{
+    Address, Content, CopyNumbers, Located, Occurrence, OptionListSource, Residence, Root,
+};
 use values::PlaceStorage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
