@@ -60,6 +60,30 @@ fn assert_expectation(test: &str, source: &str) {
     assert!(output.stdout.is_empty(), "{test}: expectation stdout");
 }
 
+fn check_shape(installation: &Installation, source: &str) -> String {
+    let output = installation.check(source);
+    let report = stderr(&output);
+    if output.status.code() == Some(0) {
+        return "accepted".to_owned();
+    }
+    let code = report
+        .strip_prefix("error[")
+        .and_then(|rest| rest.split_once(']'))
+        .map(|(code, _)| code.to_owned())
+        .unwrap_or_else(|| panic!("refused without a finding code: {report}"));
+    let site = report
+        .lines()
+        .find_map(|line| line.strip_prefix(" --> "))
+        .unwrap_or_else(|| panic!("{code} reports no site: {report}"));
+    let (rest, column) = site
+        .rsplit_once(':')
+        .unwrap_or_else(|| panic!("the {code} site has no column: {site}"));
+    let (_, line) = rest
+        .rsplit_once(':')
+        .unwrap_or_else(|| panic!("the {code} site has no line: {site}"));
+    format!("{code}:{line}:{column}")
+}
+
 const IMPORT: &str = "import std::log;\n";
 
 #[test]
@@ -423,6 +447,266 @@ fn mt18_a_called_twelve_two_armed_bool_match_function_reports_the_arm_sum() {
         matches.join("\n")
     );
     assert_accepted(test, &source, b"ok\n");
+}
+
+#[test]
+fn mt19_a_guarded_wildcard_of_an_i32_match_selects_in_source_order() {
+    let test = "mt19_a_guarded_wildcard_of_an_i32_match_selects_in_source_order";
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { _ if (a == 0) => { log(\"g\"); }, _ => { log(\"o\"); } }; }\npick(5);\n",
+        b"o\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { _ if (a == 0) => { log(\"g\"); }, _ => { log(\"o\"); } }; }\npick(0);\n",
+        b"g\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { 1 => { log(\"one\"); }, _ if (a == 0) => { log(\"g\"); }, _ => { log(\"o\"); } }; }\npick(5);\n",
+        b"o\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { 1 => { log(\"one\"); }, _ if (a == 0) => { log(\"g\"); }, _ => { log(\"o\"); } }; }\npick(1);\n",
+        b"one\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { _ if (a == 0) => { log(\"g\"); }, 5 => { log(\"five\"); }, _ => { log(\"o\"); } }; }\npick(5);\n",
+        b"five\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { _ if (a == 0) => { log(\"g\"); }, 5 => { log(\"five\"); }, _ => { log(\"o\"); } }; }\npick(0);\n",
+        b"g\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(a: i32): i32 { return match (a) { _ if (a == 0) => 1i32, _ => 2i32 }; }\nexpect pick(5) == 2;\nexpect pick(0) == 1;\n",
+    );
+}
+
+#[test]
+fn mt20_a_guarded_wildcard_of_a_bool_match_selects_in_source_order() {
+    let test = "mt20_a_guarded_wildcard_of_a_bool_match_selects_in_source_order";
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, a: i32): void { match (b) { _ if (a == 0) => { log(\"g\"); }, _ => { log(\"o\"); } }; }\npick(true, 5);\n",
+        b"o\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, a: i32): void { match (b) { _ if (a == 0) => { log(\"g\"); }, _ => { log(\"o\"); } }; }\npick(true, 0);\n",
+        b"g\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(b: bool, a: i32): i32 { return match (b) { _ if (a == 0) => 1i32, _ => 2i32 }; }\nexpect pick(true, 5) == 2;\nexpect pick(true, 0) == 1;\n",
+    );
+}
+
+#[test]
+fn mt21_an_exhaustive_bool_match_whose_only_wildcard_is_guarded_runs_the_right_arm() {
+    let test = "mt21_an_exhaustive_bool_match_whose_only_wildcard_is_guarded_runs_the_right_arm";
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\npick(true, 5);\n",
+        b"t\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\npick(false, 5);\n",
+        b"f\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\npick(true, 0);\n",
+        b"g\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, _ if (x == 0) => { log(\"g\"); }, false => { log(\"f\"); } }; }\npick(false, 5);\n",
+        b"f\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, _ if (x == 0) => { log(\"g\"); }, false => { log(\"f\"); } }; }\npick(true, 5);\n",
+        b"t\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, _ if (x == 0) => { log(\"g\"); }, false => { log(\"f\"); } }; }\npick(true, 0);\n",
+        b"t\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, _ if (x == 0) => { log(\"g\"); }, false => { log(\"f\"); } }; }\npick(false, 0);\n",
+        b"g\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(b: bool, x: i32): i32 { return match (b) { _ if (x == 0) => 1i32, true => 2i32, false => 3i32 }; }\nexpect pick(true, 5) == 2;\nexpect pick(false, 5) == 3;\nexpect pick(true, 0) == 1;\nexpect pick(false, 0) == 1;\n",
+    );
+}
+
+#[test]
+fn mt22_a_use_after_move_in_an_arm_after_a_guarded_wildcard_is_r0200() {
+    let test = "mt22_a_use_after_move_in_an_arm_after_a_guarded_wildcard_is_r0200";
+    let installation = Installation::stage(test);
+    let moved = "import std::log;\nfunction f(x: i32): void { let s = \"a\"; let t = s; match (x) { _ if (x == 0) => { log(\"g\"); }, _ => { log(s); } }; log(t); }\nf(5);\n";
+    let control = "import std::log;\nfunction f(x: i32): void { let s = \"a\"; let t = s; match (x) { 0 => { log(\"g\"); }, _ => { log(s); } }; log(t); }\nf(5);\n";
+    let bool_true_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(s); }, false => { log(\"f\"); } }; log(t); }\nf(true, 5);\n";
+    let bool_false_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(s); } }; log(t); }\nf(true, 5);\n";
+    let shapes = [moved, control, bool_true_arm, bool_false_arm]
+        .iter()
+        .map(|source| check_shape(&installation, source))
+        .collect::<Vec<String>>();
+    assert_eq!(
+        shapes,
+        ["R0200:2:107", "R0200:2:95", "R0200:2:119", "R0200:2:143"]
+    );
+}
+
+#[test]
+fn mt23_a_wildcard_guard_is_evaluated_at_most_once_and_only_when_needed() {
+    let test = "mt23_a_wildcard_guard_is_evaluated_at_most_once_and_only_when_needed";
+    assert_startup(
+        test,
+        "import std::log;\nfunction g(): bool { log(\"guard\"); return false; }\nfunction pick(a: i32): void { match (a) { _ if g() => { log(\"gg\"); }, _ => { log(\"o\"); } }; }\npick(5);\n",
+        b"guard\no\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction g(): bool { log(\"guard\"); return true; }\nfunction pick(a: i32): void { match (a) { _ if g() => { log(\"gg\"); }, _ => { log(\"o\"); } }; }\npick(5);\n",
+        b"guard\ngg\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction g(): bool { log(\"guard\"); return false; }\nfunction pick(a: i32): void { match (a) { 5 => { log(\"five\"); }, _ if g() => { log(\"gg\"); }, _ => { log(\"o\"); } }; }\npick(5);\n",
+        b"five\n",
+    );
+}
+
+#[test]
+fn mt24_two_guarded_wildcards_then_a_plain_one_select_in_source_order() {
+    let test = "mt24_two_guarded_wildcards_then_a_plain_one_select_in_source_order";
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { _ if (a == 1) => { log(\"one\"); }, _ if (a == 2) => { log(\"two\"); }, _ => { log(\"other\"); } }; }\npick(1);\n",
+        b"one\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { _ if (a == 1) => { log(\"one\"); }, _ if (a == 2) => { log(\"two\"); }, _ => { log(\"other\"); } }; }\npick(2);\n",
+        b"two\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction pick(a: i32): void { match (a) { _ if (a == 1) => { log(\"one\"); }, _ if (a == 2) => { log(\"two\"); }, _ => { log(\"other\"); } }; }\npick(3);\n",
+        b"other\n",
+    );
+    assert_expectation(
+        test,
+        "function pick(a: i32): i32 { return match (a) { _ if (a == 1) => 1i32, _ if (a == 2) => 2i32, _ => 3i32 }; }\nexpect pick(1) == 1;\nexpect pick(2) == 2;\nexpect pick(3) == 3;\n",
+    );
+}
+
+#[test]
+fn mt25_eight_sequential_matches_with_a_guarded_wildcard_pass_check_build_and_run() {
+    let test = "mt25_eight_sequential_matches_with_a_guarded_wildcard_pass_check_build_and_run";
+    let matches: Vec<String> = (0..8)
+        .map(|i| {
+            format!(
+                "match (x{i}) {{ _ if (g) => {{ total = total + 1; }}, _ => {{ total = total + 2; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "import std::log;\nfunction probe(x0: i32, x1: i32, x2: i32, x3: i32, x4: i32, x5: i32, x6: i32, x7: i32, g: bool): i32 {{\n    let mut total: i32 = 0;\n{}\n    return total;\n}}\nlet a = probe(0, 0, 0, 0, 0, 0, 0, 0, false);\nlet b = probe(1, 1, 1, 1, 1, 1, 1, 1, true);\nif (a == 16) {{ log(\"A\"); }} else {{ log(\"B\"); }}\nif (b == 8) {{ log(\"C\"); }} else {{ log(\"D\"); }}\n",
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"A\nC\n");
+}
+
+#[test]
+fn mt26_a_guard_only_coverage_stays_refused() {
+    let test = "mt26_a_guard_only_coverage_stays_refused";
+    let installation = Installation::stage(test);
+    let i32_only_guarded = "import std::log;\nfunction f(x: i32): void { match (x) { _ if (x == 0) => { log(\"g\"); } }; }\nf(5);\n";
+    let output = installation.check(i32_only_guarded);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).starts_with("error[R0106]"),
+        "{}",
+        stderr(&output)
+    );
+    let bool_missing_a_literal = "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); } }; }\nf(true, 5);\n";
+    let output = installation.check(bool_missing_a_literal);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).starts_with("error[R0106]"),
+        "{}",
+        stderr(&output)
+    );
+    let bool_literal_guard = "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 5);\n";
+    let output = installation.check(bool_literal_guard);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).starts_with("error[R0605]"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn mt27_duplicate_literal_arms_after_a_guarded_wildcard_run_the_first_matching_arm() {
+    let test = "mt27_duplicate_literal_arms_after_a_guarded_wildcard_run_the_first_matching_arm";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, false => { log(\"f1\"); }, false => { log(\"f2\"); }, true => { log(\"t\"); } }; }\nf(false, 5);\nf(true, 5);\nf(true, 0);\n",
+        b"f1\nt\ng\n",
+    );
+}
+
+#[test]
+fn mt28_a_guarded_literal_arm_before_a_guarded_wildcard_selects_in_source_order() {
+    let test = "mt28_a_guarded_literal_arm_before_a_guarded_wildcard_selects_in_source_order";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true if (x == 1) => { log(\"t1\"); }, _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 1);\nf(true, 0);\nf(true, 5);\nf(false, 1);\nf(false, 0);\n",
+        b"t1\ng\nt\nf\ng\n",
+    );
+}
+
+#[test]
+fn mt29_a_guarded_literal_arm_after_a_guarded_wildcard_selects_in_source_order() {
+    let test = "mt29_a_guarded_literal_arm_after_a_guarded_wildcard_selects_in_source_order";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, true if (x == 1) => { log(\"t1\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 1);\nf(true, 0);\nf(true, 5);\nf(false, 1);\n",
+        b"t1\ng\nt\nf\n",
+    );
+}
+
+#[test]
+fn mt30_an_uncompilable_shape_in_a_guarded_wildcard_or_a_later_arm_is_r0605_at_its_site() {
+    let test =
+        "mt30_an_uncompilable_shape_in_a_guarded_wildcard_or_a_later_arm_is_r0605_at_its_site";
+    let installation = Installation::stage(test);
+    let later_list = "import std::log;\nfunction f(x: i32): void { match (x) { _ if (x == 0) => { log(\"g\"); }, _ => { let l = [1i32]; log(\"l\"); } }; log(\"end\"); }\nf(5);\n";
+    let control_list = "import std::log;\nfunction f(x: i32): void { match (x) { 0 => { log(\"g\"); }, _ => { let l = [1i32]; log(\"l\"); } }; log(\"end\"); }\nf(5);\n";
+    let guard_i64 = "import std::log;\nfunction f(x: i32): void { match (x) { _ if (1i64 == 2i64) => { log(\"g\"); }, _ => { log(\"o\"); } }; log(\"end\"); }\nf(5);\n";
+    let control_guard_i64 = "import std::log;\nfunction f(x: i32): void { match (x) { 5 if (1i64 == 2i64) => { log(\"g\"); }, _ => { log(\"o\"); } }; log(\"end\"); }\nf(5);\n";
+    let shapes = [later_list, control_list, guard_i64, control_guard_i64]
+        .iter()
+        .map(|source| check_shape(&installation, source))
+        .collect::<Vec<String>>();
+    assert_eq!(
+        shapes,
+        ["R0605:2:87", "R0605:2:75", "R0605:2:46", "R0605:2:46"]
+    );
 }
 
 #[test]

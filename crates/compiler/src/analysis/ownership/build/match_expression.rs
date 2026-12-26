@@ -189,17 +189,33 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
-        let wildcard_at = matched
+        let is_wildcard = |arm: &Arm<'g>| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard);
+        let coverage = |literal: bool| {
+            matched.arms.iter().position(|arm| {
+                arm.guard.is_none()
+                    && matches!(
+                        arm.pattern.pattern.as_ref(),
+                        Pattern::Constructor(Constructor::Boolean(found), _, Some(_))
+                            if *found == literal
+                    )
+            })
+        };
+        let fall_through = match matched
             .arms
             .iter()
-            .position(|arm| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard));
-        if info.boolean && wildcard_at.is_none() {
-            return self.bool_complete_match(node, matched, info, into, next, depth);
-        }
-        if wildcard_at.is_none() {
-            return Err(pending());
-        }
-        let wildcard_at = wildcard_at.ok_or_else(pending)?;
+            .position(|arm| is_wildcard(arm) && arm.guard.is_none())
+        {
+            Some(at) => at,
+            None if !info.boolean => return Err(pending()),
+            None => {
+                if !matched.arms.iter().any(is_wildcard) {
+                    return self.bool_complete_match(node, matched, info, into, next, depth);
+                }
+                coverage(true)
+                    .ok_or_else(pending)?
+                    .max(coverage(false).ok_or_else(pending)?)
+            }
+        };
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
         let boolean_ty = if info.boolean {
             None
@@ -213,9 +229,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Some(Arc::new(TypeTerm::Primitive(intrinsic)))
         };
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
-        let mut fail_end = self.arm_body(&matched.arms[wildcard_at], into, next, depth + 1)?;
+        let mut fail_end = self.arm_body(&matched.arms[fall_through], into, next, depth + 1)?;
         fail_end = self.emit(node, Action::End(scratch), Edges::Next(fail_end))?;
-        for arm in matched.arms[..wildcard_at].iter().rev() {
+        for arm in matched.arms[..fall_through].iter().rev() {
             let body = self.arm_body(arm, into, next, depth + 1)?;
             let entry = match arm.guard {
                 Some(guard) => {
@@ -282,6 +298,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     )?;
                     self.emit(*site, Action::Init(literal), Edges::Next(copy))?
                 }
+                Pattern::Wildcard => entry,
                 _ => return Err(pending()),
             };
         }
