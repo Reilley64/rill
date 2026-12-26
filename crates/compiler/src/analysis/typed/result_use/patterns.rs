@@ -535,7 +535,7 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             remaining = failed;
         }
-        self.distinct(result)
+        control::distinct(result, self.budget)
     }
 
     fn match_body(

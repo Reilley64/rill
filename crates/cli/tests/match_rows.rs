@@ -354,22 +354,22 @@ fn mt14_eight_matches_inside_a_loop_pass_check_build_and_run() {
 }
 
 #[test]
-fn mt15_six_matches_with_a_panic_arm_pass_check_build_and_run() {
-    let test = "mt15_six_matches_with_a_panic_arm_pass_check_build_and_run";
+fn mt15_six_matches_with_a_panic_arm_are_called_and_the_result_follows_the_arms() {
+    let test = "mt15_six_matches_with_a_panic_arm_are_called_and_the_result_follows_the_arms";
     let params: Vec<String> = (0..6).map(|i| format!("x{i}: i32")).collect();
     let matches: Vec<String> = (0..6)
         .map(|i| {
             format!(
-                "match (x{i}) {{ 0 => {{ panic(\"p\"); }}, 1 => {{ total = 1; }}, _ => {{ total = 2; }} }};"
+                "match (x{i}) {{ 0 => {{ panic(\"p\"); }}, 1 => {{ total = total + 1i32; }}, _ => {{ total = total + 10i32; }} }};"
             )
         })
         .collect();
     let source = format!(
-        "import std::{{log, panic}};\nfunction probe({}): i32 {{\n    let mut total: i32 = 0;\n{}\n    return total;\n}}\nlog(\"x\");\n",
+        "import std::{{log, panic}};\nfunction probe({}): i32 {{\n    let mut total: i32 = 0;\n{}\n    return total;\n}}\nif (probe(1i32, 2i32, 1i32, 2i32, 1i32, 5i32) == 33i32) {{ log(\"ok\"); }} else {{ log(\"bad\"); }}\n",
         params.join(", "),
         matches.join("\n")
     );
-    assert_accepted(test, &source, b"x\n");
+    assert_accepted(test, &source, b"ok\n");
 }
 
 #[test]
@@ -387,23 +387,42 @@ fn mt16_a_called_match_with_a_return_in_an_arm_is_still_r0605() {
 }
 
 #[test]
-fn mt17_eight_bool_matches_with_a_nested_bool_match_pass_check_build_and_run() {
-    let test = "mt17_eight_bool_matches_with_a_nested_bool_match_pass_check_build_and_run";
+fn mt17_eight_nested_bool_matches_are_called_and_the_result_follows_the_arms() {
+    let test = "mt17_eight_nested_bool_matches_are_called_and_the_result_follows_the_arms";
     let params: Vec<String> = (0..8).map(|i| format!("b{i}: bool")).collect();
     let params = format!("{}, q: bool", params.join(", "));
     let matches: Vec<String> = (0..8)
         .map(|i| {
             format!(
-                "match (b{i}) {{ true => {{ match (q) {{ true => {{ total = 1i32; }}, false => {{ total = 2i32; }} }}; }}, false => {{ total = 3i32; }} }};"
+                "match (b{i}) {{ true => {{ match (q) {{ true => {{ total = total + 1i32; }}, false => {{ total = total + 10i32; }} }}; }}, false => {{ total = total + 100i32; }} }};"
             )
         })
         .collect();
     let source = format!(
-        "function probe({}): i32 {{\n    let mut total: i32 = 0i32;\n{}\n    return total;\n}}\n",
+        "{IMPORT}function probe({}): i32 {{\n    let mut total: i32 = 0i32;\n{}\n    return total;\n}}\nif (probe(false, true, false, true, false, true, false, true, true) == 404i32) {{ log(\"ok1\"); }} else {{ log(\"bad1\"); }}\nif (probe(false, true, false, true, false, true, false, true, false) == 440i32) {{ log(\"ok2\"); }} else {{ log(\"bad2\"); }}\n",
         params,
         matches.join("\n")
     );
-    assert_accepted(test, &source, b"");
+    assert_accepted(test, &source, b"ok1\nok2\n");
+}
+
+#[test]
+fn mt18_a_called_twelve_two_armed_bool_match_function_reports_the_arm_sum() {
+    let test = "mt18_a_called_twelve_two_armed_bool_match_function_reports_the_arm_sum";
+    let params: Vec<String> = (0..12).map(|i| format!("b{i}: bool")).collect();
+    let matches: Vec<String> = (0..12)
+        .map(|i| {
+            format!(
+                "match (b{i}) {{ true => {{ output = match (current) {{ _ => current }}; total = total + 1i32; }}, false => {{ output = match (current) {{ _ => current }}; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "{IMPORT}function probe({}): i32 {{\n    let current = true; let mut output = false; let mut total = 0i32;\n{}\n    if (output) {{ return total; }} return 99i32;\n}}\nif (probe(false, true, true, false, true, true, false, true, true, false, true, true) == 8i32) {{ log(\"ok\"); }} else {{ log(\"bad\"); }}\n",
+        params.join(", "),
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"ok\n");
 }
 
 #[test]

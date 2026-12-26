@@ -623,3 +623,119 @@ fn a_boolean_copy_transfer_replaces_only_a_displaced_boolean_hint() {
         assert_eq!(mixed, before, "{name}: the state is untouched");
     }
 }
+
+#[test]
+fn distinct_charges_a_comparison_by_the_size_it_compares_and_stops_at_the_first_difference() {
+    fn state(depth: usize, locations: usize, differ_at: Option<usize>) -> Residence<'static> {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        for index in 0..locations {
+            let content = if differ_at == Some(index) {
+                Content::Unclassified(7)
+            } else {
+                Content::NoValue
+            };
+            state
+                .store(
+                    Root::Temporary(index),
+                    &vec![ResultComponent::TupleElement(0); depth],
+                    content,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+    }
+    fn run(states: Vec<Residence>) -> (usize, usize) {
+        let mut budget = unmetered();
+        let kept = control::distinct(states, &mut budget).unwrap();
+        (kept.len(), budget.statistics.work)
+    }
+    fn normalized(states: &[Residence]) -> usize {
+        let mut budget = unmetered();
+        for mut state in states.iter().cloned() {
+            state.normalize(&mut budget).unwrap();
+        }
+        budget.statistics.work
+    }
+    fn compared(states: &Vec<Residence>) -> usize {
+        let (kept, work) = run(states.clone());
+        work - normalized(states) - kept
+    }
+
+    let small = vec![state(1, 2, None), state(1, 2, None)];
+    let wide = vec![state(8, 2, None), state(8, 2, None)];
+    assert_eq!(run(small.clone()).0, 1, "equal states collapse to one");
+    assert_eq!(run(wide.clone()).0, 1);
+    assert!(
+        compared(&wide) > compared(&small),
+        "comparing equal states charges more the longer each location is"
+    );
+
+    let one_location = vec![state(2, 1, None), state(2, 1, None)];
+    let four_locations = vec![state(2, 4, None), state(2, 4, None)];
+    assert!(
+        compared(&four_locations) > compared(&one_location),
+        "comparing equal states charges more the more locations each has"
+    );
+
+    let differing_first = vec![state(2, 4, None), state(2, 4, Some(0))];
+    let differing_last = vec![state(2, 4, None), state(2, 4, Some(3))];
+    assert_eq!(
+        run(differing_first.clone()).0,
+        2,
+        "unequal states are both kept"
+    );
+    assert_eq!(run(differing_last.clone()).0, 2);
+    assert!(
+        compared(&differing_first) < compared(&differing_last),
+        "a comparison stops at the first differing location"
+    );
+
+    let mut budget = unmetered();
+    let mut left = Residence::default();
+    left.new_boolean_copy(Root::Temporary(0), &[], &mut budget)
+        .unwrap();
+    let mut right = Residence::default();
+    right
+        .new_boolean_copy(Root::Temporary(0), &[], &mut budget)
+        .unwrap();
+    assert_eq!(
+        run(vec![left, right]).0,
+        2,
+        "boolean copies compare by identity"
+    );
+
+    let graph = load_test_graph(
+        "option-lists",
+        "function f(value: bool): void { let _ = value; }",
+    );
+    let parameter = graph
+        .modules()
+        .iter()
+        .flat_map(|m| &m.declarations)
+        .find(|d| d.id.kind == DeclarationKind::Parameter)
+        .unwrap();
+    let mut budget = unmetered();
+    let mut fresh = Residence::default();
+    fresh.add_option_list(&parameter.id, &mut budget).unwrap();
+    let mut inspected = Residence::default();
+    inspected
+        .add_option_list(&parameter.id, &mut budget)
+        .unwrap();
+    inspected
+        .access_option_list(
+            &parameter.id,
+            Some(OptionListSource::GuardInspection {
+                guard: 0,
+                borrow: 0,
+            }),
+            &mut budget,
+        )
+        .unwrap();
+    assert_eq!(
+        run(vec![fresh, inspected]).0,
+        2,
+        "an option list whose source changed is not the state it was"
+    );
+}
