@@ -837,6 +837,22 @@ fn distinct_keeps_equal_states_in_different_insertion_order_once() {
 #[test]
 fn distinct_keeps_states_differing_in_one_fact() {
     let mut budget = unmetered();
+    fn both_kept<'g>(a: Residence<'g>, b: Residence<'g>, message: &str) {
+        assert_eq!(
+            control::distinct(vec![a.clone(), b.clone()], &mut unmetered())
+                .unwrap()
+                .len(),
+            2,
+            "{message}"
+        );
+        assert_eq!(
+            control::distinct_with_key(vec![a, b], &mut unmetered(), &mut |_, _| Ok(0u64))
+                .unwrap()
+                .len(),
+            2,
+            "{message}, even when every key collides"
+        );
+    }
 
     let mut place_a = Residence::default();
     place_a
@@ -846,12 +862,10 @@ fn distinct_keeps_states_differing_in_one_fact() {
     place_b
         .store(Root::Temporary(1), &[], Content::NoValue, &mut budget)
         .unwrap();
-    assert_eq!(
-        control::distinct(vec![place_a, place_b], &mut unmetered())
-            .unwrap()
-            .len(),
-        2,
-        "states differing in the place of a fact are both kept"
+    both_kept(
+        place_a,
+        place_b,
+        "states differing in the place of a fact are both kept",
     );
 
     let mut content_a = Residence::default();
@@ -867,12 +881,10 @@ fn distinct_keeps_states_differing_in_one_fact() {
             &mut budget,
         )
         .unwrap();
-    assert_eq!(
-        control::distinct(vec![content_a, content_b], &mut unmetered())
-            .unwrap()
-            .len(),
-        2,
-        "states differing in the content of a fact are both kept"
+    both_kept(
+        content_a,
+        content_b,
+        "states differing in the content of a fact are both kept",
     );
 
     let mut holder = Residence::default();
@@ -896,12 +908,10 @@ fn distinct_keeps_states_differing_in_one_fact() {
             &mut budget,
         )
         .unwrap();
-    assert_eq!(
-        control::distinct(vec![copy_a, copy_b], &mut unmetered())
-            .unwrap()
-            .len(),
-        2,
-        "states differing in copy identity are both kept"
+    both_kept(
+        copy_a,
+        copy_b,
+        "states differing in copy identity are both kept",
     );
 
     let graph = load_test_graph(
@@ -930,12 +940,10 @@ fn distinct_keeps_states_differing_in_one_fact() {
             &mut budget,
         )
         .unwrap();
-    assert_eq!(
-        control::distinct(vec![fresh, inspected], &mut unmetered())
-            .unwrap()
-            .len(),
-        2,
-        "states differing in the option list source are both kept"
+    both_kept(
+        fresh,
+        inspected,
+        "states differing in the option list source are both kept",
     );
 }
 
