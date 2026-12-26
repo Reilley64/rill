@@ -287,6 +287,11 @@ pub(crate) fn assert_accepted(test: &str, source: &str, stdout: &[u8]) {
         );
     }
     let output = command_rill(test, "run", source);
+    assert!(
+        output.status.success(),
+        "{test}: run exited nonzero: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert_eq!(output.stdout, stdout, "{test}: startup output");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.is_empty(), "{test}: startup stderr: {stderr}");

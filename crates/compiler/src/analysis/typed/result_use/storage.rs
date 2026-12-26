@@ -378,27 +378,37 @@ impl<'g> Residence<'g> {
     }
 
     pub(super) fn normalize(&mut self, budget: &mut Budget) -> Work<()> {
-        let n = self.locations.len();
-        let mut deepest = 1;
-        for (_, value) in &self.locations {
-            budget.step(1)?;
-            deepest = deepest.max(value.size());
+        let mut sorted = true;
+        for pair in self.locations.windows(2) {
+            let (left, right) = (&pair[0].1, &pair[1].1);
+            budget.step(left.size().min(right.size()) + 1)?;
+            if Self::location_order(&pair[0], &pair[1]).is_gt() {
+                sorted = false;
+            }
         }
-        let comparisons = n
-            .checked_mul(1 + n.checked_ilog2().unwrap_or(0) as usize)
-            .ok_or(())?;
-        budget.step(comparisons.checked_mul(deepest).ok_or(())?)?;
-        self.locations.sort_unstable_by(|(a_root, a), (b_root, b)| {
-            a_root
-                .compare(b_root)
-                .then_with(|| match (&a.content, &b.content) {
-                    (Content::BooleanCopy(_), Content::BooleanCopy(_)) => {
-                        compare_components(&a.component, &b.component)
-                    }
-                    _ => compare_located(a, b),
-                })
-        });
+        if sorted {
+            return Ok(());
+        }
+        let n = self.locations.len();
+        let sizes: usize = self.locations.iter().map(|(_, value)| value.size()).sum();
+        let factor = 1 + n.checked_ilog2().unwrap_or(0) as usize;
+        budget.step(sizes.checked_mul(factor).ok_or(())?)?;
+        self.locations.sort_unstable_by(Self::location_order);
         Ok(())
+    }
+
+    fn location_order(
+        (a_root, a): &(Root<'g>, Located<'g>),
+        (b_root, b): &(Root<'g>, Located<'g>),
+    ) -> Ordering {
+        a_root
+            .compare(b_root)
+            .then_with(|| match (&a.content, &b.content) {
+                (Content::BooleanCopy(_), Content::BooleanCopy(_)) => {
+                    compare_components(&a.component, &b.component)
+                }
+                _ => compare_located(a, b),
+            })
     }
 
     fn same_option_lists(&self, other: &Self, budget: &mut Budget) -> Work<bool> {
