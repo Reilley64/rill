@@ -1,9 +1,10 @@
 //! The compilable-program rule: whether a loaded program may be compiled yet.
 //!
 //! A program is compilable when its entry startup and every body reachable
-//! from it are `Checked`, although the whole graph has no complete state, and
-//! every construct in those bodies is one the backend lowers
-//! ([`capability::Shape`]). Typed and result-use analysis check unreachable
+//! from it lower to ordinary MIR the backend admits, although the whole graph
+//! has no complete state, every construct in those bodies is one the backend
+//! lowers ([`capability::Shape`]), and no reached body carries the
+//! cancellation guard's mark. Typed and result-use analysis check unreachable
 //! code; ownership does not analyse a region no feasible edge reaches. This
 //! module is the one place the backend and the CLI ask; neither decides
 //! compilability itself. [`ProgramAnalysis`] is the entry point for a typed
@@ -16,8 +17,8 @@ use super::ordinary::DeclarationIssue;
 use super::{
     AnalysisLimits, Declaration, Run, Statistics,
     ownership::{
-        Completion, Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion,
-        GraphReport, LimitedGraph, Mir, Operation, RootReport, Terminator, analyze_ownership,
+        Dependency, DependencyContract, ElementDisposal, Finding, GraphCompletion, GraphReport,
+        LimitedGraph, Mir, Operation, RootReport, Terminator, Unresolved, analyze_ownership,
     },
     scalars::{BodyOwner, Site},
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
@@ -53,9 +54,10 @@ pub enum Compilability<'r, 'g> {
 #[derive(Debug)]
 pub enum Blocker<'r, 'g> {
     /// Valid source whose reachable shape the compiler cannot compile yet, at
-    /// the first blocking span: a body that is not `Checked`, an edge the walk
-    /// does not follow, or a construct the backend does not lower
-    /// ([`capability::Shape`]). Report it under [`UNSUPPORTED_SHAPE`].
+    /// the first blocking span: a body whose ordinary MIR is not `Checked`, an
+    /// edge the walk does not follow, a call to a body whose cancellation
+    /// delivery the analysis left unresolved, or a construct the backend does
+    /// not lower ([`capability::Shape`]). Report it under [`UNSUPPORTED_SHAPE`].
     Incomplete { site: Site<'g> },
     /// The source carries findings. Typed and result-use analysis check
     /// unreachable code, so their findings stand wherever the code is;
@@ -103,7 +105,9 @@ impl<'g> From<Site<'g>> for Place<'g> {
     }
 }
 
-/// A body that is `Checked`, with its ordinary MIR.
+/// A body the rule admits for an accepted program, with its ordinary MIR.
+/// A cancellation-marked root never appears in an accepted program: a program
+/// that reaches one is refused with [`UNSUPPORTED_SHAPE`] at the call to it.
 #[derive(Debug)]
 pub struct CheckedBody<'r, 'g> {
     root: &'r RootReport<'g>,
@@ -122,8 +126,10 @@ impl<'r, 'g> CheckedBody<'r, 'g> {
     }
 }
 
-/// The entry startup and every body reachable from it, all `Checked` and all
-/// built from shapes the backend lowers. Reachable bodies appear once, in
+/// The entry startup and every body reachable from it, all built from shapes
+/// the backend lowers and none of them carrying the cancellation guard's mark:
+/// a program that reaches a marked root or one of its callers is refused with
+/// [`UNSUPPORTED_SHAPE`] at the call. Reachable bodies appear once, in
 /// breadth-first discovery order from the startup, following each body's
 /// dependencies in report order.
 #[derive(Debug)]
@@ -775,6 +781,34 @@ fn decide<'r, 'g>(
 
 type Reached<'r, 'g> = (Vec<(Node, CheckedBody<'r, 'g>)>, BTreeSet<Shape>);
 
+#[cfg(test)]
+thread_local! {
+    static BYPASSED_CAPABILITY_CHECKS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn capability_checks_bypassed() -> bool {
+    BYPASSED_CAPABILITY_CHECKS.with(|bypassed| bypassed.get())
+}
+
+#[cfg(test)]
+struct BypassedCapabilityChecks;
+
+#[cfg(test)]
+impl BypassedCapabilityChecks {
+    fn enable() -> Self {
+        BYPASSED_CAPABILITY_CHECKS.with(|bypassed| bypassed.set(true));
+        Self
+    }
+}
+
+#[cfg(test)]
+impl Drop for BypassedCapabilityChecks {
+    fn drop(&mut self) {
+        BYPASSED_CAPABILITY_CHECKS.with(|bypassed| bypassed.set(false));
+    }
+}
+
 fn reach<'r, 'g>(
     graph: &Graph,
     typed: &TypedReport<'g>,
@@ -797,19 +831,17 @@ fn reach<'r, 'g>(
         queue.push_back(Node::Source(root));
     }
     let mut bodies: Vec<(Node, CheckedBody<'r, 'g>)> = Vec::new();
+    let mut unresolved = None;
     while let Some(node) = queue.pop_front() {
         budget.step(1)?;
         let root = match node {
             Node::Source(at) => &report.roots()[at],
             Node::Disposer(at) => &report.active_disposers()[at],
         };
-        let mir = match (root.completion(), root.mir()) {
-            (Completion::Checked, Some(mir)) => mir,
-            _ => {
-                return Ok(Err(Blocker::Incomplete {
-                    site: root.blocked_at().unwrap_or(root.site()),
-                }));
-            }
+        let Some(mir) = root.walked_mir() else {
+            return Ok(Err(Blocker::Incomplete {
+                site: root.blocked_at().unwrap_or(root.site()),
+            }));
         };
         budget.reserve(1)?;
         bodies.push((node, CheckedBody { root, mir }));
@@ -850,6 +882,12 @@ fn reach<'r, 'g>(
                     site: dependency.site,
                 }));
             };
+            if unresolved.is_none()
+                && let Node::Source(at) = next
+                && report.roots()[at].unresolved() == Unresolved::Own
+            {
+                unresolved = Some(dependency.site);
+            }
             let first_seen = match next {
                 Node::Source(at) => !std::mem::replace(&mut seen_sources[at], true),
                 Node::Disposer(at) => !std::mem::replace(&mut seen_disposers[at], true),
@@ -872,6 +910,8 @@ fn reach<'r, 'g>(
         budget.step(1)?;
         let unadmitted = match node {
             Node::Disposer(_) => Some(body.site()),
+            #[cfg(test)]
+            Node::Source(_) if capability_checks_bypassed() => None,
             Node::Source(_) => first_unadmitted(body, at, mode, &facts, &mut shapes, budget)?,
         };
         if let Some(site) = unadmitted {
@@ -882,6 +922,9 @@ fn reach<'r, 'g>(
         && let Some(site) =
             first_unadmitted_instance(&bodies, 0..roots.len(), &facts, &mut shapes, budget)?
     {
+        return Ok(Err(Blocker::Incomplete { site }));
+    }
+    if let Some(site) = unresolved {
         return Ok(Err(Blocker::Incomplete { site }));
     }
     Ok(Ok((bodies, shapes.into_set())))
@@ -1050,8 +1093,11 @@ fn top_level_comparison<'g>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analysis::installed_probe;
     use crate::analysis::typed::analyze_typed;
-    use crate::loader::{Limits, Prelude, Request, Selector, load};
+    use crate::loader::{
+        InstalledRequest, Limits, Prelude, Request, Selector, load, load_installed,
+    };
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
@@ -1228,5 +1274,250 @@ mod tests {
             ),
             "the entries cap one short does not give the limited variant"
         );
+    }
+
+    const MARKED_U: &str = "function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; }";
+    const SAFE_U: &str =
+        "function u(slot: &mut &bool, input: &bool, enter: bool): void { *slot = input; }";
+    const CALL_U: &[u8] = b"u(&mut slot, &b, false)";
+
+    fn decisions_under_bypass(
+        test: &str,
+        source: &str,
+        verify: impl FnOnce(
+            &Compilability<'_, '_>,
+            &TestCompilability<'_, '_>,
+            &Compilability<'_, '_>,
+            &TestCompilability<'_, '_>,
+        ),
+    ) {
+        let Some(root) = installed_probe::probe_root() else {
+            return installed_probe::installed_probe(module_path!(), test, source);
+        };
+        let _bypass = BypassedCapabilityChecks::enable();
+        std::fs::write(root.join("main.rill"), source).unwrap();
+        let graph = load_installed(InstalledRequest {
+            entry: root.join("main.rill"),
+            target: env!("RILL_ANALYSIS_TARGET").into(),
+            options: BTreeMap::new(),
+            test_mode: true,
+            limits: Limits::default(),
+        })
+        .expect("the program loads");
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
+        let receipt = typed
+            .receipt()
+            .expect("the checked program carries a receipt");
+        let report = analyze_ownership(&receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
+        let program = compilable_program(&graph, &typed, &report, AnalysisLimits::default());
+        let tests = compilable_tests(&graph, &typed, &report, AnalysisLimits::default());
+        let analysis = ProgramAnalysis::new(&graph, &typed, AnalysisLimits::default());
+        verify(
+            &program,
+            &tests,
+            &analysis.compilability(),
+            &analysis.test_compilability(),
+        );
+    }
+
+    fn assert_refusal_at_call(decision: &Compilability<'_, '_>, call: &[u8]) {
+        match decision {
+            Compilability::Blocked(Blocker::Incomplete { site }) => {
+                assert_eq!(site.span.bytes(), call);
+            }
+            other => panic!("expected the refusal at {call:?}, got {other:?}"),
+        }
+    }
+
+    fn assert_test_refusal_at_call(decision: &TestCompilability<'_, '_>, call: &[u8]) {
+        match decision {
+            TestCompilability::Blocked(Blocker::Incomplete { site }) => {
+                assert_eq!(site.span.bytes(), call);
+            }
+            other => panic!("expected the refusal at {call:?}, got {other:?}"),
+        }
+    }
+
+    fn marked_direct() -> String {
+        format!(
+            "{MARKED_U}\nlet a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false);\n"
+        )
+    }
+
+    fn marked_through_one() -> String {
+        format!(
+            "{MARKED_U}\nfunction w(): void {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }}\nw();\n"
+        )
+    }
+
+    fn marked_through_two() -> String {
+        format!(
+            "{MARKED_U}\nfunction w(): void {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }}\nfunction v(): void {{ w(); }}\nv();\n"
+        )
+    }
+
+    fn expect_through_one() -> String {
+        format!(
+            "{MARKED_U}\nfunction w(): bool {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); return true; }}\nexpect w() == true;\n"
+        )
+    }
+
+    fn expect_through_two() -> String {
+        format!(
+            "{MARKED_U}\nfunction w(): bool {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); return true; }}\nfunction v(): bool {{ return w(); }}\nexpect v() == true;\n"
+        )
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_direct()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_direct",
+            &marked_direct(),
+            |program, _, _, _| {
+                assert_refusal_at_call(program, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_one_function()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_one_function",
+            &marked_through_one(),
+            |program, _, _, _| {
+                assert_refusal_at_call(program, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_two_functions()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_two_functions",
+            &marked_through_two(),
+            |program, _, _, _| {
+                assert_refusal_at_call(program, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_one_function()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_one_function",
+            &expect_through_one(),
+            |_, tests, _, _| {
+                assert_test_refusal_at_call(tests, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_two_functions()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_two_functions",
+            &expect_through_two(),
+            |_, tests, _, _| {
+                assert_test_refusal_at_call(tests, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_direct()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_direct",
+            &marked_direct(),
+            |_, _, compilability, _| {
+                assert_refusal_at_call(compilability, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_one_function()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_one_function",
+            &marked_through_one(),
+            |_, _, compilability, _| {
+                assert_refusal_at_call(compilability, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_two_functions()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_two_functions",
+            &marked_through_two(),
+            |_, _, compilability, _| {
+                assert_refusal_at_call(compilability, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_one_function()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_one_function",
+            &expect_through_one(),
+            |_, _, _, testability| {
+                assert_test_refusal_at_call(testability, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_two_functions()
+     {
+        decisions_under_bypass(
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_two_functions",
+            &expect_through_two(),
+            |_, _, _, testability| {
+                assert_test_refusal_at_call(testability, CALL_U);
+            },
+        );
+    }
+
+    #[test]
+    fn the_safe_controls_of_the_same_signature_are_accepted_under_the_same_bypass_unreachable_through_the_binary_today()
+     {
+        for source in [
+            marked_direct().replace(MARKED_U, SAFE_U),
+            marked_through_one().replace(MARKED_U, SAFE_U),
+            expect_through_one().replace(MARKED_U, SAFE_U),
+            expect_through_two().replace(MARKED_U, SAFE_U),
+        ] {
+            decisions_under_bypass(
+                "the_safe_controls_of_the_same_signature_are_accepted_under_the_same_bypass_unreachable_through_the_binary_today",
+                &source,
+                |program, tests, compilability, testability| {
+                    assert!(
+                        matches!(program, Compilability::Compilable(_)),
+                        "{program:?}"
+                    );
+                    assert!(matches!(tests, TestCompilability::Testable(_)), "{tests:?}");
+                    assert!(
+                        matches!(compilability, Compilability::Compilable(_)),
+                        "{compilability:?}"
+                    );
+                    assert!(
+                        matches!(testability, TestCompilability::Testable(_)),
+                        "{testability:?}"
+                    );
+                },
+            );
+        }
     }
 }
