@@ -82,7 +82,30 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
             }
         }
-        Ok(result)
+        self.distinct(result)
+    }
+
+    pub(super) fn distinct(&mut self, states: Alternatives<'g>) -> Work<Alternatives<'g>> {
+        if states.len() < 2 {
+            return Ok(states);
+        }
+        let mut seen: Alternatives<'g> = Vec::new();
+        for mut state in states {
+            state.normalize(self.budget)?;
+            let mut duplicate = false;
+            for old in &seen {
+                self.budget.step(1)?;
+                if state == *old {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if !duplicate {
+                self.budget.reserve(1)?;
+                seen.push(state);
+            }
+        }
+        Ok(seen)
     }
 
     pub(super) fn record_boolean(
