@@ -191,6 +191,25 @@ impl<'a> BooleanClasses<'a> {
     }
 }
 
+#[derive(Default)]
+pub(super) struct CopyNumbers {
+    numbers: std::collections::HashMap<usize, u64>,
+}
+
+impl CopyNumbers {
+    pub(super) fn number(&mut self, copy: &BooleanCopy, budget: &mut Budget) -> Work<u64> {
+        budget.step(1)?;
+        let address = Arc::as_ptr(&copy.0) as usize;
+        if let Some(&number) = self.numbers.get(&address) {
+            return Ok(number);
+        }
+        budget.reserve(1)?;
+        let number = self.numbers.len() as u64;
+        self.numbers.insert(address, number);
+        Ok(number)
+    }
+}
+
 pub(super) enum BooleanValue {
     Known(bool),
     Copy(BooleanCopy),
@@ -412,7 +431,7 @@ impl<'g> Residence<'g> {
         Ok(true)
     }
 
-    pub(super) fn key(&self, budget: &mut Budget) -> Work<u64> {
+    pub(super) fn key(&self, copies: &mut CopyNumbers, budget: &mut Budget) -> Work<u64> {
         let mut h = Fnv64::new();
         budget.step(1 + self.option_lists.len())?;
         h.u64(self.boolean_copies as u64);
@@ -423,6 +442,9 @@ impl<'g> Residence<'g> {
             hash_root(root, &mut h);
             hash_components(&value.component, &mut h);
             hash_content(&value.content, &mut h);
+            if let Content::BooleanCopy(copy) = &value.content {
+                h.u64(copies.number(copy, budget)?);
+            }
         }
         for (id, source) in &self.option_lists {
             budget.step(1)?;

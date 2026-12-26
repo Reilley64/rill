@@ -416,17 +416,18 @@ pub(super) fn distinct<'g>(
     states: Alternatives<'g>,
     budget: &mut Budget,
 ) -> Work<Alternatives<'g>> {
+    let mut copies = CopyNumbers::default();
     distinct_with_key(
         states,
         budget,
-        &|state: &Residence<'_>, budget: &mut Budget| state.key(budget),
+        &mut |state: &Residence<'_>, budget: &mut Budget| state.key(&mut copies, budget),
     )
 }
 
 pub(super) fn distinct_with_key<'g>(
     states: Alternatives<'g>,
     budget: &mut Budget,
-    key_fn: &dyn Fn(&Residence<'g>, &mut Budget) -> Work<u64>,
+    key_fn: &mut dyn FnMut(&Residence<'g>, &mut Budget) -> Work<u64>,
 ) -> Work<Alternatives<'g>> {
     if states.len() < 2 {
         return Ok(states);
