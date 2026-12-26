@@ -835,6 +835,81 @@ fn distinct_keeps_equal_states_in_different_insertion_order_once() {
 }
 
 #[test]
+fn normalize_charges_a_sorted_state_by_its_check_and_does_not_sort_it_again() {
+    let build = |order: std::ops::Range<usize>| {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        for index in order {
+            state
+                .store(
+                    Root::Temporary(index),
+                    &[ResultComponent::TupleElement(0); 2],
+                    Content::NoValue,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+    };
+    let charge = |state: &mut Residence| {
+        let mut budget = unmetered();
+        state.normalize(&mut budget).unwrap();
+        budget.statistics.work
+    };
+
+    let mut sorted = build(0..3);
+    assert_eq!(
+        charge(&mut sorted),
+        12,
+        "a sorted state pays one comparison per adjacent pair, sized by what it compares"
+    );
+    assert_eq!(charge(&mut sorted), 12, "sorting again charges nothing");
+}
+
+#[test]
+fn normalize_sorts_an_unsorted_state_and_charges_the_sort() {
+    let build = |forward: bool| {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        let order: Vec<usize> = if forward { vec![0, 1] } else { vec![1, 0] };
+        for index in order {
+            state
+                .store(
+                    Root::Temporary(index),
+                    &[ResultComponent::TupleElement(0); 2],
+                    Content::NoValue,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+    };
+    let normalize = |state: &mut Residence| {
+        let mut budget = unmetered();
+        state.normalize(&mut budget).unwrap();
+        budget.statistics.work
+    };
+
+    let mut unsorted = build(false);
+    let mut sorted = build(true);
+    let sorted_work = normalize(&mut sorted);
+    let unsorted_work = normalize(&mut unsorted);
+    assert!(
+        unsorted_work > sorted_work,
+        "sorting an unsorted state costs more than checking a sorted one"
+    );
+    assert_eq!(
+        unsorted_work,
+        sorted_work + 2 * 2 * 3,
+        "the unsorted state also pays the sort's comparison count times its deepest location"
+    );
+    assert!(
+        unsorted.equals(&sorted, &mut unmetered()).unwrap(),
+        "the unsorted state comes out sorted"
+    );
+}
+
+#[test]
 fn distinct_keeps_states_differing_in_one_fact() {
     let mut budget = unmetered();
     fn both_kept<'g>(a: Residence<'g>, b: Residence<'g>, message: &str) {
