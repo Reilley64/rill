@@ -764,3 +764,137 @@ function pad0(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t
 function pad1(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
 function pad2(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
 function pad3(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }";
+
+#[test]
+fn f1_sixteen_nested_bool_ifs_with_a_call_pass_at_the_default_budget() {
+    let test = "f1_sixteen_nested_bool_ifs_with_a_call_pass_at_the_default_budget";
+    assert_accepted(
+        test,
+        r#"import std::log;
+function probe(q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, q8: bool, q9: bool, q10: bool, q11: bool, q12: bool, q13: bool, q14: bool, q15: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): i32 {
+    let mut total: i32 = 0i32;
+    if (q0) {
+    if (q1) {
+    if (q2) {
+    if (q3) {
+    if (q4) {
+    if (q5) {
+    if (q6) {
+    if (q7) {
+    if (q8) {
+    if (q9) {
+    if (q10) {
+    if (q11) {
+    if (q12) {
+    if (q13) {
+    if (q14) {
+    if (q15) {
+    if (b0) { total = total + 1i32; }
+    if (b1) { total = total + 1i32; }
+    if (b2) { total = total + 1i32; }
+    if (b3) { total = total + 1i32; }
+    if (b4) { total = total + 1i32; }
+    if (b5) { total = total + 1i32; }
+    if (b6) { total = total + 1i32; }
+    if (b7) { total = total + 1i32; }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    return total;
+}
+let r = probe(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true);
+if (r == 8i32) { log("eight"); }
+"#,
+        b"eight\n",
+    );
+}
+
+
+#[test]
+fn f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_default_budget() {
+    let test = "f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_default_budget";
+    assert_accepted(
+        test,
+        r#"function probe(s: &string, q0: bool, q1: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool): i32 {
+    let mut total: i32 = 0i32;
+    match (s) { "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" => {
+    if (q0) {
+    if (q1) {
+    if (b0) { total = total + 1i32; }
+    if (b1) { total = total + 1i32; }
+    if (b2) { total = total + 1i32; }
+    if (b3) { total = total + 1i32; }
+    if (b4) { total = total + 1i32; }
+    if (b5) { total = total + 1i32; }
+    if (b6) { total = total + 1i32; }
+    }
+    }
+    }, _ => { total = 1i32; } };
+    return total;
+}
+"#,
+        b"",
+    );
+}
+
+
+#[test]
+fn f1_an_eight_field_path_under_eight_nested_ifs_passes_at_the_default_budget() {
+    let test = "f1_an_eight_field_path_under_eight_nested_ifs_passes_at_the_default_budget";
+    assert_accepted(
+        test,
+        r#"type R0 = { v: i32; on: bool };
+type R1 = { v: R0; on: bool };
+type R2 = { v: R1; on: bool };
+type R3 = { v: R2; on: bool };
+type R4 = { v: R3; on: bool };
+type R5 = { v: R4; on: bool };
+type R6 = { v: R5; on: bool };
+type R7 = { v: R6; on: bool };
+function probe(r: R7, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): i32 {
+    let mut total: i32 = 0i32;
+    let v = &r.v.v.v.v.v.v.v.v;
+    if (q0) {
+    if (q1) {
+    if (q2) {
+    if (q3) {
+    if (q4) {
+    if (q5) {
+    if (q6) {
+    if (q7) {
+    if (b0) { total = total + 1i32; }
+    if (b1) { total = total + 1i32; }
+    if (b2) { total = total + 1i32; }
+    if (b3) { total = total + 1i32; }
+    if (b4) { total = total + 1i32; }
+    if (b5) { total = total + 1i32; }
+    if (b6) { total = total + 1i32; }
+    if (b7) { total = total + 1i32; }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    total = total + *v;
+    return total;
+}
+"#,
+        b"",
+    );
+}
