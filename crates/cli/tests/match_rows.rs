@@ -773,6 +773,24 @@ fn mt34_a_guarded_wildcard_after_both_covering_arms_never_runs() {
 }
 
 #[test]
+fn mt35_a_moved_value_used_in_the_guard_of_an_arm_after_the_covering_arms_is_r0200_at_its_site() {
+    let test =
+        "mt35_a_moved_value_used_in_the_guard_of_an_arm_after_the_covering_arms_is_r0200_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction eat(s: string): bool { return false; }\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (eat(s)) => { log(\"g\"); } }; log(t); }\nf(true, 5);\n";
+    assert_eq!(check_shape(&installation, source), "R0200:3:130");
+}
+
+#[test]
+fn mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_site() {
+    let test =
+        "mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (1i64 == 2i64) => { log(\"g\"); } }; }\nf(true, 5);\n";
+    assert_eq!(check_shape(&installation, source), "R0605:2:102");
+}
+
+#[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);

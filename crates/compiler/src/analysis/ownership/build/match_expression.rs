@@ -200,6 +200,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     )
             })
         };
+        let mut lower_tail = false;
         let fall_through = match matched
             .arms
             .iter()
@@ -211,9 +212,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if !matched.arms.iter().any(is_wildcard) {
                     return self.bool_complete_match(node, matched, info, into, next, depth);
                 }
-                coverage(true).ok_or_else(pending)?;
-                coverage(false).ok_or_else(pending)?;
-                matched.arms.len() - 1
+                lower_tail = true;
+                coverage(true).ok_or_else(pending)?.max(coverage(false).ok_or_else(pending)?)
             }
         };
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
@@ -231,14 +231,25 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
         let mut fail_end = self.arm_body(&matched.arms[fall_through], into, next, depth + 1)?;
         fail_end = self.emit(node, Action::End(scratch), Edges::Next(fail_end))?;
-        for arm in matched.arms[..fall_through].iter().rev() {
-            let body = self.arm_body(arm, into, next, depth + 1)?;
-            let entry = match arm.guard {
-                Some(guard) => {
+        let cover = fail_end;
+        let last = if lower_tail {
+            matched.arms.len()
+        } else {
+            fall_through
+        };
+        for (index, arm) in matched.arms[..last].iter().enumerate().rev() {
+            let covering = lower_tail && index == fall_through;
+            let entry = match (&arm.guard, covering) {
+                (Some(guard), _) => {
+                    let body = self.arm_body(arm, into, next, depth + 1)?;
                     let end_scratch = self.emit(node, Action::End(scratch), Edges::Next(body))?;
-                    self.condition(guard, end_scratch, fail_end, depth + 1)?
+                    self.condition(*guard, end_scratch, fail_end, depth + 1)?
                 }
-                None => self.emit(node, Action::End(scratch), Edges::Next(body))?,
+                (None, true) => cover,
+                (None, false) => {
+                    let body = self.arm_body(arm, into, next, depth + 1)?;
+                    self.emit(node, Action::End(scratch), Edges::Next(body))?
+                }
             };
             fail_end = match arm.pattern.pattern.as_ref() {
                 Pattern::Constructor(Constructor::Boolean(true), _, Some(_)) => self.emit(
