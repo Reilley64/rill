@@ -1197,9 +1197,10 @@ function deliveryCaller(): void {
 }
 
 #[test]
-fn two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_incomplete() {
+fn two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_and_its_caller_not_checked()
+ {
     probe_with_typed(
-        "graph::delivery::two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_incomplete",
+        "graph::delivery::two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_and_its_caller_not_checked",
         r#"
 function markedTwoSlots(first: &mut &bool, second: &mut &bool, input: &bool): void {
     let flag = true;
@@ -1207,6 +1208,14 @@ function markedTwoSlots(first: &mut &bool, second: &mut &bool, input: &bool): vo
     *second = &flag;
     *first = input;
     *second = input;
+}
+function twoSlotsCaller(): void {
+    let firstSeed = false;
+    let secondSeed = false;
+    let input = true;
+    let mut first = &firstSeed;
+    let mut second = &secondSeed;
+    markedTwoSlots(&mut first, &mut second, &input);
 }
 "#,
         |_, _, receipt, _| {
@@ -1219,6 +1228,8 @@ function markedTwoSlots(first: &mut &bool, second: &mut &bool, input: &bool): vo
                 "{marked:?}"
             );
             assert_eq!(marked.completion(), Completion::Incomplete, "{marked:?}");
+            let caller = root(&report, b"function twoSlotsCaller(");
+            assert_ne!(caller.completion(), Completion::Checked, "{caller:?}");
         },
     );
 }

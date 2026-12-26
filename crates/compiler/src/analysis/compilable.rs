@@ -105,9 +105,9 @@ impl<'g> From<Site<'g>> for Place<'g> {
     }
 }
 
-/// A body whose ordinary MIR the walk admits, with that MIR. A
-/// cancellation-marked root is admitted here while its `completion()` reads
-/// `Completion::Incomplete` and its ordinary completion stays `Checked`.
+/// A body the rule admits for an accepted program, with its ordinary MIR.
+/// A cancellation-marked root never appears in an accepted program: a program
+/// that reaches one is refused with [`UNSUPPORTED_SHAPE`] at the call to it.
 #[derive(Debug)]
 pub struct CheckedBody<'r, 'g> {
     root: &'r RootReport<'g>,
@@ -781,37 +781,31 @@ fn decide<'r, 'g>(
 
 type Reached<'r, 'g> = (Vec<(Node, CheckedBody<'r, 'g>)>, BTreeSet<Shape>);
 
-#[cfg(not(test))]
-fn capability_checks_bypassed() -> bool {
-    false
-}
-
 #[cfg(test)]
 thread_local! {
-    static BYPASSED_CAPABILITY_CHECKS: std::cell::Cell<Option<bool>> =
-        const { std::cell::Cell::new(None) };
+    static BYPASSED_CAPABILITY_CHECKS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
 fn capability_checks_bypassed() -> bool {
-    BYPASSED_CAPABILITY_CHECKS.with(|previous| previous.get().is_some())
+    BYPASSED_CAPABILITY_CHECKS.with(|bypassed| bypassed.get())
 }
 
 #[cfg(test)]
-struct BypassedCapabilityChecks(Option<bool>);
+struct BypassedCapabilityChecks;
 
 #[cfg(test)]
 impl BypassedCapabilityChecks {
     fn enable() -> Self {
-        let previous = BYPASSED_CAPABILITY_CHECKS.with(|previous| previous.replace(Some(true)));
-        Self(previous)
+        BYPASSED_CAPABILITY_CHECKS.with(|bypassed| bypassed.set(true));
+        Self
     }
 }
 
 #[cfg(test)]
 impl Drop for BypassedCapabilityChecks {
     fn drop(&mut self) {
-        BYPASSED_CAPABILITY_CHECKS.with(|previous| previous.set(self.0));
+        BYPASSED_CAPABILITY_CHECKS.with(|bypassed| bypassed.set(false));
     }
 }
 
@@ -916,6 +910,7 @@ fn reach<'r, 'g>(
         budget.step(1)?;
         let unadmitted = match node {
             Node::Disposer(_) => Some(body.site()),
+            #[cfg(test)]
             Node::Source(_) if capability_checks_bypassed() => None,
             Node::Source(_) => first_unadmitted(body, at, mode, &facts, &mut shapes, budget)?,
         };
@@ -1376,24 +1371,34 @@ mod tests {
     }
 
     #[test]
-    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program()
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_direct()
      {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_direct",
             &marked_direct(),
             |program, _, _, _| {
                 assert_refusal_at_call(program, CALL_U);
             },
         );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_one_function()
+     {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_one_function",
             &marked_through_one(),
             |program, _, _, _| {
                 assert_refusal_at_call(program, CALL_U);
             },
         );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_two_functions()
+     {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_program_through_two_functions",
             &marked_through_two(),
             |program, _, _, _| {
                 assert_refusal_at_call(program, CALL_U);
@@ -1402,17 +1407,22 @@ mod tests {
     }
 
     #[test]
-    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests()
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_one_function()
      {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_one_function",
             &expect_through_one(),
             |_, tests, _, _| {
                 assert_test_refusal_at_call(tests, CALL_U);
             },
         );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_two_functions()
+     {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_compilable_tests_through_two_functions",
             &expect_through_two(),
             |_, tests, _, _| {
                 assert_test_refusal_at_call(tests, CALL_U);
@@ -1421,24 +1431,34 @@ mod tests {
     }
 
     #[test]
-    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability()
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_direct()
      {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_direct",
             &marked_direct(),
             |_, _, compilability, _| {
                 assert_refusal_at_call(compilability, CALL_U);
             },
         );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_one_function()
+     {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_one_function",
             &marked_through_one(),
             |_, _, compilability, _| {
                 assert_refusal_at_call(compilability, CALL_U);
             },
         );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_two_functions()
+     {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_compilability_through_two_functions",
             &marked_through_two(),
             |_, _, compilability, _| {
                 assert_refusal_at_call(compilability, CALL_U);
@@ -1447,17 +1467,22 @@ mod tests {
     }
 
     #[test]
-    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability()
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_one_function()
      {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_one_function",
             &expect_through_one(),
             |_, _, _, testability| {
                 assert_test_refusal_at_call(testability, CALL_U);
             },
         );
+    }
+
+    #[test]
+    fn the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_two_functions()
+     {
         decisions_under_bypass(
-            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability",
+            "the_refusal_of_a_reached_marked_function_is_unreachable_through_the_binary_today_program_analysis_test_compilability_through_two_functions",
             &expect_through_two(),
             |_, _, _, testability| {
                 assert_test_refusal_at_call(testability, CALL_U);
@@ -1466,42 +1491,33 @@ mod tests {
     }
 
     #[test]
-    fn the_safe_control_of_the_same_signature_is_accepted_under_the_same_bypass_unreachable_through_the_binary_today()
+    fn the_safe_controls_of_the_same_signature_are_accepted_under_the_same_bypass_unreachable_through_the_binary_today()
      {
-        let safe_direct = marked_direct().replace(MARKED_U, SAFE_U);
-        let safe_one = marked_through_one().replace(MARKED_U, SAFE_U);
-        decisions_under_bypass(
-            "the_safe_control_of_the_same_signature_is_accepted_under_the_same_bypass_unreachable_through_the_binary_today",
-            &safe_direct,
-            |program, tests, compilability, testability| {
-                assert!(
-                    matches!(program, Compilability::Compilable(_)),
-                    "{program:?}"
-                );
-                assert!(matches!(tests, TestCompilability::Testable(_)), "{tests:?}");
-                assert!(
-                    matches!(compilability, Compilability::Compilable(_)),
-                    "{compilability:?}"
-                );
-                assert!(
-                    matches!(testability, TestCompilability::Testable(_)),
-                    "{testability:?}"
-                );
-            },
-        );
-        decisions_under_bypass(
-            "the_safe_control_of_the_same_signature_is_accepted_under_the_same_bypass_unreachable_through_the_binary_today",
-            &safe_one,
-            |program, _, compilability, _| {
-                assert!(
-                    matches!(program, Compilability::Compilable(_)),
-                    "{program:?}"
-                );
-                assert!(
-                    matches!(compilability, Compilability::Compilable(_)),
-                    "{compilability:?}"
-                );
-            },
-        );
+        for source in [
+            marked_direct().replace(MARKED_U, SAFE_U),
+            marked_through_one().replace(MARKED_U, SAFE_U),
+            expect_through_one().replace(MARKED_U, SAFE_U),
+            expect_through_two().replace(MARKED_U, SAFE_U),
+        ] {
+            decisions_under_bypass(
+                "the_safe_controls_of_the_same_signature_are_accepted_under_the_same_bypass_unreachable_through_the_binary_today",
+                &source,
+                |program, tests, compilability, testability| {
+                    assert!(
+                        matches!(program, Compilability::Compilable(_)),
+                        "{program:?}"
+                    );
+                    assert!(matches!(tests, TestCompilability::Testable(_)), "{tests:?}");
+                    assert!(
+                        matches!(compilability, Compilability::Compilable(_)),
+                        "{compilability:?}"
+                    );
+                    assert!(
+                        matches!(testability, TestCompilability::Testable(_)),
+                        "{testability:?}"
+                    );
+                },
+            );
+        }
     }
 }
