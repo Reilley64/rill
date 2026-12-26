@@ -917,6 +917,93 @@ fn mt48_a_move_in_a_dead_arm_that_is_not_the_last_does_not_refuse_a_use_after_th
     );
 }
 
+fn run_without_live_allocations(test: &str, source: &str) -> Output {
+    let installation = Installation::stage(&format!("{test}-run"));
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, source).unwrap();
+    let output = rill_test_support::run_staged(
+        Command::new(installation.root.join("bin/rill"))
+            .args(["run", "--check-allocations", entry.to_str().unwrap()])
+            .current_dir(installation.root.join("app")),
+    )
+    .expect("run the staged rill executable");
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        stderr(&output),
+        "live allocations: 0\n",
+        "{test}: the allocation report"
+    );
+    output
+}
+
+#[test]
+fn mt49_a_dead_arm_that_moves_in_a_loop_is_accepted_runs_and_leaves_no_live_allocation() {
+    let test =
+        "mt49_a_dead_arm_that_moves_in_a_loop_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; let mut i: i32 = 0; while (i < 2) { match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { take(s); } }; i = i + 1; } }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\nt\nf\nf\n", "{test}: program output");
+}
+
+#[test]
+fn mt50_a_dead_arm_that_gives_away_a_borrowed_value_is_accepted_runs_and_leaves_no_live_allocation()
+{
+    let test = "mt50_a_dead_arm_that_gives_away_a_borrowed_value_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let a = \"a\"; let r = &a; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { take(a); } }; log(r); }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nf\na\n", "{test}: program output");
+}
+
+#[test]
+fn mt51_the_dead_arm_reference_forms_are_accepted_uncalled_and_r0605_when_called() {
+    let test = "mt51_the_dead_arm_reference_forms_are_accepted_uncalled_and_r0605_when_called";
+    let return_form = "import std::log;\nfunction pick(a: &string, c: &string, b: bool, x: i32): &string { let l = \"L\"; return match (b) { true => a, false => c, _ if (x == 0) => &l }; }\nlog(\"m\");\n";
+    let store_form = "import std::log;\nfunction keep(first: &mut &bool, input: &bool, b: bool, x: i32): void { let flag = true; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { *first = &flag; } }; }\nlog(\"m\");\n";
+    for (name, source) in [("return", return_form), ("store", store_form)] {
+        let output = run_without_live_allocations(&format!("{test}-{name}"), source);
+        assert_eq!(
+            output.stdout, b"m\n",
+            "{test}: the uncalled {name} form runs"
+        );
+    }
+    let installation = Installation::stage(test);
+    let return_called = "import std::log;\nfunction pick(a: &string, c: &string, b: bool, x: i32): &string { let l = \"L\"; return match (b) { true => a, false => c, _ if (x == 0) => &l }; }\nlet p = \"p\"; let q = \"q\"; log(pick(&p, &q, true, 5)); log(pick(&p, &q, false, 5));\n";
+    let store_called = "import std::log;\nfunction keep(first: &mut &bool, input: &bool, b: bool, x: i32): void { let flag = true; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { *first = &flag; } }; }\nlet u = false; let v = true; let mut s = &u; keep(&mut s, &v, true, 5);\n";
+    assert_eq!(
+        check_shape(&installation, return_called),
+        "R0605:2:1",
+        "both dead-arm reference forms are accepted only while the function is not called; a call is R0605 and stays so"
+    );
+    assert_eq!(
+        check_shape(&installation, store_called),
+        "R0605:3:46",
+        "both dead-arm reference forms are accepted only while the function is not called; a call is R0605 and stays so"
+    );
+}
+
+#[test]
+fn mt52_the_twin_with_the_arm_made_reachable_is_refused_with_the_code_and_site_main_gives() {
+    let test =
+        "mt52_the_twin_with_the_arm_made_reachable_is_refused_with_the_code_and_site_main_gives";
+    let installation = Installation::stage(test);
+    let loop_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; let mut i: i32 = 0; while (i < 2) { match (b) { true => { log(\"t\"); }, _ if (x == 0) => { take(s); }, false => { log(\"f\"); } }; i = i + 1; } }\nf(true, 5); f(false, 0);\n";
+    let borrow_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let a = \"a\"; let r = &a; match (b) { true => { log(\"t\"); }, _ if (x == 0) => { take(a); }, false => { log(\"f\"); } }; log(r); }\nf(true, 5); f(false, 0);\n";
+    let return_twin = "import std::log;\nfunction pick(a: &string, c: &string, b: bool, x: i32): &string { let l = \"L\"; return match (b) { true => a, _ if (x == 0) => &l, false => c }; }\nlog(\"m\");\n";
+    let store_twin = "import std::log;\nfunction keep(first: &mut &bool, input: &bool, b: bool, x: i32): void { let flag = true; match (b) { true => { log(\"t\"); }, _ if (x == 0) => { *first = &flag; }, false => { log(\"f\"); } }; }\nlog(\"m\");\n";
+    let shapes = [
+        check_shape(&installation, loop_twin),
+        check_shape(&installation, borrow_twin),
+        check_shape(&installation, return_twin),
+        check_shape(&installation, store_twin),
+    ];
+    assert_eq!(
+        shapes,
+        ["R0200:3:145", "R0203:3:121", "R0202:2:80", "R0202:2:144"],
+        "{test}: a dead arm made reachable is refused with the code and site main gives"
+    );
+}
+
 #[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";

@@ -66,6 +66,11 @@ const GUARD_EXPECT_COMMANDS: [&str; 2] = ["check", "test"];
 #[cfg(not(feature = "llvm"))]
 const GUARD_EXPECT_COMMANDS: [&str; 1] = ["check"];
 
+#[cfg(feature = "llvm")]
+const R8_STRESS: &str = include_str!("fixtures/R8-cb_ee_k60_D12_n7.rill");
+const L5_STRESS: &str = include_str!("fixtures/L5-tmpopt_ee_k52_D14_n7.rill");
+const WORK_LIMIT_STRESS: &str = include_str!("fixtures/R8-cb_ee_k128_D12_n7.rill");
+
 const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
 const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
 const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
@@ -884,10 +889,7 @@ fn an_expression_nested_past_the_parser_limit_exits_three_as_a_loader_limit_with
 fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_code() {
     let installation = Installation::stage("analysis-limit");
     let work = AnalysisLimits::default().max_work;
-    let terms = vec!["1i32"; 4323].join(" + ");
-    let output = installation.check(&format!(
-        "function total(): i32 {{ return {terms}; }}\nlet sum = total();\n"
-    ));
+    let output = installation.check(WORK_LIMIT_STRESS);
     assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert_eq!(
@@ -897,6 +899,29 @@ fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_c
         )
     );
     assert_analysis_stopped(&installation, "typed");
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn a_nested_borrow_match_stress_program_runs_at_the_default_work_limit() {
+    let installation = Installation::stage("stress-r8-default-limit");
+    support::install_runtime_archive(&installation.root);
+    let output = installation.command("run", R8_STRESS);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    assert_eq!(
+        std::str::from_utf8(&output.stdout).expect("UTF-8 output"),
+        "ran\n"
+    );
+}
+
+#[test]
+fn a_nested_option_match_stress_program_checks_at_the_default_work_limit() {
+    let installation = Installation::stage("stress-l5-default-limit");
+    let output = installation.check(L5_STRESS);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), "");
 }
 
 #[test]
