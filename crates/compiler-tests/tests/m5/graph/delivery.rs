@@ -1229,7 +1229,64 @@ function twoSlotsCaller(): void {
             );
             assert_eq!(marked.completion(), Completion::Incomplete, "{marked:?}");
             let caller = root(&report, b"function twoSlotsCaller(");
-            assert_ne!(caller.completion(), Completion::Checked, "{caller:?}");
+            assert_eq!(caller.completion(), Completion::Incomplete, "{caller:?}");
+            assert_eq!(
+                caller.blocked_at().unwrap().span.bytes(),
+                b"&mut second",
+                "the caller is blocked at the retained parameter it passes: {caller:?}"
+            );
+        },
+    );
+}
+
+#[test]
+fn two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_and_every_caller_incomplete(
+) {
+    probe_with_typed(
+        "graph::delivery::two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_and_every_caller_incomplete",
+        r#"
+function markedTwoSlots(first: &mut &bool, second: &mut &bool, input: &bool): void {
+    let flag = true;
+    *first = &flag;
+    *second = &flag;
+    *first = input;
+    *second = input;
+}
+function twoSlotsCaller(): void {
+    let firstSeed = false;
+    let secondSeed = false;
+    let input = true;
+    let mut first = &firstSeed;
+    let mut second = &secondSeed;
+    markedTwoSlots(&mut first, &mut second, &input);
+}
+function twoSlotsCallerOfCaller(): void {
+    twoSlotsCaller();
+}
+"#,
+        |_, _, receipt, _| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let marked = root(&report, b"function markedTwoSlots(");
+            assert_eq!(
+                marked.ordinary_completion(),
+                Completion::Checked,
+                "{marked:?}"
+            );
+            assert_eq!(marked.completion(), Completion::Incomplete, "{marked:?}");
+            let caller = root(&report, b"function twoSlotsCaller(");
+            assert_eq!(caller.completion(), Completion::Incomplete, "{caller:?}");
+            let grandcaller = root(&report, b"function twoSlotsCallerOfCaller(");
+            assert_eq!(
+                grandcaller.completion(),
+                Completion::Incomplete,
+                "the mark reaches a caller's caller: {grandcaller:?}"
+            );
+            assert_eq!(
+                grandcaller.blocked_at().unwrap().span.bytes(),
+                b"&mut second",
+                "the propagated blocker is the root's: {grandcaller:?}"
+            );
         },
     );
 }
