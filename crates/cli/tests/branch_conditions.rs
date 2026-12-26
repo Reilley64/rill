@@ -897,3 +897,75 @@ function probe(r: R7, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool
         b"",
     );
 }
+
+#[test]
+fn f1_a_thousand_character_literal_match_beside_forty_references_passes_at_the_default_budget() {
+    let test =
+        "f1_a_thousand_character_literal_match_beside_forty_references_passes_at_the_default_budget";
+    assert_accepted(test, r#"function probe(s: &string, z: bool, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, b0: bool, b1: bool, b2: bool): i32 {
+let mut total: i32 = 0i32;
+let c0 = &z;
+let c1 = &z;
+let c2 = &z;
+let c3 = &z;
+let c4 = &z;
+let c5 = &z;
+let c6 = &z;
+let c7 = &z;
+let c8 = &z;
+let c9 = &z;
+let c10 = &z;
+let c11 = &z;
+let c12 = &z;
+let c13 = &z;
+let c14 = &z;
+let c15 = &z;
+let c16 = &z;
+let c17 = &z;
+let c18 = &z;
+let c19 = &z;
+let c20 = &z;
+let c21 = &z;
+let c22 = &z;
+let c23 = &z;
+let c24 = &z;
+let c25 = &z;
+let c26 = &z;
+let c27 = &z;
+let c28 = &z;
+let c29 = &z;
+let c30 = &z;
+let c31 = &z;
+let c32 = &z;
+let c33 = &z;
+let c34 = &z;
+let c35 = &z;
+let c36 = &z;
+let c37 = &z;
+let c38 = &z;
+let c39 = &z;
+match (s) { "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" => {
+if (q0) {
+if (q1) {
+if (q2) {
+if (q3) {
+if (q4) {
+if (q5) {
+if (q6) {
+if (q7) {
+if (b0) { total = total + 1i32; }
+if (b1) { total = total + 1i32; }
+if (b2) { total = total + 1i32; }
+}
+}
+}
+}
+}
+}
+}
+}
+}, _ => { total = 1i32; } };
+return total;
+}
+"#, b"");
+}
