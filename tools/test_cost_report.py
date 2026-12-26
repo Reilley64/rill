@@ -29,7 +29,7 @@ class CostReportTests(unittest.TestCase):
             self.assertEqual(cost_report.BUDGET[axis], int(found.group(1).replace("_", "")))
 
     def test_the_first_and_closest_lines_name_only_programs_outside_the_list(self):
-        head = [row("listed.rill", "run", "typed", "Checked", 1_600_000, 7, 3),
+        head = [row("listed.rill", "run", "typed", "Checked", 3_200_000, 7, 3),
                 row("plain.rill", "run", "typed", "Checked", 100_000, 7, 3)]
         text, _ = self.compare([], head, exceptions=[("listed.rill", "typed", "pinned")],
                                base_rev="b1", head_rev="h2")
@@ -351,7 +351,7 @@ class CostReportTests(unittest.TestCase):
             row("a.rill", "run", "graph", "Checked", 5, 7, 2),
         ]
         head = [
-            row("a.rill", "run", "typed", "Checked", 1_600_000, 7, 3),
+            row("a.rill", "run", "typed", "Checked", 3_200_000, 7, 3),
             row("a.rill", "run", "graph", "Checked", 5, 150_001, 2),
         ]
         text, violations = self.compare(
@@ -457,7 +457,7 @@ class CostReportTests(unittest.TestCase):
 
     def test_the_table_and_the_lists_are_separated_by_blank_lines(self):
         base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3), row("b.rill", "run", "typed", "Checked", 10, 7, 3)]
-        head = [row("a.rill", "run", "typed", "Checked", 12, 7, 3), row("b.rill", "run", "typed", "Checked", 1_600_000, 7, 3)]
+        head = [row("a.rill", "run", "typed", "Checked", 12, 7, 3), row("b.rill", "run", "typed", "Checked", 3_200_000, 7, 3)]
         text, _ = self.compare(
             base, head,
             exceptions=[("b.rill", "typed", "r")], removed=["c.rill"],

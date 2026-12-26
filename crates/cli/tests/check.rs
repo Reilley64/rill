@@ -69,7 +69,7 @@ const GUARD_EXPECT_COMMANDS: [&str; 1] = ["check"];
 #[cfg(feature = "llvm")]
 const R8_STRESS: &str = include_str!("fixtures/R8-cb_ee_k60_D12_n7.rill");
 const L5_STRESS: &str = include_str!("fixtures/L5-tmpopt_ee_k52_D14_n7.rill");
-const WORK_LIMIT_STRESS: &str = include_str!("fixtures/R8-cb_ee_k120_D12_n7.rill");
+const WORK_LIMIT_STRESS: &str = include_str!("fixtures/R8-cb_ee_k128_D12_n7.rill");
 
 const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
 const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
