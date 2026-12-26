@@ -205,22 +205,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .iter()
             .position(|arm| is_wildcard(arm) && arm.guard.is_none())
         {
-            Some(at) => Some(at),
-            None if info.boolean => {
+            Some(at) => at,
+            None if !info.boolean => return Err(pending()),
+            None => {
                 if !matched.arms.iter().any(is_wildcard) {
                     return self.bool_complete_match(node, matched, info, into, next, depth);
                 }
-                match (coverage(true), coverage(false)) {
-                    (Some(yes), Some(no)) => Some(yes.max(no)),
-                    _ => None,
-                }
+                coverage(true)
+                    .ok_or_else(pending)?
+                    .max(coverage(false).ok_or_else(pending)?)
             }
-            None => None,
         };
-        if fall_through.is_none() {
-            return Err(pending());
-        }
-        let fall_through = fall_through.ok_or_else(pending)?;
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
         let boolean_ty = if info.boolean {
             None
