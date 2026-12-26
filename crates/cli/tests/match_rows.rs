@@ -547,6 +547,22 @@ fn mt22_a_use_after_move_in_an_arm_after_a_guarded_wildcard_is_r0200() {
         "{}",
         stderr(&output)
     );
+    let bool_true_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(s); }, false => { log(\"f\"); } }; log(t); }\nf(true, 5);\n";
+    let output = installation.check(bool_true_arm);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).starts_with("error[R0200]"),
+        "{}",
+        stderr(&output)
+    );
+    let bool_false_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(s); } }; log(t); }\nf(true, 5);\n";
+    let output = installation.check(bool_false_arm);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).starts_with("error[R0200]"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
