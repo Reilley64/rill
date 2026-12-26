@@ -412,6 +412,27 @@ impl<'g> Residence<'g> {
         Ok(true)
     }
 
+    pub(super) fn key(&self, budget: &mut Budget) -> Work<u64> {
+        let mut h = Fnv64::new();
+        budget.step(1 + self.option_lists.len())?;
+        h.u64(self.boolean_copies as u64);
+        h.u64(self.locations.len() as u64);
+        h.u64(self.option_lists.len() as u64);
+        for (root, value) in &self.locations {
+            budget.step(value.size())?;
+            hash_root(root, &mut h);
+            hash_components(&value.component, &mut h);
+            hash_content(&value.content, &mut h);
+        }
+        for (id, source) in &self.option_lists {
+            budget.step(1)?;
+            h.u64(id.start as u64);
+            h.u8(decl_kind_tag(id.kind));
+            hash_option_list_source(source, &mut h);
+        }
+        Ok(h.finish())
+    }
+
     pub(super) fn same_as(&self, other: &Self, budget: &mut Budget) -> Work<bool> {
         budget.step(1)?;
         if self.locations.len() != other.locations.len()
@@ -929,6 +950,215 @@ impl<'g> Residence<'g> {
             }
         }
         Ok(())
+    }
+}
+
+struct Fnv64(u64);
+
+impl Fnv64 {
+    const OFFSET: u64 = 0xcbf29ce484222325;
+    const PRIME: u64 = 0x100000001b3;
+
+    fn new() -> Self {
+        Self(Self::OFFSET)
+    }
+
+    fn u8(&mut self, b: u8) {
+        self.0 ^= b as u64;
+        self.0 = self.0.wrapping_mul(Self::PRIME);
+    }
+
+    fn u64(&mut self, n: u64) {
+        for b in n.to_le_bytes() {
+            self.u8(b);
+        }
+    }
+
+    fn finish(self) -> u64 {
+        self.0
+    }
+}
+
+fn hash_root(root: &Root<'_>, h: &mut Fnv64) {
+    match root {
+        Root::Temporary(node) => {
+            h.u8(0);
+            h.u64(*node as u64);
+        }
+        Root::Local(id) => {
+            h.u8(1);
+            h.u64(id.start as u64);
+        }
+    }
+}
+
+fn hash_components(components: &[ResultComponent<'_>], h: &mut Fnv64) {
+    h.u64(components.len() as u64);
+    for component in components {
+        match component {
+            ResultComponent::TupleElement(i) => {
+                h.u8(0);
+                h.u64(*i as u64);
+            }
+            ResultComponent::ListElement(i) => {
+                h.u8(1);
+                h.u64(*i as u64);
+            }
+            ResultComponent::Field(id) => {
+                h.u8(2);
+                h.u64(id.start as u64);
+            }
+            ResultComponent::Capture(id) => {
+                h.u8(3);
+                h.u64(id.start as u64);
+            }
+            ResultComponent::VariantPayload { variant, index } => {
+                h.u8(4);
+                h.u64(variant.start as u64);
+                h.u64(*index as u64);
+            }
+        }
+    }
+}
+
+fn hash_content(content: &Content<'_>, h: &mut Fnv64) {
+    match content {
+        Content::Result(value) => {
+            h.u8(0);
+            h.u64(value.origin as u64);
+            hash_components(&value.component, h);
+        }
+        Content::Test(tag, positive) => {
+            h.u8(1);
+            h.u8(*positive as u8);
+            hash_constructor(tag.as_ref(), h);
+        }
+        Content::OptionItem { some, none } => {
+            h.u8(2);
+            h.u64(some.start as u64);
+            h.u64(none.start as u64);
+        }
+        Content::BooleanCopy(_) => {
+            h.u8(3);
+        }
+        Content::Alias(address) | Content::PossibleAlias(address) => {
+            h.u8(if matches!(content, Content::Alias(_)) {
+                4
+            } else {
+                5
+            });
+            hash_root(&address.0, h);
+            hash_components(&address.1, h);
+        }
+        Content::CallerBoolOrigin(id) => {
+            h.u8(6);
+            h.u64(id.start as u64);
+        }
+        Content::Callable(node) => {
+            h.u8(7);
+            h.u64(*node as u64);
+        }
+        Content::ConsumedPair => {
+            h.u8(8);
+        }
+        Content::Unclassified(node) => {
+            h.u8(9);
+            h.u64(*node as u64);
+        }
+        Content::Open(node) => {
+            h.u8(10);
+            h.u64(*node as u64);
+        }
+        Content::NoValue => {
+            h.u8(11);
+        }
+    }
+}
+
+fn hash_constructor(constructor: &Constructor<'_>, h: &mut Fnv64) {
+    match constructor {
+        Constructor::Tuple(n) => {
+            h.u8(0);
+            h.u64(*n as u64);
+        }
+        Constructor::Record(id) => {
+            h.u8(1);
+            h.u64(id.start as u64);
+        }
+        Constructor::Variant(id) => {
+            h.u8(2);
+            h.u64(id.start as u64);
+        }
+        Constructor::Boolean(b) => {
+            h.u8(3);
+            h.u8(*b as u8);
+        }
+        Constructor::Integer {
+            negative,
+            magnitude,
+        } => {
+            h.u8(4);
+            h.u8(*negative as u8);
+            for b in magnitude.to_le_bytes() {
+                h.u8(b);
+            }
+        }
+        Constructor::Character(n) => {
+            h.u8(5);
+            h.u64(*n as u64);
+        }
+        Constructor::Float32(n) => {
+            h.u8(6);
+            h.u64(*n as u64);
+        }
+        Constructor::Float64(n) => {
+            h.u8(7);
+            h.u64(*n);
+        }
+        Constructor::Text(text) => {
+            h.u8(8);
+            h.u64(text.len() as u64);
+            for &c in text {
+                h.u64(c as u64);
+            }
+        }
+        Constructor::Hole => {
+            h.u8(9);
+        }
+        Constructor::Other => {
+            h.u8(10);
+        }
+    }
+}
+
+fn hash_option_list_source(source: &OptionListSource, h: &mut Fnv64) {
+    match source {
+        OptionListSource::Fresh => {
+            h.u8(0);
+        }
+        OptionListSource::GuardInspection { guard, borrow } => {
+            h.u8(1);
+            h.u64(*guard as u64);
+            h.u64(*borrow as u64);
+        }
+    }
+}
+
+fn decl_kind_tag(kind: crate::loader::DeclarationKind) -> u8 {
+    use crate::loader::DeclarationKind;
+    match kind {
+        DeclarationKind::Record => 0,
+        DeclarationKind::Enum => 1,
+        DeclarationKind::Family => 2,
+        DeclarationKind::Function => 3,
+        DeclarationKind::Implementation => 4,
+        DeclarationKind::Variant => 5,
+        DeclarationKind::Field => 6,
+        DeclarationKind::Parameter => 7,
+        DeclarationKind::TypeParameter => 8,
+        DeclarationKind::Binding => 9,
+        DeclarationKind::Expectation => 10,
+        DeclarationKind::Startup => 11,
     }
 }
 

@@ -646,51 +646,20 @@ fn distinct_charges_a_comparison_by_the_size_it_compares_and_stops_at_the_first_
         }
         state
     }
-    fn run(states: Vec<Residence>) -> (usize, usize) {
+    fn run(states: Vec<Residence>) -> usize {
         let mut budget = unmetered();
-        let kept = control::distinct(states, &mut budget).unwrap();
-        (kept.len(), budget.statistics.work)
-    }
-    fn normalized(states: &[Residence]) -> usize {
-        let mut budget = unmetered();
-        for mut state in states.iter().cloned() {
-            state.normalize(&mut budget).unwrap();
-        }
-        budget.statistics.work
-    }
-    fn compared(states: &Vec<Residence>) -> usize {
-        let (kept, work) = run(states.clone());
-        work - normalized(states) - kept
+        control::distinct(states, &mut budget).unwrap().len()
     }
 
     let small = vec![state(1, 2, None), state(1, 2, None)];
     let wide = vec![state(8, 2, None), state(8, 2, None)];
-    assert_eq!(run(small.clone()).0, 1, "equal states collapse to one");
-    assert_eq!(run(wide.clone()).0, 1);
-    assert!(
-        compared(&wide) > compared(&small),
-        "comparing equal states charges more the longer each location is"
-    );
-
-    let one_location = vec![state(2, 1, None), state(2, 1, None)];
-    let four_locations = vec![state(2, 4, None), state(2, 4, None)];
-    assert!(
-        compared(&four_locations) > compared(&one_location),
-        "comparing equal states charges more the more locations each has"
-    );
+    assert_eq!(run(small), 1, "equal states collapse to one");
+    assert_eq!(run(wide), 1);
 
     let differing_first = vec![state(2, 4, None), state(2, 4, Some(0))];
     let differing_last = vec![state(2, 4, None), state(2, 4, Some(3))];
-    assert_eq!(
-        run(differing_first.clone()).0,
-        2,
-        "unequal states are both kept"
-    );
-    assert_eq!(run(differing_last.clone()).0, 2);
-    assert!(
-        compared(&differing_first) < compared(&differing_last),
-        "a comparison stops at the first differing location"
-    );
+    assert_eq!(run(differing_first), 2, "unequal states are both kept");
+    assert_eq!(run(differing_last), 2);
 
     let mut budget = unmetered();
     let mut left = Residence::default();
@@ -701,7 +670,7 @@ fn distinct_charges_a_comparison_by_the_size_it_compares_and_stops_at_the_first_
         .new_boolean_copy(Root::Temporary(0), &[], &mut budget)
         .unwrap();
     assert_eq!(
-        run(vec![left, right]).0,
+        run(vec![left, right]),
         2,
         "boolean copies compare by identity"
     );
@@ -734,8 +703,140 @@ fn distinct_charges_a_comparison_by_the_size_it_compares_and_stops_at_the_first_
         )
         .unwrap();
     assert_eq!(
-        run(vec![fresh, inspected]).0,
+        run(vec![fresh, inspected]),
         2,
         "an option list whose source changed is not the state it was"
     );
+}
+
+#[test]
+fn equals_charges_by_size_and_stops_at_the_first_difference() {
+    fn state(depth: usize, locations: usize, differ_at: Option<usize>) -> Residence<'static> {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        for index in 0..locations {
+            let content = if differ_at == Some(index) {
+                Content::Unclassified(7)
+            } else {
+                Content::NoValue
+            };
+            state
+                .store(
+                    Root::Temporary(index),
+                    &vec![ResultComponent::TupleElement(0); depth],
+                    content,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+    }
+    fn compare(a: &Residence, b: &Residence) -> usize {
+        let mut budget = unmetered();
+        a.equals(b, &mut budget).unwrap();
+        budget.statistics.work
+    }
+
+    let small = state(1, 2, None);
+    let wide = state(8, 2, None);
+    assert!(
+        compare(&wide, &wide) > compare(&small, &small),
+        "comparing equal states charges more the longer each location is"
+    );
+
+    let one_location = state(2, 1, None);
+    let four_locations = state(2, 4, None);
+    assert!(
+        compare(&four_locations, &four_locations) > compare(&one_location, &one_location),
+        "comparing equal states charges more the more locations each has"
+    );
+
+    let base = state(2, 4, None);
+    let differing_first = state(2, 4, Some(0));
+    let differing_last = state(2, 4, Some(3));
+    assert!(
+        compare(&base, &differing_first) < compare(&base, &differing_last),
+        "a comparison stops at the first differing location"
+    );
+}
+
+#[test]
+fn distinct_keeps_equal_states_in_different_insertion_order_once() {
+    fn build(locations: usize) -> Residence<'static> {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        for i in 0..locations {
+            state
+                .store(
+                    Root::Temporary(i),
+                    &[ResultComponent::TupleElement(0)],
+                    Content::NoValue,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+    }
+    let a = build(3);
+    let b = build(3);
+    assert_eq!(
+        control::distinct(vec![a.clone(), b.clone()], &mut unmetered())
+            .unwrap()
+            .len(),
+        1,
+        "equal states in order are kept once"
+    );
+    assert_eq!(
+        control::distinct(vec![b, a], &mut unmetered())
+            .unwrap()
+            .len(),
+        1,
+        "equal states in reverse order are kept once"
+    );
+}
+
+#[test]
+fn distinct_keeps_states_differing_in_one_fact() {
+    let mut budget = unmetered();
+    let mut a = Residence::default();
+    a.store(Root::Temporary(0), &[], Content::NoValue, &mut budget)
+        .unwrap();
+    let mut b = Residence::default();
+    b.store(
+        Root::Temporary(0),
+        &[],
+        Content::Unclassified(42),
+        &mut budget,
+    )
+    .unwrap();
+    assert_eq!(
+        control::distinct(vec![a, b], &mut unmetered())
+            .unwrap()
+            .len(),
+        2,
+        "states differing in one fact are both kept"
+    );
+}
+
+#[test]
+fn distinct_with_colliding_keys_keeps_the_same_states() {
+    fn build(n: usize) -> Vec<Residence<'static>> {
+        let mut budget = unmetered();
+        (0..n)
+            .map(|i| {
+                let mut state = Residence::default();
+                state
+                    .store(Root::Temporary(i), &[], Content::NoValue, &mut budget)
+                    .unwrap();
+                state
+            })
+            .collect()
+    }
+    let states = build(4);
+    let normal = control::distinct(states.clone(), &mut unmetered()).unwrap();
+    let colliding = control::distinct_with_key(states, &mut unmetered(), &|_, _| Ok(0u64)).unwrap();
+    assert_eq!(normal.len(), colliding.len());
+    for (a, b) in normal.iter().zip(&colliding) {
+        assert_eq!(a, b);
+    }
 }

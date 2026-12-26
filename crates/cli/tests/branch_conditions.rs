@@ -620,3 +620,51 @@ fn twenty_independent_ifs_on_comparisons_pass_check_build_and_run() {
     );
     assert_accepted(test, &source, b"A\n");
 }
+
+#[test]
+fn nine_ifs_on_named_bools_in_sequence_pass_check_build_and_run() {
+    let test = "nine_ifs_on_named_bools_in_sequence_pass_check_build_and_run";
+    let mut params = Vec::new();
+    let mut ifs = String::new();
+    for i in 0..9 {
+        params.push(format!("a{i}: bool"));
+        ifs.push_str(&format!("if (a{i}) {{ total = total + 1i32; }}\n"));
+    }
+    let source = format!(
+        "{IMPORT}function probe({}): i32 {{\n    let mut total: i32 = 0i32;\n{ifs}    return total;\n}}\nlet r = probe(true, true, true, true, true, true, true, true, true);\nif (r == 9i32) {{ log(\"pass\"); }}\n",
+        params.join(", ")
+    );
+    assert_accepted(test, &source, b"pass\n");
+}
+
+#[test]
+fn nine_nested_ifs_on_named_bools_inside_an_if_pass_check_build_and_run() {
+    let test = "nine_nested_ifs_on_named_bools_inside_an_if_pass_check_build_and_run";
+    let mut params = Vec::new();
+    let mut ifs = String::new();
+    for i in 0..9 {
+        params.push(format!("a{i}: bool"));
+        ifs.push_str(&format!("if (a{i}) {{ total = total + 1i32; }}\n"));
+    }
+    let source = format!(
+        "{IMPORT}function probe(q: bool, {}): i32 {{\n    let mut total: i32 = 0i32;\n    if (q) {{\n{ifs}    }}\n    return total;\n}}\nlet r = probe(true, true, true, true, true, true, true, true, true, true);\nif (r == 9i32) {{ log(\"pass\"); }}\n",
+        params.join(", ")
+    );
+    assert_accepted(test, &source, b"pass\n");
+}
+
+#[test]
+fn nine_nested_ifs_on_named_bools_inside_a_match_arm_pass_check_build_and_run() {
+    let test = "nine_nested_ifs_on_named_bools_inside_a_match_arm_pass_check_build_and_run";
+    let mut params = Vec::new();
+    let mut ifs = String::new();
+    for i in 0..9 {
+        params.push(format!("a{i}: bool"));
+        ifs.push_str(&format!("if (a{i}) {{ total = total + 1i32; }}\n"));
+    }
+    let source = format!(
+        "{IMPORT}function probe(x: i32, {}): i32 {{\n    let mut total: i32 = 0i32;\n    match (x) {{\n        0 => {{\n{ifs}        }}\n        _ => {{ total = 9i32; }}\n    }};\n    return total;\n}}\nlet r = probe(0, true, true, true, true, true, true, true, true, true);\nif (r == 9i32) {{ log(\"pass\"); }}\n",
+        params.join(", ")
+    );
+    assert_accepted(test, &source, b"pass\n");
+}
