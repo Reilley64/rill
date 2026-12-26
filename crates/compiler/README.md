@@ -143,7 +143,7 @@ Failure exposes explicitly partial facts and incomplete secondary diagnostics, n
 
 Nominal terms never expand their fields. Recording `Growing<Box<T>>` therefore does not run a recursive evidence or layout search. Unused duplicate members, void/never position legality, finite layout and implementation compatibility remain unchecked. Supplied copy/dispose annotations receive no library-compatibility or trusted-operation certification. This slice fabricates no standard-library definitions.
 
-Default limits permit 1,000,000 work units, 100,000 retained/index entries and 64 annotation traversal levels. Traversal has an absolute ceiling of 64. Entries include analysis indexes, type terms, written uses, members, substitutions, provenance references and findings. Checked counters charge before growth. Work charges scans, traversal and indexed lookups. Limits do not promise wall-clock bounds, precise heap-byte quotas or host OOM recovery.
+Default limits permit 2,000,000 work units, 200,000 retained/index entries and 64 annotation traversal levels. Traversal has an absolute ceiling of 64. Entries include analysis indexes, type terms, written uses, members, substitutions, provenance references and findings. Checked counters charge before growth. Work charges scans, traversal and indexed lookups. Limits do not promise wall-clock bounds, precise heap-byte quotas or host OOM recovery.
 
 The public-seam tests are in `../compiler-tests/tests/m4_1.rs`. Run them with `mise exec -- cargo test --locked -p compiler -p compiler-tests --no-default-features --test m4_1`. No Rill code, LLVM, ownership mechanism or editor behavior executes in this suite. M4.1 leaves all product commands and unavailable gates unchanged.
 

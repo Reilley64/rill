@@ -29,7 +29,7 @@ class CostReportTests(unittest.TestCase):
             self.assertEqual(cost_report.BUDGET[axis], int(found.group(1).replace("_", "")))
 
     def test_the_first_and_closest_lines_name_only_programs_outside_the_list(self):
-        head = [row("listed.rill", "run", "typed", "Checked", 900_000, 7, 3),
+        head = [row("listed.rill", "run", "typed", "Checked", 1_600_000, 7, 3),
                 row("plain.rill", "run", "typed", "Checked", 100_000, 7, 3)]
         text, _ = self.compare([], head, exceptions=[("listed.rill", "typed", "pinned")],
                                base_rev="b1", head_rev="h2")
@@ -41,7 +41,7 @@ class CostReportTests(unittest.TestCase):
         self.assertNotIn("listed.rill", closest)
 
     def test_a_row_over_the_limit_in_test_mode_alone_fails(self):
-        head = [row("a.rill", "test", "typed", "Checked", 800_000, 7, 3)]
+        head = [row("a.rill", "test", "typed", "Checked", 1_600_000, 7, 3)]
         _, violations = self.compare([], head, base_rev="b1", head_rev="h2")
         self.assertEqual(len(violations), 1, violations)
 
@@ -85,10 +85,10 @@ class CostReportTests(unittest.TestCase):
 
     def test_a_new_analysis_row_over_the_margin_still_fails(self):
         base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
-        head = base + [row("a.rill", "run", "compilable", "Compilable", 800_000, 7, 0)]
+        head = base + [row("a.rill", "run", "compilable", "Compilable", 1_600_000, 7, 0)]
         _, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
         self.assertEqual(len(violations), 1, violations)
-        self.assertIn("a.rill run compilable: work 800000 exceeds 750,000", violations[0])
+        self.assertIn("a.rill run compilable: work 1600000 exceeds 1,500,000", violations[0])
 
     def test_a_new_analysis_row_at_resource_limit_still_fails(self):
         base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
@@ -142,7 +142,7 @@ class CostReportTests(unittest.TestCase):
         self.assertIn("a.rill: no answer at the head", violations[0])
 
     def test_a_listed_row_exactly_at_the_limit_is_back_within(self):
-        head = [row("a.rill", "run", "typed", "Checked", 750_000, 75_000, 48)]
+        head = [row("a.rill", "run", "typed", "Checked", 1_500_000, 150_000, 48)]
         text, violations = self.compare([], head, exceptions=[("a.rill", "typed", "pinned")],
                                         base_rev="b1", head_rev="h2")
         self.assertEqual(violations, [])
@@ -173,8 +173,8 @@ class CostReportTests(unittest.TestCase):
         ]
         text, violations = self.compare(rows, rows, base_rev="b1", head_rev="h2")
         self.assertEqual(violations, [])
-        self.assertIn("750,000 work", text)
-        self.assertIn("75,000 entries", text)
+        self.assertIn("1,500,000 work", text)
+        self.assertIn("150,000 entries", text)
         self.assertIn("depth 48", text)
         self.assertIn("no change in 2 programs (base b1, head h2)", text)
         self.assertIn(
@@ -215,7 +215,7 @@ class CostReportTests(unittest.TestCase):
         self.assertIn("1 of 1 programs changed (base b1, head h2)", text)
 
     def test_a_program_over_the_margin_on_an_axis_fails_and_is_named(self):
-        over = (("work", 750_001, 7, 3), ("entries", 10, 75_001, 3), ("depth", 10, 7, 49))
+        over = (("work", 1_500_001, 7, 3), ("entries", 10, 150_001, 3), ("depth", 10, 7, 49))
         for axis, work, entries, depth in over:
             with self.subTest(axis=axis):
                 base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
@@ -227,7 +227,7 @@ class CostReportTests(unittest.TestCase):
 
     def test_a_program_exactly_at_the_margin_passes(self):
         base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3)]
-        head = [row("a.rill", "run", "typed", "Checked", 750_000, 75_000, 48)]
+        head = [row("a.rill", "run", "typed", "Checked", 1_500_000, 150_000, 48)]
         text, violations = self.compare(base, head, base_rev="b1", head_rev="h2")
         self.assertEqual(violations, [])
 
@@ -351,8 +351,8 @@ class CostReportTests(unittest.TestCase):
             row("a.rill", "run", "graph", "Checked", 5, 7, 2),
         ]
         head = [
-            row("a.rill", "run", "typed", "Checked", 800_000, 7, 3),
-            row("a.rill", "run", "graph", "Checked", 5, 75_001, 2),
+            row("a.rill", "run", "typed", "Checked", 1_600_000, 7, 3),
+            row("a.rill", "run", "graph", "Checked", 5, 150_001, 2),
         ]
         text, violations = self.compare(
             base, head, exceptions=[("a.rill", "typed", "listed")], base_rev="b1", head_rev="h2"
@@ -409,7 +409,7 @@ class CostReportTests(unittest.TestCase):
     def test_the_report_names_the_row_closest_to_the_limit(self):
         rows = [
             row("a.rill", "run", "typed", "Checked", 600_000, 7, 3),
-            row("b.rill", "run", "typed", "Checked", 10, 70_000, 3),
+            row("b.rill", "run", "typed", "Checked", 10, 140_000, 3),
         ]
         text, violations = self.compare(rows, rows, base_rev="b1", head_rev="h2")
         self.assertEqual(violations, [])
@@ -457,7 +457,7 @@ class CostReportTests(unittest.TestCase):
 
     def test_the_table_and_the_lists_are_separated_by_blank_lines(self):
         base = [row("a.rill", "run", "typed", "Checked", 10, 7, 3), row("b.rill", "run", "typed", "Checked", 10, 7, 3)]
-        head = [row("a.rill", "run", "typed", "Checked", 12, 7, 3), row("b.rill", "run", "typed", "Checked", 800_000, 7, 3)]
+        head = [row("a.rill", "run", "typed", "Checked", 12, 7, 3), row("b.rill", "run", "typed", "Checked", 1_600_000, 7, 3)]
         text, _ = self.compare(
             base, head,
             exceptions=[("b.rill", "typed", "r")], removed=["c.rill"],
@@ -682,7 +682,7 @@ class CostReportMainTests(unittest.TestCase):
     def test_a_failing_report_is_still_written_before_the_step_fails(self):
         self.base_rev = self.make_repo(measurement_in_base=False)
         (self.root / "target" / "cost" / "cost.tsv").write_text(
-            self.HEAD_TABLE.replace("12\t7\t3", "800000\t7\t3")
+            self.HEAD_TABLE.replace("12\t7\t3", "1600000\t7\t3")
         )
         self.assertEqual(self.report(), 1)
         report = (self.root / "target" / "cost" / "report.md").read_text()
