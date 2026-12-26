@@ -5,7 +5,7 @@ runs:
   steps:
     - name: "Test and scan: Check the LLVM-free scaffold"
       shell: bash
-      run: mise run check
+      run: mise run test
 
     - name: "Build: Build the CLI scaffold"
       shell: bash
