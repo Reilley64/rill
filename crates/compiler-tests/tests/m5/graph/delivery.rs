@@ -1263,6 +1263,9 @@ function twoSlotsCaller(): void {
 function twoSlotsCallerOfCaller(): void {
     twoSlotsCaller();
 }
+function twoSlotsCallerOfCallerOfCaller(): void {
+    twoSlotsCallerOfCaller();
+}
 "#,
         |_, _, receipt, _| {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
@@ -1286,6 +1289,76 @@ function twoSlotsCallerOfCaller(): void {
                 grandcaller.blocked_at().unwrap().span.bytes(),
                 b"&mut second",
                 "the propagated blocker is the root's: {grandcaller:?}"
+            );
+            let outermost = root(&report, b"function twoSlotsCallerOfCallerOfCaller(");
+            assert_eq!(
+                outermost.ordinary_completion(),
+                Completion::Incomplete,
+                "{outermost:?}"
+            );
+            assert_eq!(
+                outermost.completion(),
+                Completion::Incomplete,
+                "{outermost:?}"
+            );
+            assert_eq!(
+                outermost.blocked_at().unwrap().span.bytes(),
+                b"&mut second",
+                "the propagated blocker is the root's: {outermost:?}"
+            );
+        },
+    );
+}
+
+#[test]
+fn an_unproved_delivery_through_a_call_marks_a_retained_root_and_every_caller_incomplete() {
+    probe_with_typed(
+        "graph::delivery::an_unproved_delivery_through_a_call_marks_a_retained_root_and_every_caller_incomplete",
+        r#"
+function disposeOwned(text: string): void { dispose(text); }
+function markedDeliveryCall(slot: &mut &bool, input: &bool): void {
+    let flag = true;
+    *slot = &flag;
+    disposeOwned("owned");
+    *slot = input;
+}
+function deliveryCaller(): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    markedDeliveryCall(&mut slot, &input);
+}
+function deliveryCallerOfCaller(): void {
+    deliveryCaller();
+}
+"#,
+        |_, _, receipt, _| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let marked = root(&report, b"function markedDeliveryCall(");
+            assert_eq!(
+                marked.ordinary_completion(),
+                Completion::Checked,
+                "{marked:?}"
+            );
+            assert_eq!(marked.completion(), Completion::Incomplete, "{marked:?}");
+            let caller = root(&report, b"function deliveryCaller(");
+            assert_eq!(
+                caller.ordinary_completion(),
+                Completion::Checked,
+                "{caller:?}"
+            );
+            assert_eq!(caller.completion(), Completion::Incomplete, "{caller:?}");
+            let outer = root(&report, b"function deliveryCallerOfCaller(");
+            assert_eq!(
+                outer.ordinary_completion(),
+                Completion::Checked,
+                "{outer:?}"
+            );
+            assert_eq!(
+                outer.completion(),
+                Completion::Incomplete,
+                "the mark reaches a caller's caller: {outer:?}"
             );
         },
     );
