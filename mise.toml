@@ -37,12 +37,12 @@ run = ["cargo fmt --all -- --check", "cargo clippy --locked --no-default-feature
 [tasks.test]
 description = "Run implemented LLVM-free Rust component tests, not complete Rill product acceptance"
 depends = ["doctor"]
-run = "cargo test --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support"
+run = "cargo test --no-fail-fast --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support"
 
 [tasks."test:compiler"]
 description = "Run compiler unit, integration and documentation tests without LLVM"
 depends = ["doctor"]
-run = "cargo test --locked -p compiler -p compiler-tests --no-default-features"
+run = "cargo test --no-fail-fast --locked -p compiler -p compiler-tests --no-default-features"
 
 [tasks."test:m5"]
 description = "Run the M5 ownership test binary without LLVM, two test threads; pass a test filter after -- (mise run test:m5 -- <filter>)"
@@ -139,13 +139,13 @@ run = ["rm -rf target/prototypes/prefix", "python tools/stage_typed_installation
 description = "Run the prototype acceptance tests through the rill staged by build:prototypes; needs LLVM_SYS_231_PREFIX"
 depends = ["doctor"]
 env = { LLVM_SYS_231_STRICT_VERSIONING = "1", RILL_PROTOTYPES_PREFIX = "{{ config_root }}/target/prototypes/prefix", TMPDIR = "{{ config_root }}/target/tmp/prototypes" }
-run = ["mkdir -p target/tmp/prototypes", "cargo test --locked -p cli --test prototypes"]
+run = ["mkdir -p target/tmp/prototypes", "cargo test --no-fail-fast --locked -p cli --test prototypes"]
 
 [tasks."test:cli-unit"]
 description = "Run the cli crate's unit tests (the binary's, not the tests/ files) with the llvm feature, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
 depends = ["doctor"]
 env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/cli-unit" }
-run = ["mkdir -p target/tmp/cli-unit", "cargo test --locked -p cli --bins"]
+run = ["mkdir -p target/tmp/cli-unit", "cargo test --no-fail-fast --locked -p cli --bins"]
 
 [tasks."test:cli-integration"]
 description = "Run every integration test target of the cli crate but prototypes (that is test:prototypes) with the llvm feature, with a TMPDIR under target/; a new tests/*.rs file is picked up from cargo metadata, and the task fails if that selection fails or is empty; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
@@ -160,7 +160,7 @@ run = [
 description = "Run the codegen-llvm tests, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
 depends = ["doctor"]
 env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/codegen-llvm" }
-run = ["mkdir -p target/tmp/codegen-llvm", "cargo test --locked -p codegen-llvm"]
+run = ["mkdir -p target/tmp/codegen-llvm", "cargo test --no-fail-fast --locked -p codegen-llvm"]
 
 [tasks."test:language"]
 description = "Unavailable: executable Rill language conformance suite"
