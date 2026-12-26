@@ -257,3 +257,42 @@ pub(crate) fn install_runtime_archive(root: &Path) {
     )
     .unwrap();
 }
+
+pub(crate) fn command_rill(test: &str, command: &str, source: &str) -> Output {
+    let installation = Installation::stage(&format!("{test}-{command}"));
+    install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, source).unwrap();
+    let entry = entry.to_str().unwrap();
+    let args: Vec<&str> = if command == "build" {
+        vec!["build", entry, "-o", "out"]
+    } else {
+        vec![command, entry]
+    };
+    rill_test_support::run_staged(
+        Command::new(installation.root.join("bin/rill"))
+            .args(args)
+            .current_dir(installation.root.join("app")),
+    )
+    .expect("run the staged rill executable")
+}
+
+pub(crate) fn assert_accepted(test: &str, source: &str, stdout: &[u8]) {
+    for command in ["check", "build"] {
+        let output = command_rill(test, command, source);
+        assert!(
+            output.status.success(),
+            "{test}: {command} refused: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let output = command_rill(test, "run", source);
+    assert!(
+        output.status.success(),
+        "{test}: run exited nonzero: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, stdout, "{test}: startup output");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.is_empty(), "{test}: startup stderr: {stderr}");
+}

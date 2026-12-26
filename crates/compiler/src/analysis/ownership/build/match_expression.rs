@@ -189,17 +189,35 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
-        let wildcard_at = matched
+        let is_wildcard = |arm: &Arm<'g>| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard);
+        let coverage = |literal: bool| {
+            matched.arms.iter().position(|arm| {
+                arm.guard.is_none()
+                    && matches!(
+                        arm.pattern.pattern.as_ref(),
+                        Pattern::Constructor(Constructor::Boolean(found), _, Some(_))
+                            if *found == literal
+                    )
+            })
+        };
+        let mut live = usize::MAX;
+        let fall_through = match matched
             .arms
             .iter()
-            .position(|arm| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard));
-        if info.boolean && wildcard_at.is_none() {
-            return self.bool_complete_match(node, matched, info, into, next, depth);
-        }
-        if wildcard_at.is_none() {
-            return Err(pending());
-        }
-        let wildcard_at = wildcard_at.ok_or_else(pending)?;
+            .position(|arm| is_wildcard(arm) && arm.guard.is_none())
+        {
+            Some(at) => at,
+            None if !info.boolean => return Err(pending()),
+            None => {
+                if !matched.arms.iter().any(is_wildcard) {
+                    return self.bool_complete_match(node, matched, info, into, next, depth);
+                }
+                live = coverage(true)
+                    .ok_or_else(pending)?
+                    .max(coverage(false).ok_or_else(pending)?);
+                matched.arms.len() - 1
+            }
+        };
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
         let boolean_ty = if info.boolean {
             None
@@ -213,12 +231,29 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Some(Arc::new(TypeTerm::Primitive(intrinsic)))
         };
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
-        let mut fail_end = self.arm_body(&matched.arms[wildcard_at], into, next, depth + 1)?;
-        for arm in matched.arms[..wildcard_at].iter().rev() {
-            let body = self.arm_body(arm, into, next, depth + 1)?;
+        let sink = if fall_through > live {
+            self.emit(node, Action::None, Edges::End)?
+        } else {
+            next
+        };
+        let mut fail_end = self.arm_body(
+            &matched.arms[fall_through],
+            into,
+            if fall_through > live { sink } else { next },
+            depth + 1,
+        )?;
+        fail_end = self.emit(node, Action::End(scratch), Edges::Next(fail_end))?;
+        if let Some(guard) = matched.arms[fall_through].guard {
+            fail_end = self.condition(guard, fail_end, fail_end, depth + 1)?;
+        }
+        for (at, arm) in matched.arms[..fall_through].iter().enumerate().rev() {
+            let body = self.arm_body(arm, into, if at > live { sink } else { next }, depth + 1)?;
             let entry = match arm.guard {
-                Some(guard) => self.condition(guard, body, fail_end, depth + 1)?,
-                None => body,
+                Some(guard) => {
+                    let end_scratch = self.emit(node, Action::End(scratch), Edges::Next(body))?;
+                    self.condition(guard, end_scratch, fail_end, depth + 1)?
+                }
+                None => self.emit(node, Action::End(scratch), Edges::Next(body))?,
             };
             fail_end = match arm.pattern.pattern.as_ref() {
                 Pattern::Constructor(Constructor::Boolean(true), _, Some(_)) => self.emit(
@@ -240,34 +275,25 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     },
                 )?,
                 Pattern::Constructor(Constructor::Integer { .. }, _, Some(site)) => {
-                    let literal = self.allocate_slot(
-                        (*site, scrutinee_ty),
-                        false,
-                        StorageCleanup::Unlowered,
-                        None,
-                    )?;
-                    let operand = self.allocate_slot(
-                        (arm.site.node, scrutinee_ty),
-                        false,
-                        StorageCleanup::Unlowered,
-                        None,
-                    )?;
+                    let literal = self.slot(*site, scrutinee_ty)?;
+                    let operand = self.slot(arm.site.node, scrutinee_ty)?;
                     let boolean = boolean_ty.clone().ok_or_else(pending)?;
-                    let test = self.allocate_slot(
-                        (node, &boolean),
-                        false,
-                        StorageCleanup::Unlowered,
-                        None,
-                    )?;
+                    let test = self.slot(node, &boolean)?;
+                    let end_test_yes = self.emit(*site, Action::End(test), Edges::Next(entry))?;
+                    let end_test_no = self.emit(*site, Action::End(test), Edges::Next(fail_end))?;
                     let branch = self.emit(
                         *site,
                         Action::None,
                         Edges::BranchOn {
                             test,
-                            yes: entry,
-                            no: fail_end,
+                            yes: end_test_yes,
+                            no: end_test_no,
                         },
                     )?;
+                    let end_literal =
+                        self.emit(*site, Action::End(literal), Edges::Next(branch))?;
+                    let end_operand =
+                        self.emit(*site, Action::End(operand), Edges::Next(end_literal))?;
                     let compare = self.emit(
                         *site,
                         Action::EqualI32 {
@@ -275,7 +301,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             right: literal,
                             into: test,
                         },
-                        Edges::Next(branch),
+                        Edges::Next(end_operand),
                     )?;
                     let copy = self.emit(
                         *site,
@@ -287,6 +313,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     )?;
                     self.emit(*site, Action::Init(literal), Edges::Next(copy))?
                 }
+                Pattern::Wildcard => entry,
                 _ => return Err(pending()),
             };
         }
@@ -327,13 +354,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let no_body = self.arm_body(no, into, next, depth + 1)?;
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
+        let end_yes = self.emit(node, Action::End(scratch), Edges::Next(yes_body))?;
+        let end_no = self.emit(node, Action::End(scratch), Edges::Next(no_body))?;
         let split = self.emit(
             info.scrutinee,
             Action::None,
             Edges::BranchOn {
                 test: scratch,
-                yes: yes_body,
-                no: no_body,
+                yes: end_yes,
+                no: end_no,
             },
         )?;
         self.expression(info.scrutinee, Some(scratch), split, depth + 1)

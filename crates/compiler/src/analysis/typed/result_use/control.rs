@@ -82,7 +82,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
             }
         }
-        Ok(result)
+        distinct(result, self.budget)
     }
 
     pub(super) fn record_boolean(
@@ -410,4 +410,49 @@ impl<'a, 'g> Check<'a, 'g> {
             .flatten()
             .find(|role| role.declaration == *declaration)
     }
+}
+
+pub(super) fn distinct<'g>(
+    states: Alternatives<'g>,
+    budget: &mut Budget,
+) -> Work<Alternatives<'g>> {
+    let mut copies = CopyNumbers::default();
+    distinct_with_key(
+        states,
+        budget,
+        &mut |state: &Residence<'_>, budget: &mut Budget| state.key(&mut copies, budget),
+    )
+}
+
+pub(super) fn distinct_with_key<'g>(
+    states: Alternatives<'g>,
+    budget: &mut Budget,
+    key_fn: &mut dyn FnMut(&Residence<'g>, &mut Budget) -> Work<u64>,
+) -> Work<Alternatives<'g>> {
+    if states.len() < 2 {
+        return Ok(states);
+    }
+    let mut seen: Alternatives<'g> = Vec::new();
+    let mut index: std::collections::HashMap<u64, Vec<usize>> = std::collections::HashMap::new();
+    for mut state in states {
+        state.normalize(budget)?;
+        let key = key_fn(&state, budget)?;
+        budget.step(1)?;
+        let mut duplicate = false;
+        if let Some(candidates) = index.get(&key) {
+            for &old in candidates {
+                if state.equals(&seen[old], budget)? {
+                    duplicate = true;
+                    break;
+                }
+            }
+        }
+        if !duplicate {
+            budget.reserve(2)?;
+            let idx = seen.len();
+            index.entry(key).or_default().push(idx);
+            seen.push(state);
+        }
+    }
+    Ok(seen)
 }

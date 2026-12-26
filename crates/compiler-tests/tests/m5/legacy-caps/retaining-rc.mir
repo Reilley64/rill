@@ -1051,7 +1051,7 @@ selected call unresolved
 forwarded call unresolved
 replacement unresolved
 
-main.rill#Function:breakOnly Checked
+main.rill#Function:breakOnly Incomplete (ordinary Checked)
 L1 (entry)
   Initialize flag
   Borrow source=flag holder=<&flag> exclusive=false
