@@ -620,3 +620,78 @@ fn twenty_independent_ifs_on_comparisons_pass_check_build_and_run() {
     );
     assert_accepted(test, &source, b"A\n");
 }
+
+#[test]
+fn nine_ifs_on_named_bools_in_sequence_pass_check_build_and_run() {
+    let test = "nine_ifs_on_named_bools_in_sequence_pass_check_build_and_run";
+    let mut params = Vec::new();
+    let mut ifs = String::new();
+    for i in 0..9 {
+        params.push(format!("a{i}: bool"));
+        ifs.push_str(&format!("if (a{i}) {{ total = total + 1i32; }}\n"));
+    }
+    let source = format!(
+        "{IMPORT}function probe({}): i32 {{\n    let mut total: i32 = 0i32;\n{ifs}    return total;\n}}\nlet r = probe(true, false, true, false, true, false, true, false, true);\nif (r == 5i32) {{ log(\"pass\"); }} else {{ log(\"wrong\"); }}\n",
+        params.join(", ")
+    );
+    assert_accepted(test, &source, b"pass\n");
+}
+
+#[test]
+fn nine_nested_ifs_on_named_bools_inside_an_if_pass_check_build_and_run() {
+    let test = "nine_nested_ifs_on_named_bools_inside_an_if_pass_check_build_and_run";
+    let mut params = Vec::new();
+    let mut ifs = String::new();
+    for i in 0..9 {
+        params.push(format!("a{i}: bool"));
+        ifs.push_str(&format!("if (a{i}) {{ total = total + 1i32; }}\n"));
+    }
+    let source = format!(
+        "{IMPORT}function probe(q: bool, {}): i32 {{\n    let mut total: i32 = 0i32;\n    if (q) {{\n{ifs}    }}\n    return total;\n}}\nlet r = probe(true, true, false, true, false, true, false, true, false, true);\nif (r == 5i32) {{ log(\"pass\"); }} else {{ log(\"wrong\"); }}\n",
+        params.join(", ")
+    );
+    assert_accepted(test, &source, b"pass\n");
+}
+
+#[test]
+fn nine_nested_ifs_on_named_bools_inside_a_match_arm_pass_check_build_and_run() {
+    let test = "nine_nested_ifs_on_named_bools_inside_a_match_arm_pass_check_build_and_run";
+    let mut params = Vec::new();
+    let mut ifs = String::new();
+    for i in 0..9 {
+        params.push(format!("a{i}: bool"));
+        ifs.push_str(&format!("if (a{i}) {{ total = total + 1i32; }}\n"));
+    }
+    let source = format!(
+        "{IMPORT}function probe(x: i32, {}): i32 {{\n    let mut total: i32 = 0i32;\n    match (x) {{\n        0 => {{\n{ifs}        }},\n        _ => {{ total = 9i32; }}\n    }};\n    return total;\n}}\nlet r = probe(0, true, false, true, false, true, false, true, false, true);\nif (r == 5i32) {{ log(\"pass\"); }} else {{ log(\"wrong\"); }}\n",
+        params.join(", ")
+    );
+    assert_accepted(test, &source, b"pass\n");
+}
+
+fn copy_shape_source(depth: usize, arms: usize) -> String {
+    let conv = (0..arms)
+        .map(|i| format!("{i} => {{ k = match (z) {{ v => v }}; }}, "))
+        .collect::<String>();
+    let conv = format!("match (x) {{ {conv}_ => {{ k = match (z) {{ v => v }}; }} }};\n");
+    let body = format!(
+        "{}{conv}{}\n",
+        "if (q) { ".repeat(depth),
+        " }".repeat(depth)
+    );
+    format!(
+        "function probe(q: bool, z: bool, x: i32): i32 {{\n    let mut total: i32 = 0i32;\n    let mut k = false;\n{body}    if (k) {{ total = total + 1i32; }}\n    return total;\n}}\n"
+    )
+}
+
+#[test]
+fn copy_shape_at_twelve_ifs_deep_with_n_120_passes_check_build_and_run() {
+    let test = "copy_shape_at_twelve_ifs_deep_with_n_120_passes_check_build_and_run";
+    assert_accepted(test, &copy_shape_source(12, 120), b"");
+}
+
+#[test]
+fn copy_shape_at_sixteen_ifs_deep_with_n_120_passes_check_build_and_run() {
+    let test = "copy_shape_at_sixteen_ifs_deep_with_n_120_passes_check_build_and_run";
+    assert_accepted(test, &copy_shape_source(16, 120), b"");
+}
