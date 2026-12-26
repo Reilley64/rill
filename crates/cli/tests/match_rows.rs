@@ -60,6 +60,21 @@ fn assert_expectation(test: &str, source: &str) {
     assert!(output.stdout.is_empty(), "{test}: expectation stdout");
 }
 
+fn check_site(installation: &Installation, source: &str, code: &str) -> String {
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(report.starts_with(&format!("error[{code}]")), "{report}");
+    let site = report
+        .lines()
+        .find_map(|line| line.strip_prefix(" --> "))
+        .unwrap_or_else(|| panic!("{code} reports no site: {report}"));
+    site.split_once("main.rill")
+        .unwrap_or_else(|| panic!("the {code} site does not name main.rill: {site}"))
+        .1
+        .to_owned()
+}
+
 const IMPORT: &str = "import std::log;\n";
 
 #[test]
@@ -532,37 +547,14 @@ fn mt22_a_use_after_move_in_an_arm_after_a_guarded_wildcard_is_r0200() {
     let test = "mt22_a_use_after_move_in_an_arm_after_a_guarded_wildcard_is_r0200";
     let installation = Installation::stage(test);
     let moved = "import std::log;\nfunction f(x: i32): void { let s = \"a\"; let t = s; match (x) { _ if (x == 0) => { log(\"g\"); }, _ => { log(s); } }; log(t); }\nf(5);\n";
-    let output = installation.check(moved);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).starts_with("error[R0200]"),
-        "{}",
-        stderr(&output)
-    );
     let control = "import std::log;\nfunction f(x: i32): void { let s = \"a\"; let t = s; match (x) { 0 => { log(\"g\"); }, _ => { log(s); } }; log(t); }\nf(5);\n";
-    let output = installation.check(control);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).starts_with("error[R0200]"),
-        "{}",
-        stderr(&output)
-    );
     let bool_true_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(s); }, false => { log(\"f\"); } }; log(t); }\nf(true, 5);\n";
-    let output = installation.check(bool_true_arm);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).starts_with("error[R0200]"),
-        "{}",
-        stderr(&output)
-    );
     let bool_false_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(s); } }; log(t); }\nf(true, 5);\n";
-    let output = installation.check(bool_false_arm);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).starts_with("error[R0200]"),
-        "{}",
-        stderr(&output)
-    );
+    let sites = [moved, control, bool_true_arm, bool_false_arm]
+        .iter()
+        .map(|source| check_site(&installation, source, "R0200"))
+        .collect::<Vec<String>>();
+    assert_eq!(sites, [":2:107", ":2:95", ":2:119", ":2:143"]);
 }
 
 #[test]
@@ -646,7 +638,7 @@ fn mt26_a_guard_only_coverage_stays_refused() {
         "{}",
         stderr(&output)
     );
-    let bool_literal_guard = "import std::log;\nfunction f(x: i32): void { match (true) { true if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(5);\n";
+    let bool_literal_guard = "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 5);\n";
     let output = installation.check(bool_literal_guard);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(
@@ -654,6 +646,52 @@ fn mt26_a_guard_only_coverage_stays_refused() {
         "{}",
         stderr(&output)
     );
+}
+
+#[test]
+fn mt27_duplicate_literal_arms_after_a_guarded_wildcard_run_the_first_matching_arm() {
+    let test = "mt27_duplicate_literal_arms_after_a_guarded_wildcard_run_the_first_matching_arm";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, false => { log(\"f1\"); }, false => { log(\"f2\"); }, true => { log(\"t\"); } }; }\nf(false, 5);\nf(true, 5);\nf(true, 0);\n",
+        b"f1\nt\ng\n",
+    );
+}
+
+#[test]
+fn mt28_a_guarded_literal_arm_before_a_guarded_wildcard_selects_in_source_order() {
+    let test = "mt28_a_guarded_literal_arm_before_a_guarded_wildcard_selects_in_source_order";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true if (x == 1) => { log(\"t1\"); }, _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 1);\nf(true, 0);\nf(true, 5);\nf(false, 1);\nf(false, 0);\n",
+        b"t1\ng\nt\nf\ng\n",
+    );
+}
+
+#[test]
+fn mt29_a_guarded_literal_arm_after_a_guarded_wildcard_selects_in_source_order() {
+    let test = "mt29_a_guarded_literal_arm_after_a_guarded_wildcard_selects_in_source_order";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log(\"g\"); }, true if (x == 1) => { log(\"t1\"); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 1);\nf(true, 0);\nf(true, 5);\nf(false, 1);\n",
+        b"t1\ng\nt\nf\n",
+    );
+}
+
+#[test]
+fn mt30_an_uncompilable_shape_in_a_guarded_wildcard_or_a_later_arm_is_r0605_at_its_site() {
+    let test =
+        "mt30_an_uncompilable_shape_in_a_guarded_wildcard_or_a_later_arm_is_r0605_at_its_site";
+    let installation = Installation::stage(test);
+    let later_list = "import std::log;\nfunction f(x: i32): void { match (x) { _ if (x == 0) => { log(\"g\"); }, _ => { let l = [1i32]; log(\"l\"); } }; log(\"end\"); }\nf(5);\n";
+    let control_list = "import std::log;\nfunction f(x: i32): void { match (x) { 0 => { log(\"g\"); }, _ => { let l = [1i32]; log(\"l\"); } }; log(\"end\"); }\nf(5);\n";
+    let guard_i64 = "import std::log;\nfunction f(x: i32): void { match (x) { _ if (1i64 == 2i64) => { log(\"g\"); }, _ => { log(\"o\"); } }; log(\"end\"); }\nf(5);\n";
+    let control_guard_i64 = "import std::log;\nfunction f(x: i32): void { match (x) { 5 if (1i64 == 2i64) => { log(\"g\"); }, _ => { log(\"o\"); } }; log(\"end\"); }\nf(5);\n";
+    let sites = [later_list, control_list, guard_i64, control_guard_i64]
+        .iter()
+        .map(|source| check_site(&installation, source, "R0605"))
+        .collect::<Vec<String>>();
+    assert_eq!(sites, [":2:87", ":2:75", ":2:46", ":2:46"]);
 }
 
 #[test]
