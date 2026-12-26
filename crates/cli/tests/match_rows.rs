@@ -60,19 +60,28 @@ fn assert_expectation(test: &str, source: &str) {
     assert!(output.stdout.is_empty(), "{test}: expectation stdout");
 }
 
-fn check_site(installation: &Installation, source: &str, code: &str) -> String {
+fn check_shape(installation: &Installation, source: &str) -> String {
     let output = installation.check(source);
     let report = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{report}");
-    assert!(report.starts_with(&format!("error[{code}]")), "{report}");
+    if output.status.code() == Some(0) {
+        return "accepted".to_owned();
+    }
+    let code = report
+        .strip_prefix("error[")
+        .and_then(|rest| rest.split_once(']'))
+        .map(|(code, _)| code.to_owned())
+        .unwrap_or_else(|| panic!("refused without a finding code: {report}"));
     let site = report
         .lines()
         .find_map(|line| line.strip_prefix(" --> "))
         .unwrap_or_else(|| panic!("{code} reports no site: {report}"));
-    site.split_once("main.rill")
-        .unwrap_or_else(|| panic!("the {code} site does not name main.rill: {site}"))
-        .1
-        .to_owned()
+    let (rest, column) = site
+        .rsplit_once(':')
+        .unwrap_or_else(|| panic!("the {code} site has no column: {site}"));
+    let (_, line) = rest
+        .rsplit_once(':')
+        .unwrap_or_else(|| panic!("the {code} site has no line: {site}"));
+    format!("{code}:{line}:{column}")
 }
 
 const IMPORT: &str = "import std::log;\n";
@@ -550,11 +559,14 @@ fn mt22_a_use_after_move_in_an_arm_after_a_guarded_wildcard_is_r0200() {
     let control = "import std::log;\nfunction f(x: i32): void { let s = \"a\"; let t = s; match (x) { 0 => { log(\"g\"); }, _ => { log(s); } }; log(t); }\nf(5);\n";
     let bool_true_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(s); }, false => { log(\"f\"); } }; log(t); }\nf(true, 5);\n";
     let bool_false_arm = "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { _ if (x == 0) => { log(\"g\"); }, true => { log(\"t\"); }, false => { log(s); } }; log(t); }\nf(true, 5);\n";
-    let sites = [moved, control, bool_true_arm, bool_false_arm]
+    let shapes = [moved, control, bool_true_arm, bool_false_arm]
         .iter()
-        .map(|source| check_site(&installation, source, "R0200"))
+        .map(|source| check_shape(&installation, source))
         .collect::<Vec<String>>();
-    assert_eq!(sites, [":2:107", ":2:95", ":2:119", ":2:143"]);
+    assert_eq!(
+        shapes,
+        ["R0200:2:107", "R0200:2:95", "R0200:2:119", "R0200:2:143"]
+    );
 }
 
 #[test]
@@ -687,11 +699,14 @@ fn mt30_an_uncompilable_shape_in_a_guarded_wildcard_or_a_later_arm_is_r0605_at_i
     let control_list = "import std::log;\nfunction f(x: i32): void { match (x) { 0 => { log(\"g\"); }, _ => { let l = [1i32]; log(\"l\"); } }; log(\"end\"); }\nf(5);\n";
     let guard_i64 = "import std::log;\nfunction f(x: i32): void { match (x) { _ if (1i64 == 2i64) => { log(\"g\"); }, _ => { log(\"o\"); } }; log(\"end\"); }\nf(5);\n";
     let control_guard_i64 = "import std::log;\nfunction f(x: i32): void { match (x) { 5 if (1i64 == 2i64) => { log(\"g\"); }, _ => { log(\"o\"); } }; log(\"end\"); }\nf(5);\n";
-    let sites = [later_list, control_list, guard_i64, control_guard_i64]
+    let shapes = [later_list, control_list, guard_i64, control_guard_i64]
         .iter()
-        .map(|source| check_site(&installation, source, "R0605"))
+        .map(|source| check_shape(&installation, source))
         .collect::<Vec<String>>();
-    assert_eq!(sites, [":2:87", ":2:75", ":2:46", ":2:46"]);
+    assert_eq!(
+        shapes,
+        ["R0605:2:87", "R0605:2:75", "R0605:2:46", "R0605:2:46"]
+    );
 }
 
 #[test]
