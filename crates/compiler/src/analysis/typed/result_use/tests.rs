@@ -897,13 +897,13 @@ fn distinct_does_not_compare_states_whose_keys_differ() {
         let kept = control::distinct(states, &mut budget).unwrap().len();
         (kept, budget.statistics.work)
     };
-    let (kept_small, work_small) = run(8);
-    let (kept_large, work_large) = run(16);
-    assert_eq!(kept_small, 8, "distinct states are all kept");
-    assert_eq!(kept_large, 16, "distinct states are all kept");
+    let (kept_small, work_small) = run(64);
+    let (kept_large, work_large) = run(256);
+    assert_eq!(kept_small, 64, "distinct states are all kept");
+    assert_eq!(kept_large, 256, "distinct states are all kept");
     assert!(
-        work_large < 3 * work_small,
-        "doubling the states grows the work about linearly, not by comparing pairs: {work_small} then {work_large}"
+        work_large < 8 * work_small,
+        "growing the states fourfold grows the work about linearly, not by comparing pairs: {work_small} then {work_large}"
     );
 }
 
@@ -943,6 +943,46 @@ fn normalize_charges_a_sorted_state_by_its_check_and_does_not_sort_it_again() {
         broad,
         2 * narrow,
         "the check grows linearly with the pairs, without a sort term"
+    );
+}
+
+#[test]
+fn normalize_charges_its_check_by_the_shorter_value_of_a_pair_not_the_longer() {
+    let build = |short: usize, long: usize| {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        for (index, components) in [(0usize, short), (1, long)] {
+            state
+                .store(
+                    Root::Temporary(index),
+                    &[ResultComponent::TupleElement(0); 8][..components],
+                    Content::NoValue,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+    };
+    let charge = |state: &mut Residence| {
+        let mut budget = unmetered();
+        state.normalize(&mut budget).unwrap();
+        budget.statistics.work
+    };
+
+    let short_then_long = charge(&mut build(2, 6));
+    assert_eq!(
+        short_then_long, 4,
+        "one pair is charged by the shorter value plus one"
+    );
+    let long_then_short = charge(&mut build(6, 2));
+    assert_eq!(
+        long_then_short, short_then_long,
+        "the order of the two values does not change the charge"
+    );
+    let longer = charge(&mut build(2, 7));
+    assert_eq!(
+        longer, short_then_long,
+        "lengthening the longer value does not grow the check"
     );
 }
 

@@ -729,16 +729,11 @@ fn mt31_a_guarded_wildcard_after_the_covering_arms_is_checked_at_its_site() {
 }
 
 #[test]
-fn mt32_a_borrow_refuted_in_a_guarded_wildcard_after_the_covering_arms_is_r0203_at_its_site() {
+fn mt32_a_move_of_a_borrowed_value_in_a_dead_arm_does_not_refuse_a_use_after_the_match() {
     let test =
-        "mt32_a_borrow_refuted_in_a_guarded_wildcard_after_the_covering_arms_is_r0203_at_its_site";
-    let installation = Installation::stage(test);
+        "mt32_a_move_of_a_borrowed_value_in_a_dead_arm_does_not_refuse_a_use_after_the_match";
     let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let a = \"a\"; let r = &a; match (b) { false => { log(\"f\"); }, true => { log(\"t\"); }, _ if (x == 0) => { take(a); } }; log(r); }\nf(true, 0);\n";
-    assert_eq!(
-        check_shape(&installation, source),
-        "accepted",
-        "the dead end severs the release-into-post-match flow main reports at the tail arm"
-    );
+    assert_startup(test, source, b"t\na\n");
 }
 
 #[test]
@@ -908,6 +903,17 @@ fn mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit() {
         report.contains("analysis is incomplete") && report.contains("analysis limit"),
         "{}",
         report
+    );
+}
+
+#[test]
+fn mt48_a_move_in_a_dead_arm_that_is_not_the_last_does_not_refuse_a_use_after_the_match() {
+    let test =
+        "mt48_a_move_in_a_dead_arm_that_is_not_the_last_does_not_refuse_a_use_after_the_match";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { let u = s; }, _ if (x == 1) => { log(\"d\"); } }; log(s); }\nf(true, 5);\n",
+        b"t\na\n",
     );
 }
 
