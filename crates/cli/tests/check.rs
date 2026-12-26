@@ -61,6 +61,11 @@ const COMMANDS: [&str; 3] = ["check", "build", "run"];
 #[cfg(not(feature = "llvm"))]
 const COMMANDS: [&str; 1] = ["check"];
 
+#[cfg(feature = "llvm")]
+const GUARD_EXPECT_COMMANDS: [&str; 2] = ["check", "test"];
+#[cfg(not(feature = "llvm"))]
+const GUARD_EXPECT_COMMANDS: [&str; 1] = ["check"];
+
 const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
 const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
 const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
@@ -1795,25 +1800,18 @@ fn a_call_to_a_marked_function_through_another_function_reports_r0605_at_the_cal
 fn a_call_to_a_marked_function_from_an_expectation_reports_r0605_at_the_call() {
     for condition in GUARD_CONDITIONS {
         let source = guard_expect_source(condition);
-        let installation = Installation::stage("guard-expect-check");
-        let output = installation.check(&source);
-        assert_unsupported_shape(
-            &output,
-            &installation.root,
-            &identity(&installation),
-            (4, 70),
-            (source.lines().nth(3).unwrap(), "u(&mut slot, &b, false)"),
-        );
-        assert_eq!(installation.files(), ["main.rill"]);
-        let installation = Installation::stage("guard-expect-test");
-        let output = installation.command("test", &source);
-        assert_unsupported_shape(
-            &output,
-            &installation.root,
-            &identity(&installation),
-            (4, 70),
-            (source.lines().nth(3).unwrap(), "u(&mut slot, &b, false)"),
-        );
+        for command in GUARD_EXPECT_COMMANDS {
+            let installation = Installation::stage(&format!("guard-expect-{command}"));
+            let output = installation.command(command, &source);
+            assert_unsupported_shape(
+                &output,
+                &installation.root,
+                &identity(&installation),
+                (4, 70),
+                (source.lines().nth(3).unwrap(), "u(&mut slot, &b, false)"),
+            );
+            assert_eq!(installation.files(), ["main.rill"]);
+        }
     }
 }
 
@@ -1874,9 +1872,10 @@ fn an_uncalled_function_without_a_delivery_judgment_still_passes_check() {
         .iter()
         .map(|condition| guard_uncalled_source(condition))
         .collect();
-    sources.push(format!(
-        "import std::log;\nfunction u(first: &mut &bool, second: &mut &bool, input: &bool): void {{ let flag = true; *first = &flag; *second = &flag; *first = input; *second = input; }}\nlog(\"x\");\n"
-    ));
+    sources.push(
+        "import std::log;\nfunction u(first: &mut &bool, second: &mut &bool, input: &bool): void { let flag = true; *first = &flag; *second = &flag; *first = input; *second = input; }\nlog(\"x\");\n"
+            .to_string(),
+    );
     for source in &sources {
         let installation = Installation::stage("guard-uncalled-check");
         let output = installation.check(source);
@@ -1888,8 +1887,7 @@ fn an_uncalled_function_without_a_delivery_judgment_still_passes_check() {
 
 #[test]
 fn a_call_to_a_marked_delivery_point_reports_r0605_at_the_call() {
-    let source = format!(
-        "import std::log;\nfunction u(slot: &mut &bool, input: &bool): void {{ let flag = true; *slot = &flag; log(\"owned\"); *slot = input; }}\nlet a = true; let b = false; let mut slot = &a; u(&mut slot, &b); log(\"x\");\n"
-    );
+    let source = "import std::log;\nfunction u(slot: &mut &bool, input: &bool): void { let flag = true; *slot = &flag; log(\"owned\"); *slot = input; }\nlet a = true; let b = false; let mut slot = &a; u(&mut slot, &b); log(\"x\");\n"
+        .to_string();
     assert_guarded_call_reported("guard-delivery-point", &source, (3, 49), "u(&mut slot, &b)");
 }
