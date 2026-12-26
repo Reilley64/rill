@@ -1,0 +1,160 @@
+import std::log;
+function id(x: i32): i32 { return x; }
+function idb(x: bool): bool { return x; }
+function probe(z: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool): i32 {
+let mut total: i32 = 0i32;
+let a0 = &z;
+let a1 = &z;
+let a2 = &z;
+let a3 = &z;
+let a4 = &z;
+let a5 = &z;
+let a6 = &z;
+let a7 = &z;
+let a8 = &z;
+let a9 = &z;
+let a10 = &z;
+let a11 = &z;
+let a12 = &z;
+let a13 = &z;
+let a14 = &z;
+let a15 = &z;
+let a16 = &z;
+let a17 = &z;
+let a18 = &z;
+let a19 = &z;
+let a20 = &z;
+let a21 = &z;
+let a22 = &z;
+let a23 = &z;
+let a24 = &z;
+let a25 = &z;
+let a26 = &z;
+let a27 = &z;
+let a28 = &z;
+let a29 = &z;
+let a30 = &z;
+let a31 = &z;
+let a32 = &z;
+let a33 = &z;
+let a34 = &z;
+let a35 = &z;
+let a36 = &z;
+let a37 = &z;
+let a38 = &z;
+let a39 = &z;
+let a40 = &z;
+let a41 = &z;
+let a42 = &z;
+let a43 = &z;
+let a44 = &z;
+let a45 = &z;
+let a46 = &z;
+let a47 = &z;
+let a48 = &z;
+let a49 = &z;
+let a50 = &z;
+let a51 = &z;
+let a52 = &z;
+let a53 = &z;
+let a54 = &z;
+let a55 = &z;
+let a56 = &z;
+let a57 = &z;
+let a58 = &z;
+let a59 = &z;
+let a60 = &z;
+let a61 = &z;
+let a62 = &z;
+let a63 = &z;
+let a64 = &z;
+let a65 = &z;
+let a66 = &z;
+let a67 = &z;
+let a68 = &z;
+let a69 = &z;
+let a70 = &z;
+let a71 = &z;
+let a72 = &z;
+let a73 = &z;
+let a74 = &z;
+let a75 = &z;
+let a76 = &z;
+let a77 = &z;
+let a78 = &z;
+let a79 = &z;
+let a80 = &z;
+let a81 = &z;
+let a82 = &z;
+let a83 = &z;
+let a84 = &z;
+let a85 = &z;
+let a86 = &z;
+let a87 = &z;
+let a88 = &z;
+let a89 = &z;
+let a90 = &z;
+let a91 = &z;
+let a92 = &z;
+let a93 = &z;
+let a94 = &z;
+let a95 = &z;
+let a96 = &z;
+let a97 = &z;
+let a98 = &z;
+let a99 = &z;
+let a100 = &z;
+let a101 = &z;
+let a102 = &z;
+let a103 = &z;
+let a104 = &z;
+let a105 = &z;
+let a106 = &z;
+let a107 = &z;
+let a108 = &z;
+let a109 = &z;
+let a110 = &z;
+let a111 = &z;
+let a112 = &z;
+let a113 = &z;
+let a114 = &z;
+let a115 = &z;
+let a116 = &z;
+let a117 = &z;
+let a118 = &z;
+let a119 = &z;
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+if (b0) { } else { }
+if (b1) { } else { }
+if (b2) { } else { }
+if (b3) { } else { }
+if (b4) { } else { }
+if (b5) { } else { }
+if (b6) { } else { }
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+return total;
+}
+let r = probe(true, true, true, true, true, true, true, true);
+log("ran");

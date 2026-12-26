@@ -38,6 +38,8 @@ Errors block the requested operation. Warnings are advisory, not broad default s
 
 `rill explain <code>` supplies offline documented meaning and examples. Unknown codes produce a driver error rather than executing/fetching anything. Source-derived text remains inert in terminal/JSON/Markdown adapters; documentation may be formatted but not interpreted as executable commands.
 
+- 2026-12-27, dead match arms (chief of staff decision 2026-12-26, ri-qlh.172.4; delivered by ri-qlh.178.4). A match arm that can never run, because unguarded `true` and `false` arms come before it, is checked for errors that show inside it, and what the arm does never counts after it. This is a consequence of the match fix on integration/m6-match-cancel, not a change to the warning list above: the three forms main refuses — a dead arm returning or storing a reference to a local (R0202), moving a value inside a loop (R0200) or giving away a value that is still borrowed (R0203) — are accepted, while an error that shows inside a dead arm is still reported. Whether an unreachable arm is itself reported is not decided yet; ri-8t5fu decides it.
+
 ## 4. CLI and structured reports
 
 `rill check <entry>` uses selected target/compiler options and shared front-end checks only. It produces no executable and performs no LLVM generation, startup or expectation execution. Success applies to that analysis phase, not linking, backend support or soundness. `build` performs its later stages; report scope must state which checks ran.

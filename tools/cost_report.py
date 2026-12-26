@@ -33,7 +33,7 @@ OVERLAY_FILES = (
 COST_MODULE = '#[path = "m5/cost.rs"]\nmod cost;\n'
 SUMMARY_LIMIT = 950_000
 COMMENT_LIMIT = 65_000
-BUDGET = {"work": 2_000_000, "entries": 200_000, "depth": 64}
+BUDGET = {"work": 4_000_000, "entries": 200_000, "depth": 64}
 LIMIT_SHARE = 75
 RULE_ANALYSES = ("compilable", "testable")
 WORK_LIMIT = BUDGET["work"] * LIMIT_SHARE // 100
