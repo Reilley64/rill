@@ -29,7 +29,7 @@ pub struct AnalysisLimits {
 impl Default for AnalysisLimits {
     fn default() -> Self {
         Self {
-            max_work: 2_000_000,
+            max_work: 4_000_000,
             max_entries: 200_000,
             max_depth: 64,
         }

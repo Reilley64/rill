@@ -1400,7 +1400,7 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_the_cli_unit_task_runs_the_binary_unit_tests_with_the_default_features(self):
         mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         task = mise["test:cli-unit"]
-        self.assertEqual(task["run"][-1], "cargo test --locked -p cli --bins")
+        self.assertEqual(task["run"][-1], "cargo test --no-fail-fast --locked -p cli --bins")
         self.assertEqual(task["env"]["LLVM_SYS_231_STRICT_VERSIONING"], "1")
         self.assertEqual(task["env"]["TMPDIR"], "{{ config_root }}/target/tmp/cli-unit")
         self.assertIn("mkdir -p target/tmp/cli-unit", task["run"])
@@ -1455,7 +1455,7 @@ class NativeAcceptanceTests(unittest.TestCase):
                                     capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         expected = "".join(f" --test {name}" for name in self.cli_test_files() if name != "prototypes")
-        self.assertEqual(result.stdout.strip(), f"cargo test --locked -p cli{expected}")
+        self.assertEqual(result.stdout.strip(), f"cargo test --no-fail-fast --locked -p cli{expected}")
 
     def run_cli_integration_with(self, fake_tool, script):
         mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
@@ -1794,10 +1794,10 @@ class TestTaskTests(unittest.TestCase):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
         self.assertEqual(tasks["test"]["depends"], ["doctor"])
         self.assertEqual(tasks["test"]["run"],
-                         "cargo test --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support")
+                         "cargo test --no-fail-fast --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support")
         self.assertEqual(tasks["test:compiler"]["depends"], ["doctor"])
         self.assertEqual(tasks["test:compiler"]["run"],
-                         "cargo test --locked -p compiler -p compiler-tests --no-default-features")
+                         "cargo test --no-fail-fast --locked -p compiler -p compiler-tests --no-default-features")
 
     def test_check_reuses_tests_and_keeps_formatting_and_clippy(self):
         tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
