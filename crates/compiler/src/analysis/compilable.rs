@@ -1533,7 +1533,10 @@ mod tests {
         assert!(typed.receipt().is_none());
         let mut b = budget(AnalysisLimits::default());
         let blocker = typed_blocker(&typed, &mut b).unwrap();
-        assert!(matches!(blocker, Blocker::TypedUnlocated { .. }), "{blocker:?}");
+        assert!(
+            matches!(blocker, Blocker::TypedUnlocated { .. }),
+            "{blocker:?}"
+        );
         let short = AnalysisLimits {
             max_entries: b.statistics.entries - 1,
             ..AnalysisLimits::default()

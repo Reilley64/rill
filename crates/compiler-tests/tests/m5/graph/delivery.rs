@@ -1240,8 +1240,8 @@ function twoSlotsCaller(): void {
 }
 
 #[test]
-fn two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_and_every_caller_incomplete(
-) {
+fn two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_and_every_caller_incomplete()
+ {
     probe_with_typed(
         "graph::delivery::two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_and_every_caller_incomplete",
         r#"

@@ -701,8 +701,7 @@ fn mt30_an_uncompilable_shape_in_a_guarded_wildcard_or_a_later_arm_is_r0605_at_i
 
 #[test]
 fn mt31_a_guarded_wildcard_after_the_covering_arms_is_checked_at_its_site() {
-    let test =
-        "mt31_a_guarded_wildcard_after_the_covering_arms_is_checked_at_its_site";
+    let test = "mt31_a_guarded_wildcard_after_the_covering_arms_is_checked_at_its_site";
     let installation = Installation::stage(test);
     let moved_in_tail = |cover: &str| {
         format!(
@@ -764,8 +763,7 @@ fn mt34_a_guarded_wildcard_after_both_covering_arms_never_runs() {
 
 #[test]
 fn mt35_a_moved_value_used_in_the_guard_of_an_arm_after_the_covering_arms_is_r0200_at_its_site() {
-    let test =
-        "mt35_a_moved_value_used_in_the_guard_of_an_arm_after_the_covering_arms_is_r0200_at_its_site";
+    let test = "mt35_a_moved_value_used_in_the_guard_of_an_arm_after_the_covering_arms_is_r0200_at_its_site";
     let installation = Installation::stage(test);
     let source = "import std::log;\nfunction eat(s: string): bool { return false; }\nfunction f(b: bool, x: i32): void { let s = \"a\"; let t = s; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (eat(s)) => { log(\"g\"); } }; log(t); }\nf(true, 5);\n";
     assert_eq!(check_shape(&installation, source), "R0200:3:130");
@@ -773,8 +771,7 @@ fn mt35_a_moved_value_used_in_the_guard_of_an_arm_after_the_covering_arms_is_r02
 
 #[test]
 fn mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_site() {
-    let test =
-        "mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_site";
+    let test = "mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_site";
     let installation = Installation::stage(test);
     let source = "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (1i64 == 2i64) => { log(\"g\"); } }; }\nf(true, 5);\n";
     assert_eq!(check_shape(&installation, source), "R0605:2:102");
@@ -782,8 +779,7 @@ fn mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_
 
 #[test]
 fn mt37_a_guard_move_in_an_arm_after_the_covering_arms_does_not_refuse_a_live_use() {
-    let test =
-        "mt37_a_guard_move_in_an_arm_after_the_covering_arms_does_not_refuse_a_live_use";
+    let test = "mt37_a_guard_move_in_an_arm_after_the_covering_arms_does_not_refuse_a_live_use";
     assert_startup(
         test,
         "import std::log;\nfunction eat(s: string): bool { return false; }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(s); }, _ if (eat(s)) => { log(\"g\"); } }; }\nf(true, 5); f(false, 0);\n",
@@ -803,8 +799,7 @@ fn mt37_a_guard_move_in_an_arm_after_the_covering_arms_does_not_refuse_a_live_us
 
 #[test]
 fn mt38_a_bool_match_with_a_guarded_wildcard_in_the_middle_selects_in_source_order_as_a_value() {
-    let test =
-        "mt38_a_bool_match_with_a_guarded_wildcard_in_the_middle_selects_in_source_order_as_a_value";
+    let test = "mt38_a_bool_match_with_a_guarded_wildcard_in_the_middle_selects_in_source_order_as_a_value";
     assert_startup(
         test,
         "import std::log;\nfunction f(b: bool, x: i32): i32 { return match (b) { true => 2i32, _ if (x == 0) => 1i32, false => 3i32 }; }\nfunction s(n: i32): void { if (n == 1i32) { log(\"1\"); } if (n == 2i32) { log(\"2\"); } if (n == 3i32) { log(\"3\"); } }\ns(f(true, 5)); s(f(true, 0)); s(f(false, 5)); s(f(false, 0));\n",
@@ -814,8 +809,7 @@ fn mt38_a_bool_match_with_a_guarded_wildcard_in_the_middle_selects_in_source_ord
 
 #[test]
 fn mt39_a_literal_arm_of_an_i32_match_selects_in_source_order_as_a_value() {
-    let test =
-        "mt39_a_literal_arm_of_an_i32_match_selects_in_source_order_as_a_value";
+    let test = "mt39_a_literal_arm_of_an_i32_match_selects_in_source_order_as_a_value";
     assert_startup(
         test,
         "import std::log;\nfunction f(x: i32, y: i32): i32 { return match (x) { 1 => 1i32, _ if (y == 0) => 2i32, 5 => 3i32, _ => 4i32 }; }\nfunction s(n: i32): void { if (n == 1i32) { log(\"1\"); } if (n == 2i32) { log(\"2\"); } if (n == 3i32) { log(\"3\"); } if (n == 4i32) { log(\"4\"); } }\ns(f(1, 0)); s(f(7, 0)); s(f(5, 1)); s(f(7, 1));\n",

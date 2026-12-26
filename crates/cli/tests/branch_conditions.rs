@@ -822,10 +822,10 @@ if (r == 8i32) { log("eight"); }
     );
 }
 
-
 #[test]
 fn f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_default_budget() {
-    let test = "f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_default_budget";
+    let test =
+        "f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_default_budget";
     assert_accepted(
         test,
         r#"function probe(s: &string, q0: bool, q1: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool): i32 {
@@ -849,7 +849,6 @@ fn f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_de
         b"",
     );
 }
-
 
 #[test]
 fn f1_an_eight_field_path_under_eight_nested_ifs_passes_at_the_default_budget() {

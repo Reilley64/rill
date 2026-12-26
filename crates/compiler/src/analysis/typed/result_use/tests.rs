@@ -900,7 +900,8 @@ fn normalize_charges_a_sorted_state_by_its_check_and_does_not_sort_it_again() {
     let narrow = charge(&mut sorted);
     let broad = charge(&mut wider);
     assert_eq!(
-        broad, 2 * narrow,
+        broad,
+        2 * narrow,
         "the check grows linearly with the pairs, without a sort term"
     );
 }
