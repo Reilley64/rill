@@ -535,7 +535,7 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             remaining = failed;
         }
-        Ok(result)
+        self.distinct(result)
     }
 
     fn match_body(

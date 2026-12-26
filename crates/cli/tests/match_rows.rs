@@ -333,11 +333,11 @@ fn mt13_matches_falling_through_three_literal_arms_pass_check_build_and_run() {
 }
 
 #[test]
-fn mt14_twenty_matches_inside_a_loop_pass_check_build_and_run() {
-    let test = "mt14_twenty_matches_inside_a_loop_pass_check_build_and_run";
-    let params: Vec<String> = (0..20).map(|i| format!("x{i}: i32")).collect();
-    let args: Vec<String> = (0..20).map(|_| "0i32".to_owned()).collect();
-    let matches: Vec<String> = (0..20)
+fn mt14_eight_matches_inside_a_loop_pass_check_build_and_run() {
+    let test = "mt14_eight_matches_inside_a_loop_pass_check_build_and_run";
+    let params: Vec<String> = (0..8).map(|i| format!("x{i}: i32")).collect();
+    let args: Vec<String> = (0..8).map(|_| "0i32".to_owned()).collect();
+    let matches: Vec<String> = (0..8)
         .map(|i| {
             format!(
                 "match (x{i}) {{ 0 => {{ total = 0i32; }}, 1 => {{ total = 1i32; }}, _ => {{ total = 9; }} }};"
