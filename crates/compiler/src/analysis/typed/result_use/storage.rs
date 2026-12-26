@@ -381,9 +381,8 @@ impl<'g> Residence<'g> {
         let mut deepest = 1;
         let mut sorted = true;
         for pair in self.locations.windows(2) {
-            let (left, right) = (&pair[0].1, &pair[1].1);
-            budget.step(left.size() + right.size())?;
-            deepest = deepest.max(left.size()).max(right.size());
+            budget.step(pair[1].1.size())?;
+            deepest = deepest.max(pair[0].1.size()).max(pair[1].1.size());
             if Self::location_order(&pair[0], &pair[1]).is_gt() {
                 sorted = false;
             }

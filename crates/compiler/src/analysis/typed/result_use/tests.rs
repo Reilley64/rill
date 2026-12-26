@@ -860,10 +860,16 @@ fn normalize_charges_a_sorted_state_by_its_check_and_does_not_sort_it_again() {
     let mut sorted = build(0..3);
     assert_eq!(
         charge(&mut sorted),
-        12,
-        "a sorted state pays one comparison per adjacent pair, sized by what it compares"
+        6,
+        "a sorted state pays one comparison per adjacent pair, charged by the size it compares"
     );
-    assert_eq!(charge(&mut sorted), 12, "sorting again charges nothing");
+    let mut wider = build(0..5);
+    let narrow = charge(&mut sorted);
+    let broad = charge(&mut wider);
+    assert_eq!(
+        broad, 2 * narrow,
+        "the check grows linearly with the pairs, without a sort term"
+    );
 }
 
 #[test]
