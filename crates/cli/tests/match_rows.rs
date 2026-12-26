@@ -791,6 +791,27 @@ fn mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_
 }
 
 #[test]
+fn mt37_a_guard_move_in_an_arm_after_the_covering_arms_does_not_refuse_a_live_use() {
+    let test =
+        "mt37_a_guard_move_in_an_arm_after_the_covering_arms_does_not_refuse_a_live_use";
+    assert_startup(
+        test,
+        "import std::log;\nfunction eat(s: string): bool { return false; }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(s); }, _ if (eat(s)) => { log(\"g\"); } }; }\nf(true, 5); f(false, 0);\n",
+        b"t\na\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction eat(s: string): bool { return false; }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { false => { log(s); }, true => { log(\"t\"); }, _ if (eat(s)) => { log(\"g\"); } }; }\nf(true, 5); f(false, 0);\n",
+        b"t\na\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction eat(s: string): bool { return false; }\nfunction f(b: bool, x: i32): i32 { let s = \"a\"; return match (b) { true => 1i32, false => 2i32, _ if (eat(s)) => 3i32 }; }\nfunction s(n: i32): void { if (n == 1i32) { log(\"1\"); } if (n == 2i32) { log(\"2\"); } if (n == 3i32) { log(\"3\"); } }\ns(f(true, 5)); s(f(false, 0));\n",
+        b"1\n2\n",
+    );
+}
+
+#[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);
