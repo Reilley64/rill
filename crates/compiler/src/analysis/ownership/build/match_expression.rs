@@ -211,9 +211,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if !matched.arms.iter().any(is_wildcard) {
                     return self.bool_complete_match(node, matched, info, into, next, depth);
                 }
-                coverage(true)
-                    .ok_or_else(pending)?
-                    .max(coverage(false).ok_or_else(pending)?)
+                coverage(true).ok_or_else(pending)?;
+                coverage(false).ok_or_else(pending)?;
+                matched.arms.len() - 1
             }
         };
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();

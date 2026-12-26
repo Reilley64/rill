@@ -710,6 +710,69 @@ fn mt30_an_uncompilable_shape_in_a_guarded_wildcard_or_a_later_arm_is_r0605_at_i
 }
 
 #[test]
+fn mt31_a_guarded_wildcard_after_the_covering_arms_is_checked_at_its_site() {
+    let test =
+        "mt31_a_guarded_wildcard_after_the_covering_arms_is_checked_at_its_site";
+    let installation = Installation::stage(test);
+    let moved_in_tail = |cover: &str| {
+        format!(
+            "import std::log;\nfunction f(b: bool, x: i32): void {{ let s = \"a\"; let t = s; match (b) {{ {cover}, _ if (x == 0) => {{ log(s); }} }}; log(t); }}\nf(true, 5);\n"
+        )
+    };
+    let shapes = [
+        check_shape(
+            &installation,
+            &moved_in_tail("true => { log(\"t\"); }, false => { log(\"f\"); }"),
+        ),
+        check_shape(
+            &installation,
+            &moved_in_tail("false => { log(\"f\"); }, true => { log(\"t\"); }"),
+        ),
+    ];
+    assert_eq!(shapes, ["R0200:2:143", "R0200:2:143"]);
+    let uncalled = moved_in_tail("true => { log(\"t\"); }, false => { log(\"f\"); }")
+        .replace("f(true, 5);\n", "log(\"m\");\n");
+    assert_eq!(
+        check_shape(&installation, &uncalled),
+        "R0200:2:143",
+        "an uncalled function's tail arm is checked too"
+    );
+}
+
+#[test]
+fn mt32_a_borrow_refuted_in_a_guarded_wildcard_after_the_covering_arms_is_r0203_at_its_site() {
+    let test =
+        "mt32_a_borrow_refuted_in_a_guarded_wildcard_after_the_covering_arms_is_r0203_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let a = \"a\"; let r = &a; match (b) { false => { log(\"f\"); }, true => { log(\"t\"); }, _ if (x == 0) => { take(a); } }; log(r); }\nf(true, 0);\n";
+    assert_eq!(check_shape(&installation, source), "R0203:3:145");
+}
+
+#[test]
+fn mt33_a_list_literal_in_a_guarded_wildcard_after_the_covering_arms_is_r0605_at_its_site() {
+    let test =
+        "mt33_a_list_literal_in_a_guarded_wildcard_after_the_covering_arms_is_r0605_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { let l = [1i32]; log(\"g\"); } }; }\nf(true, 0);\n";
+    assert_eq!(check_shape(&installation, source), "R0605:2:123");
+}
+
+#[test]
+fn mt34_a_guarded_wildcard_after_both_covering_arms_never_runs() {
+    let test = "mt34_a_guarded_wildcard_after_both_covering_arms_never_runs";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { log(\"g\"); } }; }\nf(true, 5);\nf(false, 5);\nf(true, 0);\nf(false, 0);\n",
+        b"t\nf\nt\nf\n",
+    );
+    assert_startup(
+        test,
+        "import std::log;\nfunction g(b: bool, x: i32): i32 { return match (b) { true => 1i32, false => 2i32, _ if (x == 0) => 3i32 }; }\nfunction s(n: i32): void { if (n == 1i32) { log(\"1\"); } if (n == 2i32) { log(\"2\"); } if (n == 3i32) { log(\"3\"); } }\ns(g(true, 5)); s(g(false, 5)); s(g(true, 0)); s(g(false, 0));\n",
+        b"1\n2\n1\n2\n",
+    );
+}
+
+#[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);
