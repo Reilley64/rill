@@ -828,6 +828,45 @@ fn mt40_a_grouped_guard_of_a_wildcard_runs_like_the_bare_form() {
 }
 
 #[test]
+fn mt41_a_dead_arm_at_the_top_level_and_in_a_value_position_is_accepted() {
+    let test = "mt41_a_dead_arm_at_the_top_level_and_in_a_value_position_is_accepted";
+    assert_startup(
+        test,
+        "import std::log;\nlet b = true; let x: i32 = 0;\nmatch (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { log(\"g\"); } };\nlet n: i32 = match (b) { false => 1i32, true => 2i32, _ if (x == 0) => 3i32 };\nif (n == 2i32) { log(\"two\"); }\n",
+        b"t\ntwo\n",
+    );
+}
+
+#[test]
+fn mt42_a_dead_arm_of_a_match_nested_in_a_loop_is_accepted() {
+    let test = "mt42_a_dead_arm_of_a_match_nested_in_a_loop_is_accepted";
+    assert_startup(
+        test,
+        "import std::log;\nfunction f(b: bool, x: i32): void { let mut i: i32 = 0; while (i < 3) { let s = \"s\"; match (b) { true => { match (b) { false => { log(\"no\"); }, true => { log(s); }, _ if (x == 0) => { log(\"d1\"); } }; }, false => { log(\"f\"); }, _ if (x == 0) => { let u = s; log(\"d2\"); } }; i = i + 1; } }\nf(true, 0); f(false, 0);\n",
+        b"s\ns\ns\nf\nf\nf\n",
+    );
+}
+
+#[test]
+fn mt44_a_generated_match_with_dead_arms_in_a_loop_is_accepted_and_runs() {
+    let test = "mt44_a_generated_match_with_dead_arms_in_a_loop_is_accepted_and_runs";
+    assert_startup(
+        test,
+        "import std::log;\nfunction g(m: string, r: bool): bool { log(m); return r; }\nfunction v(m: string, r: i32): i32 { log(m); return r; }\nfunction take(s: string): void { log(s); }\nfunction look(s: &string, r: bool): bool { return r; }\nfunction f0(x: i32, y: i32, b: bool): void { let mut n: i32 = x; let mut i: i32 = 0; while (i < 2) { let s = \"s\"; n = match (g(\"t1\", b)) { _ if (!(look(&s, b))) => y, true => 3i32, false => match (b) { _ if (g(\"t3\", y == 0)) => 3i32, false if (!(look(&s, b))) => n, true if (look(&s, b)) => 1i32, _ => n }, _ if ((y == 0) && ((x == 1) || (g(\"t2\", y == 0)))) => match (x) { 1 if ((b) && (look(&s, b))) => n, _ if (((look(&s, b)) && (g(\"t4\", y == 2))) && (g(\"t5\", y == 0))) => 2i32, 0 if (b) => n, _ => x } };  i = i + 1; }  if (n == 1) { log(\"n1\"); } else { if (n == 2) { log(\"n2\"); } else { log(\"n?\"); } } }\nf0(2, 3, true);\nf0(3, 3, true);\nf0(2, 0, true);\nf0(1, 2, false);\nf0(1, 3, false);\n",
+        b"t1\nt1\nn?\nt1\nt1\nn?\nt1\nt1\nn?\nt1\nt1\nn2\nt1\nt1\nn?\n",
+    );
+}
+
+#[test]
+fn mt46_a_dead_arm_inside_an_expect_is_accepted_and_the_expectation_passes() {
+    let test = "mt46_a_dead_arm_inside_an_expect_is_accepted_and_the_expectation_passes";
+    assert_expectation(
+        test,
+        "import std::log;\nexpect match (true) { true => true, false => false, _ if ((1i32 == 0)) => false };\n",
+    );
+}
+
+#[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);
