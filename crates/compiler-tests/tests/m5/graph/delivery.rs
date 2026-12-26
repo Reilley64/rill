@@ -387,7 +387,7 @@ function viaNonempty(slot: &mut &bool, input: &bool): void {
             let unknown = root(&report, b"function viaNonempty(");
             assert_eq!(unknown.ordinary_completion(), Completion::Checked);
             assert!(unknown.ordinary_mir().is_some());
-            assert_eq!(unknown.completion(), Completion::Checked);
+            assert_eq!(unknown.completion(), Completion::Incomplete);
             assert!(matches!(unknown.enabled_frame(), Delivery::Unresolved));
             assert!(matches!(unknown.selected_call(), Delivery::Unresolved));
         },
@@ -1020,6 +1020,205 @@ function without(a: string): string { return a; }
             let with = kinds("withSuffix");
             assert_eq!(with, kinds("without"));
             assert!(with.iter().all(|line| !line.contains("extra")));
+        },
+    );
+}
+
+fn assert_unproved_delivery_marks_root_and_caller(
+    test: &str,
+    source: &str,
+    marked: &[u8],
+    caller: &[u8],
+) {
+    probe_with_typed(test, source, |_, _, receipt, _| {
+        let report = analyze_ownership(receipt, AnalysisLimits::default())
+            .expect_finished("the ownership run finishes");
+        let marked = root(&report, marked);
+        assert_eq!(
+            marked.ordinary_completion(),
+            Completion::Checked,
+            "{marked:?}"
+        );
+        assert_eq!(marked.completion(), Completion::Incomplete, "{marked:?}");
+        let caller = root(&report, caller);
+        assert_eq!(
+            caller.ordinary_completion(),
+            Completion::Checked,
+            "{caller:?}"
+        );
+        assert_eq!(caller.completion(), Completion::Incomplete, "{caller:?}");
+    });
+}
+
+#[test]
+fn an_unproved_literal_condition_marks_a_retained_root_and_its_caller_incomplete() {
+    assert_unproved_delivery_marks_root_and_caller(
+        "graph::delivery::an_unproved_literal_condition_marks_a_retained_root_and_its_caller_incomplete",
+        r#"
+function markedLiteral(slot: &mut &bool, input: &bool, enter: bool): void {
+    let flag = true;
+    if (true) {}
+    *slot = &flag;
+    while (enter) { continue; }
+    *slot = input;
+}
+function literalCaller(enter: bool): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    markedLiteral(&mut slot, &input, enter);
+}
+"#,
+        b"function markedLiteral(",
+        b"function literalCaller(",
+    );
+}
+
+#[test]
+fn an_unproved_call_condition_marks_a_retained_root_and_its_caller_incomplete() {
+    assert_unproved_delivery_marks_root_and_caller(
+        "graph::delivery::an_unproved_call_condition_marks_a_retained_root_and_its_caller_incomplete",
+        r#"
+function relay(enter: bool): bool { return true; }
+function markedCall(slot: &mut &bool, input: &bool, enter: bool): void {
+    let flag = true;
+    if (relay(enter)) {}
+    *slot = &flag;
+    while (enter) { continue; }
+    *slot = input;
+}
+function callCaller(enter: bool): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    markedCall(&mut slot, &input, enter);
+}
+"#,
+        b"function markedCall(",
+        b"function callCaller(",
+    );
+}
+
+#[test]
+fn an_unproved_local_bool_condition_marks_a_retained_root_and_its_caller_incomplete() {
+    assert_unproved_delivery_marks_root_and_caller(
+        "graph::delivery::an_unproved_local_bool_condition_marks_a_retained_root_and_its_caller_incomplete",
+        r#"
+function markedLocalBool(slot: &mut &bool, input: &bool, enter: bool): void {
+    let flag = true;
+    let condition = true;
+    if (condition) {}
+    *slot = &flag;
+    while (enter) { continue; }
+    *slot = input;
+}
+function localBoolCaller(enter: bool): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    markedLocalBool(&mut slot, &input, enter);
+}
+"#,
+        b"function markedLocalBool(",
+        b"function localBoolCaller(",
+    );
+}
+
+#[test]
+fn an_unproved_comparison_condition_marks_a_retained_root_and_its_caller_incomplete() {
+    assert_unproved_delivery_marks_root_and_caller(
+        "graph::delivery::an_unproved_comparison_condition_marks_a_retained_root_and_its_caller_incomplete",
+        r#"
+function markedComparison(slot: &mut &bool, input: &bool, enter: bool): void {
+    let flag = true;
+    if (1i32 < 2i32) {}
+    *slot = &flag;
+    while (enter) { continue; }
+    *slot = input;
+}
+function comparisonCaller(enter: bool): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    markedComparison(&mut slot, &input, enter);
+}
+"#,
+        b"function markedComparison(",
+        b"function comparisonCaller(",
+    );
+}
+
+#[test]
+fn an_unproved_match_condition_marks_a_retained_root_and_its_caller_incomplete() {
+    assert_unproved_delivery_marks_root_and_caller(
+        "graph::delivery::an_unproved_match_condition_marks_a_retained_root_and_its_caller_incomplete",
+        r#"
+function markedMatch(slot: &mut &bool, input: &bool, enter: bool): void {
+    let flag = true;
+    match (1i32) { 1 => {}, _ => {} };
+    *slot = &flag;
+    while (enter) { continue; }
+    *slot = input;
+}
+function matchCaller(enter: bool): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    markedMatch(&mut slot, &input, enter);
+}
+"#,
+        b"function markedMatch(",
+        b"function matchCaller(",
+    );
+}
+
+#[test]
+fn an_unproved_delivery_through_a_call_marks_a_retained_root_and_its_caller_incomplete() {
+    assert_unproved_delivery_marks_root_and_caller(
+        "graph::delivery::an_unproved_delivery_through_a_call_marks_a_retained_root_and_its_caller_incomplete",
+        r#"
+function disposeOwned(text: string): void { dispose(text); }
+function markedDeliveryCall(slot: &mut &bool, input: &bool): void {
+    let flag = true;
+    *slot = &flag;
+    disposeOwned("owned");
+    *slot = input;
+}
+function deliveryCaller(): void {
+    let prior = false;
+    let input = true;
+    let mut slot = &prior;
+    markedDeliveryCall(&mut slot, &input);
+}
+"#,
+        b"function markedDeliveryCall(",
+        b"function deliveryCaller(",
+    );
+}
+
+#[test]
+fn two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_incomplete() {
+    probe_with_typed(
+        "graph::delivery::two_retained_bool_parameters_without_a_delivery_judgment_mark_the_root_incomplete",
+        r#"
+function markedTwoSlots(first: &mut &bool, second: &mut &bool, input: &bool): void {
+    let flag = true;
+    *first = &flag;
+    *second = &flag;
+    *first = input;
+    *second = input;
+}
+"#,
+        |_, _, receipt, _| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let marked = root(&report, b"function markedTwoSlots(");
+            assert_eq!(
+                marked.ordinary_completion(),
+                Completion::Checked,
+                "{marked:?}"
+            );
+            assert_eq!(marked.completion(), Completion::Incomplete, "{marked:?}");
         },
     );
 }

@@ -1706,3 +1706,168 @@ fn stopped_analysis(prefix: &std::path::Path, entry: &std::path::Path) -> String
     };
     line.clone()
 }
+
+const GUARD_RELAY: &str = "function t(): bool { return true; }";
+const GUARD_KEEP: &str = "function keep(slot: &mut &bool, input: &bool): void { *slot = input; }";
+const GUARD_SIGNATURE: &str = "function u(slot: &mut &bool, input: &bool, enter: bool): void";
+const GUARD_CONDITIONS: [&str; 5] = [
+    "if (true) {}",
+    "if (t()) {}",
+    "let c = true; if (c) {}",
+    "if (1i32 < 2i32) {}",
+    "match (1i32) { 1 => {}, _ => {} };",
+];
+
+fn marked_guard(condition: &str) -> String {
+    format!(
+        "{GUARD_SIGNATURE} {{ let flag = true; {condition} *slot = &flag; while (enter) {{ continue; }} *slot = input; }}"
+    )
+}
+
+fn guard_startup_source(condition: &str) -> String {
+    format!(
+        "import std::log;\n{GUARD_RELAY}\n{}\nlet a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); log(\"x\");\n",
+        marked_guard(condition)
+    )
+}
+
+fn guard_viacaller_source(condition: &str) -> String {
+    format!(
+        "import std::log;\n{GUARD_RELAY}\n{}\nfunction w(): void {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }}\nw(); log(\"x\");\n",
+        marked_guard(condition)
+    )
+}
+
+fn guard_expect_source(condition: &str) -> String {
+    format!(
+        "import std::log;\n{GUARD_RELAY}\n{}\nfunction w(): bool {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); return true; }}\nexpect w() == true;\nlog(\"x\");\n",
+        marked_guard(condition)
+    )
+}
+
+fn guard_uncalled_source(condition: &str) -> String {
+    format!(
+        "import std::log;\n{GUARD_RELAY}\n{}\nlog(\"x\");\n",
+        marked_guard(condition)
+    )
+}
+
+fn assert_guarded_call_reported(test: &str, source: &str, place: (usize, usize), marked: &str) {
+    for command in COMMANDS {
+        let installation = Installation::stage(&format!("{test}-{command}"));
+        let output = installation.command(command, source);
+        assert_unsupported_shape(
+            &output,
+            &installation.root,
+            &identity(&installation),
+            place,
+            (source.lines().nth(place.0 - 1).unwrap(), marked),
+        );
+        assert_eq!(installation.files(), ["main.rill"]);
+    }
+}
+
+#[test]
+fn a_call_to_a_marked_function_reports_r0605_at_the_call_from_startup() {
+    for condition in GUARD_CONDITIONS {
+        assert_guarded_call_reported(
+            "guard-startup",
+            &guard_startup_source(condition),
+            (4, 49),
+            "u(&mut slot, &b, false)",
+        );
+    }
+}
+
+#[test]
+fn a_call_to_a_marked_function_through_another_function_reports_r0605_at_the_call() {
+    for condition in GUARD_CONDITIONS {
+        assert_guarded_call_reported(
+            "guard-viacaller",
+            &guard_viacaller_source(condition),
+            (4, 70),
+            "u(&mut slot, &b, false)",
+        );
+    }
+}
+
+#[test]
+fn a_call_to_a_marked_function_from_an_expectation_reports_r0605_at_the_call() {
+    for condition in GUARD_CONDITIONS {
+        let installation = Installation::stage("guard-expect-check");
+        let output = installation.check(&guard_expect_source(condition));
+        assert_unsupported_shape(
+            &output,
+            &installation.root,
+            &identity(&installation),
+            (4, 70),
+            (
+                guard_expect_source(condition).lines().nth(3).unwrap(),
+                "u(&mut slot, &b, false)",
+            ),
+        );
+        assert_eq!(installation.files(), ["main.rill"]);
+    }
+}
+
+#[test]
+fn an_unsupported_call_before_the_marked_call_keeps_r0605_at_the_unsupported_call() {
+    let marked = marked_guard("if (true) {}");
+    assert_guarded_call_reported(
+        "guard-a",
+        &format!(
+            "import std::log;\n{GUARD_KEEP}\n{marked}\nlet a = true; let b = false; let mut slot = &a; keep(&mut slot, &b); u(&mut slot, &b, false); log(\"x\");\n"
+        ),
+        (4, 49),
+        "keep(&mut slot, &b)",
+    );
+    assert_guarded_call_reported(
+        "guard-b",
+        &format!(
+            "import std::log;\n{GUARD_KEEP}\n{marked}\nfunction w(): void {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }}\nlet a = true; let b = false; let mut slot = &a; keep(&mut slot, &b); w(); log(\"x\");\n"
+        ),
+        (5, 49),
+        "keep(&mut slot, &b)",
+    );
+}
+
+#[test]
+fn two_callers_of_marked_functions_report_r0605_at_the_first_called_marked_call() {
+    let source = format!(
+        "import std::log;\nfunction v(slot: &mut &bool, input: &bool, enter: bool): void {{ let flag = true; if (1i32 < 2i32) {{}} *slot = &flag; while (enter) {{ continue; }} *slot = input; }}\n{}\nfunction w2(): void {{ let a = true; let b = false; let mut slot = &a; v(&mut slot, &b, false); }}\nfunction w1(): void {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }}\nw1(); w2(); log(\"x\");\n",
+        marked_guard("if (true) {}")
+    );
+    assert_guarded_call_reported("guard-d2", &source, (5, 71), "u(&mut slot, &b, false)");
+}
+
+#[test]
+fn a_safe_call_in_an_earlier_branch_keeps_r0605_at_the_marked_call() {
+    let marked = marked_guard("if (true) {}");
+    assert_guarded_call_reported(
+        "guard-f",
+        &format!(
+            "import std::log;\n{GUARD_KEEP}\n{marked}\nfunction w(q: bool): void {{ let a = true; let b = false; let mut slot = &a; if (q) {{ u(&mut slot, &b, false); }} else {{ keep(&mut slot, &b); }} }}\nw(true);\nlog(\"x\");\n"
+        ),
+        (4, 86),
+        "u(&mut slot, &b, false)",
+    );
+    assert_guarded_call_reported(
+        "guard-g",
+        &format!(
+            "import std::log;\n{GUARD_KEEP}\n{marked}\nfunction w(q: bool): void {{ let a = true; let b = false; let mut slot = &a; if (q) {{ keep(&mut slot, &b); }} else {{ u(&mut slot, &b, false); }} }}\nw(true);\nlog(\"x\");\n"
+        ),
+        (4, 86),
+        "keep(&mut slot, &b)",
+    );
+}
+
+#[test]
+fn an_uncalled_function_without_a_delivery_judgment_still_passes_check() {
+    for condition in GUARD_CONDITIONS {
+        let installation = Installation::stage("guard-uncalled-check");
+        let output = installation.check(&guard_uncalled_source(condition));
+        let report = stderr(&output);
+        assert_eq!(output.status.code(), Some(0), "{report}");
+        assert!(report.is_empty(), "{report}");
+    }
+}
