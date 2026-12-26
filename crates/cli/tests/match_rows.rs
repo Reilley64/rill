@@ -387,6 +387,26 @@ fn mt16_a_called_match_with_a_return_in_an_arm_is_still_r0605() {
 }
 
 #[test]
+fn mt17_eight_bool_matches_with_a_nested_bool_match_pass_check_build_and_run() {
+    let test = "mt17_eight_bool_matches_with_a_nested_bool_match_pass_check_build_and_run";
+    let params: Vec<String> = (0..8).map(|i| format!("b{i}: bool")).collect();
+    let params = format!("{}, q: bool", params.join(", "));
+    let matches: Vec<String> = (0..8)
+        .map(|i| {
+            format!(
+                "match (b{i}) {{ true => {{ match (q) {{ true => {{ total = 1i32; }}, false => {{ total = 2i32; }} }}; }}, false => {{ total = 3i32; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "function probe({}): i32 {{\n    let mut total: i32 = 0i32;\n{}\n    return total;\n}}\n",
+        params,
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"");
+}
+
+#[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);
