@@ -835,6 +835,46 @@ fn distinct_keeps_equal_states_in_different_insertion_order_once() {
 }
 
 #[test]
+fn normalize_charges_a_sort_by_the_sum_of_sizes_not_by_the_longest_value() {
+    let build = |shorts: usize| {
+        let mut budget = unmetered();
+        let mut state = Residence::default();
+        for index in (1..=shorts).rev() {
+            state
+                .store(
+                    Root::Temporary(index),
+                    &[ResultComponent::TupleElement(0)],
+                    Content::NoValue,
+                    &mut budget,
+                )
+                .unwrap();
+        }
+        state
+            .store(
+                Root::Temporary(0),
+                &[ResultComponent::TupleElement(0); 50],
+                Content::NoValue,
+                &mut budget,
+            )
+            .unwrap();
+        state
+    };
+    for shorts in [10usize, 30] {
+        let n = shorts + 1;
+        let mut budget = unmetered();
+        let mut state = build(shorts);
+        state.normalize(&mut budget).unwrap();
+        let longest = 51;
+        let old_shape = n * (1 + n.checked_ilog2().unwrap_or(0) as usize) * longest;
+        assert!(
+            budget.statistics.work < old_shape,
+            "one long value does not make the charge grow with {n} values times its length: {}",
+            budget.statistics.work
+        );
+    }
+}
+
+#[test]
 fn distinct_does_not_compare_states_whose_keys_differ() {
     let run = |count: usize| {
         let mut budget = unmetered();
@@ -893,8 +933,8 @@ fn normalize_charges_a_sorted_state_by_its_check_and_does_not_sort_it_again() {
     let mut sorted = build(0..3);
     assert_eq!(
         charge(&mut sorted),
-        6,
-        "a sorted state pays one comparison per adjacent pair, charged by the size it compares"
+        8,
+        "a sorted state pays one comparison per adjacent pair, charged by the shorter value plus one"
     );
     let mut wider = build(0..5);
     let narrow = charge(&mut sorted);
@@ -940,8 +980,8 @@ fn normalize_sorts_an_unsorted_state_and_charges_the_sort() {
     );
     assert_eq!(
         unsorted_work,
-        sorted_work + 2 * 2 * 3,
-        "the unsorted state also pays the sort's comparison count times its deepest location"
+        sorted_work + (3 + 3) * 2,
+        "the unsorted state also pays the sum of sizes times one plus the log of the count"
     );
     assert!(
         unsorted.equals(&sorted, &mut unmetered()).unwrap(),

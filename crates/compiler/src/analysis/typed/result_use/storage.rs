@@ -378,11 +378,10 @@ impl<'g> Residence<'g> {
     }
 
     pub(super) fn normalize(&mut self, budget: &mut Budget) -> Work<()> {
-        let mut deepest = 1;
         let mut sorted = true;
         for pair in self.locations.windows(2) {
-            budget.step(pair[1].1.size())?;
-            deepest = deepest.max(pair[0].1.size()).max(pair[1].1.size());
+            let (left, right) = (&pair[0].1, &pair[1].1);
+            budget.step(left.size().min(right.size()) + 1)?;
             if Self::location_order(&pair[0], &pair[1]).is_gt() {
                 sorted = false;
             }
@@ -391,10 +390,9 @@ impl<'g> Residence<'g> {
             return Ok(());
         }
         let n = self.locations.len();
-        let comparisons = n
-            .checked_mul(1 + n.checked_ilog2().unwrap_or(0) as usize)
-            .ok_or(())?;
-        budget.step(comparisons.checked_mul(deepest).ok_or(())?)?;
+        let sizes: usize = self.locations.iter().map(|(_, value)| value.size()).sum();
+        let factor = 1 + n.checked_ilog2().unwrap_or(0) as usize;
+        budget.step(sizes.checked_mul(factor).ok_or(())?)?;
         self.locations.sort_unstable_by(Self::location_order);
         Ok(())
     }
