@@ -900,9 +900,10 @@ function probe(r: R7, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool
 
 #[test]
 fn f1_a_thousand_character_literal_match_beside_forty_references_passes_at_the_default_budget() {
-    let test =
-        "f1_a_thousand_character_literal_match_beside_forty_references_passes_at_the_default_budget";
-    assert_accepted(test, r#"function probe(s: &string, z: bool, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, b0: bool, b1: bool, b2: bool): i32 {
+    let test = "f1_a_thousand_character_literal_match_beside_forty_references_passes_at_the_default_budget";
+    assert_accepted(
+        test,
+        r#"function probe(s: &string, z: bool, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, b0: bool, b1: bool, b2: bool): i32 {
 let mut total: i32 = 0i32;
 let c0 = &z;
 let c1 = &z;
@@ -967,5 +968,7 @@ if (b2) { total = total + 1i32; }
 }, _ => { total = 1i32; } };
 return total;
 }
-"#, b"");
+"#,
+        b"",
+    );
 }

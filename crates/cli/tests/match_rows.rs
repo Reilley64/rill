@@ -892,8 +892,7 @@ fn mt46_a_dead_arm_inside_an_expect_is_accepted_and_the_expectation_passes() {
 
 #[test]
 fn mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit() {
-    let test =
-        "mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit";
+    let test = "mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit";
     let installation = Installation::stage(test);
     let arms: Vec<String> = (0..101)
         .map(|i| format!("_ if (x == {i}) => {{ log(\"g{i}\"); }}"))
