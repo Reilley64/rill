@@ -200,6 +200,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     )
             })
         };
+        let mut live = usize::MAX;
         let fall_through = match matched
             .arms
             .iter()
@@ -211,8 +212,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if !matched.arms.iter().any(is_wildcard) {
                     return self.bool_complete_match(node, matched, info, into, next, depth);
                 }
-                coverage(true).ok_or_else(pending)?;
-                coverage(false).ok_or_else(pending)?;
+                live = coverage(true).ok_or_else(pending)?.max(coverage(false).ok_or_else(pending)?);
                 matched.arms.len() - 1
             }
         };
@@ -229,13 +229,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Some(Arc::new(TypeTerm::Primitive(intrinsic)))
         };
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
-        let mut fail_end = self.arm_body(&matched.arms[fall_through], into, next, depth + 1)?;
+        let sink = if fall_through > live { self.emit(node, Action::None, Edges::End)? } else { next };
+        let mut fail_end = self.arm_body(&matched.arms[fall_through], into, if fall_through > live { sink } else { next }, depth + 1)?;
         fail_end = self.emit(node, Action::End(scratch), Edges::Next(fail_end))?;
         if let Some(guard) = matched.arms[fall_through].guard {
             fail_end = self.condition(guard, fail_end, fail_end, depth + 1)?;
         }
-        for arm in matched.arms[..fall_through].iter().rev() {
-            let body = self.arm_body(arm, into, next, depth + 1)?;
+        for (at, arm) in matched.arms[..fall_through].iter().enumerate().rev() {
+            let body = self.arm_body(arm, into, if at > live { sink } else { next }, depth + 1)?;
             let entry = match arm.guard {
                 Some(guard) => {
                     let end_scratch = self.emit(node, Action::End(scratch), Edges::Next(body))?;
