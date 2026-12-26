@@ -82,7 +82,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
             }
         }
-        Ok(result)
+        distinct(result, self.budget)
     }
 
     pub(super) fn record_boolean(
@@ -410,4 +410,29 @@ impl<'a, 'g> Check<'a, 'g> {
             .flatten()
             .find(|role| role.declaration == *declaration)
     }
+}
+
+pub(super) fn distinct<'g>(
+    states: Alternatives<'g>,
+    budget: &mut Budget,
+) -> Work<Alternatives<'g>> {
+    if states.len() < 2 {
+        return Ok(states);
+    }
+    let mut seen: Alternatives<'g> = Vec::new();
+    for mut state in states {
+        state.normalize(budget)?;
+        let mut duplicate = false;
+        for old in &seen {
+            if state.equals(old, budget)? {
+                duplicate = true;
+                break;
+            }
+        }
+        if !duplicate {
+            budget.reserve(1)?;
+            seen.push(state);
+        }
+    }
+    Ok(seen)
 }

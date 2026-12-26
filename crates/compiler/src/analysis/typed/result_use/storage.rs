@@ -395,6 +395,23 @@ impl<'g> Residence<'g> {
         Ok(true)
     }
 
+    pub(super) fn equals(&self, other: &Self, budget: &mut Budget) -> Work<bool> {
+        budget.step(1)?;
+        if self.boolean_copies != other.boolean_copies
+            || self.locations.len() != other.locations.len()
+            || !self.same_option_lists(other, budget)?
+        {
+            return Ok(false);
+        }
+        for (a, b) in self.locations.iter().zip(&other.locations) {
+            budget.step(a.1.size() + b.1.size())?;
+            if a != b {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(super) fn same_as(&self, other: &Self, budget: &mut Budget) -> Work<bool> {
         budget.step(1)?;
         if self.locations.len() != other.locations.len()

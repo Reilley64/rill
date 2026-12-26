@@ -286,6 +286,40 @@ fn the_same_use_after_move_on_a_path_that_runs_is_reported_at_its_site() {
     });
 }
 
+const R0103_MESSAGE: &str = "a Result is discarded when its scope ends";
+const R0103_IMPORT: &str = "import std::result::Result;\n";
+const MAKE_RESULT: &str = "function make(): Result<i32, i32> { return Result.Ok(1); }\n";
+
+#[test]
+fn a_result_unhandled_on_one_path_of_an_if_is_reported_at_scope_exit() {
+    let source = format!(
+        "{R0103_IMPORT}{MAKE_RESULT}function f(b: bool): void {{\n    let r = make();\n    if (b) {{\n        let _q = 0i32;\n    }} else {{\n        match (r) {{ Result.Ok(v) => {{ let _ = v; }}, Result.Err(_) => {{}} }};\n    }}\n}}\nf(true);\n"
+    );
+    assert_reports("if-unhandled-result", &source, |installation| {
+        diagnostic(
+            installation,
+            ("R0103", R0103_MESSAGE),
+            (3, "function f(b: bool): void {"),
+            (27, 1),
+        )
+    });
+}
+
+#[test]
+fn a_result_unhandled_in_one_arm_of_a_match_is_reported_at_scope_exit() {
+    let source = format!(
+        "{R0103_IMPORT}{MAKE_RESULT}function f(n: i32): void {{\n    let r = make();\n    match (n) {{ 0 => {{ match (r) {{ Result.Ok(v) => {{ let _ = v; }}, Result.Err(_) => {{}} }}; }}, _ => {{}} }};\n}}\nf(1);\n"
+    );
+    assert_reports("match-unhandled-result", &source, |installation| {
+        diagnostic(
+            installation,
+            ("R0103", R0103_MESSAGE),
+            (3, "function f(n: i32): void {"),
+            (26, 1),
+        )
+    });
+}
+
 const CONSTANT_DEAD_SHAPES: [(&str, &str); 5] = [
     (
         "if-false",

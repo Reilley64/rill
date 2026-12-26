@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 )]
 mod support;
 
-use support::Installation;
+use support::{Installation, assert_accepted};
 
 impl Installation {
     fn check(&self, source: &str) -> Output {
@@ -244,6 +244,185 @@ fn mt08_a_failed_guard_falls_to_the_next_arm() {
         test,
         "function pick(a: i32): i32 { return match (a) { 7 if a == 8 => 100i32, 7 => 1i32, _ => 2i32 }; }\nexpect pick(7) == 1;\nexpect pick(8) == 2;\n",
     );
+}
+
+fn bool_shape(matches: usize) -> String {
+    let params: Vec<String> = (0..=matches).map(|i| format!("b{i}: bool")).collect();
+    let arms: Vec<String> = (0..matches)
+        .map(|i| {
+            format!(
+                "match (b{i}) {{ true => {{ invalidate(&mut current); output = match (current) {{ _ => current }}; }}, false => {{ invalidate(&mut current); output = match (current) {{ _ => current }}; }} }};"
+            )
+        })
+        .collect();
+    format!(
+        "{IMPORT}function invalidate(flag: &mut bool): void {{}}\nfunction probe({}): bool {{\n    let mut current = b0; let mut output = false;\n{}\n    return output;\n}}\nlog(\"x\");\n",
+        params.join(", "),
+        arms.join("\n")
+    )
+}
+
+fn flat_shape(matches: usize) -> String {
+    let params: Vec<String> = (0..matches).map(|i| format!("c{i}: i32")).collect();
+    let args: Vec<String> = (0..matches).map(|_| "0i32".to_owned()).collect();
+    let arms: Vec<String> = (0..matches)
+        .map(|i| {
+            format!(
+                "match (c{i}) {{ 0 => {{ total = 0i32; }}, 1 => {{ total = 1i32; }}, _ => {{ total = 9; }} }};"
+            )
+        })
+        .collect();
+    format!(
+        "{IMPORT}function probe({}): i32 {{\n    let mut total: i32 = 0;\n{}\n    return total;\n}}\nlet t = probe({});\nif (t == 0) {{ log(\"Z\"); }} else {{ log(\"N\"); }}\n",
+        params.join(", "),
+        arms.join("\n"),
+        args.join(", ")
+    )
+}
+
+#[test]
+fn mt09_twelve_sequential_two_armed_bool_matches_pass_check_build_and_run() {
+    let test = "mt09_twelve_sequential_two_armed_bool_matches_pass_check_build_and_run";
+    assert_accepted(test, &bool_shape(12), b"x\n");
+}
+
+#[test]
+fn mt10_eight_flat_i32_matches_with_two_literal_arms_pass_check_build_and_run() {
+    let test = "mt10_eight_flat_i32_matches_with_two_literal_arms_pass_check_build_and_run";
+    assert_accepted(test, &flat_shape(8), b"Z\n");
+}
+
+#[test]
+fn mt11_ten_flat_i32_matches_with_two_literal_arms_pass_check_build_and_run() {
+    let test = "mt11_ten_flat_i32_matches_with_two_literal_arms_pass_check_build_and_run";
+    assert_accepted(test, &flat_shape(10), b"Z\n");
+}
+
+#[test]
+fn mt12_six_guarded_i32_matches_pass_check_build_and_run() {
+    let test = "mt12_six_guarded_i32_matches_pass_check_build_and_run";
+    let matches: Vec<String> = (0..6)
+        .map(|i| {
+            format!(
+                "match (x{i}) {{ 0 if (g) => {{ total = 1; }}, 1 if (g) => {{ total = 2; }}, _ => {{ total = 3; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "{IMPORT}function probe(x0: i32, x1: i32, x2: i32, x3: i32, x4: i32, x5: i32, g: bool): i32 {{\n    let mut total: i32 = 0;\n{}\n    return total;\n}}\nlet a = probe(0, 0, 0, 0, 0, 0, false);\nlet b = probe(1, 1, 1, 1, 1, 1, true);\nif (a == 3) {{ log(\"A\"); }} else {{ log(\"B\"); }}\nif (b == 2) {{ log(\"C\"); }} else {{ log(\"D\"); }}\n",
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"A\nC\n");
+}
+
+#[test]
+fn mt13_matches_falling_through_three_literal_arms_pass_check_build_and_run() {
+    let test = "mt13_matches_falling_through_three_literal_arms_pass_check_build_and_run";
+    let matches: Vec<String> = (0..4)
+        .map(|i| {
+            format!(
+                "match (x{i}) {{ 0 => {{ total = 10; }}, 1 => {{ total = 11; }}, 2 => {{ total = 12; }}, _ => {{ total = 13; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "{IMPORT}function probe(x0: i32, x1: i32, x2: i32, x3: i32): i32 {{\n    let mut total: i32 = 0;\n{}\n    return total;\n}}\nlet t = probe(3, 3, 3, 3);\nif (t == 13) {{ log(\"M\"); }} else {{ log(\"O\"); }}\n",
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"M\n");
+}
+
+#[test]
+fn mt14_eight_matches_inside_a_loop_pass_check_build_and_run() {
+    let test = "mt14_eight_matches_inside_a_loop_pass_check_build_and_run";
+    let params: Vec<String> = (0..8).map(|i| format!("x{i}: i32")).collect();
+    let args: Vec<String> = (0..8).map(|_| "0i32".to_owned()).collect();
+    let matches: Vec<String> = (0..8)
+        .map(|i| {
+            format!(
+                "match (x{i}) {{ 0 => {{ total = 0i32; }}, 1 => {{ total = 1i32; }}, _ => {{ total = 9; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "{IMPORT}function probe({}): i32 {{\n    let mut total: i32 = 0;\n    let mut i: i32 = 0;\n    while (i < 2) {{\n{}\n        i = i + 1;\n    }}\n    return total;\n}}\nlet t = probe({});\nif (t == 0) {{ log(\"L\"); }} else {{ log(\"S\"); }}\n",
+        params.join(", "),
+        matches.join("\n"),
+        args.join(", ")
+    );
+    assert_accepted(test, &source, b"L\n");
+}
+
+#[test]
+fn mt15_six_matches_with_a_panic_arm_are_called_and_the_result_follows_the_arms() {
+    let test = "mt15_six_matches_with_a_panic_arm_are_called_and_the_result_follows_the_arms";
+    let params: Vec<String> = (0..6).map(|i| format!("x{i}: i32")).collect();
+    let matches: Vec<String> = (0..6)
+        .map(|i| {
+            format!(
+                "match (x{i}) {{ 0 => {{ panic(\"p\"); }}, 1 => {{ total = total + 1i32; }}, _ => {{ total = total + 10i32; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "import std::{{log, panic}};\nfunction probe({}): i32 {{\n    let mut total: i32 = 0;\n{}\n    return total;\n}}\nif (probe(1i32, 2i32, 1i32, 2i32, 1i32, 5i32) == 33i32) {{ log(\"ok\"); }} else {{ log(\"bad\"); }}\n",
+        params.join(", "),
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"ok\n");
+}
+
+#[test]
+fn mt16_a_called_match_with_a_return_in_an_arm_is_still_r0605() {
+    let test = "mt16_a_called_match_with_a_return_in_an_arm_is_still_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction f(x: i32): i32 {\n    match (x) { 0 => { return 99; }, _ => { return 1; } };\n    return 2;\n}\nlet t = f(0);\nif (t == 99) { log(\"E\"); }\n";
+    let output = installation.check(source);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).starts_with("error[R0605]"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn mt17_eight_nested_bool_matches_are_called_and_the_result_follows_the_arms() {
+    let test = "mt17_eight_nested_bool_matches_are_called_and_the_result_follows_the_arms";
+    let params: Vec<String> = (0..8).map(|i| format!("b{i}: bool")).collect();
+    let params = format!("{}, q: bool", params.join(", "));
+    let matches: Vec<String> = (0..8)
+        .map(|i| {
+            format!(
+                "match (b{i}) {{ true => {{ match (q) {{ true => {{ total = total + 1i32; }}, false => {{ total = total + 10i32; }} }}; }}, false => {{ total = total + 100i32; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "{IMPORT}function probe({}): i32 {{\n    let mut total: i32 = 0i32;\n{}\n    return total;\n}}\nif (probe(false, true, false, true, false, true, false, true, true) == 404i32) {{ log(\"ok1\"); }} else {{ log(\"bad1\"); }}\nif (probe(false, true, false, true, false, true, false, true, false) == 440i32) {{ log(\"ok2\"); }} else {{ log(\"bad2\"); }}\n",
+        params,
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"ok1\nok2\n");
+}
+
+#[test]
+fn mt18_a_called_twelve_two_armed_bool_match_function_reports_the_arm_sum() {
+    let test = "mt18_a_called_twelve_two_armed_bool_match_function_reports_the_arm_sum";
+    let params: Vec<String> = (0..12).map(|i| format!("b{i}: bool")).collect();
+    let matches: Vec<String> = (0..12)
+        .map(|i| {
+            format!(
+                "match (b{i}) {{ true => {{ output = match (current) {{ _ => current }}; total = total + 1i32; }}, false => {{ output = match (current) {{ _ => current }}; }} }};"
+            )
+        })
+        .collect();
+    let source = format!(
+        "{IMPORT}function probe({}): i32 {{\n    let current = true; let mut output = false; let mut total = 0i32;\n{}\n    if (output) {{ return total; }} return 99i32;\n}}\nif (probe(false, true, true, false, true, true, false, true, true, false, true, true) == 8i32) {{ log(\"ok\"); }} else {{ log(\"bad\"); }}\n",
+        params.join(", "),
+        matches.join("\n")
+    );
+    assert_accepted(test, &source, b"ok\n");
 }
 
 #[test]

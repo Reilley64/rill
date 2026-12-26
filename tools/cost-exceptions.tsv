@@ -4,6 +4,6 @@
 # any other head row over the limit, or with the outcome ResourceLimit, fails it.
 program	analysis	reason
 back-calls/back-call-that-grows-type-ends-resource.rill	typed	its test asserts the limit itself; the typed analysis stops at ResourceLimit and depth 64
-boolean-matching/equivalent-arm-local-copy-classes.rill	graph	twelve two-armed matches in sequence use up the whole 100,000-entry graph budget at the default budget
+boolean-matching/equivalent-arm-local-copy-classes.rill	graph	twelve two-armed matches in sequence finish at 81,823 graph entries after the match lowering ended its temporaries; the figure stays above the 75% line until the default budget is revisited
 boolean-matching/nested-unobserved-snapshots.rill	graph	the graph analysis stops incomplete at depth 56
 boolean-matching/nested-unobserved-snapshots-2.rill	graph	the graph analysis stops incomplete at depth 53
