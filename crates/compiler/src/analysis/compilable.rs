@@ -1514,4 +1514,34 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn the_typed_unlocated_reserve_stops_a_program_one_entry_short() {
+        let root = std::env::temp_dir().join(format!("rill-unlocated-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("ministd")).unwrap();
+        std::fs::write(
+            root.join("ministd/core.rill"),
+            "export function copy<T>(value: &T): T;\nexport function dispose<T>(value: T): void;\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("main.rill"), "").unwrap();
+        let mut r = request("main.rill");
+        r.standard_root = root.join("ministd");
+        r.entry = root.join("main.rill");
+        let graph = load(r).expect("loads");
+        let typed = analyze_typed(&graph, AnalysisLimits::default()).expect_finished("typed");
+        assert!(typed.receipt().is_none());
+        let mut b = budget(AnalysisLimits::default());
+        let blocker = typed_blocker(&typed, &mut b).unwrap();
+        assert!(matches!(blocker, Blocker::TypedUnlocated { .. }), "{blocker:?}");
+        let short = AnalysisLimits {
+            max_entries: b.statistics.entries - 1,
+            ..AnalysisLimits::default()
+        };
+        assert!(matches!(
+            blocked_compilability(&ProgramAnalysis::new(&graph, &typed, short)),
+            Blocker::ResourceLimit { .. }
+        ));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
