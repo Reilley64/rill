@@ -35,6 +35,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,7 @@ COMMANDS = ("check", "run", "test")
 OUTPUT_CAP = 1 << 20  # bytes per stream; a program that prints past it is killed
 KILL_GRACE = 2.0  # seconds between SIGTERM and SIGKILL of a timed-out group
 BUILD_TIMEOUT = 3600.0
+GIT_TIMEOUT = 120.0
 ERROR_RE = re.compile(r"error\[R\d+\]")
 INCOMPLETE = "rill: analysis is incomplete"
 DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused")
@@ -121,57 +123,105 @@ def kill_leftovers(process):
     deadline = time.monotonic() + KILL_GRACE
     while not _group_gone(process.pid):
         if time.monotonic() > deadline:
-            return
+            raise Failure(f"process group {process.pid} survived the leftover kill")
         time.sleep(0.05)
 
 
-_ACTIVE = None
+class _Interrupted(BaseException):
+    def __init__(self, signum):
+        super().__init__(signum)
+        self.signum = signum
+
+
+_SPAWNING = False
+_SIGNALED = None
 
 
 def _interrupt(signum, _frame):
-    if _ACTIVE is not None:
-        kill_group(_ACTIVE)
-    signal.signal(signum, signal.SIG_DFL)
-    sys.exit(128 + signum)
+    """Record or raise: while a child is being spawned the signal is only recorded, because
+    there is no handle to kill yet; otherwise it stops everything now. The three stop signals
+    are set to ignore first, so a second signal cannot interrupt the cleanup itself."""
+    global _SIGNALED
+    if _SPAWNING:
+        _SIGNALED = signum
+        return
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
+    raise _Interrupted(signum)
 
 
-def run_one(rill, command, program, timeout, workdir):
-    """Run `rill <command> <program>` once, in its own session, killing the whole group on timeout
-    or when a stream passes OUTPUT_CAP. Streams go to size-checked files, never pipes: a survivor
-    holding a pipe would hang the wait, and a printing loop must not fill the disk."""
-    global _ACTIVE
-    out_path = workdir / "stdout"
-    err_path = workdir / "stderr"
-    env = dict(os.environ)
-    env["TMPDIR"] = str(workdir)
-    with out_path.open("wb") as out_file, err_path.open("wb") as err_file:
-        process = subprocess.Popen(
-            [str(rill), command, str(program)],
-            stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
-            cwd=str(workdir), env=env, start_new_session=True,
-        )
-        _ACTIVE = process
-        started = time.monotonic()
-        timed_out = killed_for_output = False
+def _run(argv, cwd, env, timeout, cap, out_path, err_path=None):
+    """Run argv in its own session with both streams in files, never pipes: a survivor holding
+    a pipe would hang the wait. The whole group dies on the time limit, a cap breach, an
+    exception or a signal, and the exit is verified. Returns (status, timed_out, killed)."""
+    global _SPAWNING, _SIGNALED
+    streams = [out_path] if err_path is None else [out_path, err_path]
+    with out_path.open("wb") as out_file:
+        err_file = out_file if err_path is None else err_path.open("wb")
         try:
-            while True:
-                if process.poll() is not None:
-                    break
-                if out_path.stat().st_size > OUTPUT_CAP or err_path.stat().st_size > OUTPUT_CAP:
+            _SPAWNING = True
+            try:
+                process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
+                                           cwd=str(cwd), env=env, start_new_session=True)
+            finally:
+                _SPAWNING = False
+            try:
+                if _SIGNALED is not None:
+                    signum, _SIGNALED = _SIGNALED, None
                     kill_group(process)
-                    killed_for_output = True
-                    break
-                if time.monotonic() - started > timeout:
-                    kill_group(process)
-                    timed_out = True
-                    break
-                time.sleep(0.05)
+                    raise _Interrupted(signum)
+                deadline = time.monotonic() + timeout
+                timed_out = killed_for_output = False
+                while True:
+                    try:
+                        process.wait(timeout=0.05)
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if cap is not None and any(path.stat().st_size > cap for path in streams):
+                        kill_group(process)
+                        killed_for_output = True
+                        break
+                    if time.monotonic() > deadline:
+                        kill_group(process)
+                        timed_out = True
+                        break
+                status = process.returncode
+                if not timed_out and not killed_for_output:
+                    kill_leftovers(process)
+                    # An exit racing the cap poll must not change the verdict: the final size counts too.
+                    if cap is not None and any(path.stat().st_size > cap for path in streams):
+                        killed_for_output = True
+                return status, timed_out, killed_for_output
+            except BaseException:
+                kill_group(process)
+                raise
         finally:
-            _ACTIVE = None
-        status = process.returncode
-        if not timed_out and not killed_for_output:
-            kill_leftovers(process)
-    return Run(status, out_path.read_bytes(), err_path.read_bytes(), timed_out, killed_for_output)
+            if err_file is not out_file:
+                err_file.close()
+
+
+_RUN_SEQ = 0
+
+
+def run_one(rill, command, program, timeout, stage_dir, seq):
+    """Run `rill <command> <program>` once, in a fresh working and temp directory that neither
+    side can carry state through. The staged program path is the same for both sides, so outputs
+    join on it; the streams sit outside the program's working directory."""
+    run_dir = stage_dir / ".run" / str(seq)
+    cwd = run_dir / "cwd"
+    tmp = run_dir / "tmp"
+    cwd.mkdir(parents=True)
+    tmp.mkdir()
+    env = dict(os.environ)
+    env["TMPDIR"] = str(tmp)
+    out_path, err_path = run_dir / "stdout", run_dir / "stderr"
+    try:
+        status, timed_out, killed_for_output = _run([str(rill), command, str(program)],
+                                                    cwd, env, timeout, OUTPUT_CAP, out_path, err_path)
+        return Run(status, out_path.read_bytes(), err_path.read_bytes(), timed_out, killed_for_output)
+    finally:
+        shutil.rmtree(run_dir, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------- classification
@@ -245,11 +295,13 @@ def normalize(text, replacements):
 
 def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
     """Stage one program at one fixed path under its corpus name and run all three commands at
-    both sides, in order. The same staged path serves both sides, so outputs join on it.
+    both sides, in order. The same staged path serves both sides, so outputs join on it, while
+    every run gets its own working and temp directory.
 
     Returns (name, command, base_run, head_run, replacements) rows; the caller classifies and
     compares so the verdict logic stays in one place.
     """
+    global _RUN_SEQ
     name, kind, path, entry = spec
     target = stage_dir / name
     if target.is_dir():
@@ -270,8 +322,10 @@ def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
     rows = []
     try:
         for command in COMMANDS:
-            base = run_one(base_rill, command, program, timeout, stage_dir)
-            head = run_one(head_rill, command, program, timeout, stage_dir)
+            _RUN_SEQ += 1
+            base = run_one(base_rill, command, program, timeout, stage_dir, _RUN_SEQ)
+            _RUN_SEQ += 1
+            head = run_one(head_rill, command, program, timeout, stage_dir, _RUN_SEQ)
             rows.append((name, command, base, head, replacements))
     finally:
         # Leave no sibling behind for the next program.
@@ -302,11 +356,18 @@ def read_allowlist(path):
 # --------------------------------------------------------------------------- prefixes and builds
 
 
-def git(args, cwd):
-    result = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True)
+def _quiet(argv, cwd):
+    try:
+        result = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise Failure(f"{' '.join(argv)} timed out after {GIT_TIMEOUT:.0f}s")
     if result.returncode != 0:
-        raise Failure(f"git {' '.join(args)} exited {result.returncode}: {result.stderr.strip()}")
+        raise Failure(f"{' '.join(argv)} exited {result.returncode}: {result.stderr.strip()}")
     return result.stdout
+
+
+def git(args, cwd):
+    return _quiet(["git", *args], cwd)
 
 
 def resolve_prefix(rev, prefix, cache, side):
@@ -320,31 +381,37 @@ def resolve_prefix(rev, prefix, cache, side):
         raise Failure(f"the {side} side names no revision and no --{side}-prefix")
     sha = git(["rev-parse", "--verify", f"{rev}^{{commit}}"], cwd=ROOT).strip()
     cached = Path(cache) / sha / "prefix"
-    if (cached / "bin" / "rill").is_file():
+    if (cached / "bin" / "rill").is_file() and (cached / "lib" / "rill").is_dir():
         return cached, sha
     return build_prefix(sha, Path(cache)), sha
 
 
 def build_prefix(sha, cache):
-    """Build one revision through its own build:prototypes in a temporary worktree and cache the prefix."""
+    """Build one revision through its own build:prototypes in a temporary worktree and cache the
+    prefix by an atomic rename, so an interrupted copy is never trusted. The build runs in its own
+    session with its output in a log file: a survivor cannot hold a pipe, and the group dies on a
+    signal, an exception or the limit before the worktree is removed."""
     llvm = os.environ.get("LLVM_SYS_231_PREFIX")
     if not llvm:
         raise Failure("building a side needs LLVM_SYS_231_PREFIX (mise run setup:llvm)")
     main = Path(git(["worktree", "list", "--porcelain"], cwd=ROOT).splitlines()[0].split(" ", 1)[1])
-    workdir = Path(subprocess.run(
-        ["mktemp", "-d", str(main / "worktrees" / "compare-build.XXXXXX")],
-        capture_output=True, text=True, check=True).stdout.strip())
+    worktrees = main / "worktrees"
+    worktrees.mkdir(parents=True, exist_ok=True)
+    workdir = Path(tempfile.mkdtemp(prefix="compare-build.", dir=str(worktrees)))
     try:
         git(["worktree", "add", "--detach", "--quiet", str(workdir), sha], cwd=ROOT)
         environment = dict(os.environ)
         environment["CARGO_TARGET_DIR"] = str(workdir / "target")
         environment["TMPDIR"] = str(workdir / "target" / "tmp")
         (workdir / "target" / "tmp").mkdir(parents=True, exist_ok=True)
-        subprocess.run(["mise", "trust"], cwd=str(workdir), capture_output=True)
-        built = subprocess.run(["mise", "run", "build:prototypes"], cwd=str(workdir),
-                               env=environment, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
-        if built.returncode != 0:
-            raise Failure(f"build:prototypes at {sha[:8]} exited {built.returncode}:\n{built.stderr[-4000:]}")
+        _quiet(["mise", "trust"], workdir)
+        log = workdir / "build.log"
+        status, timed_out, _ = _run(["mise", "run", "build:prototypes"], workdir, environment,
+                                    BUILD_TIMEOUT, None, log)
+        if timed_out:
+            raise Failure(f"build:prototypes at {sha[:8]} timed out after {BUILD_TIMEOUT:.0f}s; log in {log}")
+        if status != 0:
+            raise Failure(f"build:prototypes at {sha[:8]} exited {status}; log in {log}")
         staged = workdir / "target" / "prototypes" / "prefix"
         if not (staged / "bin" / "rill").is_file():
             raise Failure(f"build:prototypes at {sha[:8]} staged no prefix")
@@ -352,10 +419,16 @@ def build_prefix(sha, cache):
         if destination.exists():
             shutil.rmtree(destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(staged, destination)
+        partial = destination.parent / f"prefix.partial.{os.getpid()}"
+        try:
+            shutil.copytree(staged, partial)
+            os.rename(partial, destination)
+        finally:
+            shutil.rmtree(partial, ignore_errors=True)
         return destination
     finally:
-        subprocess.run(["git", "worktree", "remove", "--force", str(workdir)], cwd=str(ROOT), capture_output=True)
+        subprocess.run(["git", "worktree", "remove", "--force", str(workdir)], cwd=str(ROOT),
+                       capture_output=True, timeout=GIT_TIMEOUT)
         git(["worktree", "prune"], cwd=ROOT)
 
 
@@ -393,6 +466,7 @@ def enumerate_programs(root, corpus_override=None):
 def main(argv=None):
     signal.signal(signal.SIGINT, _interrupt)
     signal.signal(signal.SIGTERM, _interrupt)
+    signal.signal(signal.SIGHUP, _interrupt)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("base", help="the base revision, or a label when --base-prefix is given")
     parser.add_argument("--head", default=None, help="the head revision (default: the current checkout)")
@@ -435,6 +509,8 @@ def main(argv=None):
         rows = []
         for spec in specs:
             rows.extend(compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
+    except _Interrupted as interruption:
+        return 128 + interruption.signum
     except (Failure, OSError, subprocess.SubprocessError) as failure:
         print(f"compare:programs: {failure}", file=sys.stderr)
         return 2

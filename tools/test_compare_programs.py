@@ -5,11 +5,13 @@ whose bin/rill is a small script, so no LLVM and no compiler build is needed.
 """
 import os
 from pathlib import Path
+import shutil
 import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,7 +131,6 @@ class CompareProgramsTest(unittest.TestCase):
         result, out = self.run_tool(head_body=body, timeout="1")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         # Give a late survivor a moment, then demand the group is gone.
-        import time
         self.assertTrue(grandchild.is_file(), "the stub never published its grandchild's pid")
         deadline = time.time() + 5
         while time.time() < deadline:
@@ -151,7 +152,6 @@ class CompareProgramsTest(unittest.TestCase):
         )
         result, out = self.run_tool(base_body=body, head_body=body)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        import time
         self.assertTrue(grandchild.is_file(), "the stub never published its child's pid")
         pid = int(grandchild.read_text())
         self.addCleanup(lambda: os.kill(pid, signal.SIGKILL) if _alive(pid) else None)
@@ -162,6 +162,191 @@ class CompareProgramsTest(unittest.TestCase):
             time.sleep(0.2)
         else:
             self.fail("a child of a normally exited rill survived")
+
+    def test_a_signal_to_the_tool_kills_the_running_program(self):
+        for signum in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=signum.name):
+                pid_file = self.root / f"loop-{signum.name}.pid"
+                body = f'echo $$ > {pid_file}\ntrap "" TERM HUP\nwhile :; do sleep 1; done\n'
+                base = make_prefix(self.root, f"prefix-loop-{signum.name}", body)
+                head = make_prefix(self.root, f"prefix-ok-{signum.name}", RAN)
+                out = self.root / f"out-signal-{signum.name}"
+                command = [sys.executable, str(TOOL), "base-rev", "--head", "head-rev",
+                           "--base-prefix", str(base), "--head-prefix", str(head),
+                           "--corpus", str(self.corpus), "--timeout", "60", "--out", str(out)]
+                tool = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        text=True, start_new_session=True)
+                deadline = time.time() + 30
+                while time.time() < deadline and not (pid_file.is_file() and pid_file.read_text().strip()):
+                    time.sleep(0.05)
+                self.assertTrue(pid_file.is_file() and pid_file.read_text().strip(),
+                                "the stub never published its pid")
+                child = int(pid_file.read_text())
+                self.addCleanup(lambda c=child: os.kill(c, signal.SIGKILL) if _alive(c) else None)
+                tool.send_signal(signum)
+                _, error = tool.communicate(timeout=60)
+                self.assertIn(tool.returncode, (129, 130, 143), f"tool rc {tool.returncode}: {error}")
+                deadline = time.time() + 5
+                while time.time() < deadline and _alive(child):
+                    time.sleep(0.1)
+                self.assertFalse(_alive(child), "the program survived a signal to the tool")
+
+    def test_an_exception_inside_a_run_kills_the_group(self):
+        import compare_programs
+        pid_file = self.root / "flaky.pid"
+        stub = make_prefix(self.root, "prefix-flaky", f"echo $$ > {pid_file}\nsleep 30\n")
+        stage = self.root / "stage-flaky"
+        stage.mkdir()
+        real_popen = subprocess.Popen
+        state = {"calls": 0}
+
+        class FlakyPopen(real_popen):
+            def wait(self, timeout=None):
+                state["calls"] += 1
+                ready = pid_file.is_file() and bool(pid_file.read_text().strip())
+                if state["calls"] >= 3 and (ready or state["calls"] > 400):
+                    raise RuntimeError("boom")
+                return real_popen.wait(self, timeout)
+
+        original = compare_programs.subprocess.Popen
+        compare_programs.subprocess.Popen = FlakyPopen
+        try:
+            with self.assertRaises(RuntimeError):
+                compare_programs.run_one(stub / "bin" / "rill", "run", self.corpus / "a.rill", 5, stage, 0)
+        finally:
+            compare_programs.subprocess.Popen = original
+        deadline = time.time() + 10
+        while time.time() < deadline and not (pid_file.is_file() and pid_file.read_text().strip()):
+            time.sleep(0.05)
+        self.assertTrue(pid_file.is_file(), "the stub never published its pid")
+        child = int(pid_file.read_text())
+        deadline = time.time() + 5
+        while time.time() < deadline and _alive(child):
+            time.sleep(0.1)
+        self.assertFalse(_alive(child), "the program survived an exception inside the run")
+
+    def build_repo(self, build_timeout="3.0"):
+        repo = self.root / "build-repo"
+        (repo / "tools").mkdir(parents=True)
+        for name in ("cost.py", "compare_gen.py", "compare_programs.py"):
+            shutil.copy(ROOT / "tools" / name, repo / "tools" / name)
+        source = (repo / "tools" / "compare_programs.py").read_text()
+        self.assertIn(f"BUILD_TIMEOUT = 3600.0", source)
+        (repo / "tools" / "compare_programs.py").write_text(
+            source.replace("BUILD_TIMEOUT = 3600.0", f"BUILD_TIMEOUT = {build_timeout}"))
+        (repo / ".gitignore").write_text("target\nworktrees\n__pycache__\n")
+        (repo / "corpus").mkdir()
+        (repo / "corpus" / "a.rill").write_text("x\n")
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(git + ["init", "-q"], cwd=repo, check=True)
+        subprocess.run(git + ["add", "-A"], cwd=repo, check=True)
+        subprocess.run(git + ["commit", "-qm", "x"], cwd=repo, check=True)
+        return repo
+
+    def stub_mise(self, repo, body, name):
+        binder = self.root / f"bin-{name}"
+        binder.mkdir(exist_ok=True)
+        mise = binder / "mise"
+        mise.write_text('#!/bin/sh\n[ "$1" = trust ] && exit 0\n' + body)
+        mise.chmod(0o755)
+        return binder
+
+    def run_build_tool(self, repo, binder, timeout="90"):
+        env = {**os.environ, "LLVM_SYS_231_PREFIX": "/x"}
+        env["PATH"] = f"{binder}:{os.environ['PATH']}"
+        return subprocess.run([sys.executable, "tools/compare_programs.py", "HEAD",
+                               "--corpus", str(repo / "corpus"), "--out", str(repo / "out")],
+                              cwd=repo, env=env, capture_output=True, text=True, timeout=float(timeout))
+
+    def wait_for_pid(self, pid_file):
+        deadline = time.time() + 30
+        while time.time() < deadline and not (pid_file.is_file() and pid_file.read_text().strip()):
+            time.sleep(0.05)
+        self.assertTrue(pid_file.is_file() and pid_file.read_text().strip(),
+                        "the stub build never published its child's pid")
+        return int(pid_file.read_text())
+
+    STAGED = ('mkdir -p target/prototypes/prefix/bin\n'
+              'printf "#!/bin/sh\\necho out\\n" > target/prototypes/prefix/bin/rill\n'
+              'chmod +x target/prototypes/prefix/bin/rill\n')
+
+    def test_a_build_that_leaves_a_background_child_does_not_hold_the_tool(self):
+        repo = self.build_repo()
+        pid_file = self.root / "build-child.pid"
+        binder = self.stub_mise(repo, self.STAGED + f"sleep 25 & echo $! > {pid_file}\n", "child")
+        started = time.time()
+        result = self.run_build_tool(repo, binder)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLess(time.time() - started, 20, "the tool waited on a build survivor")
+        child = self.wait_for_pid(pid_file)
+        deadline = time.time() + 5
+        while time.time() < deadline and _alive(child):
+            time.sleep(0.1)
+        self.assertFalse(_alive(child), "the build survivor outlived the tool")
+
+    def test_a_build_past_its_limit_is_a_tool_error_and_kills_its_group(self):
+        repo = self.build_repo()
+        pid_file = self.root / "build-limit.pid"
+        binder = self.stub_mise(repo, f"sleep 25 & echo $! > {pid_file}\nwait\n", "limit")
+        started = time.time()
+        result = self.run_build_tool(repo, binder)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("timed out", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertLess(time.time() - started, 20)
+        child = self.wait_for_pid(pid_file)
+        deadline = time.time() + 5
+        while time.time() < deadline and _alive(child):
+            time.sleep(0.1)
+        self.assertFalse(_alive(child), "the build worker survived the limit kill")
+
+    def test_a_signal_during_a_build_kills_the_build_and_leaves_no_worktree(self):
+        repo = self.build_repo(build_timeout="60")
+        pid_file = self.root / "build-signal.pid"
+        binder = self.stub_mise(repo, f"sleep 8 & echo $! > {pid_file}\nwait\n", "signal")
+        env = {**os.environ, "LLVM_SYS_231_PREFIX": "/x"}
+        env["PATH"] = f"{binder}:{os.environ['PATH']}"
+        tool = subprocess.Popen([sys.executable, "tools/compare_programs.py", "HEAD",
+                                 "--corpus", str(repo / "corpus"), "--out", str(repo / "out")],
+                                cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, start_new_session=True)
+        child = self.wait_for_pid(pid_file)
+        self.addCleanup(lambda: os.kill(child, signal.SIGKILL) if _alive(child) else None)
+        tool.send_signal(signal.SIGTERM)
+        _, error = tool.communicate(timeout=60)
+        self.assertIn(tool.returncode, (129, 130, 143), f"tool rc {tool.returncode}: {error}")
+        deadline = time.time() + 5
+        while time.time() < deadline and _alive(child):
+            time.sleep(0.1)
+        self.assertFalse(_alive(child), "the build worker survived a signal to the tool")
+        self.assertEqual(os.listdir(repo / "worktrees"), [], "the build worktree was left behind")
+
+    def test_a_partial_cached_prefix_is_not_trusted(self):
+        repo = self.build_repo()
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
+                             text=True, check=True).stdout.strip()
+        partial = repo / "target" / "compare-cache" / sha / "prefix" / "bin"
+        partial.mkdir(parents=True)
+        (partial / "rill").write_text('#!/bin/sh\necho "rill: no library" >&2\nexit 2\n')
+        (partial / "rill").chmod(0o755)
+        binder = self.stub_mise(repo, self.STAGED, "partial")
+        result = self.run_build_tool(repo, binder)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_stateful_program_gives_the_same_verdict_on_identical_sides(self):
+        body = "if [ -e db ]; then echo second; else touch db; echo first; fi\nexit 0\n"
+        result, out = self.run_tool(base_body=body, head_body=body)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_output_over_the_cap_is_deterministic_for_identical_sides(self):
+        body = "head -c 1500000 /dev/zero\nexit 0\n"
+        seen = set()
+        for index in range(3):
+            result, out = self.run_tool(base_body=body, head_body=body,
+                                        out=self.root / f"out-cap-{index}")
+            summary = self.read(out, "summary.txt")
+            seen.add((result.returncode, "hit the output cap" in summary))
+        self.assertEqual(len(seen), 1, f"identical sides gave different verdicts: {seen}")
 
     def test_allowlist_covers_a_difference_and_a_stale_row_fails(self):
         # a.rill regresses at the head on check; b.rill does not differ.
@@ -238,8 +423,7 @@ class CompareProgramsTest(unittest.TestCase):
         result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        # Killed by the cap or by the timeout, the head lost the program either way.
-        self.assertIn("a.rill check: base ran(0) -> head", summary)
+        self.assertIn("a.rill check: base ran(0) -> head hit the output cap", summary)
 
 
 def _alive(pid):
