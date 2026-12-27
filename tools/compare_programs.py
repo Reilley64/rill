@@ -73,12 +73,22 @@ class Run:
         return self.timed_out or self.killed_for_output
 
 
+def _group_gone(pid):
+    """True when the group of `pid` is gone or no longer ours: ESRCH, or EPERM because the pid
+    was reused by a process of another session after the leader was reaped."""
+    try:
+        os.killpg(pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return True
+    return False
+
+
 def kill_group(process):
     """SIGTERM, a grace period, then SIGKILL: every member of the group dies, and it is verified empty."""
     pid = process.pid
     try:
         os.killpg(pid, signal.SIGTERM)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
     try:
         process.wait(timeout=KILL_GRACE)
@@ -87,21 +97,32 @@ def kill_group(process):
     for _ in range(2):
         try:
             os.killpg(pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             break
         try:
             process.wait(timeout=KILL_GRACE)
         except subprocess.TimeoutExpired:
             pass
     deadline = time.monotonic() + KILL_GRACE * 2
-    while True:
-        try:
-            os.killpg(pid, 0)
-        except ProcessLookupError:
-            return
+    while not _group_gone(pid):
         if time.monotonic() > deadline:
             raise Failure(f"process group {pid} survived the kill")
         time.sleep(0.1)
+
+
+def kill_leftovers(process):
+    """After a normal exit, kill any group member that outlived the leader: nothing leaks."""
+    if _group_gone(process.pid):
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        return
+    deadline = time.monotonic() + KILL_GRACE
+    while not _group_gone(process.pid):
+        if time.monotonic() > deadline:
+            return
+        time.sleep(0.05)
 
 
 _ACTIVE = None
@@ -148,6 +169,8 @@ def run_one(rill, command, program, timeout, workdir):
         finally:
             _ACTIVE = None
         status = process.returncode
+        if not timed_out and not killed_for_output:
+            kill_leftovers(process)
     return Run(status, out_path.read_bytes(), err_path.read_bytes(), timed_out, killed_for_output)
 
 
@@ -182,23 +205,30 @@ def fingerprint(run):
     return hashlib.sha256(run.stdout + b"\n---\n" + run.stderr).hexdigest()[:12]
 
 
+def no_answer_text(run):
+    return "timed out" if run.timed_out else "hit the output cap"
+
+
 def compare_command(command, base, head):
     """One verdict for one (program, command): same, regression, newly-accepted, changed-refused
     or no-answer. Only a base that ran can regress; a base refusal the head accepts is an
     improvement and is listed, not failed."""
     bc, hc = classify(command, base), classify(command, head)
     if bc in ("no-answer", "error"):
-        return "no-answer", f"base {bc}"
+        detail = no_answer_text(base) if bc == "no-answer" else bc
+        return "no-answer", f"base {detail}"
     if bc == "ran":
         if hc != "ran":
-            return "regression", f"base ran({base.status}) -> head {hc}"
+            detail = no_answer_text(head) if hc == "no-answer" else hc
+            return "regression", f"base ran({base.status}) -> head {detail}"
         if (base.status, fingerprint(base)) != (head.status, fingerprint(head)):
             return "regression", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
         return "same", ""
     if hc == "ran":
         return "newly-accepted", f"base {bc}({base.status}) -> head ran(0)"
     if hc in ("no-answer", "error"):
-        return "no-answer", f"head {hc}"
+        detail = no_answer_text(head) if hc == "no-answer" else hc
+        return "no-answer", f"head {detail}"
     if bc == hc and base.status == head.status:
         return "same-refused", ""
     return "changed-refused", f"base {bc}({base.status}) -> head {hc}({head.status})"
@@ -238,10 +268,17 @@ def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
         program = target
     replacements = ((str(stage_dir), "<stage>"),)
     rows = []
-    for command in COMMANDS:
-        base = run_one(base_rill, command, program, timeout, stage_dir)
-        head = run_one(head_rill, command, program, timeout, stage_dir)
-        rows.append((name, command, base, head, replacements))
+    try:
+        for command in COMMANDS:
+            base = run_one(base_rill, command, program, timeout, stage_dir)
+            head = run_one(head_rill, command, program, timeout, stage_dir)
+            rows.append((name, command, base, head, replacements))
+    finally:
+        # Leave no sibling behind for the next program.
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        elif target.exists():
+            target.unlink(missing_ok=True)
     return rows
 
 
@@ -344,6 +381,8 @@ def enumerate_programs(root, corpus_override=None):
             specs += compare_gen.programs(seeds, workdir / "generated")
     unique = {}
     for spec in specs:
+        if spec[0] in unique and unique[spec[0]] is not spec:
+            raise Failure(f"two corpus programs are named {spec[0]!r}; rename one")
         unique[spec[0]] = spec
     return [unique[name] for name in sorted(unique)]
 
@@ -359,7 +398,8 @@ def main(argv=None):
     parser.add_argument("--head", default=None, help="the head revision (default: the current checkout)")
     parser.add_argument("--base-prefix", default=None)
     parser.add_argument("--head-prefix", default=None)
-    parser.add_argument("--allow", default=None)
+    parser.add_argument("--allow", default=None,
+                        help="an allowlist of decided differences; defaults to tools/compare-exceptions.tsv")
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--out", default=None)
     parser.add_argument("--cache", default=str(ROOT / "target" / "compare-cache"))
@@ -367,7 +407,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     started = time.monotonic()
     try:
-        allowlist = read_allowlist(args.allow) if args.allow else []
+        if args.allow:
+            if not Path(args.allow).is_file():
+                raise Failure(f"no allowlist at {args.allow}")
+            allowlist = read_allowlist(args.allow)
+        else:
+            committed = ROOT / "tools" / "compare-exceptions.tsv"
+            allowlist = read_allowlist(committed) if committed.is_file() else []
         head_rev = args.head
         if head_rev is None and not args.head_prefix:
             head_rev = git(["rev-parse", "HEAD"], cwd=ROOT).strip()

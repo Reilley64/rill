@@ -5,6 +5,7 @@ whose bin/rill is a small script, so no LLVM and no compiler build is needed.
 """
 import os
 from pathlib import Path
+import signal
 import stat
 import subprocess
 import sys
@@ -81,7 +82,8 @@ class CompareProgramsTest(unittest.TestCase):
         result, out = self.run_tool(base_body=REFUSES)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("newly accepted", summary)
+        self.assertIn("newly accepted: 6", summary)
+        self.assertIn("a.rill check: base refused(1) -> head ran(0)", summary)
 
     def test_limit_stop_at_head_is_a_refusal_and_fails(self):
         result, out = self.run_tool(head_body=LIMITS)
@@ -104,13 +106,15 @@ class CompareProgramsTest(unittest.TestCase):
         # base ran and head timed out: a regression, reported as a timeout
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("timeout", summary)
+        self.assertIn("a.rill check: base ran(0) -> head timed out", summary)
+        self.assertIn("a.rill run: base ran(0) -> head timed out", summary)
 
     def test_both_timing_out_is_listed_and_does_not_fail(self):
         result, out = self.run_tool(base_body="sleep 30\n", head_body="sleep 30\n", timeout="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("timeout", summary)
+        self.assertIn("timeouts and no answers: 6", summary)
+        self.assertIn("a.rill check: base timed out", summary)
 
     def test_a_timeout_kills_the_whole_process_group(self):
         # The stub spawns a grandchild that ignores SIGTERM too and publishes its pid. Nothing may survive.
@@ -135,6 +139,28 @@ class CompareProgramsTest(unittest.TestCase):
         else:
             self.fail("a grandchild survived the timeout kill")
 
+    def test_a_survivor_of_a_normal_exit_is_killed_too(self):
+        grandchild = self.root / "normal-grandchild.pid"
+        body = (
+            "python3 -c 'import time; time.sleep(300)' &\n"
+            f"echo $! > {grandchild}\n"
+            "echo out\n"
+            "exit 0\n"
+        )
+        result, out = self.run_tool(base_body=body, head_body=body)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        import time
+        self.assertTrue(grandchild.is_file(), "the stub never published its child's pid")
+        pid = int(grandchild.read_text())
+        self.addCleanup(lambda: os.kill(pid, signal.SIGKILL) if _alive(pid) else None)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if not _alive(pid):
+                break
+            time.sleep(0.2)
+        else:
+            self.fail("a child of a normally exited rill survived")
+
     def test_allowlist_covers_a_difference_and_a_stale_row_fails(self):
         # a.rill regresses at the head on check; b.rill does not differ.
         head = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\necho out\nexit 0\n')
@@ -146,13 +172,17 @@ class CompareProgramsTest(unittest.TestCase):
         result, out = self.run_tool(head_body=head, extra=("--allow", str(allow)))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("allowed", summary)
+        self.assertIn("allowed differences: 1", summary)
+        self.assertIn("a.rill: ri-qlh.172.4", summary)
+        self.assertIn("[allowed]", summary)
         # Now the same comparison with nothing differing: every row is stale and fails.
         stale = self.root / "allow-stale.tsv"
         stale.write_text("a.rill\tri-qlh.172.4\tdecided\nb.rill\tri-qlh.172.5\tdecided\n")
         result3, out3 = self.run_tool(extra=("--allow", str(stale)), out=self.root / "out-stale3")
         self.assertEqual(result3.returncode, 1, result3.stdout + result3.stderr)
-        self.assertIn("stale", self.read(out3, "summary.txt"))
+        summary3 = self.read(out3, "summary.txt")
+        self.assertIn("stale allowlist rows: 2", summary3)
+        self.assertIn("b.rill: ri-qlh.172.5", summary3)
 
     def test_allowlist_row_without_a_bead_is_rejected(self):
         allow = self.root / "allow-nobead.tsv"
@@ -179,7 +209,16 @@ class CompareProgramsTest(unittest.TestCase):
         result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("timeout", summary)
+        # Killed by the cap or by the timeout, the head lost the program either way.
+        self.assertIn("a.rill check: base ran(0) -> head", summary)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 if __name__ == "__main__":
