@@ -485,12 +485,14 @@ def enumerate_programs(root, corpus_override=None):
         specs = cost.prototype_programs(root / cost.STATUS_TSV, root / "prototypes", workdir)
         specs += cost.corpus_programs(root / "tests" / "cost")
         probes = root / "tests" / "compare" / "programs"
-        if probes.is_dir():
-            specs += cost.corpus_programs(probes)
+        if not probes.is_dir():
+            raise Failure(f"the committed probe corpus {probes} does not exist")
+        specs += cost.corpus_programs(probes)
         seeds = root / "tests" / "compare" / "seeds.tsv"
-        if seeds.is_file():
-            import compare_gen
-            specs += compare_gen.programs(seeds, workdir / "generated")
+        if not seeds.is_file():
+            raise Failure(f"the seed list {seeds} does not exist")
+        import compare_gen
+        specs += compare_gen.programs(seeds, workdir / "generated")
     unique = {}
     for spec in specs:
         if spec[0] in unique and unique[spec[0]] is not spec:

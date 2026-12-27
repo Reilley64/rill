@@ -819,6 +819,46 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("with a bead named", result.stderr)
 
+    def default_sources_repo(self, probes=True, seeds=True):
+        # A scratch checkout holding the default corpus sources, minus whatever a test leaves out.
+        repo = self.root / f"default-src-{len(list(self.root.glob('default-src-*')))}"
+        (repo / "tools").mkdir(parents=True)
+        for name in ("cost.py", "compare_gen.py", "compare_programs.py"):
+            shutil.copy(ROOT / "tools" / name, repo / "tools" / name)
+        status = repo / "crates" / "compiler-tests" / "tests" / "m5"
+        status.mkdir(parents=True)
+        (status / "prototype-status.tsv").write_text("")
+        (repo / "prototypes").mkdir()
+        (repo / "tests" / "cost").mkdir(parents=True)
+        if probes:
+            (repo / "tests" / "compare" / "programs").mkdir(parents=True)
+        if seeds:
+            (repo / "tests" / "compare").mkdir(parents=True, exist_ok=True)
+            (repo / "tests" / "compare" / "seeds.tsv").write_text("")
+        return repo
+
+    def run_default_tool(self, repo):
+        stub = make_prefix(self.root, f"prefix-ds-{len(list(self.root.glob('prefix-ds-*')))}", RAN)
+        return subprocess.run([sys.executable, "tools/compare_programs.py", "HEAD",
+                               "--base-prefix", str(stub), "--head-prefix", str(stub),
+                               "--out", str(repo / "out")],
+                              cwd=repo, capture_output=True, text=True, timeout=120)
+
+    def test_a_missing_probes_directory_is_a_tool_error(self):
+        # N7: half the corpus vanishing silently is a tool error, not a smaller comparison.
+        repo = self.default_sources_repo(probes=False)
+        result = self.run_default_tool(repo)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("tests/compare/programs", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_missing_seeds_file_is_a_tool_error(self):
+        repo = self.default_sources_repo(seeds=False)
+        result = self.run_default_tool(repo)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("seeds.tsv", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_a_missing_corpus_directory_is_a_tool_error(self):
         result, out = self.run_tool(extra=("--corpus", str(self.root / "no-such-dir")))
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
