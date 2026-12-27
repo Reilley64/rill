@@ -414,6 +414,56 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("refused at both with an unanswered side: 2", summary)
         self.assertIn("a.rill:", summary)
 
+    def test_progress_goes_to_standard_error_and_the_report_stays_clean(self):
+        corpus = self.root / "corpus-100"
+        corpus.mkdir()
+        for index in range(100):
+            (corpus / f"p{index:03}.rill").write_text("x\n")
+        result, out = self.run_tool(extra=("--corpus", str(corpus)))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("compare:programs: 100 programs", result.stderr)
+        report = self.read(out, "report.tsv")
+        self.assertEqual(len(report.splitlines()), 301)
+        self.assertNotIn("s elapsed", report)
+
+    def test_an_interrupted_run_leaves_a_partial_report(self):
+        (self.corpus / "c.rill").write_text("x\n")
+        pid_file = self.root / "slow-head.pid"
+        head = f'case "$2" in */c.rill) echo $$ > {pid_file}; sleep 60;; esac\necho out\nexit 0\n'
+        out = self.root / "out-partial-run"
+        command = [sys.executable, str(TOOL), "base-rev", "--head", "head-rev",
+                   "--base-prefix", str(make_prefix(self.root, "prefix-pb", RAN)),
+                   "--head-prefix", str(make_prefix(self.root, "prefix-ph", head)),
+                   "--corpus", str(self.corpus), "--timeout", "60", "--out", str(out)]
+        tool = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, start_new_session=True)
+        deadline = time.time() + 30
+        while time.time() < deadline and not (pid_file.is_file() and pid_file.read_text().strip()):
+            time.sleep(0.05)
+        self.assertTrue(pid_file.is_file() and pid_file.read_text().strip(),
+                        "the stub never reached its slow program")
+        tool.send_signal(signal.SIGTERM)
+        _, error = tool.communicate(timeout=60)
+        self.assertEqual(tool.returncode, 143, error)
+        partial = out / "report.partial.tsv"
+        self.assertTrue(partial.is_file(), "the interrupted run left no partial report")
+        text = partial.read_text()
+        self.assertIn("a.rill", text)
+        self.assertIn("b.rill", text)
+        self.assertNotIn("c.rill", text)
+        self.assertFalse((out / "report.tsv").exists())
+        self.assertFalse((out / "summary.txt").exists())
+
+    def test_a_failed_rerun_does_not_keep_the_previous_run_s_report(self):
+        result, out = self.run_tool(out=self.root / "out-reuse")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        empty = self.root / "corpus-empty-rerun"
+        empty.mkdir()
+        result2, _ = self.run_tool(extra=("--corpus", str(empty)), out=self.root / "out-reuse")
+        self.assertEqual(result2.returncode, 2, result2.stdout + result2.stderr)
+        self.assertFalse((out / "report.tsv").exists())
+        self.assertFalse((out / "summary.txt").exists())
+
     def test_allowlist_covers_a_difference_and_a_stale_row_fails(self):
         # a.rill regresses at the head on every command; b.rill does not differ.
         head = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\necho out\nexit 0\n')

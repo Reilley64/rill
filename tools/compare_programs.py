@@ -11,7 +11,10 @@ real status. A timeout kills the whole process group, is reported, and is never 
 a program with no answer on the base side is listed and does not fail; check is compared
 separately, and a program refused by check at both sides whose base run or test gave no answer is
 listed under its own heading, since nothing else would show a new refusal there. The report carries no timings and no temporary paths, so the same two commits give the
-same report twice; the base is the only oracle and nothing is stored.
+same report twice; the base is the only oracle and nothing is stored. Progress goes to standard
+error, one line every 100 programs with the count and the elapsed time; rows are written as they
+are measured to report.partial.tsv, renamed to report.tsv on completion, so an interrupted run
+leaves a partial report marked by its name.
 
 The corpus is taken from the invoking checkout: the prototypes listed by prototype-status.tsv,
 the programs of tests/cost/, the committed reviewer probes of tests/compare/programs/ and the
@@ -517,53 +520,73 @@ def main(argv=None):
         base_prefix, base_label = resolve_prefix(args.base, args.base_prefix, args.cache, "base")
         head_prefix, head_label = resolve_prefix(head_rev or "", args.head_prefix, args.cache, "head")
         base_rill, head_rill = base_prefix / "bin" / "rill", head_prefix / "bin" / "rill"
+        out = (Path(args.out).resolve() if args.out
+               else ROOT / "target" / "compare" / re.sub(r"[^A-Za-z0-9._-]", "-", f"{args.base}-vs-{head_label or 'head'}"))
+        out.mkdir(parents=True, exist_ok=True)
+        for stale_file in ("report.tsv", "summary.txt", "report.partial.tsv"):
+            (out / stale_file).unlink(missing_ok=True)
         specs = enumerate_programs(ROOT, args.corpus)
         if not specs:
             raise Failure("the corpus holds no programs")
         for name, kind, _, _ in specs:
             if kind == "missing":
                 raise Failure(f"corpus program {name} is listed but has no file")
-        out = (Path(args.out).resolve() if args.out
-               else ROOT / "target" / "compare" / re.sub(r"[^A-Za-z0-9._-]", "-", f"{args.base}-vs-{head_label or 'head'}"))
-        out.mkdir(parents=True, exist_ok=True)
         stage_dir = out / "stage"
-        rows = []
-        for spec in specs:
-            rows.extend(compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
+        judged = []
+        answered = {"base": False, "head": False}
+        with (out / "report.partial.tsv").open("w") as report_file:
+            report_file.write("program\tcommand\tverdict\tdetail\n")
+            for count, spec in enumerate(specs, 1):
+                program_judged, program_answered = judge_program(
+                    compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
+                judged.extend(program_judged)
+                for row in program_judged:
+                    report_file.write("\t".join(row) + "\n")
+                report_file.flush()
+                answered["base"] = answered["base"] or "base" in program_answered
+                answered["head"] = answered["head"] or "head" in program_answered
+                if count % 100 == 0:
+                    print(f"compare:programs: {count} programs measured, "
+                          f"{time.monotonic() - started:.1f} s elapsed", file=sys.stderr)
+        os.replace(out / "report.partial.tsv", out / "report.tsv")
     except _Interrupted as interruption:
         return 128 + interruption.signum
     except (Failure, OSError, subprocess.SubprocessError) as failure:
         print(f"compare:programs: {failure}", file=sys.stderr)
         return 2
-    return write_report(rows, allowlist, base_label, head_label, out, started)
+    return write_summary(judged, allowlist, base_label, head_label, out, started, answered)
 
 
-def write_report(rows, allowlist, base_label, head_label, out, started):
-    by_program = {}
-    for row in rows:
-        by_program.setdefault(row[0], []).append(row)
+def judge_program(program_rows):
+    """Normalise, classify and compare one program's rows, with the side's check verdict as the
+    context for run and test. Returns (judged_rows, answered_sides): a side answers a program
+    when its check ran, refused or hit a limit."""
+    check_row = next((row for row in program_rows if row[1] == "check"), None)
+    base_check = head_check = None
+    if check_row is not None and check_row[2] is not None and check_row[3] is not None:
+        base_check, head_check = classify("check", check_row[2]), classify("check", check_row[3])
     judged = []
-    for name, program_rows in by_program.items():
-        check_row = next((row for row in program_rows if row[1] == "check"), None)
-        base_check = head_check = None
-        if check_row is not None and check_row[2] is not None and check_row[3] is not None:
-            base_check, head_check = classify("check", check_row[2]), classify("check", check_row[3])
-        for name, command, base, head, replacements in program_rows:
-            if base is None:
-                judged.append((name, command, "no-answer", "not measured"))
-                continue
-            for run in (base, head):
-                run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
-                run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
-            verdict, detail = compare_command(command, base, head, base_check, head_check)
-            judged.append((name, command, verdict, detail))
-    answered = {"base": False, "head": False}
-    for name, command, base, head, replacements in rows:
-        if command != "check":
+    for name, command, base, head, replacements in program_rows:
+        if base is None:
+            judged.append((name, command, "no-answer", "not measured"))
             continue
-        for side, run in (("base", base), ("head", head)):
-            if run is not None and classify(command, run) in ("ran", "refused", "limit"):
-                answered[side] = True
+        for run in (base, head):
+            run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
+            run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
+        verdict, detail = compare_command(command, base, head, base_check, head_check)
+        judged.append((name, command, verdict, detail))
+    answered = set()
+    if check_row is not None:
+        for side, run in (("base", check_row[2]), ("head", check_row[3])):
+            if run is not None and classify("check", run) in ("ran", "refused", "limit"):
+                answered.add(side)
+    return judged, answered
+
+
+def write_summary(judged, allowlist, base_label, head_label, out, started, answered):
+    lines = ["program\tcommand\tverdict\tdetail"]
+    for name, command, verdict, detail in judged:
+        lines.append(f"{name}\t{command}\t{verdict}\t{detail}")
     differences = {}
     for name, command, verdict, detail in judged:
         if verdict in DIFFERENCE_VERDICTS:
@@ -572,11 +595,6 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
     allowed_rows = [row for row in allowlist if (row[0], row[1], row[2]) in diff_keys]
     stale_rows = [row for row in allowlist if (row[0], row[1], row[2]) not in diff_keys]
     covered = {(row[0], row[1], row[2]): row for row in allowed_rows}
-
-    lines = ["program\tcommand\tverdict\tdetail"]
-    for name, command, verdict, detail in judged:
-        lines.append(f"{name}\t{command}\t{verdict}\t{detail}")
-    (out / "report.tsv").write_text("\n".join(lines) + "\n")
 
     counts = {}
     for _, _, verdict, _ in judged:
