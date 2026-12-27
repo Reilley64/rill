@@ -3,7 +3,7 @@ use std::io;
 use std::mem;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Child, Command};
 use std::ptr;
 use std::sync::Mutex;
 use std::thread;
@@ -69,7 +69,18 @@ pub fn exit_on_signals() -> io::Result<()> {
     Ok(())
 }
 
-pub fn unblock_signals(command: &mut Command) -> &mut Command {
+pub fn spawn(command: &mut Command) -> io::Result<Child> {
+    unblock_signals(command);
+    let child = command.spawn()?;
+    set_child(Some(child.id()));
+    Ok(child)
+}
+
+pub fn clear_child() {
+    state().child = None;
+}
+
+fn unblock_signals(command: &mut Command) -> &mut Command {
     // SAFETY: the closure runs between `fork` and `exec` and calls only `sigemptyset` and
     // `pthread_sigmask`, which are async-signal-safe and touch no memory but their own.
     unsafe {
@@ -88,7 +99,7 @@ pub fn set_scratch(path: Option<PathBuf>) {
     state().scratch = path;
 }
 
-pub fn set_child(pid: Option<u32>) {
+fn set_child(pid: Option<u32>) {
     let mut state = state();
     state.child = pid;
     if let (Some(pid), Some(signal)) = (pid.and_then(|pid| i32::try_from(pid).ok()), state.received)
