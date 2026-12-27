@@ -361,15 +361,15 @@ def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
 
 
 def read_allowlist(path):
-    """Rows of `program<TAB>bead<TAB>reason`; a comment header is allowed. Every row must name a
-    program and the bead that decided it."""
+    """Rows of `program<TAB>command<TAB>verdict<TAB>bead<TAB>reason`; a comment header is allowed.
+    Every row must name the program, command and verdict it decides, and the bead that decided it."""
     rows = []
     for number, line in enumerate(Path(path).read_text().splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 3 or not fields[0].strip() or not fields[1].strip():
-            raise Failure(f"{path}:{number}: a row is program, bead and reason, tab separated, with a bead named")
+        if len(fields) != 5 or not all(field.strip() for field in fields[:4]):
+            raise Failure(f"{path}:{number}: a row is program, command, verdict, bead and reason, tab separated, with a bead named")
         rows.append(tuple(field.strip() for field in fields))
     return rows
 
@@ -568,9 +568,10 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
     for name, command, verdict, detail in judged:
         if verdict in DIFFERENCE_VERDICTS:
             differences.setdefault(name, []).append((command, verdict, detail))
-    allowed_rows = [row for row in allowlist if row[0] in differences]
-    stale_rows = [row for row in allowlist if row[0] not in differences]
-    covered = {row[0]: row for row in allowed_rows}
+    diff_keys = {(name, command, verdict) for name, entries in differences.items() for command, verdict, _ in entries}
+    allowed_rows = [row for row in allowlist if (row[0], row[1], row[2]) in diff_keys]
+    stale_rows = [row for row in allowlist if (row[0], row[1], row[2]) not in diff_keys]
+    covered = {(row[0], row[1], row[2]): row for row in allowed_rows}
 
     lines = ["program\tcommand\tverdict\tdetail"]
     for name, command, verdict, detail in judged:
@@ -580,7 +581,8 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
     counts = {}
     for _, _, verdict, _ in judged:
         counts[verdict] = counts.get(verdict, 0) + 1
-    uncovered_regressions = sum(1 for name, _, verdict, _ in judged if verdict == "regression" and name not in covered)
+    uncovered_regressions = sum(1 for name, command, verdict, _ in judged
+                                if verdict == "regression" and (name, command, verdict) not in covered)
     summary = [f"compare:programs: base {base_label} vs head {head_label}",
                f"{len({name for name, _, _, _ in judged})} programs, {len(judged)} invocations per side",
                ""]
@@ -595,7 +597,7 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
         section = [(name, command, detail) for name, command, v, detail in judged if v == verdict]
         summary.append(f"{title}: {len(section)}")
         for name, command, detail in section:
-            mark = " [allowed]" if name in covered else ""
+            mark = " [allowed]" if (name, command, verdict) in covered else ""
             summary.append(f"  {name} {command}: {detail}{mark}")
         summary.append("")
     check_verdicts = {name: verdict for name, command, verdict, _ in judged if command == "check"}
@@ -610,12 +612,13 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
             summary.append(f"  {name}: check refuses at both sides while a base run or test answered nothing")
         summary.append("")
     summary.append(f"allowed differences: {len(covered)}")
-    for name, (program, bead, reason) in sorted(covered.items()):
-        summary.append(f"  {name}: {bead} ({reason})")
+    for key in sorted(covered):
+        program, command, verdict, bead, reason = covered[key]
+        summary.append(f"  {program} {command} {verdict}: {bead} ({reason})")
     if stale_rows:
         summary.append(f"stale allowlist rows: {len(stale_rows)}")
-        for program, bead, reason in stale_rows:
-            summary.append(f"  {program}: {bead} ({reason}) names a program that no longer differs")
+        for program, command, verdict, bead, reason in stale_rows:
+            summary.append(f"  {program} {command} {verdict}: {bead} ({reason}) names a difference that is not present")
     summary.append(f"unchanged: {counts.get('same', 0)} same, {counts.get('same-refused', 0)} refused at both")
     (out / "summary.txt").write_text("\n".join(summary) + "\n")
     print("\n".join(summary))

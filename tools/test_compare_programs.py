@@ -415,31 +415,41 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("a.rill:", summary)
 
     def test_allowlist_covers_a_difference_and_a_stale_row_fails(self):
-        # a.rill regresses at the head on check; b.rill does not differ.
+        # a.rill regresses at the head on every command; b.rill does not differ.
         head = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\necho out\nexit 0\n')
         allow = self.root / "allow.tsv"
         allow.write_text(
-            "# program\tbead\treason\n"
-            "a.rill\tri-qlh.172.4\tthe dead-arm rule decides it\n"
+            "# program\tcommand\tverdict\tbead\treason\n"
+            "a.rill\tcheck\tregression\tri-qlh.172.4\tthe dead-arm rule decides it\n"
+            "a.rill\trun\tregression\tri-qlh.172.4\tthe dead-arm rule decides it\n"
+            "a.rill\ttest\tregression\tri-qlh.172.4\tthe dead-arm rule decides it\n"
         )
         result, out = self.run_tool(head_body=head, extra=("--allow", str(allow)))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("allowed differences: 1", summary)
-        self.assertIn("a.rill: ri-qlh.172.4", summary)
+        self.assertIn("allowed differences: 3", summary)
+        self.assertIn("a.rill check regression: ri-qlh.172.4", summary)
         self.assertIn("[allowed]", summary)
+        # A row covers its one program, command and verdict: a check-only row leaves the
+        # run and test regressions uncovered, so the task still fails.
+        partial = self.root / "allow-partial.tsv"
+        partial.write_text("a.rill\tcheck\tregression\tri-qlh.172.4\tdecided\n")
+        result2, out2 = self.run_tool(head_body=head, extra=("--allow", str(partial)),
+                                      out=self.root / "out-partial")
+        self.assertEqual(result2.returncode, 1, result2.stdout + result2.stderr)
         # Now the same comparison with nothing differing: every row is stale and fails.
         stale = self.root / "allow-stale.tsv"
-        stale.write_text("a.rill\tri-qlh.172.4\tdecided\nb.rill\tri-qlh.172.5\tdecided\n")
+        stale.write_text("a.rill\tcheck\tregression\tri-qlh.172.4\tdecided\n"
+                         "b.rill\trun\tsame\tri-qlh.172.5\tdecided\n")
         result3, out3 = self.run_tool(extra=("--allow", str(stale)), out=self.root / "out-stale3")
         self.assertEqual(result3.returncode, 1, result3.stdout + result3.stderr)
         summary3 = self.read(out3, "summary.txt")
         self.assertIn("stale allowlist rows: 2", summary3)
-        self.assertIn("b.rill: ri-qlh.172.5", summary3)
+        self.assertIn("b.rill run same", summary3)
 
     def test_allowlist_row_without_a_bead_is_rejected(self):
         allow = self.root / "allow-nobead.tsv"
-        allow.write_text("a.rill\t\tno bead named\n")
+        allow.write_text("a.rill\tcheck\tregression\t\tno bead named\n")
         result, out = self.run_tool(extra=("--allow", str(allow)))
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("with a bead named", result.stderr)
