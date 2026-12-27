@@ -342,9 +342,10 @@ class CompareProgramsTest(unittest.TestCase):
         body = "head -c 1500000 /dev/zero\nexit 0\n"
         seen = set()
         for index in range(3):
-            result, out = self.run_tool(base_body=body, head_body=body,
-                                        out=self.root / f"out-cap-{index}")
+            out = self.root / f"out-cap-{index}"
+            result, _ = self.run_tool(base_body=body, head_body=body, out=out)
             summary = self.read(out, "summary.txt")
+            self.assertIn("hit the output cap", summary)
             seen.add((result.returncode, "hit the output cap" in summary))
         self.assertEqual(len(seen), 1, f"identical sides gave different verdicts: {seen}")
 
@@ -357,10 +358,13 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(self.read(out1, "report.tsv"), self.read(out2, "report.tsv"))
 
     def test_exit_status_change_at_head_fails(self):
-        result, out = self.run_tool(head_body="echo out\nexit 5\n")
+        # The head exits 5 on run and test but passes check, so only the status comparison catches it.
+        head = 'if [ "$1" = check ]; then exit 0; fi\necho out\nexit 5\n'
+        result, out = self.run_tool(head_body=head)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("base ran(0)", summary)
+        self.assertIn("head 5", summary)
 
     def test_a_stderr_change_at_head_fails(self):
         result, out = self.run_tool(head_body="echo out\necho different >&2\nexit 0\n")
@@ -377,7 +381,7 @@ class CompareProgramsTest(unittest.TestCase):
         result, out = self.run_tool(base_body=REFUSES, head_body=head)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("crashes at the head", summary)
+        self.assertIn("crashes at the head: 4", summary)
         self.assertIn("head ran(139)", summary)
 
     def test_a_changed_refusal_code_is_listed_and_does_not_fail(self):
