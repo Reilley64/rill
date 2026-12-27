@@ -74,8 +74,9 @@ class Run:
 
 
 def _group_gone(pid):
-    """True when the group of `pid` is gone or no longer ours: ESRCH, or EPERM because the pid
-    was reused by a process of another session after the leader was reaped."""
+    """True when the group of `pid` is gone or no longer signallable: ESRCH, or EPERM, which on
+    macOS a group holding only zombies returns — and after the leader is reaped its pid can be
+    reused, so EPERM means the handle no longer names a group of ours either way."""
     try:
         os.killpg(pid, 0)
     except (ProcessLookupError, PermissionError):

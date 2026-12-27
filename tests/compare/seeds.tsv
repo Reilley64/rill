@@ -84,6 +84,10 @@ budget	called_boolm	4
 budget	called_boolm	8
 budget	called_ifs	4
 budget	called_ifs	8
+budget	matchnest4_ifs	4
+budget	matchnest4_ifs	8
+budget	matchnest8_ifs	4
+budget	matchnest8_ifs	8
 # ci-2jku5's F1: the fourteen shapes lost at the work limit at 426d7942, at their largest accepted N
 budget	deep16_ifs	8
 budget	deepelse16_ifs	8
