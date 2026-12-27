@@ -1085,6 +1085,90 @@ fn mt59_a_repeated_literal_arm_after_a_guarded_wildcard_whose_move_is_used_after
 }
 
 #[test]
+fn mt60_a_repeated_literal_arm_after_both_literals_with_a_plain_wildcard_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "mt60_a_repeated_literal_arm_after_both_literals_with_a_plain_wildcard_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, true => { take(s); }, _ => { log(\"w\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nf\na\n", "{test}: program output");
+}
+
+#[test]
+fn mt61_a_repeated_literal_arm_after_both_literals_with_a_guarded_wildcard_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "mt61_a_repeated_literal_arm_after_both_literals_with_a_guarded_wildcard_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, true => { take(s); }, _ if (x == 0) => { log(\"d\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nf\na\n", "{test}: program output");
+}
+
+#[test]
+fn mt62_a_repeated_literal_arm_after_both_literals_and_a_guarded_wildcard_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "mt62_a_repeated_literal_arm_after_both_literals_and_a_guarded_wildcard_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { log(\"d\"); }, true => { take(s); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nf\na\n", "{test}: program output");
+}
+
+#[test]
+fn mt63_an_error_inside_a_repeated_literal_arm_with_a_plain_wildcard_is_reported_at_its_site() {
+    let test =
+        "mt63_an_error_inside_a_repeated_literal_arm_with_a_plain_wildcard_is_reported_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, true => { take(s); take(s); }, _ => { log(\"w\"); } }; log(\"e\"); }\nf(true, 5); f(false, 0);\n";
+    assert_eq!(
+        check_shape(&installation, source),
+        "R0200:3:133",
+        "{test}: the error inside the repeated arm is reported at its site (q1_repeat_then_plain_inner, ri-qlh.172.6)"
+    );
+}
+
+#[test]
+fn mt64_an_error_inside_a_repeated_literal_arm_with_a_guarded_wildcard_is_reported_at_its_site() {
+    let test = "mt64_an_error_inside_a_repeated_literal_arm_with_a_guarded_wildcard_is_reported_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, true => { take(s); take(s); }, _ if (x == 0) => { log(\"d\"); } }; log(\"e\"); }\nf(true, 5); f(false, 0);\n";
+    assert_eq!(
+        check_shape(&installation, source),
+        "R0200:3:133",
+        "{test}: the error inside the repeated arm is reported at its site (q2_repeat_then_guarded_inner, ri-qlh.172.6)"
+    );
+}
+
+#[test]
+fn mt65_an_error_inside_a_repeated_literal_arm_after_a_guarded_wildcard_is_reported_at_its_site() {
+    let test = "mt65_an_error_inside_a_repeated_literal_arm_after_a_guarded_wildcard_is_reported_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { log(\"d\"); }, true => { take(s); take(s); } }; log(\"e\"); }\nf(true, 5); f(false, 0);\n";
+    assert_eq!(
+        check_shape(&installation, source),
+        "R0200:3:165",
+        "{test}: the error inside the repeated arm is reported at its site (q3_guarded_then_repeat_inner, ri-qlh.172.6)"
+    );
+}
+
+#[test]
+fn mt66_the_reachable_twins_made_by_dropping_the_first_true_arm_are_refused_with_main_s_code_and_site()
+ {
+    let test = "mt66_the_reachable_twins_made_by_dropping_the_first_true_arm_are_refused_with_main_s_code_and_site";
+    let installation = Installation::stage(test);
+    let q1_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { false => { log(\"f\"); }, true => { take(s); }, _ => { log(\"w\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let q2_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { false => { log(\"f\"); }, true => { take(s); }, _ if (x == 0) => { log(\"d\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let q3_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { false => { log(\"f\"); }, _ if (x == 0) => { log(\"d\"); }, true => { take(s); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let shapes = [
+        check_shape(&installation, q1_twin),
+        check_shape(&installation, q2_twin),
+        check_shape(&installation, q3_twin),
+    ];
+    assert_eq!(
+        shapes,
+        ["R0200:3:135", "R0200:3:147", "R0200:3:147"],
+        "{test}: the reachable twins are refused with main's code and site; q3_twin_dropped is an exception, where main accepts and runs the wrong arm (ri-am3bq) and this test holds the head's refusal"
+    );
+}
+
+#[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);
