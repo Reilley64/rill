@@ -5,10 +5,12 @@ head (the current checkout, or --head <rev>): every program of the committed cor
 generated set runs through `rill check`, `rill run` and `rill test` at each side, one program at
 a time, and the task fails when a program that ran at the base is refused, crashes, times out or
 changes exit status or output at the head. A program whose base result is a refusal and that the
-head accepts is reported as newly accepted and does not fail the task. A timeout kills the whole
-process group, is reported, and is never counted as equal; a program with no answer on the base
-side is listed and does not fail, since check is compared separately and a new refusal is still
-caught. The report carries no timings and no temporary paths, so the same two commits give the
+head accepts is reported as newly accepted and does not fail the task, and neither does a head
+crash after a base refusal or limit stop, which is listed under its own heading with the head's
+real status. A timeout kills the whole process group, is reported, and is never counted as equal;
+a program with no answer on the base side is listed and does not fail; check is compared
+separately, and a program refused by check at both sides whose base run or test gave no answer is
+listed under its own heading, since nothing else would show a new refusal there. The report carries no timings and no temporary paths, so the same two commits give the
 same report twice; the base is the only oracle and nothing is stored.
 
 The corpus is taken from the invoking checkout: the prototypes listed by prototype-status.tsv,
@@ -50,7 +52,7 @@ BUILD_TIMEOUT = 3600.0
 GIT_TIMEOUT = 120.0
 ERROR_RE = re.compile(r"error\[R\d+\]")
 INCOMPLETE = "rill: analysis is incomplete"
-DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused")
+DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused", "crashed")
 
 
 Failure = cost.Failure
@@ -63,7 +65,9 @@ class Run:
     """The outcome of one rill invocation: no answer, or a status with its two streams."""
 
     def __init__(self, status=None, stdout=b"", stderr=b"", timed_out=False, killed_for_output=False):
-        self.status = status
+        # A process that died of a signal reports negative in Python; the driver contract names it
+        # 128 plus the signal number, and the report prints that form.
+        self.status = status if status is None or status >= 0 else 128 - status
         self.stdout = stdout
         self.stderr = stderr
         self.timed_out = timed_out
@@ -227,11 +231,14 @@ def run_one(rill, command, program, timeout, stage_dir, seq):
 # --------------------------------------------------------------------------- classification
 
 
-def classify(command, run):
+def classify(command, run, side_check=None):
     """The outcome a driver contract names: ran with its status, refused, a limit stop, or an error.
 
-    `run` passes the program's own exit status through and `test` exits 1 for a failed
-    expectation, so the exit code alone cannot identify a refusal: the driver's stderr forms do.
+    Exit 0 is never a refusal: `run` passes the program's own status through and the streams are
+    the program's own, so the driver's statuses and message forms decide. A non-zero exit carrying
+    the error form is the driver's refusal, unless the side's check passed — then the program ran
+    and the text is its own stderr. A refusal whose code differs from another side's is a changed
+    refusal, compared by code and not by message text.
     """
     if run.no_answer:
         return "no-answer"
@@ -239,17 +246,26 @@ def classify(command, run):
     if command == "check":
         if run.status == 0:
             return "ran"
-        if run.status == 1:
+        if run.status == 1 and ERROR_RE.search(text):
             return "refused"
-        if run.status == 3:
+        if run.status == 3 and INCOMPLETE in text:
             return "limit"
         return "error"
-    if ERROR_RE.search(text):
-        return "refused"
-    if INCOMPLETE in text:
+    if run.status == 0:
+        return "ran"
+    if run.status == 3 and INCOMPLETE in text:
         return "limit"
+    if ERROR_RE.search(text):
+        return "ran" if side_check == "ran" else "refused"
     return "ran"
 
+
+def refusal_codes(run):
+    return tuple(sorted(set(ERROR_RE.findall(run.stderr.decode(errors="replace")))))
+
+
+def crashed(run):
+    return run.status is not None and (run.status >= 128 or run.status == 101)
 
 def fingerprint(run):
     return hashlib.sha256(run.stdout + b"\n---\n" + run.stderr).hexdigest()[:12]
@@ -259,11 +275,12 @@ def no_answer_text(run):
     return "timed out" if run.timed_out else "hit the output cap"
 
 
-def compare_command(command, base, head):
-    """One verdict for one (program, command): same, regression, newly-accepted, changed-refused
-    or no-answer. Only a base that ran can regress; a base refusal the head accepts is an
-    improvement and is listed, not failed."""
-    bc, hc = classify(command, base), classify(command, head)
+def compare_command(command, base, head, base_check=None, head_check=None):
+    """One verdict for one (program, command): same, regression, newly-accepted, crashed,
+    changed-refused or no-answer. Only a base that ran can regress; a base refusal the head
+    accepts is an improvement and is listed, not failed, and so is a head crash after a base
+    refusal or limit stop. A real status is always printed, never an assumed one."""
+    bc, hc = classify(command, base, base_check), classify(command, head, head_check)
     if bc in ("no-answer", "error"):
         detail = no_answer_text(base) if bc == "no-answer" else bc
         return "no-answer", f"base {detail}"
@@ -274,12 +291,16 @@ def compare_command(command, base, head):
         if (base.status, fingerprint(base)) != (head.status, fingerprint(head)):
             return "regression", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
         return "same", ""
+    if command != "check" and bc in ("refused", "limit") and crashed(head):
+        return "crashed", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc == "ran":
-        return "newly-accepted", f"base {bc}({base.status}) -> head ran(0)"
+        return "newly-accepted", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc in ("no-answer", "error"):
         detail = no_answer_text(head) if hc == "no-answer" else hc
         return "no-answer", f"head {detail}"
-    if bc == hc and base.status == head.status:
+    if bc == hc == "refused":
+        if refusal_codes(base) != refusal_codes(head):
+            return "changed-refused", f"base {','.join(refusal_codes(base))} -> head {','.join(refusal_codes(head))}"
         return "same-refused", ""
     return "changed-refused", f"base {bc}({base.status}) -> head {hc}({head.status})"
 
@@ -518,16 +539,24 @@ def main(argv=None):
 
 
 def write_report(rows, allowlist, base_label, head_label, out, started):
+    by_program = {}
+    for row in rows:
+        by_program.setdefault(row[0], []).append(row)
     judged = []
-    for name, command, base, head, replacements in rows:
-        if base is None:
-            judged.append((name, command, "no-answer", "not measured"))
-            continue
-        for run in (base, head):
-            run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
-            run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
-        verdict, detail = compare_command(command, base, head)
-        judged.append((name, command, verdict, detail))
+    for name, program_rows in by_program.items():
+        check_row = next((row for row in program_rows if row[1] == "check"), None)
+        base_check = head_check = None
+        if check_row is not None and check_row[2] is not None and check_row[3] is not None:
+            base_check, head_check = classify("check", check_row[2]), classify("check", check_row[3])
+        for name, command, base, head, replacements in program_rows:
+            if base is None:
+                judged.append((name, command, "no-answer", "not measured"))
+                continue
+            for run in (base, head):
+                run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
+                run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
+            verdict, detail = compare_command(command, base, head, base_check, head_check)
+            judged.append((name, command, verdict, detail))
     answered = {"base": False, "head": False}
     for name, command, base, head, replacements in rows:
         if command != "check":
@@ -561,12 +590,24 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
             summary.append(f"the {side} side answered no program; nothing was measured on it")
             summary.append("")
     for title, verdict in (("regressions", "regression"), ("newly accepted", "newly-accepted"),
+                           ("crashes at the head", "crashed"),
                            ("timeouts and no answers", "no-answer"), ("changed refusals", "changed-refused")):
         section = [(name, command, detail) for name, command, v, detail in judged if v == verdict]
         summary.append(f"{title}: {len(section)}")
         for name, command, detail in section:
             mark = " [allowed]" if name in covered else ""
             summary.append(f"  {name} {command}: {detail}{mark}")
+        summary.append("")
+    check_verdicts = {name: verdict for name, command, verdict, _ in judged if command == "check"}
+    hidden = []
+    for name, command, verdict, detail in judged:
+        if (command != "check" and verdict == "no-answer" and detail.startswith("base")
+                and check_verdicts.get(name) == "same-refused" and name not in hidden):
+            hidden.append(name)
+    if hidden:
+        summary.append(f"refused at both with an unanswered side: {len(hidden)}")
+        for name in hidden:
+            summary.append(f"  {name}: check refuses at both sides while a base run or test answered nothing")
         summary.append("")
     summary.append(f"allowed differences: {len(covered)}")
     for name, (program, bead, reason) in sorted(covered.items()):

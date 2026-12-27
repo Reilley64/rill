@@ -348,6 +348,63 @@ class CompareProgramsTest(unittest.TestCase):
             seen.add((result.returncode, "hit the output cap" in summary))
         self.assertEqual(len(seen), 1, f"identical sides gave different verdicts: {seen}")
 
+    def test_the_stage_path_does_not_reach_the_report(self):
+        # A program echoing its own staged path: the report must be identical across output
+        # directories, so the stage path is normalised out of every fingerprint.
+        body = 'echo "$2"\nexit 0\n'
+        _, out1 = self.run_tool(base_body=body, head_body="echo different\nexit 0\n", out=self.root / "out-path-1")
+        _, out2 = self.run_tool(base_body=body, head_body="echo different\nexit 0\n", out=self.root / "out-path-2")
+        self.assertEqual(self.read(out1, "report.tsv"), self.read(out2, "report.tsv"))
+
+    def test_exit_status_change_at_head_fails(self):
+        result, out = self.run_tool(head_body="echo out\nexit 5\n")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("base ran(0)", summary)
+
+    def test_a_stderr_change_at_head_fails(self):
+        result, out = self.run_tool(head_body="echo out\necho different >&2\nexit 0\n")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_base_limit_accepted_at_head_is_newly_accepted(self):
+        result, out = self.run_tool(base_body=LIMITS)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("newly accepted: 6", summary)
+
+    def test_a_crash_at_head_after_a_refusal_at_base_is_listed_apart(self):
+        head = 'if [ "$1" = check ]; then exit 0; fi\nkill -SEGV $$\n'
+        result, out = self.run_tool(base_body=REFUSES, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("crashes at the head", summary)
+        self.assertIn("head ran(139)", summary)
+
+    def test_a_changed_refusal_code_is_listed_and_does_not_fail(self):
+        head = 'echo "error[R0200]: value used after it was moved" >&2\nexit 1\n'
+        result, out = self.run_tool(base_body=REFUSES, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("changed refusals: 6", summary)
+        self.assertIn("R0605", summary)
+
+    def test_the_programs_own_error_text_at_a_run_that_started_is_not_a_refusal(self):
+        # L4: check passes at both sides, so a run-time error form is the program's own stderr;
+        # the differing output is then a regression, not a hidden same-refused.
+        base = 'if [ "$1" = check ]; then exit 0; fi\necho "error[R0001]: printed by the program" >&2\nexit 0\n'
+        head = 'if [ "$1" = check ]; then exit 0; fi\necho "error[R0001]: printed by the program" >&2\necho changed\nexit 0\n'
+        result, out = self.run_tool(base_body=base, head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_a_program_refused_at_both_with_an_unanswered_base_side_is_listed(self):
+        base = 'if [ "$1" = check ]; then echo "error[R0605]: x" >&2; exit 1; fi\nsleep 30\n'
+        head = 'echo "error[R0605]: x" >&2\nexit 1\n'
+        result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("refused at both with an unanswered side: 2", summary)
+        self.assertIn("a.rill:", summary)
+
     def test_allowlist_covers_a_difference_and_a_stale_row_fails(self):
         # a.rill regresses at the head on check; b.rill does not differ.
         head = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\necho out\nexit 0\n')
