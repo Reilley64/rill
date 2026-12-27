@@ -396,6 +396,15 @@ class CompareProgramsTest(unittest.TestCase):
         result, out = self.run_tool(base_body=base, head_body=head)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
+    def test_a_head_timeout_after_a_base_refusal_is_no_answer_not_a_crash(self):
+        base = 'case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; *) echo out;; esac\nexit 0\n'
+        head = 'case "$2" in */a.rill) sleep 30;; *) echo out;; esac\nexit 0\n'
+        result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
+        # b.rill answers at both sides, so the comparison measured something.
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill run: head timed out", summary)
+
     def test_a_program_refused_at_both_with_an_unanswered_base_side_is_listed(self):
         base = 'if [ "$1" = check ]; then echo "error[R0605]: x" >&2; exit 1; fi\nsleep 30\n'
         head = 'echo "error[R0605]: x" >&2\nexit 1\n'

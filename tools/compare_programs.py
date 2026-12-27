@@ -291,7 +291,7 @@ def compare_command(command, base, head, base_check=None, head_check=None):
         if (base.status, fingerprint(base)) != (head.status, fingerprint(head)):
             return "regression", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
         return "same", ""
-    if command != "check" and bc in ("refused", "limit") and crashed(head):
+    if command != "check" and bc in ("refused", "limit") and not head.no_answer and crashed(head):
         return "crashed", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc == "ran":
         return "newly-accepted", f"base {bc}({base.status}) -> head ran({head.status})"
