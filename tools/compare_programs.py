@@ -341,7 +341,7 @@ def enumerate_programs(root, corpus_override=None):
         seeds = root / "tests" / "compare" / "seeds.tsv"
         if seeds.is_file():
             import compare_gen
-            specs += compare_gen.programs(seeds)
+            specs += compare_gen.programs(seeds, workdir / "generated")
     unique = {}
     for spec in specs:
         unique[spec[0]] = spec

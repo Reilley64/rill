@@ -1,0 +1,38 @@
+type R0 = { v: i32; on: bool };
+type R1 = { v: R0; on: bool };
+type R2 = { v: R1; on: bool };
+type R3 = { v: R2; on: bool };
+type R4 = { v: R3; on: bool };
+type R5 = { v: R4; on: bool };
+type R6 = { v: R5; on: bool };
+type R7 = { v: R6; on: bool };
+function probe(r: R7, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): i32 {
+    let mut total: i32 = 0i32;
+    let v = &r.v.v.v.v.v.v.v.v;
+    if (q0) {
+    if (q1) {
+    if (q2) {
+    if (q3) {
+    if (q4) {
+    if (q5) {
+    if (q6) {
+    if (q7) {
+    if (b0) { total = total + 1i32; }
+    if (b1) { total = total + 1i32; }
+    if (b2) { total = total + 1i32; }
+    if (b3) { total = total + 1i32; }
+    if (b4) { total = total + 1i32; }
+    if (b5) { total = total + 1i32; }
+    if (b6) { total = total + 1i32; }
+    if (b7) { total = total + 1i32; }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    total = total + *v;
+    return total;
+}

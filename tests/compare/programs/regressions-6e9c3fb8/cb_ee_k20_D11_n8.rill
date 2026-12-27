@@ -1,0 +1,59 @@
+import std::log;
+function id(x: i32): i32 { return x; }
+function idb(x: bool): bool { return x; }
+function probe(z: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): i32 {
+let mut total: i32 = 0i32;
+let a0 = &z;
+let a1 = &z;
+let a2 = &z;
+let a3 = &z;
+let a4 = &z;
+let a5 = &z;
+let a6 = &z;
+let a7 = &z;
+let a8 = &z;
+let a9 = &z;
+let a10 = &z;
+let a11 = &z;
+let a12 = &z;
+let a13 = &z;
+let a14 = &z;
+let a15 = &z;
+let a16 = &z;
+let a17 = &z;
+let a18 = &z;
+let a19 = &z;
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+if (b0) { } else { }
+if (b1) { } else { }
+if (b2) { } else { }
+if (b3) { } else { }
+if (b4) { } else { }
+if (b5) { } else { }
+if (b6) { } else { }
+if (b7) { } else { }
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+return total;
+}
+let r = probe(true, true, true, true, true, true, true, true, true);
+log("ran");

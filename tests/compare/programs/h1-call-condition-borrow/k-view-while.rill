@@ -1,0 +1,5 @@
+import std::log;
+function gs(s: &string): bool { return false; }
+let s = "abc";
+while (gs(&s)) { log("wrong"); }
+log("k-view-while done");

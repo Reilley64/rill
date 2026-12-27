@@ -1,0 +1,56 @@
+import std::option::Option;
+function opt(x: i32): Option<i32> { return Option.Some(x); }
+function probe(z: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): i32 {
+let mut total: i32 = 0i32;
+let a0 = &z;
+let a1 = &z;
+let a2 = &z;
+let a3 = &z;
+let a4 = &z;
+let a5 = &z;
+let a6 = &z;
+let a7 = &z;
+let a8 = &z;
+let a9 = &z;
+let a10 = &z;
+let a11 = &z;
+let a12 = &z;
+let a13 = &z;
+match (opt(total)) { Option.Some(v0) => { total = total + v0;
+match (opt(total)) { Option.Some(v1) => { total = total + v1;
+match (opt(total)) { Option.Some(v2) => { total = total + v2;
+match (opt(total)) { Option.Some(v3) => { total = total + v3;
+match (opt(total)) { Option.Some(v4) => { total = total + v4;
+match (opt(total)) { Option.Some(v5) => { total = total + v5;
+match (opt(total)) { Option.Some(v6) => { total = total + v6;
+match (opt(total)) { Option.Some(v7) => { total = total + v7;
+match (opt(total)) { Option.Some(v8) => { total = total + v8;
+match (opt(total)) { Option.Some(v9) => { total = total + v9;
+match (opt(total)) { Option.Some(v10) => { total = total + v10;
+match (opt(total)) { Option.Some(v11) => { total = total + v11;
+match (opt(total)) { Option.Some(v12) => { total = total + v12;
+match (opt(total)) { Option.Some(v13) => { total = total + v13;
+if (b0) { } else { }
+if (b1) { } else { }
+if (b2) { } else { }
+if (b3) { } else { }
+if (b4) { } else { }
+if (b5) { } else { }
+if (b6) { } else { }
+if (b7) { } else { }
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+}, Option.None => { total = 2i32; } };
+return total;
+}

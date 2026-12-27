@@ -1,0 +1,149 @@
+# Fixed seed list for the generated half of the compare:programs corpus (ri-qlh.168).
+# One row per program: family<TAB>fixed parameters. Deterministic by construction;
+# regenerate with any checkout that has these rows and tools/compare_gen.py.
+
+genome	1	3
+genome	1	7
+genome	2	3
+genome	2	7
+genome	3	3
+genome	3	7
+genome	4	3
+genome	4	7
+genome	5	3
+genome	5	7
+genome	6	3
+genome	6	7
+genome	7	3
+genome	7	7
+genome	8	3
+genome	8	7
+genome	9	3
+genome	9	7
+genome	10	3
+genome	10	7
+genome	11	3
+genome	11	7
+genome	12	3
+genome	12	7
+budget	boollocals20_ifs	4
+budget	boollocals20_ifs	8
+budget	called_boolm	4
+budget	called_boolm	8
+budget	called_ifs	4
+budget	called_ifs	8
+budget	calls_boolm20	4
+budget	calls_boolm20	8
+budget	calls_i32m9	4
+budget	calls_i32m9	8
+budget	calls_ifs7	4
+budget	calls_ifs7	8
+budget	elseif_bools	4
+budget	elseif_bools	8
+budget	elseif_cmp	4
+budget	elseif_cmp	8
+budget	literals8_seq	4
+budget	literals8_seq	8
+budget	literals_guarded	4
+budget	literals_guarded	8
+budget	literals_stmt	4
+budget	literals_stmt	8
+budget	locals10_boolm	4
+budget	locals10_boolm	8
+budget	locals10_ifs	4
+budget	locals10_ifs	8
+budget	locals10_nest4_ifs	4
+budget	locals10_nest4_ifs	8
+budget	locals30_boolm	4
+budget	locals30_boolm	8
+budget	locals30_ifs	4
+budget	locals30_ifs	8
+budget	locals30_nest4_ifs	4
+budget	locals30_nest4_ifs	8
+budget	locals60_boolm	4
+budget	locals60_boolm	8
+budget	locals60_ifs	4
+budget	locals60_ifs	8
+budget	locals60_nest4_ifs	4
+budget	locals60_nest4_ifs	8
+budget	matchnest4_ifs	4
+budget	matchnest4_ifs	8
+budget	matchnest8_ifs	4
+budget	matchnest8_ifs	8
+budget	nest03_ifs	4
+budget	nest03_ifs	8
+budget	nest04_ifs	4
+budget	nest04_ifs	8
+budget	nest06_ifs	4
+budget	nest06_ifs	8
+budget	nest08_ifs	4
+budget	nest08_ifs	8
+budget	nest10_ifs	4
+budget	nest10_ifs	8
+budget	while_boolm	4
+budget	while_boolm	8
+budget	while_i32m	4
+budget	while_i32m	8
+fams1	8	8	4	1	7
+fams1	32	0	10	1	8
+fams1	8	0	16	0	8
+fams1	100	30	4	1	9
+fams2	8	6	7	if
+fams2	8	6	7	boolm
+fams2	8	4	6	i32m
+fams2	8	6	7	text
+fams2	8	4	6	opt
+fams2	8	4	6	tmpres
+fams2	8	4	6	cmp
+fams4	8	6	7	callb+if
+fams4	8	5	6	i32m+boolm+callb
+fams4	32	4	6	if
+fams4	8	4	7	cmpm+callb+i32mw
+deadarm	1
+deadarm	2
+deadarm	3
+deadarm	4
+deadarm	5
+deadarm	6
+deadarm	7
+deadarm	8
+deadarm	9
+deadarm	10
+deadarm	11
+deadarm	12
+deadarm	13
+deadarm	14
+deadarm	15
+deadarm	16
+deadarm	17
+deadarm	18
+deadarm	19
+deadarm	20
+deadarm	21
+deadarm	22
+deadarm	23
+deadarm	24
+deadarm	25
+deadarm	26
+deadarm	27
+deadarm	28
+deadarm	29
+deadarm	30
+deadarm	31
+deadarm	32
+deadarm	33
+deadarm	34
+deadarm	35
+deadarm	36
+deadarm	37
+deadarm	38
+deadarm	39
+deadarm	40
+iu3rx	ticket	8
+iu3rx	ticket	32
+iu3rx	flat2	8
+iu3rx	flat2	32
+iu3rx	ifscompare	8
+iu3rx	ifscompare	32
+iu3rx	guardedlit	8
+iu3rx	guardedlit	32
