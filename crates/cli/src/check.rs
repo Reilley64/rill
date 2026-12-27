@@ -1,7 +1,7 @@
 use compiler::analysis::compilable::messages;
 use compiler::analysis::compilable::{
     Blocker, Compilability, ProgramAnalysis, TestCompilability, UNSUPPORTED_SHAPE,
-    UncheckedFunction,
+    UncheckedFunction, UncheckedReason,
 };
 #[cfg(feature = "llvm")]
 use compiler::analysis::compilable::{CompilableProgram, TestProgram};
@@ -38,7 +38,12 @@ pub struct Diagnostic {
     pub help: Option<&'static str>,
     pub severity: Severity,
     pub span: Option<Span>,
-    pub related: Option<Span>,
+    pub notes: Vec<Note>,
+}
+
+pub struct Note {
+    pub text: String,
+    pub span: Option<Span>,
 }
 
 pub struct DriverError {
@@ -89,7 +94,7 @@ impl DriverError {
                 help: None,
                 severity: Severity::Error,
                 span: None,
-                related: None,
+                notes: Vec::new(),
             },
         );
         report
@@ -264,7 +269,7 @@ fn refuse<'r, 'g: 'r>(
                 help: None,
                 severity: Severity::Error,
                 span: Some(site.span.clone()),
-                related: None,
+                notes: Vec::new(),
             })
             .collect(),
         observer,
@@ -287,7 +292,7 @@ fn blocked(
                     help: None,
                     severity: Severity::Error,
                     span: Some(finding.site.span.clone()),
-                    related: None,
+                    notes: Vec::new(),
                 })
                 .collect(),
             observer,
@@ -307,7 +312,7 @@ fn blocked(
                         help: finding.help,
                         severity: Severity::Error,
                         span: Some(finding.site.span.clone()),
-                        related: None,
+                        notes: Vec::new(),
                     })
                     .collect(),
                 observer,
@@ -362,7 +367,7 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
                     help: None,
                     severity: Severity::Error,
                     span: finding.span,
-                    related: None,
+                    notes: Vec::new(),
                 })
                 .collect(),
             observer,
@@ -374,7 +379,7 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
                 help: None,
                 severity: Severity::Error,
                 span: None,
-                related: None,
+                notes: Vec::new(),
             }],
             observer,
         ),
@@ -450,7 +455,7 @@ fn unlocated_rejection() -> (String, u8) {
             help: None,
             severity: Severity::Error,
             span: None,
-            related: None,
+            notes: Vec::new(),
         },
     );
     (report, ANALYSIS_INCOMPLETE)
@@ -475,20 +480,42 @@ fn warn_unchecked(analysis: &ProgramAnalysis<'_, '_>) {
     eprint!("{report}");
 }
 
+const NOT_FULLY_CHECKED: &str =
+    "was not fully checked, so ownership errors in it may not be reported";
+const CONSTRUCT_NOTE: &str = "the ownership check does not support this yet";
+const DECLARATION_NOTE: &str = "the ownership check does not support this kind of declaration yet";
+const CANCELLATION_NOTE: &str =
+    "the ownership check could not decide whether this is safe if the function is cancelled";
+const NOT_REACHED_NOTE: &str = "neither the entry file's startup nor an expectation reaches it";
+
 fn warning(function: &UncheckedFunction<'_>) -> Diagnostic {
-    let subject = match function.name {
-        Some(name) => format!("the function `{name}` is"),
-        None => "this function is".to_owned(),
+    let subject = match (function.implementation, function.name) {
+        (true, Some(name)) => format!("this implementation of `{name}`"),
+        (true, None) => "this implementation".to_owned(),
+        (false, Some(name)) => format!("the function `{name}`"),
+        (false, None) => "this function".to_owned(),
+    };
+    let (text, span) = match function.reason {
+        UncheckedReason::Construct(site) => (CONSTRUCT_NOTE, Some(site.span.clone())),
+        UncheckedReason::Declaration => (DECLARATION_NOTE, None),
+        UncheckedReason::Cancellation => (CANCELLATION_NOTE, None),
     };
     Diagnostic {
         code: UNCHECKED_FUNCTION,
-        message: format!(
-            "{subject} not reached from startup or an expectation and was not fully checked"
-        ),
+        message: format!("{subject} {NOT_FULLY_CHECKED}"),
         help: None,
         severity: Severity::Warning,
         span: Some(function.site.span.clone()),
-        related: function.blocked_at.map(|site| site.span.clone()),
+        notes: vec![
+            Note {
+                text: text.to_owned(),
+                span,
+            },
+            Note {
+                text: NOT_REACHED_NOTE.to_owned(),
+                span: None,
+            },
+        ],
     }
 }
 
@@ -503,13 +530,16 @@ fn render(report: &mut String, diagnostic: &Diagnostic) {
         .span
         .as_ref()
         .map_or(1, |span| excerpt(report, span));
-    if let Some(related) = &diagnostic.related {
+    for note in &diagnostic.notes {
         let _ = writeln!(
             report,
-            "{} = note: the ownership analysis stopped here",
-            " ".repeat(gutter)
+            "{} = note: {}",
+            " ".repeat(gutter),
+            escape(&note.text)
         );
-        let _ = excerpt(report, related);
+        if let Some(span) = &note.span {
+            let _ = excerpt(report, span);
+        }
     }
     if let Some(help) = diagnostic.help {
         let _ = writeln!(report, "{} = help: {}", " ".repeat(gutter), escape(help));

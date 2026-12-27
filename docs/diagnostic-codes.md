@@ -153,7 +153,7 @@ Required flow analysis establishes that a statement cannot execute. This is advi
 This optionally explains an otherwise well-typed operation that would trap if executed. It does not require a constant evaluator or change acceptance. Do not confuse IEEE behavior or infallible rounding with a runtime trap.
 
 ### R0702. Unreached function the ownership analysis did not fully check
-An accepted program can hold a function declaration or implement body that is not reached from startup or an expectation and whose body the ownership analysis could not fully check: a shape the analysis cannot lower, or a cancellation check that gave no answer. This is advisory only: acceptance and exit status do not change. It names the function and, where there is one, the construct that stopped the analysis. A function unchecked only through a callee it calls is not named; the callee is, and no standard-library declaration is ever named. Only `rill check` prints it; `rill build`, `run` and `test` do not.
+An accepted program can hold a function declaration or implement body that startup and expectations do not reach. The ownership analysis did not fully check it: a shape the check does not support yet, or a cancellation check that gave no answer. This is advisory only; acceptance and exit status do not change, and [diagnostic contracts](diagnostic-contracts.md) holds the full rule.
 
 ### R9000. Internal tool failure
 The compiler/server cannot trust its own analysis operation/state. This is not a source type error, successful checking or a caught Rill panic. Controlled reporting is best effort; fatal host failure may produce no report.

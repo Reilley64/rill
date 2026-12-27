@@ -24,14 +24,14 @@ use super::{
     typed::{CollectionOperation, CoreBlocker, RejectionLists, TypedCompletion, TypedReport},
 };
 use crate::loader::{
-    DeclarationId, DeclarationKind, Graph, ModuleKey, Origin, keyed, keyed::PathMap,
+    DeclarationId, DeclarationKind, Graph, Module, ModuleKey, Origin, keyed, keyed::PathMap,
 };
 use crate::parser::{NodeId, NodeKind, Syntax};
 use crate::source::Span;
 use capability::{
     Facts, Shape, Shapes, first_unadmitted, first_unadmitted_instance, same_declaration,
 };
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsStr;
 
 type Work<T> = Result<T, ()>;
@@ -336,16 +336,29 @@ fn budget(limits: AnalysisLimits) -> Budget {
     }
 }
 
+/// Why the ownership analysis did not fully check one application function.
+#[derive(Clone, Copy, Debug)]
+pub enum UncheckedReason<'g> {
+    /// The analysis stopped at this construct.
+    Construct(Site<'g>),
+    /// The whole declaration is the block; no inner construct was located.
+    Declaration,
+    /// A cancellation check gave no answer for the function.
+    Cancellation,
+}
+
 /// An application function the ownership analysis did not fully check.
 /// `site` is the primary location: the function's name, or the declaration
-/// itself where it has no name. `blocked_at` names the construct that
-/// stopped the analysis where there is one, and is `None` for a cancellation
-/// mark or when the whole declaration is the block.
+/// itself where it has no name. `implementation` marks an implement body,
+/// whose `name` is the family name from its signature when it has one.
+/// `reason` says why the body is unchecked and, for a construct, where the
+/// analysis stopped.
 #[derive(Clone, Copy, Debug)]
 pub struct UncheckedFunction<'g> {
     pub name: Option<&'g str>,
     pub site: Site<'g>,
-    pub blocked_at: Option<Site<'g>>,
+    pub implementation: bool,
+    pub reason: UncheckedReason<'g>,
 }
 
 fn name_span(syntax: &Syntax, declaration: NodeId) -> Option<&Span> {
@@ -358,24 +371,52 @@ fn name_span(syntax: &Syntax, declaration: NodeId) -> Option<&Span> {
         .map(|node| &node.span)
 }
 
+type DeclarationKey<'g> = (Origin, &'g str, usize, DeclarationKind);
+
+fn declaration_key(id: &DeclarationId) -> DeclarationKey<'_> {
+    (id.module.origin, &id.module.path, id.start, id.kind)
+}
+
 impl<'t, 'g> ProgramAnalysis<'t, 'g> {
     /// Every application function declaration or implement body the ownership
-    /// analysis did not fully check, in source order. On a program both modes
-    /// accept, these are exactly the functions not reached from startup or an
-    /// expectation: a reached one is refused instead. A function unchecked
-    /// only through a callee and every standard-library declaration are absent.
+    /// analysis did not fully check, in source order. Returns an empty list
+    /// when the ownership run did not finish. A function checked, reached, or
+    /// unchecked only through a callee it calls is absent: the callee is named
+    /// instead. An implement body an active disposer frame checked is absent.
+    /// Standard-library declarations are never listed.
     pub fn unchecked_functions(&self) -> Vec<UncheckedFunction<'g>> {
         let Some(Run::Finished(report)) = &self.ownership else {
             return Vec::new();
         };
+        let mut active: BTreeMap<DeclarationKey<'g>, &RootReport<'g>> = BTreeMap::new();
+        for frame in report.active_disposers() {
+            if let BodyOwner::Declaration(id) = frame.owner() {
+                active.insert(declaration_key(id), frame);
+            }
+        }
+        let mut declarations: BTreeMap<DeclarationKey<'g>, (&'g Module, &'g Declaration)> =
+            BTreeMap::new();
+        for module in self.graph.modules() {
+            if module.key.origin != Origin::Application {
+                continue;
+            }
+            for declaration in &module.declarations {
+                declarations.insert(declaration_key(&declaration.id), (module, declaration));
+            }
+        }
         report
             .roots()
             .iter()
-            .filter_map(|root| self.unchecked_function(root))
+            .filter_map(|root| self.unchecked_function(root, &active, &declarations))
             .collect()
     }
 
-    fn unchecked_function(&self, root: &RootReport<'g>) -> Option<UncheckedFunction<'g>> {
+    fn unchecked_function(
+        &self,
+        root: &RootReport<'g>,
+        active: &BTreeMap<DeclarationKey<'g>, &RootReport<'g>>,
+        declarations: &BTreeMap<DeclarationKey<'g>, (&'g Module, &'g Declaration)>,
+    ) -> Option<UncheckedFunction<'g>> {
         if root.site().module.origin != Origin::Application {
             return None;
         }
@@ -388,24 +429,44 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
         ) {
             return None;
         }
-        if !root.own_blocked() && root.unresolved() != Unresolved::Own {
+        let implementation = id.kind == DeclarationKind::Implementation;
+        let judge = if implementation {
+            active.get(&declaration_key(id)).copied().unwrap_or(root)
+        } else {
+            root
+        };
+        if !judge.own_blocked() && judge.unresolved() != Unresolved::Own {
             return None;
         }
-        let module = self
-            .graph
-            .modules()
-            .iter()
-            .find(|module| &module.key == root.site().module)?;
-        let declaration = module
-            .declarations
-            .iter()
-            .find(|declaration| &declaration.id == id)?;
-        let name = declaration.name.as_deref();
-        let span = match name {
-            Some(_) => name_span(&module.syntax, declaration.node).unwrap_or(&declaration.span),
-            None => &declaration.span,
+        let (module, declaration) = *declarations.get(&declaration_key(id))?;
+        let name = match declaration.name.as_deref() {
+            Some(name) => Some(name),
+            None if implementation => name_span(&module.syntax, declaration.node)
+                .and_then(|span| std::str::from_utf8(span.bytes()).ok()),
+            None => None,
+        };
+        let span = match (implementation, name) {
+            (true, _) | (false, None) => &declaration.span,
+            (false, Some(_)) => {
+                name_span(&module.syntax, declaration.node).unwrap_or(&declaration.span)
+            }
         };
         let declaration_span = root.site().span;
+        let reason = if judge.own_blocked() {
+            match judge.blocked_at() {
+                Some(blocked)
+                    if blocked.span.snapshot().identity()
+                        != declaration_span.snapshot().identity()
+                        || blocked.span.start() != declaration_span.start()
+                        || blocked.span.end() != declaration_span.end() =>
+                {
+                    UncheckedReason::Construct(blocked)
+                }
+                _ => UncheckedReason::Declaration,
+            }
+        } else {
+            UncheckedReason::Cancellation
+        };
         Some(UncheckedFunction {
             name,
             site: Site {
@@ -413,11 +474,8 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
                 node: declaration.node,
                 span,
             },
-            blocked_at: root.blocked_at().filter(|blocked| {
-                blocked.span.snapshot().identity() != declaration_span.snapshot().identity()
-                    || blocked.span.start() != declaration_span.start()
-                    || blocked.span.end() != declaration_span.end()
-            }),
+            implementation,
+            reason,
         })
     }
 }
@@ -1667,10 +1725,15 @@ mod tests {
                 assert_eq!(unchecked.len(), 1, "one application function is unchecked");
                 let g = &unchecked[0];
                 assert_eq!(g.name, Some("g"));
+                assert!(
+                    !g.implementation,
+                    "a function declaration is not an implement body"
+                );
                 assert_eq!(g.site.span.bytes(), b"g");
-                assert_eq!(
-                    g.blocked_at.map(|site| site.span.bytes().to_vec()),
-                    Some(b"[1i32]".to_vec())
+                assert!(
+                    matches!(g.reason, UncheckedReason::Construct(site) if site.span.bytes() == b"[1i32]"),
+                    "the construct is named: {:?}",
+                    g.reason
                 );
             },
         );
@@ -1698,19 +1761,20 @@ mod tests {
                 let unchecked = analysis.unchecked_functions();
                 assert_eq!(unchecked.len(), 1, "only the blocked declaration is named");
                 assert_eq!(unchecked[0].name, Some("invoke"));
-                assert_eq!(
-                    unchecked[0].blocked_at, None,
-                    "the whole declaration is the block"
+                assert!(
+                    matches!(unchecked[0].reason, UncheckedReason::Declaration),
+                    "the whole declaration is the block: {:?}",
+                    unchecked[0].reason
                 );
             },
         );
     }
 
     #[test]
-    fn unchecked_functions_lists_an_unnamed_implement_body_and_a_marked_function_in_source_order() {
+    fn unchecked_functions_lists_an_implement_body_and_a_marked_function_in_source_order() {
         unchecked_of(
             include_str!("../../../../tests/cost/list-contents/looped.rill"),
-            "unchecked_functions_lists_an_unnamed_implement_body_and_a_marked_function_in_source_order",
+            "unchecked_functions_lists_an_implement_body_and_a_marked_function_in_source_order",
             |analysis| {
                 let unchecked = analysis.unchecked_functions();
                 assert_eq!(
@@ -1718,14 +1782,79 @@ mod tests {
                     2,
                     "the implement body and the marked function"
                 );
-                assert_eq!(unchecked[0].name, None, "the implement body comes first");
-                assert_eq!(unchecked[0].blocked_at, None);
                 assert_eq!(
-                    unchecked[1].name,
-                    Some("looped"),
-                    "the cancellation mark has no inner site"
+                    unchecked[0].name,
+                    Some("retain"),
+                    "the implement body takes its family name from its signature"
                 );
-                assert_eq!(unchecked[1].blocked_at, None);
+                assert!(unchecked[0].implementation, "it is an implement body");
+                assert!(
+                    matches!(unchecked[0].reason, UncheckedReason::Declaration),
+                    "the whole declaration is the block: {:?}",
+                    unchecked[0].reason
+                );
+                assert_eq!(unchecked[1].name, Some("looped"));
+                assert!(!unchecked[1].implementation);
+                assert!(
+                    matches!(unchecked[1].reason, UncheckedReason::Cancellation),
+                    "the cancellation mark has no inner site: {:?}",
+                    unchecked[1].reason
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn unchecked_functions_skips_an_implement_body_an_active_disposer_frame_checked() {
+        unchecked_of(
+            "type R = { a: string };\nimplement dispose(value: R): void { let x = value.a; }\nfunction use(r: R): void { }\n",
+            "unchecked_functions_skips_an_implement_body_an_active_disposer_frame_checked",
+            |analysis| {
+                let unchecked = analysis.unchecked_functions();
+                assert!(
+                    unchecked.is_empty(),
+                    "the active disposer frame checked the whole body: {unchecked:?}"
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn unchecked_functions_names_a_blocked_active_disposer_frame_at_its_construct() {
+        unchecked_of(
+            "type R = { a: string };\nimplement dispose(value: R): void { let l = [1i32]; let x = value.a; }\nfunction use(r: R): void { }\n",
+            "unchecked_functions_names_a_blocked_active_disposer_frame_at_its_construct",
+            |analysis| {
+                let unchecked = analysis.unchecked_functions();
+                assert_eq!(
+                    unchecked.len(),
+                    1,
+                    "only the dispose body warns, at its frame's construct: {unchecked:?}"
+                );
+                assert_eq!(unchecked[0].name, Some("dispose"));
+                assert!(unchecked[0].implementation);
+                assert!(
+                    matches!(unchecked[0].reason, UncheckedReason::Construct(site) if site.span.bytes() == b"[1i32]"),
+                    "the frame's construct is named: {:?}",
+                    unchecked[0].reason
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn unchecked_functions_skips_a_dispose_body_unchecked_only_through_its_callee() {
+        unchecked_of(
+            "type R = { a: string };\nfunction helper(): void { let l = [1i32]; }\nimplement dispose(value: R): void { helper(); }\nfunction use(r: R): void { }\n",
+            "unchecked_functions_skips_a_dispose_body_unchecked_only_through_its_callee",
+            |analysis| {
+                let unchecked = analysis.unchecked_functions();
+                assert_eq!(
+                    unchecked.len(),
+                    1,
+                    "only the blocked callee is named, not the dispose body that calls it: {unchecked:?}"
+                );
+                assert_eq!(unchecked[0].name, Some("helper"));
             },
         );
     }

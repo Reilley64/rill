@@ -775,7 +775,7 @@ mod tests {
                 help: None,
                 severity: Severity::Error,
                 span: Some(snapshot.span(7, 13).unwrap()),
-                related: None,
+                notes: Vec::new(),
             },
             Diagnostic {
                 code: "R9000",
@@ -783,7 +783,7 @@ mod tests {
                 help: None,
                 severity: Severity::Error,
                 span: None,
-                related: None,
+                notes: Vec::new(),
             },
         ];
         let records = lines(&jsonl_refusal("r".to_owned(), &diagnostics));

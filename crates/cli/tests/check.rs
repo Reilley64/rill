@@ -154,11 +154,11 @@ fn a_program_that_is_compilable_while_other_code_is_unsupported_exits_zero() {
         report,
         r0702(
             &installation,
-            &format!("the function `mask` {NOT_REACHED}"),
+            &format!("the function `mask` {NOT_FULLY_CHECKED}"),
             2,
             "function mask(a: i32, b: i32): i32 { return a & b; }",
             (10, 4),
-            Some((45, 5))
+            Some((CONSTRUCT_NOTE, Some((45, 5))))
         ),
     );
 }
@@ -1953,7 +1953,7 @@ fn r0702(
     line: usize,
     source: &str,
     primary: (usize, usize),
-    related: Option<(usize, usize)>,
+    note: Option<(&str, Option<(usize, usize)>)>,
 ) -> String {
     let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
     let (column, width) = primary;
@@ -1968,9 +1968,9 @@ fn r0702(
         " ".repeat(column - 1),
         "^".repeat(width)
     ));
-    if let Some((column, width)) = related {
+    if let Some((text, Some((column, width)))) = note {
         report.push_str(&format!(
-            "  = note: the ownership analysis stopped here\n --> {}:{line}:{column}\n",
+            "  = note: {text}\n --> {}:{line}:{column}\n",
             entry.display()
         ));
         report.push_str(&format!(
@@ -1980,11 +1980,20 @@ fn r0702(
             " ".repeat(column - 1),
             "^".repeat(width)
         ));
+    } else if let Some((text, None)) = note {
+        report.push_str(&format!("  = note: {text}\n"));
     }
+    report.push_str(&format!("  = note: {NOT_REACHED_NOTE}\n"));
     report
 }
 
-const NOT_REACHED: &str = "is not reached from startup or an expectation and was not fully checked";
+const NOT_FULLY_CHECKED: &str =
+    "was not fully checked, so ownership errors in it may not be reported";
+const CONSTRUCT_NOTE: &str = "the ownership check does not support this yet";
+const DECLARATION_NOTE: &str = "the ownership check does not support this kind of declaration yet";
+const CANCELLATION_NOTE: &str =
+    "the ownership check could not decide whether this is safe if the function is cancelled";
+const NOT_REACHED_NOTE: &str = "neither the entry file's startup nor an expectation reaches it";
 
 #[test]
 fn a_list_literal_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
@@ -1997,11 +2006,11 @@ fn a_list_literal_in_an_unreached_body_warns_r0702_without_changing_acceptance()
         report,
         r0702(
             &installation,
-            &format!("the function `g` {NOT_REACHED}"),
+            &format!("the function `g` {NOT_FULLY_CHECKED}"),
             1,
             "function g(): void { let l = [1i32]; }",
             (10, 1),
-            Some((30, 6))
+            Some((CONSTRUCT_NOTE, Some((30, 6))))
         ),
     );
 }
@@ -2017,11 +2026,11 @@ fn an_i64_sum_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
         report,
         r0702(
             &installation,
-            &format!("the function `k` {NOT_REACHED}"),
+            &format!("the function `k` {NOT_FULLY_CHECKED}"),
             1,
             "function k(): i64 { return 1i64 + 2i64; }",
             (10, 1),
-            Some((28, 11))
+            Some((CONSTRUCT_NOTE, Some((28, 11))))
         ),
     );
 }
@@ -2037,11 +2046,11 @@ fn an_arrow_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
         report,
         r0702(
             &installation,
-            &format!("the function `f` {NOT_REACHED}"),
+            &format!("the function `f` {NOT_FULLY_CHECKED}"),
             1,
             "function f(): void { let a = (x: i32): i32 => x; }",
             (10, 1),
-            Some((30, 18))
+            Some((CONSTRUCT_NOTE, Some((30, 18))))
         ),
     );
 }
@@ -2059,15 +2068,35 @@ fn an_unnamed_implement_body_and_a_cancelled_function_warn_r0702_without_an_inne
         "the implement body and the cancelled function: {report}"
     );
     assert!(
-        report.contains(&format!("this function {NOT_REACHED}")),
-        "the unnamed implement body: {report}"
+        report.contains(&format!(
+            "this implementation of `retain` {NOT_FULLY_CHECKED}"
+        )),
+        "the implement body names its family: {report}"
     );
     assert!(
-        report.contains(&format!("the function `looped` {NOT_REACHED}")),
+        report.contains(&format!("the function `looped` {NOT_FULLY_CHECKED}")),
         "the cancellation mark names the function: {report}"
     );
     assert!(
-        !report.contains("= note:"),
+        report
+            .matches(&format!("  = note: {DECLARATION_NOTE}\n"))
+            .count()
+            == 1
+            && report
+                .matches(&format!("  = note: {CANCELLATION_NOTE}\n"))
+                .count()
+                == 1,
+        "each warning carries its own reason note: {report}"
+    );
+    assert!(
+        report
+            .matches(&format!("  = note: {NOT_REACHED_NOTE}\n"))
+            .count()
+            == 2,
+        "every warning ends with the unreached note: {report}"
+    );
+    assert!(
+        !report.contains(CONSTRUCT_NOTE),
         "neither warning has an inner construct: {report}"
     );
 }
@@ -2123,8 +2152,115 @@ fn more_than_twenty_unchecked_functions_print_twenty_and_the_omission_line() {
         "the limit prints twenty warnings: {report}"
     );
     assert!(
+        report.contains("the function `f01` "),
+        "the first twenty print, f01 among them: {report}"
+    );
+    assert!(
+        !report.contains("`f21`"),
+        "the last function is the one omitted: {report}"
+    );
+    assert!(
         report.ends_with("rill: 1 more reports omitted; the limit is 20\n"),
         "the omission line follows the warnings: {report}"
+    );
+}
+
+#[test]
+fn r0702_warnings_keep_module_path_order_across_modules() {
+    let installation = Installation::stage("r0702-order");
+    fs::write(
+        installation.root.join("app").join("alpha.rill"),
+        "export function fa(): void { let l = [1i32]; }\n",
+    )
+    .unwrap();
+    fs::write(
+        installation.root.join("app").join("zeta.rill"),
+        "export function fz(): void { let l = [1i32]; }\n",
+    )
+    .unwrap();
+    let source = "import zeta::fz;\nimport alpha::fa;\nfunction fm(): void { let l = [1i32]; }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    let position = |name: &str| {
+        report
+            .find(&format!("the function `{name}` "))
+            .unwrap_or_else(|| panic!("{name} is not named: {report}"))
+    };
+    let (fa, fm, fz) = (position("fa"), position("fm"), position("fz"));
+    assert!(
+        fa < fm && fm < fz,
+        "module path order alpha, main, zeta regardless of import order: {report}"
+    );
+}
+
+#[test]
+fn a_caller_that_only_inherits_a_cancellation_mark_is_not_named() {
+    let installation = Installation::stage("r0702-mark-caller");
+    let source = "function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; }\nfunction w(): void { let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        1,
+        "only the marked function warns: {report}"
+    );
+    assert!(report.contains("the function `u` "), "{report}");
+    assert!(
+        !report.contains("`w`"),
+        "the inheriting caller is not named: {report}"
+    );
+}
+
+#[test]
+fn a_dispose_body_an_active_disposer_frame_checked_prints_no_r0702() {
+    let installation = Installation::stage("r0702-dispose-clean");
+    let source = "type R = { a: string };\nimplement dispose(value: R): void { let x = value.a; }\nfunction use(r: R): void { }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert!(
+        !report.contains("R0702"),
+        "the active disposer frame checked the body: {report}"
+    );
+}
+
+#[test]
+fn a_dispose_body_blocked_in_its_active_disposer_frame_warns_at_that_construct() {
+    let installation = Installation::stage("r0702-dispose-blocked");
+    let source = "type R = { a: string };\nimplement dispose(value: R): void { let l = [1i32]; let x = value.a; }\nfunction use(r: R): void { }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    let line = "implement dispose(value: R): void { let l = [1i32]; let x = value.a; }";
+    assert_eq!(
+        report,
+        r0702(
+            &installation,
+            &format!("this implementation of `dispose` {NOT_FULLY_CHECKED}"),
+            2,
+            line,
+            (1, line.chars().count()),
+            Some((CONSTRUCT_NOTE, Some((45, 6))))
+        ),
+    );
+}
+
+#[test]
+fn a_double_move_in_a_dispose_body_is_refused_and_prints_no_r0702() {
+    let installation = Installation::stage("r0702-dispose-move");
+    let source = "type R = { a: string };\nimplement dispose(value: R): void { let x = value.a; let y = value.a; }\nfunction use(r: R): void { }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(
+        report.contains("error[R0200]"),
+        "the analysis reads the dispose body: {report}"
+    );
+    assert!(
+        !report.contains("R0702"),
+        "a refusal carries no warning: {report}"
     );
 }
 
