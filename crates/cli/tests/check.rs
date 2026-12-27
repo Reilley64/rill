@@ -69,7 +69,6 @@ const GUARD_EXPECT_COMMANDS: [&str; 1] = ["check"];
 #[cfg(feature = "llvm")]
 const R8_STRESS: &str = include_str!("fixtures/R8-cb_ee_k60_D12_n7.rill");
 const L5_STRESS: &str = include_str!("fixtures/L5-tmpopt_ee_k52_D14_n7.rill");
-const WORK_LIMIT_STRESS: &str = include_str!("fixtures/R8-cb_ee_k128_D12_n7.rill");
 
 const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
 const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
@@ -889,7 +888,10 @@ fn an_expression_nested_past_the_parser_limit_exits_three_as_a_loader_limit_with
 fn a_program_past_the_analysis_work_limit_exits_three_naming_the_limit_with_no_code() {
     let installation = Installation::stage("analysis-limit");
     let work = AnalysisLimits::default().max_work;
-    let output = installation.check(WORK_LIMIT_STRESS);
+    let source: String = (0..3_000)
+        .map(|i| format!("function u{i}(): void {{ }}\n"))
+        .collect();
+    let output = installation.check(&source);
     assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert_eq!(
