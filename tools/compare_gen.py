@@ -19,9 +19,7 @@ import random
 import shutil
 from pathlib import Path
 
-
-class Failure(Exception):
-    pass
+from cost import Failure
 
 
 # --------------------------------------------------------------------------- genome (ci-vubhy search/gen.py, verbatim)

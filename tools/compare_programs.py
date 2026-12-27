@@ -51,8 +51,7 @@ INCOMPLETE = "rill: analysis is incomplete"
 DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused")
 
 
-class Failure(Exception):
-    pass
+Failure = cost.Failure
 
 
 # --------------------------------------------------------------------------- running one program
@@ -424,6 +423,11 @@ def main(argv=None):
         head_prefix, head_label = resolve_prefix(head_rev or "", args.head_prefix, args.cache, "head")
         base_rill, head_rill = base_prefix / "bin" / "rill", head_prefix / "bin" / "rill"
         specs = enumerate_programs(ROOT, args.corpus)
+        if not specs:
+            raise Failure("the corpus holds no programs")
+        for name, kind, _, _ in specs:
+            if kind == "missing":
+                raise Failure(f"corpus program {name} is listed but has no file")
         out = (Path(args.out).resolve() if args.out
                else ROOT / "target" / "compare" / re.sub(r"[^A-Za-z0-9._-]", "-", f"{args.base}-vs-{head_label or 'head'}"))
         out.mkdir(parents=True, exist_ok=True)
@@ -431,7 +435,7 @@ def main(argv=None):
         rows = []
         for spec in specs:
             rows.extend(compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
-    except Failure as failure:
+    except (Failure, OSError, subprocess.SubprocessError) as failure:
         print(f"compare:programs: {failure}", file=sys.stderr)
         return 2
     return write_report(rows, allowlist, base_label, head_label, out, started)
@@ -448,6 +452,13 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
             run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
         verdict, detail = compare_command(command, base, head)
         judged.append((name, command, verdict, detail))
+    answered = {"base": False, "head": False}
+    for name, command, base, head, replacements in rows:
+        if command != "check":
+            continue
+        for side, run in (("base", base), ("head", head)):
+            if run is not None and classify(command, run) in ("ran", "refused", "limit"):
+                answered[side] = True
     differences = {}
     for name, command, verdict, detail in judged:
         if verdict in DIFFERENCE_VERDICTS:
@@ -468,7 +479,11 @@ def write_report(rows, allowlist, base_label, head_label, out, started):
     summary = [f"compare:programs: base {base_label} vs head {head_label}",
                f"{len({name for name, _, _, _ in judged})} programs, {len(judged)} invocations per side",
                ""]
-    failed = uncovered_regressions > 0 or bool(stale_rows)
+    failed = uncovered_regressions > 0 or bool(stale_rows) or not answered["base"] or not answered["head"]
+    for side in ("base", "head"):
+        if not answered[side]:
+            summary.append(f"the {side} side answered no program; nothing was measured on it")
+            summary.append("")
     for title, verdict in (("regressions", "regression"), ("newly accepted", "newly-accepted"),
                            ("timeouts and no answers", "no-answer"), ("changed refusals", "changed-refused")):
         section = [(name, command, detail) for name, command, v, detail in judged if v == verdict]

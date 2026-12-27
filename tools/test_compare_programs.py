@@ -110,10 +110,12 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("a.rill run: base ran(0) -> head timed out", summary)
 
     def test_both_timing_out_is_listed_and_does_not_fail(self):
-        result, out = self.run_tool(base_body="sleep 30\n", head_body="sleep 30\n", timeout="1")
+        # a.rill times out at both ends; b.rill answers, so the comparison measured something.
+        body = 'case "$2" in */a.rill) sleep 30;; *) echo out;; esac\nexit 0\n'
+        result, out = self.run_tool(base_body=body, head_body=body, timeout="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
-        self.assertIn("timeouts and no answers: 6", summary)
+        self.assertIn("timeouts and no answers: 3", summary)
         self.assertIn("a.rill check: base timed out", summary)
 
     def test_a_timeout_kills_the_whole_process_group(self):
@@ -188,7 +190,34 @@ class CompareProgramsTest(unittest.TestCase):
         allow = self.root / "allow-nobead.tsv"
         allow.write_text("a.rill\t\tno bead named\n")
         result, out = self.run_tool(extra=("--allow", str(allow)))
-        self.assertIn(result.returncode, (1, 2), result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("with a bead named", result.stderr)
+
+    def test_a_missing_corpus_directory_is_a_tool_error(self):
+        result, out = self.run_tool(extra=("--corpus", str(self.root / "no-such-dir")))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("compare:programs:", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_an_empty_corpus_fails(self):
+        empty = self.root / "empty-corpus"
+        empty.mkdir()
+        result, out = self.run_tool(extra=("--corpus", str(empty)))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("compare:programs:", result.stderr)
+
+    def test_a_listed_program_without_a_file_fails(self):
+        (self.corpus / "family" / "sub").mkdir(parents=True)
+        result, out = self.run_tool()
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("family/sub", result.stderr)
+
+    def test_a_side_that_answers_no_program_fails(self):
+        broken = 'echo "rill: no library" >&2\nexit 2\n'
+        result, out = self.run_tool(base_body=broken, head_body=broken)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("answered no program", summary)
 
     def test_the_same_two_sides_give_the_same_report_twice(self):
         _, out1 = self.run_tool(out=self.root / "out-det-1")
