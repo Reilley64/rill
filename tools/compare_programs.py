@@ -299,6 +299,8 @@ def compare_command(command, base, head, base_check=None, head_check=None):
         if refusal_codes(base) != refusal_codes(head):
             return "changed-refused", f"base {','.join(refusal_codes(base))} -> head {','.join(refusal_codes(head))}"
         return "same-refused", ""
+    if bc == hc and base.status == head.status:
+        return "same-refused", ""
     return "changed-refused", f"base {bc}({base.status}) -> head {hc}({head.status})"
 
 

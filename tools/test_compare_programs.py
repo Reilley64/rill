@@ -468,6 +468,15 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertFalse((out / "report.tsv").exists())
         self.assertFalse((out / "summary.txt").exists())
 
+    def test_both_limiting_with_different_work_counts_is_not_a_changed_refusal(self):
+        # L1 covers refusal codes; a limit stop at both sides stays same-refused whatever the counts.
+        base = 'echo "rill: analysis is incomplete: reached work 1000000 of 1000000" >&2\nexit 3\n'
+        head = 'echo "rill: analysis is incomplete: reached work 2000000 of 2000000" >&2\nexit 3\n'
+        result, out = self.run_tool(base_body=base, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("changed refusals: 0", summary)
+
     def test_allowlist_covers_a_difference_and_a_stale_row_fails(self):
         # a.rill regresses at the head on every command; b.rill does not differ.
         head = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\necho out\nexit 0\n')
