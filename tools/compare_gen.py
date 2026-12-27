@@ -139,11 +139,6 @@ class Prog:
             e = self.param("e", "Shape")
             v = self.fresh("ev")
             return [f"match ({e}) {{ Shape.A({v}) => {{ total = total + {v};", inner, f"}}, Shape.B({v}) => {{ total = {v}; }}, Shape.C => {{ total = 0i32; }} }};"]
-        if kind == "opt":
-            self.imports.add("import std::option::Option;")
-            o = self.param("o", "Option<i32>")
-            v = self.fresh("ov")
-            return [f"match ({o}) {{ Option.Some({v}) => {{ total = total + {v};", inner, "}, Option.None => { total = 2i32; } };"]
         if kind == "tmpres":
             self.imports.add("import std::{Result, Err};")
             self.pre.append("function get(x: i32): Result<i32> { return Result.Ok(x); }")
@@ -154,9 +149,6 @@ class Prog:
             self.pre.append("function opt(x: i32): Option<i32> { return Option.Some(x); }")
             v = self.fresh("gv")
             return [f"match (opt(total)) {{ Option.Some({v}) => {{ total = total + {v};", inner, "}, Option.None => { total = 2i32; } };"]
-        if kind == "while":
-            k = self.fresh("k")
-            return [f"let mut {k} = 0i32;", f"while ({k} < 2i32) {{", inner, f"{k} = {k} + 1i32;", "}"]
         if kind == "fieldif":
             m = max(1, self.path_m)
             p = self.param("r", self.rtype(m))
@@ -191,28 +183,15 @@ class Prog:
         r = random.Random(i * 7919 + 13)
         if kind == "same" and self.flat_bools:
             return f"if ({r.choice(self.flat_bools)}) {{ total = total + 1i32; }}"
-        if kind == "cmp":
-            if not self.cmp_param:
-                self.cmp_param = f"value{i}"
-                self.flat_params.append((self.cmp_param, "i32"))
-            return f"if ({self.cmp_param} > {i}i32) {{ total = total + 1i32; }}"
         if kind == "field":
             if not self.field_param:
                 self.field_param = f"w{i}"
                 self.flat_params.append((self.field_param, "W"))
             self.nfields += 1
             return f"if ({self.field_param}.f{self.nfields - 1}) {{ total = total + 1i32; }}"
-        if kind == "tmp":
-            self.need_get = True
-            b = f"b{i}"
-            self.flat_params.append((b, "bool"))
-            self.flat_bools.append(b)
-            return f"match (get(total)) {{ Result.Ok(g{i}) => {{ if ({b}) {{ total = total + g{i}; }} }}, Result.Err(_) => {{ total = 2i32; }} }};"
         b = f"b{i}"
         self.flat_params.append((b, "bool"))
         self.flat_bools.append(b)
-        if kind == "ifelse":
-            return f"if ({b}) {{ total = total + 1i32; }} else {{ total = total + 2i32; }}"
         if kind == "bm":
             return f"match ({b}) {{ true => {{ total = total + 1i32; }}, false => {{ total = 2i32; }} }};"
         if kind == "ifret":
@@ -228,7 +207,7 @@ class Prog:
         return f"if ({b}) {{ total = total + 1i32; }}"
 
     def render(self, n):
-        self.flat_params, self.flat_bools, self.cmp_param, self.field_param, self.nfields, self.need_get = [], [], None, None, 0, False
+        self.flat_params, self.flat_bools, self.field_param, self.nfields = [], [], None, 0
         for s in self.slots:
             s["items"] = []
         order = list(range(len(self.slots)))
@@ -265,9 +244,6 @@ class Prog:
             types.append("type W = { " + "; ".join(f"f{j}: bool" for j in range(max(1, self.nfields))) + " };")
         imports = set(self.imports)
         pre = list(dict.fromkeys(self.pre))
-        if self.need_get and "function get(x: i32): Result<i32> { return Result.Ok(x); }" not in pre:
-            imports.add("import std::{Result, Err};")
-            pre.append("function get(x: i32): Result<i32> { return Result.Ok(x); }")
         head = sorted(imports)
         if self.called:
             head = ["import std::log;"] + head
@@ -275,9 +251,6 @@ class Prog:
         text += "function probe(" + ", ".join(f"{a}: {b}" for a, b in params) + "): i32 {\n    let mut total: i32 = 0i32;\n"
         text += "\n".join("    " + line for line in lines if line)
         text += "\n    return total;\n}\n"
-        if self.called and all(t in ("bool", "i32") for _, t in params):
-            args = ", ".join("true" if t == "bool" else "1i32" for _, t in params)
-            text += f"let r = probe({args});\nif (r == 8i32) {{ log(\"eight\"); }}\n"
         return text
 
 
