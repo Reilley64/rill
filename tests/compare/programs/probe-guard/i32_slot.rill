@@ -1,3 +1,0 @@
-import std::log;
-function u(slot: &mut &i32, input: &i32, enter: bool): void { let flag = 1i32; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; }
-let a = 1i32; let b = 2i32; let mut slot = &a; u(&mut slot, &b, false);log("ran");

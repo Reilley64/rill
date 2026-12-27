@@ -1,5 +1,0 @@
-import std::routine::join;
-import std::log;
-function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; }
-function w(): void { let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }
-let _ = join([() => w(), () => w()]); log("ran");

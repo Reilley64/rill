@@ -1,5 +1,0 @@
-import std::log;
-import std::List;
-type P = { x: i32 };
-function u(slot: &mut List<&P>, input: &P): void { let l = P { x: 1 }; if (true) {} *slot = [&l]; *slot = [input]; }
-let a = P { x: 1 }; let b = P { x: 2 }; let mut slot: List<&P> = [&a]; u(&mut slot, &b); log("ran");

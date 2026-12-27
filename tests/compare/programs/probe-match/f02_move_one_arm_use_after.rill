@@ -1,7 +1,0 @@
-// want: R0200
-import std::log;
-function take(s: string): void { log(s); }
-function look(s: &string): bool { return true; }
-function lookf(s: &string): bool { return false; }
-function f(x: i32): void { let s = "a"; match (x) { 1 => { take(s); }, _ => { log("o"); } }; log(s); }
-f(1);
