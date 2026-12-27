@@ -5,6 +5,7 @@ whose bin/rill is a small script, so no LLVM and no compiler build is needed.
 """
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import stat
@@ -212,7 +213,7 @@ class CompareProgramsTest(unittest.TestCase):
         compare_programs.subprocess.Popen = FlakyPopen
         try:
             with self.assertRaises(RuntimeError):
-                compare_programs.run_one(stub / "bin" / "rill", "run", self.corpus / "a.rill", 5, stage, 0)
+                compare_programs.run_one(stub / "bin" / "rill", "run", self.corpus / "a.rill", 5, stage)
         finally:
             compare_programs.subprocess.Popen = original
         deadline = time.time() + 10
@@ -418,6 +419,92 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("refused at both with an unanswered side: 2", summary)
         self.assertIn("a.rill:", summary)
 
+    def test_a_program_printing_its_cwd_or_tmpdir_gives_the_same_verdict(self):
+        # Both sides run under the same fixed paths, so printing them cannot regress.
+        body = "pwd\nprintenv TMPDIR\nexit 0\n"
+        result, out = self.run_tool(base_body=body, head_body=body)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_leftover_run_directory_does_not_break_a_run(self):
+        stage = self.root / "out-leftover" / "stage"
+        (stage / ".run" / "cwd").mkdir(parents=True)
+        result, out = self.run_tool(out=self.root / "out-leftover")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_build_log_outlives_a_failed_build(self):
+        repo = self.build_repo()
+        binder = self.stub_mise(repo, "echo 'no compiler here' >&2\nexit 1\n", "failbuild")
+        result = self.run_build_tool(repo, binder)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        match = re.search(r"log in (\S+)", result.stderr)
+        self.assertIsNotNone(match, result.stderr)
+        self.assertTrue(Path(match.group(1)).is_file(), f"the named build log {match.group(1)} does not exist")
+
+    def test_an_unreadable_staged_file_fails_the_build_without_poisoning_the_cache(self):
+        repo = self.build_repo()
+        binder = self.stub_mise(repo, self.STAGED + "mkdir -p target/prototypes/prefix/lib/rill\n"
+                                       "printf x > target/prototypes/prefix/lib/rill/broken\n"
+                                       "chmod 000 target/prototypes/prefix/lib/rill/broken\n", "unreadable")
+        result = self.run_build_tool(repo, binder)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        cache = repo / "target" / "compare-cache"
+        for entry in cache.glob("*/prefix"):
+            self.fail(f"a prefix was cached despite the failed build: {entry}")
+        self.assertEqual(list(cache.glob("*/prefix.partial.*")), [], "a partial copy was left in the cache")
+
+    def test_a_git_call_past_its_limit_is_a_tool_error(self):
+        repo = self.root / "git-limit-repo"
+        (repo / "tools").mkdir(parents=True)
+        source = (ROOT / "tools" / "compare_programs.py").read_text().replace("GIT_TIMEOUT = 120.0", "GIT_TIMEOUT = 1.0")
+        (repo / "tools" / "compare_programs.py").write_text(source)
+        shutil.copy(ROOT / "tools" / "cost.py", repo / "tools" / "cost.py")
+        shutil.copy(ROOT / "tools" / "compare_gen.py", repo / "tools" / "compare_gen.py")
+        binder = repo / "bin"
+        binder.mkdir()
+        slow_git = binder / "git"
+        slow_git.write_text('#!/bin/sh\nsleep 30\n')
+        slow_git.chmod(0o755)
+        env = {**os.environ, "PATH": f"{binder}:{os.environ['PATH']}"}
+        result = subprocess.run([sys.executable, "tools/compare_programs.py", "HEAD",
+                                 "--head-prefix", str(make_prefix(self.root, "prefix-gl", RAN)),
+                                 "--corpus", str(self.corpus), "--out", str(repo / "out")],
+                                cwd=repo, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("timed out", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_crash_on_check_after_a_refusal_at_base_is_listed_apart(self):
+        # a.rill's head check crashes after the base refused; b.rill keeps the head answering.
+        head = ('case "$2" in */a.rill) if [ "$1" = check ]; then kill -SEGV $$; fi; '
+                'echo "error[R0605]: x" >&2; exit 1;; esac\n'
+                'echo "error[R0605]: y" >&2\nexit 1\n')
+        result, out = self.run_tool(base_body=REFUSES, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("crashes at the head: 1", summary)
+        self.assertIn("head ran(139)", summary)
+
+    def test_a_refused_head_row_carries_the_error_status(self):
+        head = 'echo "rill: no library" >&2\nexit 2\n'
+        result, out = self.run_tool(head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = self.read(out, "report.tsv")
+        self.assertIn("head error(2)", report)
+
+    def test_a_program_refused_at_both_with_changed_codes_and_an_unanswered_base_side_is_listed(self):
+        base = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\n'
+                'case "$2" in */b.rill) if [ "$1" = check ]; then echo "error[R0605]: y" >&2; exit 1; fi; sleep 30;; esac\nexit 0\n')
+        head = ('case "$2" in */a.rill) echo "error[R0200]: x" >&2; exit 1;; '
+                '*/b.rill) if [ "$1" = check ]; then echo "error[R0200]: y" >&2; exit 1; fi;; *) echo out;; esac\nexit 0\n')
+        result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        # a.rill's check changed code while its run and test answer — not the heading.
+        # b.rill's check changed code at both sides while its base run times out — listed.
+        self.assertIn("changed refusals: 4", summary)
+        self.assertIn("refused at both with an unanswered side: 1", summary)
+        self.assertIn("b.rill:", summary)
+
     def test_progress_goes_to_standard_error_and_the_report_stays_clean(self):
         corpus = self.root / "corpus-100"
         corpus.mkdir()
@@ -534,6 +621,7 @@ class CompareProgramsTest(unittest.TestCase):
         (self.corpus / "family" / "sub").mkdir(parents=True)
         result, out = self.run_tool()
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("listed but has no file", result.stderr)
         self.assertIn("family/sub", result.stderr)
 
     def test_a_side_that_answers_no_program_fails(self):

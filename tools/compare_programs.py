@@ -28,8 +28,8 @@ An installation prefix is a staged layout with bin/rill beside lib/rill. --base-
 --head-prefix take one as is; without them the tool builds the revision through that revision's
 own `mise run build:prototypes` in a temporary worktree and caches the prefix under <cache>/<sha>.
 Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). --allow names an
-allowlist of decided differences, one row per program with the bead that decided it; a row whose
-program no longer differs fails the task.
+allowlist of decided differences: a row is program, command, verdict, bead and reason and covers
+exactly that difference; a row that matches no difference fails the task.
 """
 import argparse
 import hashlib
@@ -162,57 +162,62 @@ def _run(argv, cwd, env, timeout, cap, out_path, err_path=None):
     streams = [out_path] if err_path is None else [out_path, err_path]
     with out_path.open("wb") as out_file:
         err_file = out_file if err_path is None else err_path.open("wb")
+        _SPAWNING = True
         try:
-            _SPAWNING = True
-            try:
-                process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
-                                           cwd=str(cwd), env=env, start_new_session=True)
-            finally:
-                _SPAWNING = False
-            try:
-                if _SIGNALED is not None:
-                    signum, _SIGNALED = _SIGNALED, None
-                    kill_group(process)
-                    raise _Interrupted(signum)
-                deadline = time.monotonic() + timeout
-                timed_out = killed_for_output = False
-                while True:
-                    try:
-                        process.wait(timeout=0.05)
-                        break
-                    except subprocess.TimeoutExpired:
-                        pass
-                    if cap is not None and any(path.stat().st_size > cap for path in streams):
-                        kill_group(process)
-                        killed_for_output = True
-                        break
-                    if time.monotonic() > deadline:
-                        kill_group(process)
-                        timed_out = True
-                        break
-                status = process.returncode
-                if not timed_out and not killed_for_output:
-                    kill_leftovers(process)
-                    # An exit racing the cap poll must not change the verdict: the final size counts too.
-                    if cap is not None and any(path.stat().st_size > cap for path in streams):
-                        killed_for_output = True
-                return status, timed_out, killed_for_output
-            except BaseException:
+            process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
+                                       cwd=str(cwd), env=env, start_new_session=True)
+        except BaseException:
+            _SPAWNING = False
+            if _SIGNALED is not None:
+                signum, _SIGNALED = _SIGNALED, None
+                raise _Interrupted(signum)
+            raise
+        try:
+            _SPAWNING = False
+            if _SIGNALED is not None:
+                signum, _SIGNALED = _SIGNALED, None
                 kill_group(process)
-                raise
+                raise _Interrupted(signum)
+            deadline = time.monotonic() + timeout
+            timed_out = killed_for_output = False
+            while True:
+                try:
+                    process.wait(timeout=0.05)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+                if cap is not None and any(path.stat().st_size > cap for path in streams):
+                    kill_group(process)
+                    killed_for_output = True
+                    break
+                if time.monotonic() > deadline:
+                    kill_group(process)
+                    timed_out = True
+                    break
+            status = process.returncode
+            if not timed_out and not killed_for_output:
+                kill_leftovers(process)
+                # An exit racing the cap poll must not change the verdict: the final size counts too.
+                if cap is not None and any(path.stat().st_size > cap for path in streams):
+                    killed_for_output = True
+            return status, timed_out, killed_for_output
+        except BaseException:
+            kill_group(process)
+            raise
         finally:
             if err_file is not out_file:
                 err_file.close()
 
 
-_RUN_SEQ = 0
-
-
-def run_one(rill, command, program, timeout, stage_dir, seq):
-    """Run `rill <command> <program>` once, in a fresh working and temp directory that neither
-    side can carry state through. The staged program path is the same for both sides, so outputs
-    join on it; the streams sit outside the program's working directory."""
-    run_dir = stage_dir / ".run" / str(seq)
+def run_one(rill, command, program, timeout, stage_dir):
+    """Run `rill <command> <program>` once. The working and temp directories are one fixed path
+    under the stage, cleared before every run: a program that prints its cwd or TMPDIR gives both
+    sides the same text, no state carries between runs, and an interrupted run cannot break the
+    next one. The streams sit outside the working directory; the staged program path is the same
+    for both sides, so outputs join on it."""
+    run_dir = stage_dir / ".run"
+    if run_dir.exists():
+        shutil.rmtree(run_dir, ignore_errors=True)
     cwd = run_dir / "cwd"
     tmp = run_dir / "tmp"
     cwd.mkdir(parents=True)
@@ -234,7 +239,9 @@ def classify(command, run, side_check=None):
     Exit 0 is never a refusal: `run` passes the program's own status through and the streams are
     the program's own, so the driver's statuses and message forms decide. A non-zero exit carrying
     the error form is the driver's refusal, unless the side's check passed — then the program ran
-    and the text is its own stderr. A refusal whose code differs from another side's is a changed
+    and the text is its own stderr. The two cannot be told apart from outside when the side's
+    check did not pass either: such a run or test is read as a refusal, and the case is listed
+    here rather than hidden. A refusal whose code differs from another side's is a changed
     refusal, compared by code and not by message text.
     """
     if run.no_answer:
@@ -279,21 +286,21 @@ def compare_command(command, base, head, base_check=None, head_check=None):
     refusal or limit stop. A real status is always printed, never an assumed one."""
     bc, hc = classify(command, base, base_check), classify(command, head, head_check)
     if bc in ("no-answer", "error"):
-        detail = no_answer_text(base) if bc == "no-answer" else bc
+        detail = no_answer_text(base) if bc == "no-answer" else f"{bc}({base.status})"
         return "no-answer", f"base {detail}"
     if bc == "ran":
         if hc != "ran":
-            detail = no_answer_text(head) if hc == "no-answer" else hc
+            detail = no_answer_text(head) if hc == "no-answer" else f"{hc}({head.status})"
             return "regression", f"base ran({base.status}) -> head {detail}"
         if (base.status, fingerprint(base)) != (head.status, fingerprint(head)):
             return "regression", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
         return "same", ""
-    if command != "check" and bc in ("refused", "limit") and not head.no_answer and crashed(head):
+    if bc in ("refused", "limit") and not head.no_answer and crashed(head):
         return "crashed", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc == "ran":
         return "newly-accepted", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc in ("no-answer", "error"):
-        detail = no_answer_text(head) if hc == "no-answer" else hc
+        detail = no_answer_text(head) if hc == "no-answer" else f"{hc}({head.status})"
         return "no-answer", f"head {detail}"
     if bc == hc == "refused":
         if refusal_codes(base) != refusal_codes(head):
@@ -318,7 +325,6 @@ def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
     Returns (name, command, base_run, head_run, replacements) rows; the caller classifies and
     compares so the verdict logic stays in one place.
     """
-    global _RUN_SEQ
     name, kind, path, entry = spec
     target = stage_dir / name
     if target.is_dir():
@@ -326,8 +332,6 @@ def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
     elif target.exists():
         target.unlink()
     stage_dir.mkdir(parents=True, exist_ok=True)
-    if kind == "missing":
-        return [(name, command, None, None, ()) for command in COMMANDS]
     if kind == "dir":
         shutil.copytree(path, target)
         program = target / entry
@@ -339,10 +343,8 @@ def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
     rows = []
     try:
         for command in COMMANDS:
-            _RUN_SEQ += 1
-            base = run_one(base_rill, command, program, timeout, stage_dir, _RUN_SEQ)
-            _RUN_SEQ += 1
-            head = run_one(head_rill, command, program, timeout, stage_dir, _RUN_SEQ)
+            base = run_one(base_rill, command, program, timeout, stage_dir)
+            head = run_one(head_rill, command, program, timeout, stage_dir)
             rows.append((name, command, base, head, replacements))
     finally:
         # Leave no sibling behind for the next program.
@@ -416,7 +418,8 @@ def build_prefix(sha, cache):
         environment["TMPDIR"] = str(workdir / "target" / "tmp")
         (workdir / "target" / "tmp").mkdir(parents=True, exist_ok=True)
         _quiet(["mise", "trust"], workdir)
-        log = workdir / "build.log"
+        (cache / sha).mkdir(parents=True, exist_ok=True)
+        log = cache / sha / "build.log"
         status, timed_out, _ = _run(["mise", "run", "build:prototypes"], workdir, environment,
                                     BUILD_TIMEOUT, None, log)
         if timed_out:
@@ -535,6 +538,9 @@ def main(argv=None):
     except (Failure, OSError, subprocess.SubprocessError) as failure:
         print(f"compare:programs: {failure}", file=sys.stderr)
         return 2
+    except Exception as failure:
+        print(f"compare:programs: {failure}", file=sys.stderr)
+        return 2
     return write_summary(judged, allowlist, base_label, head_label, out, started, answered)
 
 
@@ -548,9 +554,6 @@ def judge_program(program_rows):
         base_check, head_check = classify("check", check_row[2]), classify("check", check_row[3])
     judged = []
     for name, command, base, head, replacements in program_rows:
-        if base is None:
-            judged.append((name, command, "no-answer", "not measured"))
-            continue
         for run in (base, head):
             run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
             run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
@@ -565,9 +568,6 @@ def judge_program(program_rows):
 
 
 def write_summary(judged, allowlist, base_label, head_label, out, started, answered):
-    lines = ["program\tcommand\tverdict\tdetail"]
-    for name, command, verdict, detail in judged:
-        lines.append(f"{name}\t{command}\t{verdict}\t{detail}")
     differences = {}
     for name, command, verdict, detail in judged:
         if verdict in DIFFERENCE_VERDICTS:
@@ -603,7 +603,7 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
     hidden = []
     for name, command, verdict, detail in judged:
         if (command != "check" and verdict == "no-answer" and detail.startswith("base")
-                and check_verdicts.get(name) == "same-refused" and name not in hidden):
+                and check_verdicts.get(name) in ("same-refused", "changed-refused") and name not in hidden):
             hidden.append(name)
     if hidden:
         summary.append(f"refused at both with an unanswered side: {len(hidden)}")
