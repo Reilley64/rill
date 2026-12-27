@@ -226,6 +226,214 @@ class CompareProgramsTest(unittest.TestCase):
             time.sleep(0.1)
         self.assertFalse(_alive(child), "the program survived an exception inside the run")
 
+    def with_signal_handlers(self):
+        import compare_programs
+        saved = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+        for sig in saved:
+            signal.signal(sig, compare_programs._interrupt)
+
+        def restore():
+            for sig, handler in saved.items():
+                signal.signal(sig, handler)
+            compare_programs._SIGNALED = None
+        self.addCleanup(restore)
+
+    def test_a_signal_between_fork_and_record_kills_the_child(self):
+        # N4: a signal landing between the fork and the record must still kill the child; the
+        # spawn-gap check consumes it.
+        import compare_programs
+        self.with_signal_handlers()
+        pid_file = self.root / "sig-gap.pid"
+        stub = make_prefix(self.root, "prefix-sig-gap", f"trap '' TERM HUP INT\necho $$ > {pid_file}\nsleep 30\n")
+        stage = self.root / "stage-sig-gap"
+        stage.mkdir()
+        real_popen = subprocess.Popen
+        state = {"fired": False}
+
+        class SignallingPopen(real_popen):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                if kwargs.get("start_new_session") and not state["fired"]:
+                    state["fired"] = True
+                    os.kill(os.getpid(), signal.SIGTERM)
+
+        real_kill = compare_programs.kill_group
+
+        def kill_after_startup(process):
+            # Let the stub publish its pid and set its traps before the kill lands.
+            time.sleep(0.3)
+            return real_kill(process)
+
+        original = compare_programs.subprocess.Popen
+        original_kill = compare_programs.kill_group
+        compare_programs.subprocess.Popen = SignallingPopen
+        compare_programs.kill_group = kill_after_startup
+        try:
+            with self.assertRaises(compare_programs._Interrupted):
+                compare_programs.run_one(stub / "bin" / "rill", "run", self.corpus / "a.rill", 30, stage)
+        finally:
+            compare_programs.subprocess.Popen = original
+            compare_programs.kill_group = original_kill
+        deadline = time.time() + 5
+        while time.time() < deadline and not (pid_file.is_file() and pid_file.read_text().strip()):
+            time.sleep(0.05)
+        self.assertTrue(pid_file.is_file() and pid_file.read_text().strip(),
+                        "the stub never published its pid")
+        child = int(pid_file.read_text())
+        deadline = time.time() + 5
+        while time.time() < deadline and _alive(child):
+            time.sleep(0.1)
+        self.assertFalse(_alive(child), "the program survived a signal between fork and record")
+
+    def test_signals_during_a_kill_leave_no_child(self):
+        # N4: signals arriving while a group is being killed cannot interrupt the kill; every
+        # member dies and the run ends by the first signal.
+        import compare_programs
+        self.with_signal_handlers()
+        pid_file = self.root / "kill-signal.pid"
+        base = make_prefix(self.root, "prefix-ks-base", RAN)
+        head = make_prefix(self.root, "prefix-ks-head", f"echo $$ > {pid_file}\ntrap '' TERM HUP INT\nsleep 30\n")
+        out = self.root / "out-kill-signal"
+        real_kill = compare_programs.kill_group
+
+        def kill_with_signals(process):
+            for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                os.kill(os.getpid(), sig)
+            return real_kill(process)
+
+        original = compare_programs.kill_group
+        compare_programs.kill_group = kill_with_signals
+        try:
+            rc = compare_programs.main(["base-rev", "--head", "head-rev",
+                                        "--base-prefix", str(base), "--head-prefix", str(head),
+                                        "--corpus", str(self.corpus), "--timeout", "1",
+                                        "--out", str(out)])
+        finally:
+            compare_programs.kill_group = original
+        self.assertIn(rc, (129, 130, 143), f"tool rc {rc}")
+        self.assertTrue(pid_file.is_file(), "the stub never published its pid")
+        child = int(pid_file.read_text())
+        deadline = time.time() + 5
+        while time.time() < deadline and _alive(child):
+            time.sleep(0.1)
+        self.assertFalse(_alive(child), "a child survived the kill it was signalled during")
+
+    def test_an_error_in_the_poll_loop_and_a_signal_during_its_kill_leave_no_child(self):
+        # N6: an ordinary error in the poll loop is followed by signals during the kill of that
+        # error; the group still dies and the error still surfaces.
+        import compare_programs
+        self.with_signal_handlers()
+        pid_file = self.root / "poll-error.pid"
+        stub = make_prefix(self.root, "prefix-poll-error",
+                           f"trap '' TERM HUP INT\necho $$ > {pid_file}\nsleep 30\n")
+        stage = self.root / "stage-poll-error"
+        stage.mkdir()
+        real_popen = subprocess.Popen
+        state = {"calls": 0}
+
+        class FlakyPopen(real_popen):
+            def wait(self, timeout=None):
+                state["calls"] += 1
+                if state["calls"] == 2:
+                    raise RuntimeError("boom")
+                return real_popen.wait(self, timeout)
+
+        real_kill = compare_programs.kill_group
+
+        def kill_with_signals(process):
+            # Let the stub publish its pid and set its traps before the signals land.
+            time.sleep(0.3)
+            for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                os.kill(os.getpid(), sig)
+            return real_kill(process)
+
+        original_popen = compare_programs.subprocess.Popen
+        original_kill = compare_programs.kill_group
+        compare_programs.subprocess.Popen = FlakyPopen
+        compare_programs.kill_group = kill_with_signals
+        try:
+            with self.assertRaises(RuntimeError):
+                compare_programs.run_one(stub / "bin" / "rill", "run", self.corpus / "a.rill", 30, stage)
+        finally:
+            compare_programs.subprocess.Popen = original_popen
+            compare_programs.kill_group = original_kill
+        self.assertTrue(pid_file.is_file(), "the stub never published its pid")
+        child = int(pid_file.read_text())
+        deadline = time.time() + 5
+        while time.time() < deadline and _alive(child):
+            time.sleep(0.1)
+        self.assertFalse(_alive(child), "the program survived the kill of an errored poll")
+
+    def run_build_tool_in_process(self, repo, binder, patch):
+        code = ("import os, signal, sys\nsys.path.insert(0, 'tools')\n"
+                "import compare_programs as t\n" + patch +
+                "\nsys.exit(t.main(sys.argv[1:]))")
+        env = {**os.environ, "LLVM_SYS_231_PREFIX": "/x",
+               "PATH": f"{binder}:{os.environ['PATH']}"}
+        return subprocess.run([sys.executable, "-c", code, "HEAD",
+                               "--corpus", str(repo / "corpus"), "--out", str(repo / "out")],
+                              cwd=repo, env=env, capture_output=True, text=True)
+
+    SIGNAL_BEFORE_REMOVE = '''r = t.subprocess.run\ndef f(a, *x, **k):\n    if "remove" in a:\n        os.kill(os.getpid(), signal.SIGTERM)\n    return r(a, *x, **k)\nt.subprocess.run = f'''
+
+    SIGNAL_AFTER_MKDTMP = '''m = t.tempfile.mkdtemp\ndef f(*a, **k):\n    v = m(*a, **k)\n    os.kill(os.getpid(), signal.SIGTERM)\n    return v\nt.tempfile.mkdtemp = f'''
+
+    def test_a_signal_before_the_worktree_removal_leaves_no_worktree(self):
+        # N6: a signal just before git worktree remove must not leave the build worktree behind.
+        repo = self.build_repo()
+        binder = self.stub_mise(repo, self.STAGED, "remove-signal")
+        result = self.run_build_tool_in_process(repo, binder, self.SIGNAL_BEFORE_REMOVE)
+        self.assertEqual(result.returncode, 143, result.stdout + result.stderr)
+        worktrees = repo / "worktrees"
+        self.assertTrue(worktrees.is_dir())
+        self.assertEqual(os.listdir(worktrees), [], "the build worktree was left behind")
+
+    def test_a_signal_just_after_mkdtemp_leaves_no_directory(self):
+        # N6: a signal just after the build directory is made must not leave it behind.
+        repo = self.build_repo()
+        binder = self.stub_mise(repo, self.STAGED, "mkdtemp-signal")
+        result = self.run_build_tool_in_process(repo, binder, self.SIGNAL_AFTER_MKDTMP)
+        self.assertEqual(result.returncode, 143, result.stdout + result.stderr)
+        worktrees = repo / "worktrees"
+        self.assertTrue(worktrees.is_dir())
+        self.assertEqual(os.listdir(worktrees), [], "the build directory was left behind")
+
+    def main_with_summary_patched(self, patch):
+        import compare_programs
+        self.with_signal_handlers()
+        out = self.root / f"out-summary-{len(list(self.root.glob('out-*')))}"
+        base = make_prefix(self.root, f"prefix-sm-base-{out.name}", RAN)
+        head = make_prefix(self.root, f"prefix-sm-head-{out.name}", RAN)
+        original = compare_programs.write_summary
+        def patched(*args, **kwargs):
+            return patch(original, *args, **kwargs)
+        compare_programs.write_summary = patched
+        try:
+            return compare_programs.main(["base-rev", "--head", "head-rev",
+                                          "--base-prefix", str(base), "--head-prefix", str(head),
+                                          "--corpus", str(self.corpus), "--timeout", "5",
+                                          "--out", str(out)]), out
+        finally:
+            compare_programs.write_summary = original
+
+    def test_a_failure_writing_the_summary_exits_two_and_leaves_no_complete_report(self):
+        # N5: a failure inside the summary exits 2, never the regression code 1.
+        def failing(original, *args, **kwargs):
+            raise OSError("the disk is full")
+        rc, out = self.main_with_summary_patched(failing)
+        self.assertEqual(rc, 2)
+        self.assertFalse((out / "report.tsv").exists(), "a report that looks complete was left")
+
+    def test_a_signal_during_the_summary_exits_by_the_signal_and_leaves_no_complete_report(self):
+        # N5: a signal inside the summary exits by the signal's status, never 1.
+        def signalling(original, *args, **kwargs):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return original(*args, **kwargs)
+        rc, out = self.main_with_summary_patched(signalling)
+        self.assertEqual(rc, 143)
+        self.assertFalse((out / "report.tsv").exists(), "a report that looks complete was left")
+        self.assertFalse((out / "summary.txt").exists(), "a summary that looks complete was left")
+
     def build_repo(self, build_timeout="3.0"):
         repo = self.root / "build-repo"
         (repo / "tools").mkdir(parents=True)

@@ -148,47 +148,38 @@ class _Interrupted(BaseException):
         self.signum = signum
 
 
-_SPAWNING = False
 _SIGNALED = None
 
 
 def _interrupt(signum, _frame):
-    """Record or raise: while a child is being spawned the signal is only recorded, because
-    there is no handle to kill yet; otherwise it stops everything now. The three stop signals
-    are set to ignore first, so a second signal cannot interrupt the cleanup itself."""
+    """Record the first stop signal; checkpoints in the run and the cleanup consume it, so no
+    kill, copy or worktree removal is interrupted half-way."""
     global _SIGNALED
-    if _SPAWNING:
+    if _SIGNALED is None:
         _SIGNALED = signum
-        return
-    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, signal.SIG_IGN)
-    raise _Interrupted(signum)
+
+
+def _check_signalled(process=None):
+    """Consume a recorded signal: kill the group when one is named, then stop the run."""
+    global _SIGNALED
+    if _SIGNALED is not None:
+        signum, _SIGNALED = _SIGNALED, None
+        if process is not None:
+            kill_group(process)
+        raise _Interrupted(signum)
 
 
 def _run(argv, cwd, env, timeout, cap, out_path, err_path=None):
     """Run argv in its own session with both streams in files, never pipes: a survivor holding
     a pipe would hang the wait. The whole group dies on the time limit, a cap breach, an
     exception or a signal, and the exit is verified. Returns (status, timed_out, killed)."""
-    global _SPAWNING, _SIGNALED
     streams = [out_path] if err_path is None else [out_path, err_path]
     with out_path.open("wb") as out_file:
         err_file = out_file if err_path is None else err_path.open("wb")
-        _SPAWNING = True
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
+                                   cwd=str(cwd), env=env, start_new_session=True)
         try:
-            process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
-                                       cwd=str(cwd), env=env, start_new_session=True)
-        except BaseException:
-            _SPAWNING = False
-            if _SIGNALED is not None:
-                signum, _SIGNALED = _SIGNALED, None
-                raise _Interrupted(signum)
-            raise
-        try:
-            _SPAWNING = False
-            if _SIGNALED is not None:
-                signum, _SIGNALED = _SIGNALED, None
-                kill_group(process)
-                raise _Interrupted(signum)
+            _check_signalled(process)
             deadline = time.monotonic() + timeout
             timed_out = killed_for_output = False
             while True:
@@ -197,6 +188,7 @@ def _run(argv, cwd, env, timeout, cap, out_path, err_path=None):
                     break
                 except subprocess.TimeoutExpired:
                     pass
+                _check_signalled(process)
                 if cap is not None and any(path.stat().st_size > cap for path in streams):
                     kill_group(process)
                     killed_for_output = True
@@ -478,6 +470,7 @@ def build_prefix(sha, cache):
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(workdir)], cwd=str(ROOT),
                        capture_output=True, timeout=GIT_TIMEOUT)
+        shutil.rmtree(workdir, ignore_errors=True)
         git(["worktree", "prune"], cwd=ROOT)
 
 
@@ -523,6 +516,7 @@ def main(argv=None):
     parser.add_argument("--corpus", default=None)
     args = parser.parse_args(argv)
     started = time.monotonic()
+    out = None
     try:
         if args.allow:
             if not Path(args.allow).is_file():
@@ -537,7 +531,9 @@ def main(argv=None):
             if git(["status", "--porcelain"], cwd=ROOT).strip():
                 raise Failure("the head is the current checkout and it is dirty; commit, or pass --head-prefix")
         base_prefix, base_label = resolve_prefix(args.base, args.base_prefix, args.cache, "base")
+        _check_signalled()
         head_prefix, head_label = resolve_prefix(head_rev or "", args.head_prefix, args.cache, "head")
+        _check_signalled()
         base_rill, head_rill = base_prefix / "bin" / "rill", head_prefix / "bin" / "rill"
         out = (Path(args.out).resolve() if args.out
                else ROOT / "target" / "compare" / re.sub(r"[^A-Za-z0-9._-]", "-", f"{args.base}-vs-{head_label or 'head'}"))
@@ -556,6 +552,7 @@ def main(argv=None):
         with (out / "report.partial.tsv").open("w") as report_file:
             report_file.write("program\tcommand\tverdict\tdetail\n")
             for count, spec in enumerate(specs, 1):
+                _check_signalled()
                 program_judged, program_facts = judge_program(
                     compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
                 judged.extend(program_judged)
@@ -568,17 +565,19 @@ def main(argv=None):
                 if count % 100 == 0:
                     print(f"compare:programs: {count} programs measured, "
                           f"{time.monotonic() - started:.1f} s elapsed", file=sys.stderr)
+        answered = {side: measured[0] and (measured[1] or not measured[2]) for side, measured in facts.items()}
+        rc = write_summary(judged, allowlist, base_label, head_label, out, started, answered)
         os.replace(out / "report.partial.tsv", out / "report.tsv")
     except _Interrupted as interruption:
+        if out is not None:
+            (out / "summary.txt").unlink(missing_ok=True)
         return 128 + interruption.signum
-    except (Failure, OSError, subprocess.SubprocessError) as failure:
-        print(f"compare:programs: {failure}", file=sys.stderr)
-        return 2
     except Exception as failure:
+        if out is not None:
+            (out / "summary.txt").unlink(missing_ok=True)
         print(f"compare:programs: {failure}", file=sys.stderr)
         return 2
-    answered = {side: measured[0] and (measured[1] or not measured[2]) for side, measured in facts.items()}
-    return write_summary(judged, allowlist, base_label, head_label, out, started, answered)
+    return rc
 
 
 def judge_program(program_rows):
@@ -661,9 +660,11 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
         for program, command, verdict, bead, reason in stale_rows:
             summary.append(f"  {program} {command} {verdict}: {bead} ({reason}) names a difference that is not present")
     summary.append(f"unchanged: {counts.get('same', 0)} same, {counts.get('same-refused', 0)} refused at both")
-    (out / "summary.txt").write_text("\n".join(summary) + "\n")
-    print("\n".join(summary))
-    print(f"compare:programs: report in {out} in {time.monotonic() - started:.1f} s")
+    text = "\n".join(summary) + "\n"
+    print(text, end="")
+    sys.stdout.flush()
+    (out / "summary.txt").write_text(text)
+    _check_signalled()
     return 1 if failed else 0
 
 
