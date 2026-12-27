@@ -61,9 +61,6 @@ DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused", "crash
 Failure = cost.Failure
 
 
-# --------------------------------------------------------------------------- running one program
-
-
 class Run:
     """The outcome of one rill invocation: no answer, or a status with its two streams."""
 
@@ -231,9 +228,6 @@ def run_one(rill, command, program, timeout, stage_dir, seq):
         shutil.rmtree(run_dir, ignore_errors=True)
 
 
-# --------------------------------------------------------------------------- classification
-
-
 def classify(command, run, side_check=None):
     """The outcome a driver contract names: ran with its status, refused, a limit stop, or an error.
 
@@ -308,9 +302,6 @@ def compare_command(command, base, head, base_check=None, head_check=None):
     return "changed-refused", f"base {bc}({base.status}) -> head {hc}({head.status})"
 
 
-# --------------------------------------------------------------------------- the comparison itself
-
-
 def normalize(text, replacements):
     for needle, placeholder in replacements:
         text = text.replace(needle, placeholder)
@@ -360,9 +351,6 @@ def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
     return rows
 
 
-# --------------------------------------------------------------------------- allowlist
-
-
 def read_allowlist(path):
     """Rows of `program<TAB>command<TAB>verdict<TAB>bead<TAB>reason`; a comment header is allowed.
     Every row must name the program, command and verdict it decides, and the bead that decided it."""
@@ -375,9 +363,6 @@ def read_allowlist(path):
             raise Failure(f"{path}:{number}: a row is program, command, verdict, bead and reason, tab separated, with a bead named")
         rows.append(tuple(field.strip() for field in fields))
     return rows
-
-
-# --------------------------------------------------------------------------- prefixes and builds
 
 
 def _quiet(argv, cwd):
@@ -456,9 +441,6 @@ def build_prefix(sha, cache):
         git(["worktree", "prune"], cwd=ROOT)
 
 
-# --------------------------------------------------------------------------- enumeration
-
-
 def enumerate_programs(root, corpus_override=None):
     """The programs to compare, named relative to their source, sorted and unique by name."""
     root = Path(root)
@@ -482,9 +464,6 @@ def enumerate_programs(root, corpus_override=None):
             raise Failure(f"two corpus programs are named {spec[0]!r}; rename one")
         unique[spec[0]] = spec
     return [unique[name] for name in sorted(unique)]
-
-
-# --------------------------------------------------------------------------- main
 
 
 def main(argv=None):
