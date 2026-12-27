@@ -206,7 +206,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             .iter()
             .position(|arm| is_wildcard(arm) && arm.guard.is_none())
         {
-            Some(at) => at,
+            Some(at) => {
+                if info.boolean
+                    && let (Some(yes), Some(no)) = (coverage(true), coverage(false))
+                {
+                    live = yes.max(no);
+                }
+                at
+            }
             None if !info.boolean => return Err(pending()),
             None => {
                 if !matched.arms.iter().any(is_wildcard) {
