@@ -1,0 +1,6 @@
+# One row per program with a difference a delivery has decided on, tab separated:
+#   program<TAB>bead<TAB>reason
+# A covered difference does not fail the task; a row whose program no longer differs is stale
+# and fails it, so rows belong to the comparison they were decided for. Pass one with --allow;
+# this file carries the header only, and a comparison's decided rows live beside its evidence.
+# The tests are tools/test_compare_programs.py.
