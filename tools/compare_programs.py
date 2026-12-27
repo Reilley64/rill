@@ -27,7 +27,11 @@ whole enumeration with one directory, which the tests use with stub prefixes.
 An installation prefix is a staged layout with bin/rill beside lib/rill. --base-prefix and
 --head-prefix take one as is; without them the tool builds the revision through that revision's
 own `mise run build:prototypes` in a temporary worktree and caches the prefix under <cache>/<sha>.
-Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). --allow names an
+Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). A side measures the
+comparison only when its answers are about programs: R0602, R0604 and R9000 are toolchain
+failures and answer nothing, so a side whose runs all carry such a code, or that timed out
+everywhere with nothing running, fails the task; a scoped corpus whose programs are refused by
+source errors at both sides is legitimate. --allow names an
 allowlist of decided differences: a row is program, command, verdict, bead and reason and covers
 exactly that difference — a row decided for a changed output (regression-changed) covers no crash,
 refusal or timeout, and the verdict is the one the report prints. Decided rows belong to the
@@ -280,6 +284,13 @@ def classify(command, run):
 
 def refusal_codes(run):
     return tuple(sorted(set(ERROR_RE.findall(run.stderr.decode(errors="replace")))))
+
+
+TOOLCHAIN_CODES = {"error[R0602]", "error[R0604]", "error[R9000]"}
+
+
+def toolchain_failure(run):
+    return any(code in TOOLCHAIN_CODES for code in refusal_codes(run))
 
 
 def crashed(command, run):
@@ -541,18 +552,19 @@ def main(argv=None):
                 raise Failure(f"corpus program {name} is listed but has no file")
         stage_dir = out / "stage"
         judged = []
-        answered = {"base": False, "head": False}
+        facts = {"base": [False, False, False], "head": [False, False, False]}
         with (out / "report.partial.tsv").open("w") as report_file:
             report_file.write("program\tcommand\tverdict\tdetail\n")
             for count, spec in enumerate(specs, 1):
-                program_judged, program_answered = judge_program(
+                program_judged, program_facts = judge_program(
                     compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
                 judged.extend(program_judged)
                 for row in program_judged:
                     report_file.write("\t".join(row) + "\n")
                 report_file.flush()
-                answered["base"] = answered["base"] or "base" in program_answered
-                answered["head"] = answered["head"] or "head" in program_answered
+                for side in ("base", "head"):
+                    for index in range(3):
+                        facts[side][index] |= program_facts[side][index]
                 if count % 100 == 0:
                     print(f"compare:programs: {count} programs measured, "
                           f"{time.monotonic() - started:.1f} s elapsed", file=sys.stderr)
@@ -565,26 +577,34 @@ def main(argv=None):
     except Exception as failure:
         print(f"compare:programs: {failure}", file=sys.stderr)
         return 2
+    answered = {side: measured[0] and (measured[1] or not measured[2]) for side, measured in facts.items()}
     return write_summary(judged, allowlist, base_label, head_label, out, started, answered)
 
 
 def judge_program(program_rows):
-    """Normalise, classify and compare one program's rows. Returns (judged_rows, answered_sides):
-    a side answers a program when its check ran, refused or hit a limit."""
-    check_row = next((row for row in program_rows if row[1] == "check"), None)
+    """Normalise, classify and compare one program's rows. Returns (judged_rows, facts): per
+    side, [check answered, some run ran, some run unanswered]. A check answers when it ran, hit
+    a limit or was refused with a non-toolchain code; a run answers by running the program —
+    toolchain failures and no-answers answer nothing about it."""
     judged = []
+    facts = {"base": [False, False, False], "head": [False, False, False]}
     for name, command, base, head, replacements in program_rows:
         for run in (base, head):
             run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
             run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
         verdict, detail = compare_command(command, base, head)
         judged.append((name, command, verdict, detail))
-    answered = set()
-    if check_row is not None:
-        for side, run in (("base", check_row[2]), ("head", check_row[3])):
-            if run is not None and classify("check", run) in ("ran", "refused", "limit"):
-                answered.add(side)
-    return judged, answered
+        for side, run in (("base", base), ("head", head)):
+            if command == "check":
+                outcome = classify("check", run)
+                answered = outcome in ("ran", "limit") or (outcome == "refused" and not toolchain_failure(run))
+                facts[side][0] |= answered
+            elif command == "run":
+                outcome = classify("run", run)
+                facts[side][1] |= outcome == "ran"
+                facts[side][2] |= not (outcome == "ran" or outcome == "limit"
+                                       or (outcome == "refused" and not toolchain_failure(run)))
+    return judged, facts
 
 
 def write_summary(judged, allowlist, base_label, head_label, out, started, answered):

@@ -411,8 +411,12 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("a.rill run: head timed out", summary)
 
     def test_a_program_refused_at_both_with_an_unanswered_base_side_is_listed(self):
-        base = 'if [ "$1" = check ]; then echo "error[R0605]: x" >&2; exit 1; fi\nsleep 30\n'
-        head = 'echo "error[R0605]: x" >&2\nexit 1\n'
+        # c.rill runs at both sides so the comparison measures something; a and b keep the heading.
+        (self.corpus / "c.rill").write_text("x\n")
+        base = ('case "$2" in */c.rill) ;; *)\n'
+                '  if [ "$1" = check ]; then echo "error[R0605]: x" >&2; exit 1; fi\n'
+                '  sleep 30;;\nesac\nexit 0\n')
+        head = 'case "$2" in */c.rill) ;; *) echo "error[R0605]: x" >&2; exit 1;; esac\nexit 0\n'
         result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
@@ -492,10 +496,13 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("head error(2)", report)
 
     def test_a_program_refused_at_both_with_changed_codes_and_an_unanswered_base_side_is_listed(self):
+        # c.rill runs at both sides so the comparison measures something; a and b keep their rows.
+        (self.corpus / "c.rill").write_text("x\n")
         base = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\n'
                 'case "$2" in */b.rill) if [ "$1" = check ]; then echo "error[R0605]: y" >&2; exit 1; fi; sleep 30;; esac\nexit 0\n')
         head = ('case "$2" in */a.rill) echo "error[R0200]: x" >&2; exit 1;; '
-                '*/b.rill) if [ "$1" = check ]; then echo "error[R0200]: y" >&2; exit 1; fi;; *) echo out;; esac\nexit 0\n')
+                '*/b.rill) if [ "$1" = check ]; then echo "error[R0200]: y" >&2; exit 1; fi;; '
+                '*/c.rill) ;; *) echo out;; esac\nexit 0\n')
         result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
@@ -702,6 +709,34 @@ class CompareProgramsTest(unittest.TestCase):
         summary = self.read(out, "summary.txt")
         self.assertIn("a.rill run: base refused(1) -> head ran(101)", summary)
         self.assertIn("crashes at the head: 0", summary)
+
+    def test_a_side_whose_run_is_refused_by_a_broken_toolchain_everywhere_fails(self):
+        # N2: a cc that always fails refuses every run with R0604; a toolchain failure is not an
+        # answer about a program, so neither side measured anything.
+        cc = ('if [ "$1" = check ]; then echo out; exit 0; fi\n'
+              'echo "error[R0604]: cc failed" >&2\nexit 1\n')
+        result, out = self.run_tool(base_body=cc, head_body=cc)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("the base side answered no program", summary)
+        self.assertIn("the head side answered no program", summary)
+
+    def test_an_installation_that_answers_only_a_toolchain_code_fails(self):
+        # N2: an installation that answers R0602 to everything measures nothing.
+        broken = 'echo "error[R0602]: the installation is broken" >&2\nexit 1\n'
+        result, out = self.run_tool(base_body=broken, head_body=broken)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("the base side answered no program", summary)
+
+    def test_a_base_whose_run_times_out_for_every_program_fails(self):
+        # N2: the base runs no program under run and the head prints something else; the
+        # comparison measured nothing on the base.
+        base = '[ "$1" = run ] && sleep 30\necho out\nexit 0\n'
+        result, out = self.run_tool(base_body=base, timeout="1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("the base side answered no program", summary)
 
     def test_an_allowlist_row_for_a_changed_output_covers_no_crash_refusal_or_timeout(self):
         # N3: the head crashes check, changes the run output and refuses test on a.rill; b.rill
