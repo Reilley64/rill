@@ -1,0 +1,186 @@
+"""Tests for the base-vs-head program comparison tool.
+
+Every test drives the public command line with stub installation prefixes
+whose bin/rill is a small script, so no LLVM and no compiler build is needed.
+"""
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "tools" / "compare_programs.py"
+
+
+def write_script(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def make_prefix(root, name, body):
+    prefix = root / name
+    write_script(prefix / "bin" / "rill", body)
+    return prefix
+
+
+RAN = 'echo out\nexit 0\n'
+REFUSES = 'echo "error[R0605]: valid source whose shape the compiler cannot compile yet" >&2\nexit 1\n'
+LIMITS = 'echo "rill: analysis is incomplete: reached work 2000000 of 2000000; this is not a passed check" >&2\nexit 3\n'
+
+
+class CompareProgramsTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="compare-programs-test-")
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.corpus = self.root / "corpus"
+        self.corpus.mkdir()
+        (self.corpus / "a.rill").write_text("log(\"a\");\n")
+        (self.corpus / "b.rill").write_text("log(\"b\");\n")
+
+    def run_tool(self, base_body=RAN, head_body=RAN, extra=(), timeout="5", out=None):
+        base = make_prefix(self.root, "prefix-base", base_body)
+        head = make_prefix(self.root, "prefix-head", head_body)
+        out = out or (self.root / f"out-{len(list(self.root.glob('out-*')))}")
+        command = [
+            sys.executable, str(TOOL), "base-rev", "--head", "head-rev",
+            "--base-prefix", str(base), "--head-prefix", str(head),
+            "--corpus", str(self.corpus), "--timeout", timeout, "--out", str(out),
+        ] + list(extra)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+        return result, out
+
+    def read(self, out, name):
+        path = out / name
+        self.assertTrue(path.is_file(), f"{name} was not written; tool output: {path}")
+        return path.read_text()
+
+    def test_identical_sides_pass_and_write_a_report(self):
+        result, out = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        report = self.read(out, "report.tsv")
+        self.assertIn("a.rill", report)
+        self.assertIn("check", report)
+        self.assertIn("run", report)
+        self.assertIn("test", report)
+        self.read(out, "summary.txt")
+
+    def test_base_accepted_program_refused_at_head_fails(self):
+        result, out = self.run_tool(head_body=REFUSES)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = self.read(out, "report.tsv")
+        self.assertIn("regression", report)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill", summary)
+
+    def test_base_refused_program_accepted_at_head_is_newly_accepted_not_a_failure(self):
+        result, out = self.run_tool(base_body=REFUSES)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("newly accepted", summary)
+
+    def test_limit_stop_at_head_is_a_refusal_and_fails(self):
+        result, out = self.run_tool(head_body=LIMITS)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("regression", self.read(out, "report.tsv"))
+
+    def test_changed_output_at_head_fails(self):
+        result, out = self.run_tool(head_body='echo different\nexit 0\n')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = self.read(out, "report.tsv")
+        self.assertIn("output", report)
+
+    def test_both_refused_is_not_a_failure_even_when_the_diagnostic_changes(self):
+        head = 'echo "error[R0200]: value used after it was moved" >&2\nexit 1\n'
+        result, out = self.run_tool(base_body=REFUSES, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_timeout_is_reported_and_never_counted_as_equal(self):
+        result, out = self.run_tool(head_body="sleep 30\n", timeout="1")
+        # base ran and head timed out: a regression, reported as a timeout
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("timeout", summary)
+
+    def test_both_timing_out_is_listed_and_does_not_fail(self):
+        result, out = self.run_tool(base_body="sleep 30\n", head_body="sleep 30\n", timeout="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("timeout", summary)
+
+    def test_a_timeout_kills_the_whole_process_group(self):
+        # The stub spawns a grandchild that ignores SIGTERM too and publishes its pid. Nothing may survive.
+        grandchild = self.root / "grandchild.pid"
+        body = (
+            "python3 -c 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(300)' &\n"
+            f"echo $! > {grandchild}\n"
+            "sleep 300\n"
+        )
+        result, out = self.run_tool(head_body=body, timeout="1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        # Give a late survivor a moment, then demand the group is gone.
+        import time
+        self.assertTrue(grandchild.is_file(), "the stub never published its grandchild's pid")
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            try:
+                os.kill(int(grandchild.read_text()), 0)
+            except (ProcessLookupError, ValueError):
+                break
+            time.sleep(0.2)
+        else:
+            self.fail("a grandchild survived the timeout kill")
+
+    def test_allowlist_covers_a_difference_and_a_stale_row_fails(self):
+        # a.rill regresses at the head on check; b.rill does not differ.
+        head = ('case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; esac\necho out\nexit 0\n')
+        allow = self.root / "allow.tsv"
+        allow.write_text(
+            "# program\tbead\treason\n"
+            "a.rill\tri-qlh.172.4\tthe dead-arm rule decides it\n"
+        )
+        result, out = self.run_tool(head_body=head, extra=("--allow", str(allow)))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("allowed", summary)
+        # Now the same comparison with nothing differing: every row is stale and fails.
+        stale = self.root / "allow-stale.tsv"
+        stale.write_text("a.rill\tri-qlh.172.4\tdecided\nb.rill\tri-qlh.172.5\tdecided\n")
+        result3, out3 = self.run_tool(extra=("--allow", str(stale)), out=self.root / "out-stale3")
+        self.assertEqual(result3.returncode, 1, result3.stdout + result3.stderr)
+        self.assertIn("stale", self.read(out3, "summary.txt"))
+
+    def test_allowlist_row_without_a_bead_is_rejected(self):
+        allow = self.root / "allow-nobead.tsv"
+        allow.write_text("a.rill\t\tno bead named\n")
+        result, out = self.run_tool(extra=("--allow", str(allow)))
+        self.assertIn(result.returncode, (1, 2), result.stdout + result.stderr)
+
+    def test_the_same_two_sides_give_the_same_report_twice(self):
+        _, out1 = self.run_tool(out=self.root / "out-det-1")
+        _, out2 = self.run_tool(out=self.root / "out-det-2")
+        self.assertEqual(self.read(out1, "report.tsv"), self.read(out2, "report.tsv"))
+        self.assertEqual(self.read(out1, "summary.txt"), self.read(out2, "summary.txt"))
+
+    def test_a_corpus_directory_program_runs_through_its_entry(self):
+        family = self.corpus / "family"
+        family.mkdir()
+        (family / "main.rill").write_text("log(\"m\");\n")
+        (family / "helper.rill").write_text("log(\"h\");\n")
+        result, out = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("family/main.rill", self.read(out, "report.tsv"))
+
+    def test_output_over_the_cap_is_killed_not_collected_forever(self):
+        result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("timeout", summary)
+
+
+if __name__ == "__main__":
+    unittest.main()

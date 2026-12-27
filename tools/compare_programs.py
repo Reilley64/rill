@@ -1,0 +1,448 @@
+"""Compare every corpus program at a base revision with the head and fail on regressions.
+
+`compare:programs -- <base>` takes the base revision as its argument and compares it with the
+head (the current checkout, or --head <rev>): every program of the committed corpus plus the
+generated set runs through `rill check`, `rill run` and `rill test` at each side, one program at
+a time, and the task fails when a program that ran at the base is refused, crashes, times out or
+changes exit status or output at the head. A program whose base result is a refusal and that the
+head accepts is reported as newly accepted and does not fail the task. A timeout kills the whole
+process group, is reported, and is never counted as equal; a program with no answer on the base
+side is listed and does not fail, since check is compared separately and a new refusal is still
+caught. The report carries no timings and no temporary paths, so the same two commits give the
+same report twice; the base is the only oracle and nothing is stored.
+
+The corpus is taken from the invoking checkout: the prototypes listed by prototype-status.tsv,
+the programs of tests/cost/, the committed reviewer probes of tests/compare/programs/ and the
+generated set of tools/compare_gen.py over tests/compare/seeds.tsv. --corpus <dir> replaces the
+whole enumeration with one directory, which the tests use with stub prefixes.
+
+    mise run compare:programs -- <base> [--head <rev>] [--base-prefix <dir>] [--head-prefix <dir>]
+                                       [--allow <file>] [--timeout <secs>] [--out <dir>] [--cache <dir>]
+
+An installation prefix is a staged layout with bin/rill beside lib/rill. --base-prefix and
+--head-prefix take one as is; without them the tool builds the revision through that revision's
+own `mise run build:prototypes` in a temporary worktree and caches the prefix under <cache>/<sha>.
+Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). --allow names an
+allowlist of decided differences, one row per program with the bead that decided it; a row whose
+program no longer differs fails the task.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import cost  # noqa: E402  (the corpus enumeration of cost:measure)
+
+COMMANDS = ("check", "run", "test")
+OUTPUT_CAP = 1 << 20  # bytes per stream; a program that prints past it is killed
+KILL_GRACE = 2.0  # seconds between SIGTERM and SIGKILL of a timed-out group
+BUILD_TIMEOUT = 3600.0
+ERROR_RE = re.compile(r"error\[R\d+\]")
+INCOMPLETE = "rill: analysis is incomplete"
+DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused")
+
+
+class Failure(Exception):
+    pass
+
+
+# --------------------------------------------------------------------------- running one program
+
+
+class Run:
+    """The outcome of one rill invocation: no answer, or a status with its two streams."""
+
+    def __init__(self, status=None, stdout=b"", stderr=b"", timed_out=False, killed_for_output=False):
+        self.status = status
+        self.stdout = stdout
+        self.stderr = stderr
+        self.timed_out = timed_out
+        self.killed_for_output = killed_for_output
+
+    @property
+    def no_answer(self):
+        return self.timed_out or self.killed_for_output
+
+
+def kill_group(process):
+    """SIGTERM, a grace period, then SIGKILL: every member of the group dies, and it is verified empty."""
+    pid = process.pid
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=KILL_GRACE)
+    except subprocess.TimeoutExpired:
+        pass
+    for _ in range(2):
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            break
+        try:
+            process.wait(timeout=KILL_GRACE)
+        except subprocess.TimeoutExpired:
+            pass
+    deadline = time.monotonic() + KILL_GRACE * 2
+    while True:
+        try:
+            os.killpg(pid, 0)
+        except ProcessLookupError:
+            return
+        if time.monotonic() > deadline:
+            raise Failure(f"process group {pid} survived the kill")
+        time.sleep(0.1)
+
+
+_ACTIVE = None
+
+
+def _interrupt(signum, _frame):
+    if _ACTIVE is not None:
+        kill_group(_ACTIVE)
+    signal.signal(signum, signal.SIG_DFL)
+    sys.exit(128 + signum)
+
+
+def run_one(rill, command, program, timeout, workdir):
+    """Run `rill <command> <program>` once, in its own session, killing the whole group on timeout
+    or when a stream passes OUTPUT_CAP. Streams go to size-checked files, never pipes: a survivor
+    holding a pipe would hang the wait, and a printing loop must not fill the disk."""
+    global _ACTIVE
+    out_path = workdir / "stdout"
+    err_path = workdir / "stderr"
+    env = dict(os.environ)
+    env["TMPDIR"] = str(workdir)
+    with out_path.open("wb") as out_file, err_path.open("wb") as err_file:
+        process = subprocess.Popen(
+            [str(rill), command, str(program)],
+            stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
+            cwd=str(workdir), env=env, start_new_session=True,
+        )
+        _ACTIVE = process
+        started = time.monotonic()
+        timed_out = killed_for_output = False
+        try:
+            while True:
+                if process.poll() is not None:
+                    break
+                if out_path.stat().st_size > OUTPUT_CAP or err_path.stat().st_size > OUTPUT_CAP:
+                    kill_group(process)
+                    killed_for_output = True
+                    break
+                if time.monotonic() - started > timeout:
+                    kill_group(process)
+                    timed_out = True
+                    break
+                time.sleep(0.05)
+        finally:
+            _ACTIVE = None
+        status = process.returncode
+    return Run(status, out_path.read_bytes(), err_path.read_bytes(), timed_out, killed_for_output)
+
+
+# --------------------------------------------------------------------------- classification
+
+
+def classify(command, run):
+    """The outcome a driver contract names: ran with its status, refused, a limit stop, or an error.
+
+    `run` passes the program's own exit status through and `test` exits 1 for a failed
+    expectation, so the exit code alone cannot identify a refusal: the driver's stderr forms do.
+    """
+    if run.no_answer:
+        return "no-answer"
+    text = run.stderr.decode(errors="replace")
+    if command == "check":
+        if run.status == 0:
+            return "ran"
+        if run.status == 1:
+            return "refused"
+        if run.status == 3:
+            return "limit"
+        return "error"
+    if ERROR_RE.search(text):
+        return "refused"
+    if INCOMPLETE in text:
+        return "limit"
+    return "ran"
+
+
+def fingerprint(run):
+    return hashlib.sha256(run.stdout + b"\n---\n" + run.stderr).hexdigest()[:12]
+
+
+def compare_command(command, base, head):
+    """One verdict for one (program, command): same, regression, newly-accepted, changed-refused
+    or no-answer. Only a base that ran can regress; a base refusal the head accepts is an
+    improvement and is listed, not failed."""
+    bc, hc = classify(command, base), classify(command, head)
+    if bc in ("no-answer", "error"):
+        return "no-answer", f"base {bc}"
+    if bc == "ran":
+        if hc != "ran":
+            return "regression", f"base ran({base.status}) -> head {hc}"
+        if (base.status, fingerprint(base)) != (head.status, fingerprint(head)):
+            return "regression", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
+        return "same", ""
+    if hc == "ran":
+        return "newly-accepted", f"base {bc}({base.status}) -> head ran(0)"
+    if hc in ("no-answer", "error"):
+        return "no-answer", f"head {hc}"
+    if bc == hc and base.status == head.status:
+        return "same-refused", ""
+    return "changed-refused", f"base {bc}({base.status}) -> head {hc}({head.status})"
+
+
+# --------------------------------------------------------------------------- the comparison itself
+
+
+def normalize(text, replacements):
+    for needle, placeholder in replacements:
+        text = text.replace(needle, placeholder)
+    return text
+
+
+def compare_program(spec, base_rill, head_rill, timeout, stage_dir):
+    """Stage one program at one fixed path under its corpus name and run all three commands at
+    both sides, in order. The same staged path serves both sides, so outputs join on it.
+
+    Returns (name, command, base_run, head_run, replacements) rows; the caller classifies and
+    compares so the verdict logic stays in one place.
+    """
+    name, kind, path, entry = spec
+    target = stage_dir / name
+    if target.is_dir():
+        shutil.rmtree(target)
+    elif target.exists():
+        target.unlink()
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    if kind == "missing":
+        return [(name, command, None, None, ()) for command in COMMANDS]
+    if kind == "dir":
+        shutil.copytree(path, target)
+        program = target / entry
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        program = target
+    replacements = ((str(stage_dir), "<stage>"),)
+    rows = []
+    for command in COMMANDS:
+        base = run_one(base_rill, command, program, timeout, stage_dir)
+        head = run_one(head_rill, command, program, timeout, stage_dir)
+        rows.append((name, command, base, head, replacements))
+    return rows
+
+
+# --------------------------------------------------------------------------- allowlist
+
+
+def read_allowlist(path):
+    """Rows of `program<TAB>bead<TAB>reason`; a comment header is allowed. Every row must name a
+    program and the bead that decided it."""
+    rows = []
+    for number, line in enumerate(Path(path).read_text().splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 3 or not fields[0].strip() or not fields[1].strip():
+            raise Failure(f"{path}:{number}: a row is program, bead and reason, tab separated, with a bead named")
+        rows.append(tuple(field.strip() for field in fields))
+    return rows
+
+
+# --------------------------------------------------------------------------- prefixes and builds
+
+
+def git(args, cwd):
+    result = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True)
+    if result.returncode != 0:
+        raise Failure(f"git {' '.join(args)} exited {result.returncode}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def resolve_prefix(rev, prefix, cache, side):
+    """The staged layout of one side: the flag as is, the cache by full SHA, or a build."""
+    if prefix:
+        path = Path(prefix).resolve()
+        if not (path / "bin" / "rill").is_file():
+            raise Failure(f"the {side} prefix {path} has no bin/rill")
+        return path, rev or str(path)
+    if not rev:
+        raise Failure(f"the {side} side names no revision and no --{side}-prefix")
+    sha = git(["rev-parse", "--verify", f"{rev}^{{commit}}"], cwd=ROOT).strip()
+    cached = Path(cache) / sha / "prefix"
+    if (cached / "bin" / "rill").is_file():
+        return cached, sha
+    return build_prefix(sha, Path(cache)), sha
+
+
+def build_prefix(sha, cache):
+    """Build one revision through its own build:prototypes in a temporary worktree and cache the prefix."""
+    llvm = os.environ.get("LLVM_SYS_231_PREFIX")
+    if not llvm:
+        raise Failure("building a side needs LLVM_SYS_231_PREFIX (mise run setup:llvm)")
+    main = Path(git(["worktree", "list", "--porcelain"], cwd=ROOT).splitlines()[0].split(" ", 1)[1])
+    workdir = Path(subprocess.run(
+        ["mktemp", "-d", str(main / "worktrees" / "compare-build.XXXXXX")],
+        capture_output=True, text=True, check=True).stdout.strip())
+    try:
+        git(["worktree", "add", "--detach", "--quiet", str(workdir), sha], cwd=ROOT)
+        environment = dict(os.environ)
+        environment["CARGO_TARGET_DIR"] = str(workdir / "target")
+        environment["TMPDIR"] = str(workdir / "target" / "tmp")
+        (workdir / "target" / "tmp").mkdir(parents=True, exist_ok=True)
+        subprocess.run(["mise", "trust"], cwd=str(workdir), capture_output=True)
+        built = subprocess.run(["mise", "run", "build:prototypes"], cwd=str(workdir),
+                               env=environment, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
+        if built.returncode != 0:
+            raise Failure(f"build:prototypes at {sha[:8]} exited {built.returncode}:\n{built.stderr[-4000:]}")
+        staged = workdir / "target" / "prototypes" / "prefix"
+        if not (staged / "bin" / "rill").is_file():
+            raise Failure(f"build:prototypes at {sha[:8]} staged no prefix")
+        destination = cache / sha / "prefix"
+        if destination.exists():
+            shutil.rmtree(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(staged, destination)
+        return destination
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(workdir)], cwd=str(ROOT), capture_output=True)
+        git(["worktree", "prune"], cwd=ROOT)
+
+
+# --------------------------------------------------------------------------- enumeration
+
+
+def enumerate_programs(root, corpus_override=None):
+    """The programs to compare, named relative to their source, sorted and unique by name."""
+    root = Path(root)
+    if corpus_override:
+        specs = cost.corpus_programs(Path(corpus_override).resolve())
+    else:
+        workdir = root / "target" / "compare"
+        workdir.mkdir(parents=True, exist_ok=True)
+        specs = cost.prototype_programs(root / cost.STATUS_TSV, root / "prototypes", workdir)
+        specs += cost.corpus_programs(root / "tests" / "cost")
+        probes = root / "tests" / "compare" / "programs"
+        if probes.is_dir():
+            specs += cost.corpus_programs(probes)
+        seeds = root / "tests" / "compare" / "seeds.tsv"
+        if seeds.is_file():
+            import compare_gen
+            specs += compare_gen.programs(seeds)
+    unique = {}
+    for spec in specs:
+        unique[spec[0]] = spec
+    return [unique[name] for name in sorted(unique)]
+
+
+# --------------------------------------------------------------------------- main
+
+
+def main(argv=None):
+    signal.signal(signal.SIGINT, _interrupt)
+    signal.signal(signal.SIGTERM, _interrupt)
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("base", help="the base revision, or a label when --base-prefix is given")
+    parser.add_argument("--head", default=None, help="the head revision (default: the current checkout)")
+    parser.add_argument("--base-prefix", default=None)
+    parser.add_argument("--head-prefix", default=None)
+    parser.add_argument("--allow", default=None)
+    parser.add_argument("--timeout", type=float, default=120.0)
+    parser.add_argument("--out", default=None)
+    parser.add_argument("--cache", default=str(ROOT / "target" / "compare-cache"))
+    parser.add_argument("--corpus", default=None)
+    args = parser.parse_args(argv)
+    started = time.monotonic()
+    try:
+        allowlist = read_allowlist(args.allow) if args.allow else []
+        head_rev = args.head
+        if head_rev is None and not args.head_prefix:
+            head_rev = git(["rev-parse", "HEAD"], cwd=ROOT).strip()
+            if git(["status", "--porcelain"], cwd=ROOT).strip():
+                raise Failure("the head is the current checkout and it is dirty; commit, or pass --head-prefix")
+        base_prefix, base_label = resolve_prefix(args.base, args.base_prefix, args.cache, "base")
+        head_prefix, head_label = resolve_prefix(head_rev or "", args.head_prefix, args.cache, "head")
+        base_rill, head_rill = base_prefix / "bin" / "rill", head_prefix / "bin" / "rill"
+        specs = enumerate_programs(ROOT, args.corpus)
+        out = (Path(args.out).resolve() if args.out
+               else ROOT / "target" / "compare" / re.sub(r"[^A-Za-z0-9._-]", "-", f"{args.base}-vs-{head_label or 'head'}"))
+        out.mkdir(parents=True, exist_ok=True)
+        stage_dir = out / "stage"
+        rows = []
+        for spec in specs:
+            rows.extend(compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
+    except Failure as failure:
+        print(f"compare:programs: {failure}", file=sys.stderr)
+        return 2
+    return write_report(rows, allowlist, base_label, head_label, out, started)
+
+
+def write_report(rows, allowlist, base_label, head_label, out, started):
+    judged = []
+    for name, command, base, head, replacements in rows:
+        if base is None:
+            judged.append((name, command, "no-answer", "not measured"))
+            continue
+        for run in (base, head):
+            run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
+            run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
+        verdict, detail = compare_command(command, base, head)
+        judged.append((name, command, verdict, detail))
+    differences = {}
+    for name, command, verdict, detail in judged:
+        if verdict in DIFFERENCE_VERDICTS:
+            differences.setdefault(name, []).append((command, verdict, detail))
+    allowed_rows = [row for row in allowlist if row[0] in differences]
+    stale_rows = [row for row in allowlist if row[0] not in differences]
+    covered = {row[0]: row for row in allowed_rows}
+
+    lines = ["program\tcommand\tverdict\tdetail"]
+    for name, command, verdict, detail in judged:
+        lines.append(f"{name}\t{command}\t{verdict}\t{detail}")
+    (out / "report.tsv").write_text("\n".join(lines) + "\n")
+
+    counts = {}
+    for _, _, verdict, _ in judged:
+        counts[verdict] = counts.get(verdict, 0) + 1
+    uncovered_regressions = sum(1 for name, _, verdict, _ in judged if verdict == "regression" and name not in covered)
+    summary = [f"compare:programs: base {base_label} vs head {head_label}",
+               f"{len({name for name, _, _, _ in judged})} programs, {len(judged)} invocations per side",
+               ""]
+    failed = uncovered_regressions > 0 or bool(stale_rows)
+    for title, verdict in (("regressions", "regression"), ("newly accepted", "newly-accepted"),
+                           ("timeouts and no answers", "no-answer"), ("changed refusals", "changed-refused")):
+        section = [(name, command, detail) for name, command, v, detail in judged if v == verdict]
+        summary.append(f"{title}: {len(section)}")
+        for name, command, detail in section:
+            mark = " [allowed]" if name in covered else ""
+            summary.append(f"  {name} {command}: {detail}{mark}")
+        summary.append("")
+    summary.append(f"allowed differences: {len(covered)}")
+    for name, (program, bead, reason) in sorted(covered.items()):
+        summary.append(f"  {name}: {bead} ({reason})")
+    if stale_rows:
+        summary.append(f"stale allowlist rows: {len(stale_rows)}")
+        for program, bead, reason in stale_rows:
+            summary.append(f"  {program}: {bead} ({reason}) names a program that no longer differs")
+    summary.append(f"unchanged: {counts.get('same', 0)} same, {counts.get('same-refused', 0)} refused at both")
+    (out / "summary.txt").write_text("\n".join(summary) + "\n")
+    print("\n".join(summary))
+    print(f"compare:programs: report in {out} in {time.monotonic() - started:.1f} s")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
