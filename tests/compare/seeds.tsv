@@ -192,3 +192,9 @@ kinds	11
 kinds	15
 kinds	19
 kinds	27
+
+# pairwise: the ci-iu3rx pairwise generator, one row per shape
+pairwise	ifparam	8
+pairwise	iflocal	8
+pairwise	nestedifs	8
+pairwise	matcharm	8

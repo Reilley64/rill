@@ -1,0 +1,4 @@
+import std::string::append;
+import std::log;
+function f(s: &mut string, enter: bool): void { if (true) {} append(s, "x"); }
+let mut s = "a"; f(&mut s, false); log(&s);

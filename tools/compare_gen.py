@@ -11,6 +11,7 @@ list, because its families, not its random search, found the losses.
     fams1/2/4  the same reviewer's search/fam*.py directed shapes
     deadarm  a reviewer's fuzz.py bool matches with a wildcard arm
     iu3rx    the cost review's budget directed families (ticket, flat2, ifscompare, guardedlit)
+    pairwise the cost review's pairwise family: n parameter conditions in one probe
 
 programs(seeds, workdir) writes every generated program under workdir and returns one staging
 spec per program in the form cost.corpus_programs uses.
@@ -463,6 +464,27 @@ def iu3rx(family, n):
     raise Failure(f"iu3rx family {family}")
 
 
+def pairwise(kind, n):
+    """The cost review's pairwise family: n bool conditions combined in one probe function."""
+    bp = ", ".join(f"a{i}: bool" for i in range(n))
+    ifs = "".join(f"    if (a{i}) {{ total = total + 1i32; }}\n" for i in range(n))
+
+    def fn(ps, body):
+        return f"function probe({ps}): i32 {{\n    let mut total: i32 = 0i32;\n{body}    return total;\n}}\n"
+
+    if kind == "ifparam":
+        return fn(bp, ifs)
+    if kind == "iflocal":
+        lets = "".join(f"    let f{i} = value > {i}i32;\n" for i in range(n))
+        tests = "".join(f"    if (f{i}) {{ total = total + 1i32; }}\n" for i in range(n))
+        return fn("value: i32", lets + tests)
+    if kind == "nestedifs":
+        return fn("q: bool, " + bp, "    if (q) {\n" + ifs + "    }\n")
+    if kind == "matcharm":
+        return fn("x: i32, " + bp, "    match (x) { 0 => {\n" + ifs + "    }, _ => { total = 9i32; } };\n")
+    raise Failure(f"pairwise kind {kind}")
+
+
 _KINDS_PRE = 'import std::log;\nfunction take(s: string): void { log(s); }\n'
 _KINDS_XS = (0, 1, 2, 5)
 
@@ -493,7 +515,7 @@ def kinds(seed):
             + ' '.join(f'f({v}, {x});' for v, x, _ in P) + '\n')
 
 
-FAMILIES = ("budget", "genome", "fams1", "fams2", "fams4", "deadarm", "iu3rx", "kinds")
+FAMILIES = ("budget", "genome", "fams1", "fams2", "fams4", "deadarm", "iu3rx", "kinds", "pairwise")
 
 
 def render(family, params):
@@ -521,6 +543,8 @@ def render(family, params):
         return text
     if family == "iu3rx":
         return iu3rx(params[0], int(params[1]))
+    if family == "pairwise":
+        return pairwise(params[0], int(params[1]))
     raise Failure(f"unknown family {family}")
 
 

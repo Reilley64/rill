@@ -1,0 +1,8 @@
+// want: R0200
+import std::log;
+function take(s: string): void { log(s); }
+function look(s: &string): bool { return true; }
+function lookf(s: &string): bool { return false; }
+function eat(s: string): bool { return false; }
+function f(b: bool, x: i32): void { let s = "a"; let t = s; match (x) { _ if x == 1 => { log(s); }, _ => { log("o"); } }; log(t); }
+f(true, 5);

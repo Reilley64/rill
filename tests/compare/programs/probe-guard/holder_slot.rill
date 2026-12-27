@@ -1,0 +1,4 @@
+import std::log;
+type H = { r: &bool };
+function u(slot: &mut H, input: &bool): void { let l = true; if (true) {} slot.r = &l; log("d"); slot.r = input; }
+let a = true; let b = false; let mut slot = H { r: &a }; u(&mut slot, &b); log("ran");

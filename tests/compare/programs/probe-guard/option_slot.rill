@@ -1,0 +1,4 @@
+import std::log;
+import std::option::Option;
+function u(slot: &mut Option<&bool>, input: &bool): void { let l = true; if (true) {} *slot = Option.Some(&l); *slot = Option.Some(input); }
+let a = true; let b = false; let mut slot: Option<&bool> = Option.Some(&a); u(&mut slot, &b); log("ran");

@@ -1,0 +1,3 @@
+import std::log;
+function u<T>(slot: &mut &bool, input: &bool, enter: bool, x: T): void { let flag = true; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; dispose(x); }
+let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false, "s"); log("ran");

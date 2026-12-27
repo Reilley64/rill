@@ -1,0 +1,3 @@
+import std::log;
+function u(slot: &mut &string, input: &string): void { let l = "loc"; if (true) {} *slot = &l; log("d"); *slot = input; }
+let a = "a"; let b = "b"; let mut slot = &a; u(&mut slot, &b); log("ran");
