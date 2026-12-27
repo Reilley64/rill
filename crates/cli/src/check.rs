@@ -1,6 +1,7 @@
 use compiler::analysis::compilable::messages;
 use compiler::analysis::compilable::{
     Blocker, Compilability, ProgramAnalysis, TestCompilability, UNSUPPORTED_SHAPE,
+    UncheckedFunction,
 };
 #[cfg(feature = "llvm")]
 use compiler::analysis::compilable::{CompilableProgram, TestProgram};
@@ -23,12 +24,21 @@ const INTERNAL_FAILURE: &str = "R9000";
 pub const UNAVAILABLE_CONTEXT: &str = "R0602";
 pub const INVALID_INVOCATION: &str = "R0603";
 pub const IO_FAILURE: &str = "R0604";
+pub const UNCHECKED_FUNCTION: &str = "R0702";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
+}
 
 pub struct Diagnostic {
     pub code: &'static str,
     pub message: String,
     pub help: Option<&'static str>,
+    pub severity: Severity,
     pub span: Option<Span>,
+    pub related: Option<Span>,
 }
 
 pub struct DriverError {
@@ -77,7 +87,9 @@ impl DriverError {
                 code: self.code,
                 message: self.message.clone(),
                 help: None,
+                severity: Severity::Error,
                 span: None,
+                related: None,
             },
         );
         report
@@ -105,7 +117,10 @@ impl Observer for Ignore {
 pub fn run(entry: &str) -> ExitCode {
     with_analysis(entry, false, |_, _, analysis, limits, observer| {
         match (analysis.compilability(), analysis.test_compilability()) {
-            (Compilability::Compilable(_), TestCompilability::Testable(_)) => ExitCode::SUCCESS,
+            (Compilability::Compilable(_), TestCompilability::Testable(_)) => {
+                warn_unchecked(analysis);
+                ExitCode::SUCCESS
+            }
             (program, tests) => refuse(
                 [
                     match program {
@@ -247,7 +262,9 @@ fn refuse<'r, 'g: 'r>(
                 code: UNSUPPORTED_SHAPE,
                 message: "valid source whose shape the compiler cannot compile yet".into(),
                 help: None,
+                severity: Severity::Error,
                 span: Some(site.span.clone()),
+                related: None,
             })
             .collect(),
         observer,
@@ -268,7 +285,9 @@ fn blocked(
                     code: finding.code(),
                     message: messages::ownership(finding.code()).into(),
                     help: None,
+                    severity: Severity::Error,
                     span: Some(finding.site.span.clone()),
+                    related: None,
                 })
                 .collect(),
             observer,
@@ -286,7 +305,9 @@ fn blocked(
                         code: finding.code,
                         message: finding.description.into(),
                         help: finding.help,
+                        severity: Severity::Error,
                         span: Some(finding.site.span.clone()),
+                        related: None,
                     })
                     .collect(),
                 observer,
@@ -339,7 +360,9 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
                     code: finding.code,
                     message: finding.message,
                     help: None,
+                    severity: Severity::Error,
                     span: finding.span,
+                    related: None,
                 })
                 .collect(),
             observer,
@@ -349,7 +372,9 @@ fn load_failure(failure: loader::Failure, observer: &mut dyn Observer) -> ExitCo
                 code: INTERNAL_FAILURE,
                 message: located_message(failure.message, failure.path),
                 help: None,
+                severity: Severity::Error,
                 span: None,
+                related: None,
             }],
             observer,
         ),
@@ -423,19 +448,69 @@ fn unlocated_rejection() -> (String, u8) {
             code: INTERNAL_FAILURE,
             message: "the program is rejected for a finding this report does not locate".into(),
             help: None,
+            severity: Severity::Error,
             span: None,
+            related: None,
         },
     );
     (report, ANALYSIS_INCOMPLETE)
 }
 
+fn warn_unchecked(analysis: &ProgramAnalysis<'_, '_>) {
+    let unchecked = analysis.unchecked_functions();
+    if unchecked.is_empty() {
+        return;
+    }
+    let mut report = String::new();
+    for function in unchecked.iter().take(PRIMARY_REPORT_LIMIT) {
+        render(&mut report, &warning(function));
+    }
+    if let Some(omitted) = unchecked
+        .len()
+        .checked_sub(PRIMARY_REPORT_LIMIT)
+        .filter(|&n| n > 0)
+    {
+        report.push_str(&omission(omitted, PRIMARY_REPORT_LIMIT));
+    }
+    eprint!("{report}");
+}
+
+fn warning(function: &UncheckedFunction<'_>) -> Diagnostic {
+    let subject = match function.name {
+        Some(name) => format!("the function `{name}` is"),
+        None => "this function is".to_owned(),
+    };
+    Diagnostic {
+        code: UNCHECKED_FUNCTION,
+        message: format!(
+            "{subject} not reached from startup or an expectation and was not fully checked"
+        ),
+        help: None,
+        severity: Severity::Warning,
+        span: Some(function.site.span.clone()),
+        related: function.blocked_at.map(|site| site.span.clone()),
+    }
+}
+
 fn render(report: &mut String, diagnostic: &Diagnostic) {
     let message = escape(&diagnostic.message);
-    writeln!(report, "error[{}]: {message}", diagnostic.code).unwrap();
+    let severity = match diagnostic.severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+    };
+    writeln!(report, "{severity}[{}]: {message}", diagnostic.code).unwrap();
     let gutter = diagnostic
         .span
         .as_ref()
         .map_or(1, |span| excerpt(report, span));
+    if let Some(related) = &diagnostic.related {
+        let _ = writeln!(
+            report,
+            "{} = note: the ownership analysis stopped here",
+            " ".repeat(gutter)
+        );
+        let _ = excerpt(report, related);
+    }
     if let Some(help) = diagnostic.help {
         let _ = writeln!(report, "{} = help: {}", " ".repeat(gutter), escape(help));
     }

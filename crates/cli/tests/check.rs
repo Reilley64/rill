@@ -148,8 +148,19 @@ fn a_clean_program_exits_zero_with_no_report() {
 fn a_program_that_is_compilable_while_other_code_is_unsupported_exits_zero() {
     let installation = Installation::stage("unreachable-unsupported");
     let output = installation.check(&format!("{READY}{MASK}ready(&\"x\");\n"));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report,
+        r0702(
+            &installation,
+            &format!("the function `mask` {NOT_REACHED}"),
+            2,
+            "function mask(a: i32, b: i32): i32 { return a & b; }",
+            (10, 4),
+            Some((45, 5))
+        ),
+    );
 }
 
 #[test]
@@ -923,7 +934,9 @@ fn a_nested_option_match_stress_program_checks_at_the_default_work_limit() {
     let output = installation.check(L5_STRESS);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(stderr(&output), "");
+    let report = stderr(&output);
+    assert!(report.contains("warning[R0702]:"), "{report}");
+    assert!(!report.contains("error["), "{report}");
 }
 
 #[test]
@@ -1908,7 +1921,12 @@ fn an_uncalled_function_without_a_delivery_judgment_still_passes_check() {
         let output = installation.check(source);
         let report = stderr(&output);
         assert_eq!(output.status.code(), Some(0), "{report}");
-        assert!(report.is_empty(), "{report}");
+        assert_eq!(
+            report.matches("warning[R0702]:").count(),
+            1,
+            "the uncalled function warns once: {report}"
+        );
+        assert!(report.contains("the function `u` "), "{report}");
     }
 }
 
@@ -1917,4 +1935,196 @@ fn a_call_to_a_marked_delivery_point_reports_r0605_at_the_call() {
     let source = "import std::log;\nfunction u(slot: &mut &bool, input: &bool): void { let flag = true; *slot = &flag; log(\"owned\"); *slot = input; }\nlet a = true; let b = false; let mut slot = &a; u(&mut slot, &b); log(\"x\");\n"
         .to_string();
     assert_guarded_call_reported("guard-delivery-point", &source, (3, 49), "u(&mut slot, &b)");
+}
+
+fn r0702(
+    installation: &Installation,
+    message: &str,
+    line: usize,
+    source: &str,
+    primary: (usize, usize),
+    related: Option<(usize, usize)>,
+) -> String {
+    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
+    let (column, width) = primary;
+    let mut report = format!(
+        "warning[R0702]: {message}\n --> {}:{line}:{column}\n",
+        entry.display()
+    );
+    report.push_str(&format!(
+        "  |\n{} | {}\n  | {}{}\n",
+        line,
+        source,
+        " ".repeat(column - 1),
+        "^".repeat(width)
+    ));
+    if let Some((column, width)) = related {
+        report.push_str(&format!(
+            "  = note: the ownership analysis stopped here\n --> {}:{line}:{column}\n",
+            entry.display()
+        ));
+        report.push_str(&format!(
+            "  |\n{} | {}\n  | {}{}\n",
+            line,
+            source,
+            " ".repeat(column - 1),
+            "^".repeat(width)
+        ));
+    }
+    report
+}
+
+const NOT_REACHED: &str = "is not reached from startup or an expectation and was not fully checked";
+
+#[test]
+fn a_list_literal_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
+    let installation = Installation::stage("r0702-list");
+    let source = "function g(): void { let l = [1i32]; }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report,
+        r0702(
+            &installation,
+            &format!("the function `g` {NOT_REACHED}"),
+            1,
+            "function g(): void { let l = [1i32]; }",
+            (10, 1),
+            Some((30, 6))
+        ),
+    );
+}
+
+#[test]
+fn an_i64_sum_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
+    let installation = Installation::stage("r0702-i64");
+    let source = "function k(): i64 { return 1i64 + 2i64; }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report,
+        r0702(
+            &installation,
+            &format!("the function `k` {NOT_REACHED}"),
+            1,
+            "function k(): i64 { return 1i64 + 2i64; }",
+            (10, 1),
+            Some((28, 11))
+        ),
+    );
+}
+
+#[test]
+fn an_arrow_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
+    let installation = Installation::stage("r0702-arrow");
+    let source = "function f(): void { let a = (x: i32): i32 => x; }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report,
+        r0702(
+            &installation,
+            &format!("the function `f` {NOT_REACHED}"),
+            1,
+            "function f(): void { let a = (x: i32): i32 => x; }",
+            (10, 1),
+            Some((30, 18))
+        ),
+    );
+}
+
+#[test]
+fn an_unnamed_implement_body_and_a_cancelled_function_warn_r0702_without_an_inner_site() {
+    let installation = Installation::stage("r0702-implement-mark");
+    let source = include_str!("../../../tests/cost/list-contents/looped.rill");
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        2,
+        "the implement body and the cancelled function: {report}"
+    );
+    assert!(
+        report.contains(&format!("this function {NOT_REACHED}")),
+        "the unnamed implement body: {report}"
+    );
+    assert!(
+        report.contains(&format!("the function `looped` {NOT_REACHED}")),
+        "the cancellation mark names the function: {report}"
+    );
+    assert!(
+        !report.contains("= note:"),
+        "neither warning has an inner construct: {report}"
+    );
+}
+
+#[test]
+fn a_function_unchecked_only_through_its_callee_is_not_named_and_the_callee_is() {
+    let installation = Installation::stage("r0702-inherited");
+    let source = "function g(): void { let l = [1i32]; }\nfunction h(): void { g(); }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        1,
+        "only the callee warns: {report}"
+    );
+    assert!(report.contains("the function `g` "), "{report}");
+    assert!(!report.contains("`h`"), "{report}");
+}
+
+#[test]
+fn a_refused_program_with_an_unchecked_function_prints_no_r0702() {
+    let installation = Installation::stage("r0702-refused");
+    let source = "function g(): void { let l = [1i32]; }\nlet x: i32 = \"s\";\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(
+        !report.contains("R0702"),
+        "a refusal carries no warning: {report}"
+    );
+}
+
+#[test]
+fn more_than_twenty_unchecked_functions_print_twenty_and_the_omission_line() {
+    let installation = Installation::stage("r0702-limit");
+    let mut source = String::new();
+    for index in 1..=21 {
+        source.push_str(&format!(
+            "function f{index:02}(): void {{ let l = [1i32]; }}\n"
+        ));
+    }
+    let output = installation.check(&source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        20,
+        "the limit prints twenty warnings: {report}"
+    );
+    assert!(
+        report.ends_with("rill: 1 more reports omitted; the limit is 20\n"),
+        "the omission line follows the warnings: {report}"
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn build_run_and_test_print_no_r0702_for_an_unchecked_function() {
+    let source = "function g(): void { let l = [1i32]; }\n";
+    for command in ["build", "run", "test"] {
+        let installation = Installation::stage(&format!("r0702-{command}-silent"));
+        let output = installation.command(command, source);
+        let report = stderr(&output);
+        assert!(
+            !report.contains("R0702"),
+            "{command} must be silent about the warning: {report}"
+        );
+    }
 }
