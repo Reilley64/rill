@@ -345,8 +345,8 @@ pub enum UncheckedReason<'g> {
     Declaration,
     /// A cancellation check gave no answer for the function.
     Cancellation,
-    /// An implement dispose body with no active disposer frame: nothing the
-    /// analysis could follow drops a value of this type.
+    /// An implement dispose body with no active disposer frame: no code the
+    /// analysis could follow drops a value known to be of this type.
     DisposeWithoutFrame,
 }
 

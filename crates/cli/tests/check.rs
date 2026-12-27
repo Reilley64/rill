@@ -1990,11 +1990,12 @@ fn r0702(
 const NOT_FULLY_CHECKED: &str =
     "was not fully checked, so ownership errors in it may not be reported";
 const CONSTRUCT_NOTE: &str = "the ownership check does not support this yet";
-const DECLARATION_NOTE: &str = "the ownership check does not support this kind of declaration yet";
+const DECLARATION_NOTE: &str =
+    "the ownership check does not support a declaration of this form yet";
 const CANCELLATION_NOTE: &str =
     "the ownership check could not decide whether this is safe if the function is cancelled";
 const NOT_REACHED_NOTE: &str = "neither the entry file's startup nor an expectation reaches it";
-const DISPOSE_NO_DROP_NOTE: &str = "the ownership check reads a dispose body only where a function it could follow drops a value of this type, and it found none";
+const DISPOSE_NO_DROP_NOTE: &str = "the ownership check reads a dispose body only where code it could follow drops a value known to be of this type, and it found none";
 
 #[test]
 fn a_list_literal_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
@@ -2315,6 +2316,27 @@ fn a_dispose_body_dropped_only_by_a_blocked_function_prints_the_dispose_note() {
                 (10, 3),
                 Some((CONSTRUCT_NOTE, Some((36, 6))))
             )
+        ),
+    );
+}
+
+#[test]
+fn a_dispose_body_dropped_through_a_generic_function_prints_the_dispose_note() {
+    let installation = Installation::stage("r0702-dispose-generic-dropper");
+    let source = "type R = { a: string; };\nimplement dispose(value: R): void { let x = value.a; }\nfunction sink<T>(v: T): void { }\nfunction h(): void { let r = R { a: \"x\" }; sink(r); }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    let dispose_line = "implement dispose(value: R): void { let x = value.a; }";
+    assert_eq!(
+        report,
+        r0702(
+            &installation,
+            &format!("this implementation of `dispose` {NOT_FULLY_CHECKED}"),
+            2,
+            dispose_line,
+            (1, dispose_line.chars().count()),
+            Some((DISPOSE_NO_DROP_NOTE, None))
         ),
     );
 }

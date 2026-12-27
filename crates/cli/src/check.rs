@@ -483,11 +483,12 @@ fn warn_unchecked(analysis: &ProgramAnalysis<'_, '_>) {
 const NOT_FULLY_CHECKED: &str =
     "was not fully checked, so ownership errors in it may not be reported";
 const CONSTRUCT_NOTE: &str = "the ownership check does not support this yet";
-const DECLARATION_NOTE: &str = "the ownership check does not support this kind of declaration yet";
+const DECLARATION_NOTE: &str =
+    "the ownership check does not support a declaration of this form yet";
 const CANCELLATION_NOTE: &str =
     "the ownership check could not decide whether this is safe if the function is cancelled";
 const NOT_REACHED_NOTE: &str = "neither the entry file's startup nor an expectation reaches it";
-const DISPOSE_NO_DROP_NOTE: &str = "the ownership check reads a dispose body only where a function it could follow drops a value of this type, and it found none";
+const DISPOSE_NO_DROP_NOTE: &str = "the ownership check reads a dispose body only where code it could follow drops a value known to be of this type, and it found none";
 
 fn warning(function: &UncheckedFunction<'_>) -> Diagnostic {
     let subject = match (function.implementation, function.name) {
