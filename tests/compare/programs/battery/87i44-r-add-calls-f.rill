@@ -1,0 +1,9 @@
+function id(x: i32): i32 {
+  return x;
+}
+function f(n: i32): i32 {
+  return id(n) + id(n);
+}
+import std::log;
+let c: i32 = f(1);
+log("done");

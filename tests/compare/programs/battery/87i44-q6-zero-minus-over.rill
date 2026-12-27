@@ -1,0 +1,3 @@
+import std::log;
+let a: i32 = 0i32 - 2147483648i32;
+log("done");

@@ -1,0 +1,7 @@
+function id2(n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return id2(n - 1);
+}
+expect id2(3) == 0;

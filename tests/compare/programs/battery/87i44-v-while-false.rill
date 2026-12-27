@@ -1,0 +1,4 @@
+import std::log;
+while (false) {
+}
+log("done");

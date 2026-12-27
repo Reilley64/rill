@@ -1,0 +1,7 @@
+import std::log;
+let h: i32 = 0i32 - 1073741824i32;
+let g: i32 = h;
+let m: i32 = h + g;
+let mm: i32 = 0i32 - 2147483647i32;
+let mmm: i32 = mm - 1i32;
+if (m == mmm) { log("m-is-min"); } else { log("m-not-min"); }

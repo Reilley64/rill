@@ -2,6 +2,7 @@
 # One row per program: family<TAB>fixed parameters. Deterministic by construction;
 # regenerate with any checkout that has these rows and tools/compare_gen.py.
 
+# genome: ci-vubhy's generator over a small fixed seed list (its families found the losses, not its random search)
 genome	1	3
 genome	1	7
 genome	2	3
@@ -26,50 +27,9 @@ genome	11	3
 genome	11	7
 genome	12	3
 genome	12	7
-budget	boollocals20_ifs	4
-budget	boollocals20_ifs	8
-budget	called_boolm	4
-budget	called_boolm	8
-budget	called_ifs	4
-budget	called_ifs	8
-budget	calls_boolm20	4
-budget	calls_boolm20	8
-budget	calls_i32m9	4
-budget	calls_i32m9	8
-budget	calls_ifs7	4
-budget	calls_ifs7	8
-budget	elseif_bools	4
-budget	elseif_bools	8
-budget	elseif_cmp	4
-budget	elseif_cmp	8
-budget	literals8_seq	4
-budget	literals8_seq	8
-budget	literals_guarded	4
-budget	literals_guarded	8
-budget	literals_stmt	4
-budget	literals_stmt	8
-budget	locals10_boolm	4
-budget	locals10_boolm	8
-budget	locals10_ifs	4
-budget	locals10_ifs	8
-budget	locals10_nest4_ifs	4
-budget	locals10_nest4_ifs	8
-budget	locals30_boolm	4
-budget	locals30_boolm	8
-budget	locals30_ifs	4
-budget	locals30_ifs	8
-budget	locals30_nest4_ifs	4
-budget	locals30_nest4_ifs	8
-budget	locals60_boolm	4
-budget	locals60_boolm	8
-budget	locals60_ifs	4
-budget	locals60_ifs	8
-budget	locals60_nest4_ifs	4
-budget	locals60_nest4_ifs	8
-budget	matchnest4_ifs	4
-budget	matchnest4_ifs	8
-budget	matchnest8_ifs	4
-budget	matchnest8_ifs	8
+
+# budget: ci-2jku5's directed families (probe-budget/gen.py, verbatim) at two sizes, the regime
+# of the first review; the full family set is in the generator, the grid here is curated for run time
 budget	nest03_ifs	4
 budget	nest03_ifs	8
 budget	nest04_ifs	4
@@ -80,10 +40,75 @@ budget	nest08_ifs	4
 budget	nest08_ifs	8
 budget	nest10_ifs	4
 budget	nest10_ifs	8
+budget	locals10_ifs	4
+budget	locals10_ifs	8
+budget	locals10_boolm	4
+budget	locals10_boolm	8
+budget	locals10_nest4_ifs	4
+budget	locals10_nest4_ifs	8
+budget	locals30_ifs	4
+budget	locals30_ifs	8
+budget	locals30_boolm	4
+budget	locals30_boolm	8
+budget	locals30_nest4_ifs	4
+budget	locals30_nest4_ifs	8
+budget	locals60_ifs	4
+budget	locals60_ifs	8
+budget	locals60_boolm	4
+budget	locals60_boolm	8
+budget	locals60_nest4_ifs	4
+budget	locals60_nest4_ifs	8
+budget	boollocals20_ifs	4
+budget	boollocals20_ifs	8
 budget	while_boolm	4
 budget	while_boolm	8
 budget	while_i32m	4
 budget	while_i32m	8
+budget	elseif_bools	4
+budget	elseif_bools	8
+budget	elseif_cmp	4
+budget	elseif_cmp	8
+budget	literals_stmt	4
+budget	literals_stmt	8
+budget	literals_guarded	4
+budget	literals_guarded	8
+budget	literals8_seq	4
+budget	literals8_seq	8
+budget	calls_boolm20	4
+budget	calls_boolm20	8
+budget	calls_ifs7	4
+budget	calls_ifs7	8
+budget	calls_i32m9	4
+budget	calls_i32m9	8
+budget	called_boolm	4
+budget	called_boolm	8
+budget	called_ifs	4
+budget	called_ifs	8
+# ci-2jku5's F1: the fourteen shapes lost at the work limit at 426d7942, at their largest accepted N
+budget	deep16_ifs	8
+budget	deepelse16_ifs	8
+budget	deep17_ifs	8
+budget	deep17_set	8
+budget	deepelse17_ifs	8
+budget	path8_nest8_alias	8
+budget	path12_nest8_boolalias	7
+budget	text40_nest2	8
+budget	text40_nest3	8
+budget	text100_nest2	7
+budget	text100_nest3	7
+budget	wide40_path8_nest3	7
+budget	wide40_path8_nest5	7
+budget	called_deep16	8
+# aimed at the 4,000,000 limit: the generator's largest depths and literals
+budget	deep18_ifs	8
+budget	deep18_set	8
+budget	text400_nest1	6
+budget	wide40_path8_nest5	8
+budget	called_copies20_nest12	8
+budget	natural_perlevel13	6
+
+# fams1/2/4: the re-review's directed shapes; fams2 rows 40-14-7-tmpopt and friends are
+# ci-vubhy's N1 lost programs L1 to L4 (lost/L1-tmpopt_k40_D14_n7.rill and others), byte-identical
 fams1	8	8	4	1	7
 fams1	32	0	10	1	8
 fams1	8	0	16	0	8
@@ -95,10 +120,16 @@ fams2	8	6	7	text
 fams2	8	4	6	opt
 fams2	8	4	6	tmpres
 fams2	8	4	6	cmp
+fams2	40	14	7	tmpopt
+fams2	88	14	6	text
+fams2	42	14	7	tmpopt
+fams2	92	14	6	tmpopt
 fams4	8	6	7	callb+if
 fams4	8	5	6	i32m+boolm+callb
 fams4	32	4	6	if
 fams4	8	4	7	cmpm+callb+i32mw
+
+# deadarm: ci-vjyzc's fuzz over a fixed seed list (bool matches with a wildcard arm)
 deadarm	1
 deadarm	2
 deadarm	3
@@ -139,6 +170,8 @@ deadarm	37
 deadarm	38
 deadarm	39
 deadarm	40
+
+# iu3rx: the directed families of the budget review
 iu3rx	ticket	8
 iu3rx	ticket	32
 iu3rx	flat2	8
@@ -147,3 +180,11 @@ iu3rx	ifscompare	8
 iu3rx	ifscompare	32
 iu3rx	guardedlit	8
 iu3rx	guardedlit	32
+
+# kinds: ci-iu3rx review-b's generator, i32 seeds (odd; even seeds are bool and overlap deadarm)
+kinds	1
+kinds	3
+kinds	11
+kinds	15
+kinds	19
+kinds	27

@@ -1,0 +1,4 @@
+function spin(n: i32): i32 {
+  return spin(n);
+}
+expect spin(0) == 0;

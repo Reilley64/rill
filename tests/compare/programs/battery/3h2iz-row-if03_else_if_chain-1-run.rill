@@ -1,0 +1,5 @@
+import std::log;
+let first: bool = true;
+let second: bool = false;
+if (first) { log("one"); } else if (second) { log("two"); } else { log("both"); }
+log("done");

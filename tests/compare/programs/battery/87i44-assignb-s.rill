@@ -1,0 +1,4 @@
+import std::log;
+let mut p: bool = false;
+p = true;
+log("done");

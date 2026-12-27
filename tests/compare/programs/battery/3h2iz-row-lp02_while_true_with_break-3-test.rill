@@ -1,0 +1,2 @@
+function count(): i32 { while (true) { break; } return 7; }
+expect count() == 7;

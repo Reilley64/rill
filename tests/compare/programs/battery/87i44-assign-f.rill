@@ -1,0 +1,8 @@
+import std::log;
+function f(): i32 {
+  let mut a: i32 = 7;
+  a = 2;
+  return a;
+}
+let c: i32 = f();
+log("done");
