@@ -1080,7 +1080,7 @@ fn mt59_a_repeated_literal_arm_after_a_guarded_wildcard_whose_move_is_used_after
     assert_eq!(
         check_shape(&installation, source),
         "R0200:3:170",
-        "{test}: a repeated literal arm after a guarded wildcard is refused provisionally, for ri-8t5fu to decide"
+        "{test}: a repeated literal arm after a guarded wildcard is refused provisionally"
     );
 }
 
@@ -1120,7 +1120,7 @@ fn mt63_an_error_inside_a_repeated_literal_arm_with_a_plain_wildcard_is_reported
     assert_eq!(
         check_shape(&installation, source),
         "R0200:3:133",
-        "{test}: the error inside the repeated arm is reported at its site (q1_repeat_then_plain_inner, ri-qlh.172.6)"
+        "{test}: the error inside the repeated arm is reported at its site"
     );
 }
 
@@ -1132,7 +1132,7 @@ fn mt64_an_error_inside_a_repeated_literal_arm_with_a_guarded_wildcard_is_report
     assert_eq!(
         check_shape(&installation, source),
         "R0200:3:133",
-        "{test}: the error inside the repeated arm is reported at its site (q2_repeat_then_guarded_inner, ri-qlh.172.6)"
+        "{test}: the error inside the repeated arm is reported at its site"
     );
 }
 
@@ -1144,14 +1144,13 @@ fn mt65_an_error_inside_a_repeated_literal_arm_after_a_guarded_wildcard_is_repor
     assert_eq!(
         check_shape(&installation, source),
         "R0200:3:165",
-        "{test}: the error inside the repeated arm is reported at its site (q3_guarded_then_repeat_inner, ri-qlh.172.6)"
+        "{test}: the error inside the repeated arm is reported at its site"
     );
 }
 
 #[test]
-fn mt66_the_reachable_twins_made_by_dropping_the_first_true_arm_are_refused_with_main_s_code_and_site()
- {
-    let test = "mt66_the_reachable_twins_made_by_dropping_the_first_true_arm_are_refused_with_main_s_code_and_site";
+fn mt66_the_reachable_twins_of_a_repeated_literal_arm_are_refused_at_their_sites() {
+    let test = "mt66_the_reachable_twins_of_a_repeated_literal_arm_are_refused_at_their_sites";
     let installation = Installation::stage(test);
     let q1_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { false => { log(\"f\"); }, true => { take(s); }, _ => { log(\"w\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
     let q2_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { false => { log(\"f\"); }, true => { take(s); }, _ if (x == 0) => { log(\"d\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
@@ -1164,7 +1163,7 @@ fn mt66_the_reachable_twins_made_by_dropping_the_first_true_arm_are_refused_with
     assert_eq!(
         shapes,
         ["R0200:3:135", "R0200:3:147", "R0200:3:147"],
-        "{test}: the reachable twins are refused with main's code and site; q3_twin_dropped is an exception, where main accepts and runs the wrong arm (ri-am3bq) and this test holds the head's refusal"
+        "{test}: the reachable twins of a repeated literal arm are refused at their sites"
     );
 }
 
