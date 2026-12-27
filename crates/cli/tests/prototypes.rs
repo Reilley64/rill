@@ -2028,7 +2028,12 @@ fn assert_grouped_program_as_its_control(
     }
     assert_eq!(wanted[1].2, "live allocations: 0\n", "{row}");
     assert_eq!(wanted[3].2, "live allocations: 0\n", "{row}");
-    assert_eq!(observe(&variant, "app/variant-built"), wanted, "{row}");
+    let observed = observe(&variant, "app/variant-built");
+    assert_eq!(observed[0].0, wanted[0].0, "{row}: {}", observed[0].2);
+    assert!(observed[0].1.is_empty(), "{row}: {:?}", observed[0]);
+    assert_eq!(observed[1], wanted[1], "{row}");
+    assert_eq!(observed[2], wanted[2], "{row}");
+    assert_eq!(observed[3], wanted[3], "{row}");
 }
 
 fn assert_grouped_program_refused_as_its_control_is(

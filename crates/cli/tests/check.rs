@@ -935,7 +935,17 @@ fn a_nested_option_match_stress_program_checks_at_the_default_work_limit() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     let report = stderr(&output);
-    assert!(report.contains("warning[R0702]:"), "{report}");
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        2,
+        "exactly the two unreached blocked functions warn: {report}"
+    );
+    assert!(report.contains("the function `opt` "), "{report}");
+    assert!(report.contains("the function `probe` "), "{report}");
+    assert!(
+        !report.contains("omitted"),
+        "the limit is not reached: {report}"
+    );
     assert!(!report.contains("error["), "{report}");
 }
 
@@ -2081,10 +2091,14 @@ fn a_function_unchecked_only_through_its_callee_is_not_named_and_the_callee_is()
 #[test]
 fn a_refused_program_with_an_unchecked_function_prints_no_r0702() {
     let installation = Installation::stage("r0702-refused");
-    let source = "function g(): void { let l = [1i32]; }\nlet x: i32 = \"s\";\n";
+    let source = "function g(): void { let l = [1i32]; }\nfunction m(): i64 { return 1i64 + 2i64; }\nlet y = m();\n";
     let output = installation.check(source);
     let report = stderr(&output);
     assert_eq!(output.status.code(), Some(1), "{report}");
+    assert!(
+        report.contains("error[R0605]:"),
+        "the reached blocked function refuses the program: {report}"
+    );
     assert!(
         !report.contains("R0702"),
         "a refusal carries no warning: {report}"
@@ -2117,11 +2131,20 @@ fn more_than_twenty_unchecked_functions_print_twenty_and_the_omission_line() {
 #[cfg(feature = "llvm")]
 #[test]
 fn build_run_and_test_print_no_r0702_for_an_unchecked_function() {
-    let source = "function g(): void { let l = [1i32]; }\n";
+    let source = "function g(): void { let l = [1i32]; }\nexpect 1i32 == 1i32;\n";
     for command in ["build", "run", "test"] {
         let installation = Installation::stage(&format!("r0702-{command}-silent"));
-        let output = installation.command(command, source);
+        support::install_runtime_archive(&installation.root);
+        let entry = installation.root.join("app/main.rill");
+        fs::write(&entry, source).unwrap();
+        let entry = entry.to_str().unwrap();
+        let args: Vec<&str> = match command {
+            "build" => vec!["build", entry, "-o", "out"],
+            _ => vec![command, entry],
+        };
+        let output = installation.rill(&args);
         let report = stderr(&output);
+        assert_eq!(output.status.code(), Some(0), "{command}: {report}");
         assert!(
             !report.contains("R0702"),
             "{command} must be silent about the warning: {report}"
