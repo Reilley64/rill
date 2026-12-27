@@ -487,6 +487,7 @@ const DECLARATION_NOTE: &str = "the ownership check does not support this kind o
 const CANCELLATION_NOTE: &str =
     "the ownership check could not decide whether this is safe if the function is cancelled";
 const NOT_REACHED_NOTE: &str = "neither the entry file's startup nor an expectation reaches it";
+const DISPOSE_NO_DROP_NOTE: &str = "the ownership check reads a dispose body only where a function it could follow drops a value of this type, and it found none";
 
 fn warning(function: &UncheckedFunction<'_>) -> Diagnostic {
     let subject = match (function.implementation, function.name) {
@@ -499,6 +500,7 @@ fn warning(function: &UncheckedFunction<'_>) -> Diagnostic {
         UncheckedReason::Construct(site) => (CONSTRUCT_NOTE, Some(site.span.clone())),
         UncheckedReason::Declaration => (DECLARATION_NOTE, None),
         UncheckedReason::Cancellation => (CANCELLATION_NOTE, None),
+        UncheckedReason::DisposeWithoutFrame => (DISPOSE_NO_DROP_NOTE, None),
     };
     Diagnostic {
         code: UNCHECKED_FUNCTION,

@@ -1994,6 +1994,7 @@ const DECLARATION_NOTE: &str = "the ownership check does not support this kind o
 const CANCELLATION_NOTE: &str =
     "the ownership check could not decide whether this is safe if the function is cancelled";
 const NOT_REACHED_NOTE: &str = "neither the entry file's startup nor an expectation reaches it";
+const DISPOSE_NO_DROP_NOTE: &str = "the ownership check reads a dispose body only where a function it could follow drops a value of this type, and it found none";
 
 #[test]
 fn a_list_literal_in_an_unreached_body_warns_r0702_without_changing_acceptance() {
@@ -2261,6 +2262,60 @@ fn a_double_move_in_a_dispose_body_is_refused_and_prints_no_r0702() {
     assert!(
         !report.contains("R0702"),
         "a refusal carries no warning: {report}"
+    );
+}
+
+#[test]
+fn a_dispose_body_nothing_drops_prints_the_dispose_note() {
+    let installation = Installation::stage("r0702-dispose-nodrop");
+    let source = "import std::core::dispose;\ntype R = { a: string };\nimplement dispose(value: R): void { let x = value.a; }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    let line = "implement dispose(value: R): void { let x = value.a; }";
+    assert_eq!(
+        report,
+        r0702(
+            &installation,
+            &format!("this implementation of `dispose` {NOT_FULLY_CHECKED}"),
+            3,
+            line,
+            (1, line.chars().count()),
+            Some((DISPOSE_NO_DROP_NOTE, None))
+        ),
+    );
+}
+
+#[test]
+fn a_dispose_body_dropped_only_by_a_blocked_function_prints_the_dispose_note() {
+    let installation = Installation::stage("r0702-dispose-blocked-dropper");
+    let source = "type R = { a: string };\nimplement dispose(value: R): void { let x = value.a; }\nfunction use(r: R): void { let l = [1i32]; }\n";
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    let dispose_line = "implement dispose(value: R): void { let x = value.a; }";
+    let use_line = "function use(r: R): void { let l = [1i32]; }";
+    assert_eq!(
+        report,
+        format!(
+            "{}{}",
+            r0702(
+                &installation,
+                &format!("this implementation of `dispose` {NOT_FULLY_CHECKED}"),
+                2,
+                dispose_line,
+                (1, dispose_line.chars().count()),
+                Some((DISPOSE_NO_DROP_NOTE, None))
+            ),
+            r0702(
+                &installation,
+                &format!("the function `use` {NOT_FULLY_CHECKED}"),
+                3,
+                use_line,
+                (10, 3),
+                Some((CONSTRUCT_NOTE, Some((36, 6))))
+            )
+        ),
     );
 }
 

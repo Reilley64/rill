@@ -345,11 +345,14 @@ pub enum UncheckedReason<'g> {
     Declaration,
     /// A cancellation check gave no answer for the function.
     Cancellation,
+    /// An implement dispose body with no active disposer frame: nothing the
+    /// analysis could follow drops a value of this type.
+    DisposeWithoutFrame,
 }
 
 /// An application function the ownership analysis did not fully check.
-/// `site` is the primary location: the function's name, or the declaration
-/// itself where it has no name. `implementation` marks an implement body,
+/// `site` is the primary location: the function's name, or for an implement
+/// body the declaration itself. `implementation` marks an implement body,
 /// whose `name` is the family name from its signature when it has one.
 /// `reason` says why the body is unchecked and, for a construct, where the
 /// analysis stopped.
@@ -380,10 +383,12 @@ fn declaration_key(id: &DeclarationId) -> DeclarationKey<'_> {
 impl<'t, 'g> ProgramAnalysis<'t, 'g> {
     /// Every application function declaration or implement body the ownership
     /// analysis did not fully check, in source order. Returns an empty list
-    /// when the ownership run did not finish. A function checked, reached, or
-    /// unchecked only through a callee it calls is absent: the callee is named
-    /// instead. An implement body an active disposer frame checked is absent.
-    /// Standard-library declarations are never listed.
+    /// when the ownership run did not finish. On a program both modes accept,
+    /// these are the functions not reached from startup or an expectation: a
+    /// reached one is refused instead. A function unchecked only through a
+    /// callee it calls is absent: the callee is named instead. An implement
+    /// body an active disposer frame checked is absent. Standard-library
+    /// declarations are never listed.
     pub fn unchecked_functions(&self) -> Vec<UncheckedFunction<'g>> {
         let Some(Run::Finished(report)) = &self.ownership else {
             return Vec::new();
@@ -392,6 +397,14 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
         for frame in report.active_disposers() {
             if let BodyOwner::Declaration(id) = frame.owner() {
                 active.insert(declaration_key(id), frame);
+            }
+        }
+        let mut disposers: BTreeSet<DeclarationKey<'g>> = BTreeSet::new();
+        if let Some(role) = self.typed.dispose_role()
+            && let Some(family) = self.typed.inventory().captured_family(&role.id)
+        {
+            for body in &family.implementations {
+                disposers.insert(declaration_key(&body.source.declaration));
             }
         }
         let mut declarations: BTreeMap<DeclarationKey<'g>, (&'g Module, &'g Declaration)> =
@@ -407,7 +420,7 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
         report
             .roots()
             .iter()
-            .filter_map(|root| self.unchecked_function(root, &active, &declarations))
+            .filter_map(|root| self.unchecked_function(root, &active, &disposers, &declarations))
             .collect()
     }
 
@@ -415,6 +428,7 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
         &self,
         root: &RootReport<'g>,
         active: &BTreeMap<DeclarationKey<'g>, &RootReport<'g>>,
+        disposers: &BTreeSet<DeclarationKey<'g>>,
         declarations: &BTreeMap<DeclarationKey<'g>, (&'g Module, &'g Declaration)>,
     ) -> Option<UncheckedFunction<'g>> {
         if root.site().module.origin != Origin::Application {
@@ -430,11 +444,12 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
             return None;
         }
         let implementation = id.kind == DeclarationKind::Implementation;
-        let judge = if implementation {
-            active.get(&declaration_key(id)).copied().unwrap_or(root)
+        let frame = if implementation {
+            active.get(&declaration_key(id)).copied()
         } else {
-            root
+            None
         };
+        let judge = frame.unwrap_or(root);
         if !judge.own_blocked() && judge.unresolved() != Unresolved::Own {
             return None;
         }
@@ -452,21 +467,24 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
             }
         };
         let declaration_span = root.site().span;
-        let reason = if judge.own_blocked() {
-            match judge.blocked_at() {
-                Some(blocked)
-                    if blocked.span.snapshot().identity()
-                        != declaration_span.snapshot().identity()
-                        || blocked.span.start() != declaration_span.start()
-                        || blocked.span.end() != declaration_span.end() =>
-                {
-                    UncheckedReason::Construct(blocked)
+        let reason =
+            if implementation && frame.is_none() && disposers.contains(&declaration_key(id)) {
+                UncheckedReason::DisposeWithoutFrame
+            } else if judge.own_blocked() {
+                match judge.blocked_at() {
+                    Some(blocked)
+                        if blocked.span.snapshot().identity()
+                            != declaration_span.snapshot().identity()
+                            || blocked.span.start() != declaration_span.start()
+                            || blocked.span.end() != declaration_span.end() =>
+                    {
+                        UncheckedReason::Construct(blocked)
+                    }
+                    _ => UncheckedReason::Declaration,
                 }
-                _ => UncheckedReason::Declaration,
-            }
-        } else {
-            UncheckedReason::Cancellation
-        };
+            } else {
+                UncheckedReason::Cancellation
+            };
         Some(UncheckedFunction {
             name,
             site: Site {
@@ -1799,6 +1817,29 @@ mod tests {
                     matches!(unchecked[1].reason, UncheckedReason::Cancellation),
                     "the cancellation mark has no inner site: {:?}",
                     unchecked[1].reason
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn unchecked_functions_gives_a_dispose_body_no_frame_its_own_reason() {
+        unchecked_of(
+            "import std::core::dispose;\ntype R = { a: string };\nimplement dispose(value: R): void { let x = value.a; }\n",
+            "unchecked_functions_gives_a_dispose_body_no_frame_its_own_reason",
+            |analysis| {
+                let unchecked = analysis.unchecked_functions();
+                assert_eq!(
+                    unchecked.len(),
+                    1,
+                    "the dispose body is the only one: {unchecked:?}"
+                );
+                assert_eq!(unchecked[0].name, Some("dispose"));
+                assert!(unchecked[0].implementation);
+                assert!(
+                    matches!(unchecked[0].reason, UncheckedReason::DisposeWithoutFrame),
+                    "the dispose reason: {:?}",
+                    unchecked[0].reason
                 );
             },
         );
