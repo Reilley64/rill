@@ -1005,6 +1005,86 @@ fn mt52_the_twin_with_the_arm_made_reachable_is_refused_with_the_code_and_site_m
 }
 
 #[test]
+fn mt53_a_plain_wildcard_after_both_literals_that_moves_a_value_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "mt53_a_plain_wildcard_after_both_literals_that_moves_a_value_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ => { take(s); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nf\na\n", "{test}: program output");
+}
+
+#[test]
+fn mt54_a_plain_wildcard_in_a_match_inside_a_loop_that_moves_a_value_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "mt54_a_plain_wildcard_in_a_match_inside_a_loop_that_moves_a_value_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; let mut i: i32 = 0; while (i < 2) { match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ => { take(s); } }; i = i + 1; } }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\nt\nf\nf\n", "{test}: program output");
+}
+
+#[test]
+fn mt55_a_plain_wildcard_after_both_literals_that_gives_away_a_borrowed_value_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "mt55_a_plain_wildcard_after_both_literals_that_gives_away_a_borrowed_value_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; let r = &s; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ => { take(s); } }; log(r); }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nf\na\n", "{test}: program output");
+}
+
+#[test]
+fn mt56_a_plain_wildcard_after_a_guarded_wildcard_that_moves_a_value_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "mt56_a_plain_wildcard_after_a_guarded_wildcard_that_moves_a_value_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ if (x == 0) => { log(\"d\"); }, _ => { take(s); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nf\na\n", "{test}: program output");
+}
+
+#[test]
+fn mt57_an_error_inside_a_plain_wildcard_after_both_literals_is_still_refused_at_its_site() {
+    let test =
+        "mt57_an_error_inside_a_plain_wildcard_after_both_literals_is_still_refused_at_its_site";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, false => { log(\"f\"); }, _ => { take(s); take(s); } }; log(\"e\"); }\nf(true, 5); f(false, 0);\n";
+    assert_eq!(
+        check_shape(&installation, source),
+        "R0200:3:130",
+        "{test}: an error inside a plain wildcard arm after both literals is still reported at its site"
+    );
+}
+
+#[test]
+fn mt58_a_plain_wildcard_that_can_run_is_not_treated_as_dead_and_is_refused_with_main_s_code_and_site()
+ {
+    let test = "mt58_a_plain_wildcard_that_can_run_is_not_treated_as_dead_and_is_refused_with_main_s_code_and_site";
+    let installation = Installation::stage(test);
+    let live_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, _ => { take(s); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let between_twin = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, _ => { take(s); }, false => { log(\"f\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    let shapes = [
+        check_shape(&installation, live_twin),
+        check_shape(&installation, between_twin),
+    ];
+    assert_eq!(
+        shapes,
+        ["R0200:3:111", "R0200:3:135"],
+        "{test}: a plain wildcard that can run is not treated as dead"
+    );
+}
+
+#[test]
+fn mt59_a_repeated_literal_arm_after_a_guarded_wildcard_whose_move_is_used_after_the_match_is_refused_provisional()
+ {
+    let test = "mt59_a_repeated_literal_arm_after_a_guarded_wildcard_whose_move_is_used_after_the_match_is_refused_provisional";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true => { log(\"t\"); }, _ if (x == 0) => { log(\"d\"); }, true => { take(s); }, false => { log(\"f\"); } }; take(s); }\nf(true, 5); f(false, 0);\n";
+    assert_eq!(
+        check_shape(&installation, source),
+        "R0200:3:170",
+        "{test}: a repeated literal arm after a guarded wildcard is refused provisionally, for ri-8t5fu to decide"
+    );
+}
+
+#[test]
 fn a_repeated_literal_arm_gets_no_diagnostic() {
     let test = "a_repeated_literal_arm_gets_no_diagnostic";
     let installation = Installation::stage(test);
