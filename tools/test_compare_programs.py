@@ -570,26 +570,26 @@ class CompareProgramsTest(unittest.TestCase):
         allow = self.root / "allow.tsv"
         allow.write_text(
             "# program\tcommand\tverdict\tbead\treason\n"
-            "a.rill\tcheck\tregression\tri-qlh.172.4\tthe dead-arm rule decides it\n"
-            "a.rill\trun\tregression\tri-qlh.172.4\tthe dead-arm rule decides it\n"
-            "a.rill\ttest\tregression\tri-qlh.172.4\tthe dead-arm rule decides it\n"
+            "a.rill\tcheck\tregression-refused\tri-qlh.172.4\tthe dead-arm rule decides it\n"
+            "a.rill\trun\tregression-refused\tri-qlh.172.4\tthe dead-arm rule decides it\n"
+            "a.rill\ttest\tregression-refused\tri-qlh.172.4\tthe dead-arm rule decides it\n"
         )
         result, out = self.run_tool(head_body=head, extra=("--allow", str(allow)))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("allowed differences: 3", summary)
-        self.assertIn("a.rill check regression: ri-qlh.172.4", summary)
+        self.assertIn("a.rill check regression-refused: ri-qlh.172.4", summary)
         self.assertIn("[allowed]", summary)
         # A row covers its one program, command and verdict: a check-only row leaves the
         # run and test regressions uncovered, so the task still fails.
         partial = self.root / "allow-partial.tsv"
-        partial.write_text("a.rill\tcheck\tregression\tri-qlh.172.4\tdecided\n")
+        partial.write_text("a.rill\tcheck\tregression-refused\tri-qlh.172.4\tdecided\n")
         result2, out2 = self.run_tool(head_body=head, extra=("--allow", str(partial)),
                                       out=self.root / "out-partial")
         self.assertEqual(result2.returncode, 1, result2.stdout + result2.stderr)
         # Now the same comparison with nothing differing: every row is stale and fails.
         stale = self.root / "allow-stale.tsv"
-        stale.write_text("a.rill\tcheck\tregression\tri-qlh.172.4\tdecided\n"
+        stale.write_text("a.rill\tcheck\tregression-refused\tri-qlh.172.4\tdecided\n"
                          "b.rill\trun\tsame\tri-qlh.172.5\tdecided\n")
         result3, out3 = self.run_tool(extra=("--allow", str(stale)), out=self.root / "out-stale3")
         self.assertEqual(result3.returncode, 1, result3.stdout + result3.stderr)
@@ -702,6 +702,45 @@ class CompareProgramsTest(unittest.TestCase):
         summary = self.read(out, "summary.txt")
         self.assertIn("a.rill run: base refused(1) -> head ran(101)", summary)
         self.assertIn("crashes at the head: 0", summary)
+
+    def test_an_allowlist_row_for_a_changed_output_covers_no_crash_refusal_or_timeout(self):
+        # N3: the head crashes check, changes the run output and refuses test on a.rill; b.rill
+        # is clean. A row decided for the changed output covers only that difference: the crash
+        # and the refusal fail the task until they are decided too, and a row whose verdict is
+        # not the one measured covers nothing.
+        head = ('case "$2" in */a.rill)\n'
+                '  if [ "$1" = check ]; then kill -SEGV $$; fi\n'
+                '  if [ "$1" = run ]; then echo different; exit 0; fi\n'
+                '  echo "error[R0605]: x" >&2; exit 1\n'
+                '  ;;\nesac\necho out\nexit 0\n')
+        result, out = self.run_tool(head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("regressions: 3", summary)
+        allow = self.root / "allow-n3.tsv"
+        allow.write_text(
+            "# program\tcommand\tverdict\tbead\treason\n"
+            "a.rill\tcheck\tregression-crashed\tri-x.1\tdecided\n"
+            "a.rill\trun\tregression-changed\tri-x.1\tdecided\n"
+            "a.rill\ttest\tregression-refused\tri-x.1\tdecided\n")
+        result2, out2 = self.run_tool(head_body=head, extra=("--allow", str(allow)),
+                                      out=self.root / "out-n3-full")
+        self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr)
+        self.assertIn("allowed differences: 3", self.read(out2, "summary.txt"))
+        # One row for the changed output leaves the crash and the refusal uncovered.
+        partial = self.root / "allow-n3-partial.tsv"
+        partial.write_text("a.rill\trun\tregression-changed\tri-x.1\tdecided\n")
+        result3, out3 = self.run_tool(head_body=head, extra=("--allow", str(partial)),
+                                      out=self.root / "out-n3-partial")
+        self.assertEqual(result3.returncode, 1, result3.stdout + result3.stderr)
+        # A row naming a verdict the difference does not have covers nothing and is stale.
+        wrong = self.root / "allow-n3-wrong.tsv"
+        wrong.write_text("a.rill\trun\tregression-refused\tri-x.1\tdecided\n")
+        result4, out4 = self.run_tool(head_body=head, extra=("--allow", str(wrong)),
+                                      out=self.root / "out-n3-wrong")
+        self.assertEqual(result4.returncode, 1, result4.stdout + result4.stderr)
+        summary4 = self.read(out4, "summary.txt")
+        self.assertIn("stale allowlist rows: 1", summary4)
 
     def test_output_over_the_cap_is_killed_not_collected_forever(self):
         result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")

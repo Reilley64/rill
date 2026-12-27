@@ -29,7 +29,10 @@ An installation prefix is a staged layout with bin/rill beside lib/rill. --base-
 own `mise run build:prototypes` in a temporary worktree and caches the prefix under <cache>/<sha>.
 Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). --allow names an
 allowlist of decided differences: a row is program, command, verdict, bead and reason and covers
-exactly that difference; a row that matches no difference fails the task.
+exactly that difference — a row decided for a changed output (regression-changed) covers no crash,
+refusal or timeout, and the verdict is the one the report prints. Decided rows belong to the
+comparison they were decided for, so --allow passes them and the committed
+tools/compare-exceptions.tsv stays empty; a row that matches no difference fails the task.
 """
 import argparse
 import hashlib
@@ -55,7 +58,11 @@ BUILD_TIMEOUT = 3600.0
 GIT_TIMEOUT = 120.0
 ERROR_RE = re.compile(r"error\[R\d+\]")
 INCOMPLETE = "rill: analysis is incomplete"
-DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused", "crashed")
+DIFFERENCE_VERDICTS = ("newly-accepted", "changed-refused", "crashed")
+
+
+def _differs(verdict):
+    return verdict.startswith("regression") or verdict in DIFFERENCE_VERDICTS
 
 
 Failure = cost.Failure
@@ -289,21 +296,29 @@ def no_answer_text(run):
 
 
 def compare_command(command, base, head):
-    """One verdict for one (program, command): same, regression, newly-accepted, crashed,
-    changed-refused or no-answer. Only a base that ran can regress; a base refusal the head
-    accepts is an improvement and is listed, not failed, and so is a head crash after a base
-    refusal or limit stop. A real status is always printed, never an assumed one."""
+    """One verdict for one (program, command): same, a regression-* naming what the head did,
+    newly-accepted, crashed, changed-refused or no-answer. Only a base that ran can regress, and
+    the regression is split by the head's outcome — changed output or status, refused, a limit
+    stop, a crash or no answer — so an allowlist row decided for one covers none of the others.
+    A base refusal the head accepts is an improvement and is listed, not failed, and so is a
+    head crash after a base refusal or limit stop. A real status is always printed."""
     bc, hc = classify(command, base), classify(command, head)
     if bc in ("no-answer", "error"):
         detail = no_answer_text(base) if bc == "no-answer" else f"{bc}({base.status})"
         return "no-answer", f"base {detail}"
     if bc == "ran":
-        if hc != "ran":
-            detail = no_answer_text(head) if hc == "no-answer" else f"{hc}({head.status})"
-            return "regression", f"base ran({base.status}) -> head {detail}"
-        if (base.status, fingerprint(base)) != (head.status, fingerprint(head)):
-            return "regression", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
-        return "same", ""
+        if hc == "ran" and (base.status, fingerprint(base)) == (head.status, fingerprint(head)):
+            return "same", ""
+        if not head.no_answer and crashed(command, head):
+            return "regression-crashed", f"base ran({base.status}) -> head ran({head.status})"
+        if hc == "refused":
+            return "regression-refused", f"base ran({base.status}) -> head refused({head.status})"
+        if hc == "limit":
+            return "regression-limit", f"base ran({base.status}) -> head limit({head.status})"
+        if hc in ("no-answer", "error"):
+            detail = no_answer_text(head) if hc == "no-answer" else f"error({head.status})"
+            return "regression-no-answer", f"base ran({base.status}) -> head {detail}"
+        return "regression-changed", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
     if bc in ("refused", "limit") and not head.no_answer and crashed(command, head):
         return "crashed", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc == "ran":
@@ -575,7 +590,7 @@ def judge_program(program_rows):
 def write_summary(judged, allowlist, base_label, head_label, out, started, answered):
     differences = {}
     for name, command, verdict, detail in judged:
-        if verdict in DIFFERENCE_VERDICTS:
+        if _differs(verdict):
             differences.setdefault(name, []).append((command, verdict, detail))
     diff_keys = {(name, command, verdict) for name, entries in differences.items() for command, verdict, _ in entries}
     allowed_rows = [row for row in allowlist if (row[0], row[1], row[2]) in diff_keys]
@@ -586,7 +601,7 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
     for _, _, verdict, _ in judged:
         counts[verdict] = counts.get(verdict, 0) + 1
     uncovered_regressions = sum(1 for name, command, verdict, _ in judged
-                                if verdict == "regression" and (name, command, verdict) not in covered)
+                                if verdict.startswith("regression") and (name, command, verdict) not in covered)
     summary = [f"compare:programs: base {base_label} vs head {head_label}",
                f"{len({name for name, _, _, _ in judged})} programs, {len(judged)} invocations per side",
                ""]
@@ -595,12 +610,14 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
         if not answered[side]:
             summary.append(f"the {side} side answered no program; nothing was measured on it")
             summary.append("")
-    for title, verdict in (("regressions", "regression"), ("newly accepted", "newly-accepted"),
-                           ("crashes at the head", "crashed"),
-                           ("timeouts and no answers", "no-answer"), ("changed refusals", "changed-refused")):
-        section = [(name, command, detail) for name, command, v, detail in judged if v == verdict]
+    for title, matches in (("regressions", lambda v: v.startswith("regression")),
+                           ("newly accepted", lambda v: v == "newly-accepted"),
+                           ("crashes at the head", lambda v: v == "crashed"),
+                           ("timeouts and no answers", lambda v: v == "no-answer"),
+                           ("changed refusals", lambda v: v == "changed-refused")):
+        section = [(name, command, v, detail) for name, command, v, detail in judged if matches(v)]
         summary.append(f"{title}: {len(section)}")
-        for name, command, detail in section:
+        for name, command, verdict, detail in section:
             mark = " [allowed]" if (name, command, verdict) in covered else ""
             summary.append(f"  {name} {command}: {detail}{mark}")
         summary.append("")

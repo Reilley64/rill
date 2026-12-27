@@ -1,5 +1,6 @@
 # Decided differences of a comparison, tab separated: program<TAB>command<TAB>verdict<TAB>bead<TAB>reason.
-# A row covers exactly the program, command and verdict it names; a covered difference does not fail
-# the task, and a row that matches no difference is stale and fails it. This file is loaded by
-# default and carries the header only: a comparison's decided rows live beside its evidence, and
-# --allow passes another file. The tests are tools/test_compare_programs.py.
+# A row covers exactly the program, command and verdict it names; the verdict is the one the report
+# prints, so a row decided for a changed output (regression-changed) covers no crash, refusal or
+# timeout. A covered difference does not fail the task, and a row that matches no difference is
+# stale and fails it. Decided rows belong to the comparison they were decided for, so they are
+# passed with --allow and this committed file stays empty. The tests are tools/test_compare_programs.py.
