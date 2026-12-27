@@ -381,7 +381,7 @@ retaining-rc	main.rill#Function:badLoop	graph-root	normal	SourceRejected/Checked
 retaining-rc	main.rill#Function:repairInElse	root	normal	SourceRejected
 retaining-rc	main.rill#Function:repairInElse	graph-root	normal	SourceRejected/Checked
 retaining-rc	main.rill#Function:breakOnly	root	normal	Checked
-retaining-rc	main.rill#Function:breakOnly	graph-root	normal	Checked/Checked
+retaining-rc	main.rill#Function:breakOnly	graph-root	normal	Incomplete/Checked
 retaining-rc	main.rill#Function:computedOuter	root	normal	Checked
 retaining-rc	main.rill#Function:computedOuter	graph-root	normal	Checked/Checked
 retaining-rc	main.rill#Function:backedgeOuter	root	normal	Checked
@@ -447,7 +447,7 @@ retaining-rc	main.rill#Function:badLoop	graph-root	test	SourceRejected/Checked
 retaining-rc	main.rill#Function:repairInElse	root	test	SourceRejected
 retaining-rc	main.rill#Function:repairInElse	graph-root	test	SourceRejected/Checked
 retaining-rc	main.rill#Function:breakOnly	root	test	Checked
-retaining-rc	main.rill#Function:breakOnly	graph-root	test	Checked/Checked
+retaining-rc	main.rill#Function:breakOnly	graph-root	test	Incomplete/Checked
 retaining-rc	main.rill#Function:computedOuter	root	test	Checked
 retaining-rc	main.rill#Function:computedOuter	graph-root	test	Checked/Checked
 retaining-rc	main.rill#Function:backedgeOuter	root	test	Checked

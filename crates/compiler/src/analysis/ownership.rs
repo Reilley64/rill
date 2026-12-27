@@ -21,6 +21,7 @@ mod graph;
 mod join;
 mod scalar;
 
+pub(in crate::analysis) use graph::Unresolved;
 pub use graph::{
     Delivery, Dependency, DependencyContract, GraphCompletion, GraphForwardedRetainingCall,
     GraphObligation, GraphReport, GraphRetainingCall, KnownRoot, LimitedGraph, RetainingCallSite,
@@ -1730,6 +1731,7 @@ fn checked_graph<'g>(
                     trace: None,
                     replacement: None,
                     empty_entry: None,
+                    retains: false,
                 })
         } else {
             let (selected, frame) = if is_disposer {
@@ -1848,6 +1850,7 @@ struct Lowered<'a, 'g> {
     trace: Option<flow::CancellationTrace<'a, 'g>>,
     replacement: Option<flow::ReplacementCandidate<'g>>,
     empty_entry: Option<Site<'g>>,
+    retains: bool,
 }
 
 #[derive(Default)]

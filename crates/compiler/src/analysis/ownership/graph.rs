@@ -166,8 +166,16 @@ pub struct GraphForwardedRetainingCall<'g> {
     pub suspended: SuspendedForwardingFrame<'g>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::analysis) enum Unresolved {
+    No,
+    Own,
+    Callee,
+}
+
 #[derive(Debug)]
 pub struct RootReport<'g> {
+    unresolved: Unresolved,
     site: Site<'g>,
     owner: BodyOwner<'g>,
     ordinary_completion: Completion,
@@ -187,8 +195,11 @@ impl<'g> RootReport<'g> {
     pub fn owner(&self) -> BodyOwner<'g> {
         self.owner
     }
-    /// Includes the ordinary closure and any recorded delivery rejection.
-    /// `Checked` certifies ordinary MIR, not that delivery has been resolved.
+    /// Includes the ordinary closure, any recorded delivery rejection and the
+    /// cancellation guard's mark. `Checked` certifies ordinary MIR, not that
+    /// delivery has been resolved: a root whose cancellation check gave no
+    /// answer, and every caller of one, read `Incomplete` while their ordinary
+    /// completion stays `Checked` and their ordinary MIR stays readable.
     pub fn completion(&self) -> Completion {
         if matches!(self.enabled_frame, Delivery::Rejected { .. })
             || matches!(self.selected_call, Delivery::Rejected { .. })
@@ -196,7 +207,19 @@ impl<'g> RootReport<'g> {
         {
             return Completion::SourceRejected;
         }
+        if self.unresolved != Unresolved::No && self.ordinary_completion() == Completion::Checked {
+            return Completion::Incomplete;
+        }
         self.ordinary_completion()
+    }
+    pub(in crate::analysis) fn unresolved(&self) -> Unresolved {
+        self.unresolved
+    }
+    pub(in crate::analysis) fn walked_mir(&self) -> Option<&Mir<'g>> {
+        match self.completion() {
+            Completion::SourceRejected => None,
+            _ => self.ordinary_mir(),
+        }
     }
     pub fn ordinary_completion(&self) -> Completion {
         self.ordinary_completion
@@ -430,6 +453,8 @@ struct WorkItem<'a, 'g> {
     blocked_at: Option<Site<'g>>,
     ordinary: Option<Mir<'g>>,
     empty_entry: Option<Site<'g>>,
+    retains: bool,
+    unresolved: Unresolved,
     trace: Option<flow::CancellationTrace<'a, 'g>>,
     replacement: Option<(flow::ReplacementCandidate<'g>, usize, usize)>,
     replacement_proof: Option<Box<ReplacementCancellation<'g>>>,
@@ -521,6 +546,8 @@ fn push_body<'a, 'g>(
         blocked_at: None,
         ordinary: None,
         empty_entry: None,
+        retains: false,
+        unresolved: Unresolved::No,
         trace: None,
         replacement: None,
         replacement_proof: None,
@@ -675,6 +702,7 @@ fn analyze<'g>(
                 trace,
                 replacement,
                 empty_entry,
+                retains,
             }) => {
                 let mut displaced_body = None;
                 let mut post_install_leaf = None;
@@ -795,6 +823,7 @@ fn analyze<'g>(
                 let item = &mut work[index];
                 item.ordinary = Some(mir);
                 item.trace = trace;
+                item.retains = retains;
                 item.replacement = replacement
                     .zip(displaced_body)
                     .zip(post_install_leaf)
@@ -823,6 +852,7 @@ fn analyze<'g>(
     propagate(&mut work, &mut queue, Completion::Incomplete);
     check_enabled_frames(&mut work, report, &mut findings, budget)?;
     check_selected_calls(&mut work, report, budget)?;
+    guard_retained_deliveries(&mut work, report, budget)?;
 
     budget.step(work.len())?;
     budget.reserve(work.len())?;
@@ -854,6 +884,7 @@ fn analyze<'g>(
             site,
             owner,
             ordinary_completion: item.ordinary_completion,
+            unresolved: item.unresolved,
             blocked_at: item.blocked_at,
             ordinary_mir: (item.ordinary_completion == Completion::Checked)
                 .then_some(item.ordinary)
@@ -888,6 +919,52 @@ fn propagate(work: &mut [WorkItem<'_, '_>], queue: &mut VecDeque<usize>, complet
             }
         }
     }
+}
+
+fn guard_retained_deliveries<'g>(
+    work: &mut [WorkItem<'_, 'g>],
+    report: &Draft<'g>,
+    budget: &mut Budget,
+) -> Result<(), ()> {
+    let mut marked: VecDeque<usize> = VecDeque::new();
+    for (index, item) in work.iter_mut().enumerate().take(report.source_roots) {
+        budget.step(1)?;
+        if item.retains
+            && item.module.key.origin == Origin::Application
+            && item.ordinary_completion == Completion::Checked
+            && item.enabled_proof.is_none()
+            && item.selected_proof.is_none()
+            && item.forwarded_proof.is_none()
+            && !matches!(
+                report.bodies[index].enabled_frame,
+                Delivery::Rejected { .. }
+            )
+            && !matches!(
+                report.bodies[index].selected_call,
+                Delivery::Rejected { .. }
+            )
+            && !matches!(
+                report.bodies[index].forwarded_call,
+                Delivery::Rejected { .. }
+            )
+        {
+            budget.reserve(1)?;
+            item.unresolved = Unresolved::Own;
+            marked.push_back(index);
+        }
+    }
+    while let Some(index) = marked.pop_front() {
+        for i in 0..work[index].parents.len() {
+            budget.step(1)?;
+            let parent = work[index].parents[i];
+            if work[parent].unresolved == Unresolved::No {
+                budget.reserve(1)?;
+                work[parent].unresolved = Unresolved::Callee;
+                marked.push_back(parent);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn check_enabled_frames<'g>(

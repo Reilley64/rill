@@ -2370,6 +2370,7 @@ pub(super) fn run<'a, 'g>(
         callable_frame,
         ..
     } = contract;
+    let retains = !retained.is_empty() || retains_exclusive_bool;
     let build::Program {
         slots,
         code,
@@ -2593,6 +2594,7 @@ pub(super) fn run<'a, 'g>(
         trace,
         replacement,
         empty_entry: None,
+        retains,
     })
 }
 

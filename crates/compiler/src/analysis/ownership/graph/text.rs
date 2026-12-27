@@ -310,6 +310,7 @@ impl<'g, 'a> Printer<'g, 'a> {
 
     fn root_name(&mut self, root: &RootReport<'g>, disposer: bool) -> String {
         let RootReport {
+            unresolved: _,
             site,
             owner,
             ordinary_completion: _,
@@ -579,6 +580,7 @@ struct Section {
 impl<'g, 'a> Printer<'g, 'a> {
     fn root(&mut self, root: &RootReport<'g>) {
         let RootReport {
+            unresolved: _,
             site,
             owner,
             ordinary_completion,

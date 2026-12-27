@@ -224,6 +224,13 @@ const AGREEMENTS: &[Agreement] = &[
         outcome: Outcome::Checked,
     },
     Agreement {
+        name: "a match with a guarded wildcard arm operand",
+        form: "MatchExpression",
+        position: Position::Operand,
+        source: "let mut x = 0i32;\nx += match (5i32) { _ if true => 10i32, _ => 20i32 };",
+        outcome: Outcome::Checked,
+    },
+    Agreement {
         name: "a list literal operand",
         form: "ListLiteral",
         position: Position::Operand,
