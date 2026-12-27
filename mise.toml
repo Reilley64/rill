@@ -83,7 +83,7 @@ depends = ["doctor"]
 run = "python tools/cost_report.py"
 
 [tasks."compare:programs"]
-description = "Run every corpus program through rill check, run and test at a base revision and at the head, one program at a time, and fail when a program that ran at the base is refused or changes status or output at the head (mise run compare:programs -- <base> [--head <rev>] [--base-prefix <dir>] [--head-prefix <dir>] [--allow <file>] [--timeout <secs>] [--out <dir>]); the base is the only oracle and the report is deterministic"
+description = "Run every corpus program through rill check, run and test at a base revision and at the head, one program at a time, and fail when a program that ran at the base is refused or changes status or output at the head (mise run compare:programs -- <base> [--head <rev>] [--base-prefix <dir>|--head-prefix <dir>] [--allow <file>] [--corpus <dir>] [--timeout <secs>] [--out <dir>] [--cache <dir>]); the base is the only oracle and the report is deterministic"
 depends = ["doctor"]
 run = "python tools/compare_programs.py"
 
