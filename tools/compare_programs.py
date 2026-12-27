@@ -233,16 +233,20 @@ def run_one(rill, command, program, timeout, stage_dir):
         shutil.rmtree(run_dir, ignore_errors=True)
 
 
-def classify(command, run, side_check=None):
+DISCOVERED = re.compile(r"^rill: \d+ discovered, ", re.M)
+
+
+def classify(command, run):
     """The outcome a driver contract names: ran with its status, refused, a limit stop, or an error.
 
     Exit 0 is never a refusal: `run` passes the program's own status through and the streams are
-    the program's own, so the driver's statuses and message forms decide. A non-zero exit carrying
-    the error form is the driver's refusal, unless the side's check passed — then the program ran
-    and the text is its own stderr. The two cannot be told apart from outside when the side's
-    check did not pass either: such a run or test is read as a refusal, and the case is listed
-    here rather than hidden. A refusal whose code differs from another side's is a changed
-    refusal, compared by code and not by message text.
+    the program's own. ADR 0035 and the driver status table make 1, 2 and 3 the driver's statuses:
+    a program ends with 0, 101 or 128 plus a signal. So under run and test a refusal is status 1,
+    2 or 3 carrying the error form, and a test that ran prints `rill: N discovered, ...`; under a
+    driver status the error form without that line is an error, never a program's own exit.
+    Check keeps its rule: 0 ran, 1 with the error form refused, 3 with INCOMPLETE a limit stop.
+    A refusal whose code differs from another side's is a changed refusal, compared by code and
+    not by message text.
     """
     if run.no_answer:
         return "no-answer"
@@ -259,8 +263,11 @@ def classify(command, run, side_check=None):
         return "ran"
     if run.status == 3 and INCOMPLETE in text:
         return "limit"
-    if ERROR_RE.search(text):
-        return "ran" if side_check == "ran" else "refused"
+    if run.status in (1, 2, 3):
+        ran_test = command == "test" and DISCOVERED.search(text) is not None
+        if ERROR_RE.search(text):
+            return "ran" if ran_test else "refused"
+        return "ran" if ran_test else "error"
     return "ran"
 
 
@@ -268,8 +275,10 @@ def refusal_codes(run):
     return tuple(sorted(set(ERROR_RE.findall(run.stderr.decode(errors="replace")))))
 
 
-def crashed(run):
-    return run.status is not None and (run.status >= 128 or run.status == 101)
+def crashed(command, run):
+    # 101 is a panic the program chose under run and test; under check no program runs, so it
+    # can only be rill panicking itself.
+    return run.status is not None and (run.status >= 128 or (command == "check" and run.status == 101))
 
 def fingerprint(run):
     return hashlib.sha256(run.stdout + b"\n---\n" + run.stderr).hexdigest()[:12]
@@ -279,12 +288,12 @@ def no_answer_text(run):
     return "timed out" if run.timed_out else "hit the output cap"
 
 
-def compare_command(command, base, head, base_check=None, head_check=None):
+def compare_command(command, base, head):
     """One verdict for one (program, command): same, regression, newly-accepted, crashed,
     changed-refused or no-answer. Only a base that ran can regress; a base refusal the head
     accepts is an improvement and is listed, not failed, and so is a head crash after a base
     refusal or limit stop. A real status is always printed, never an assumed one."""
-    bc, hc = classify(command, base, base_check), classify(command, head, head_check)
+    bc, hc = classify(command, base), classify(command, head)
     if bc in ("no-answer", "error"):
         detail = no_answer_text(base) if bc == "no-answer" else f"{bc}({base.status})"
         return "no-answer", f"base {detail}"
@@ -295,7 +304,7 @@ def compare_command(command, base, head, base_check=None, head_check=None):
         if (base.status, fingerprint(base)) != (head.status, fingerprint(head)):
             return "regression", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
         return "same", ""
-    if bc in ("refused", "limit") and not head.no_answer and crashed(head):
+    if bc in ("refused", "limit") and not head.no_answer and crashed(command, head):
         return "crashed", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc == "ran":
         return "newly-accepted", f"base {bc}({base.status}) -> head ran({head.status})"
@@ -545,19 +554,15 @@ def main(argv=None):
 
 
 def judge_program(program_rows):
-    """Normalise, classify and compare one program's rows, with the side's check verdict as the
-    context for run and test. Returns (judged_rows, answered_sides): a side answers a program
-    when its check ran, refused or hit a limit."""
+    """Normalise, classify and compare one program's rows. Returns (judged_rows, answered_sides):
+    a side answers a program when its check ran, refused or hit a limit."""
     check_row = next((row for row in program_rows if row[1] == "check"), None)
-    base_check = head_check = None
-    if check_row is not None and check_row[2] is not None and check_row[3] is not None:
-        base_check, head_check = classify("check", check_row[2]), classify("check", check_row[3])
     judged = []
     for name, command, base, head, replacements in program_rows:
         for run in (base, head):
             run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
             run.stderr = normalize(run.stderr.decode(errors="replace"), replacements).encode()
-        verdict, detail = compare_command(command, base, head, base_check, head_check)
+        verdict, detail = compare_command(command, base, head)
         judged.append((name, command, verdict, detail))
     answered = set()
     if check_row is not None:

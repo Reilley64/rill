@@ -646,6 +646,63 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("family/main.rill", self.read(out, "report.tsv"))
 
+    def test_a_base_run_refusal_that_the_head_accepts_is_newly_accepted(self):
+        # N1: check passed at both sides and the base refused run with a toolchain code; the head
+        # runs it. The driver's statuses say refused, so the delivery is an improvement.
+        base = ('case "$2" in */a.rill) if [ "$1" != check ]; then echo "error[R0604]: cc failed" >&2; exit 1; fi;; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(base_body=base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill run: base refused(1) -> head ran(0)", summary)
+
+    def test_both_sides_refusing_a_run_with_different_codes_is_a_changed_refusal(self):
+        # N1: the run is refused at both sides with different codes; that is listed, not failed.
+        base = ('case "$2" in */a.rill) if [ "$1" != check ]; then echo "error[R0604]: cc failed" >&2; exit 1; fi;; esac\n'
+                'echo out\nexit 0\n')
+        head = ('case "$2" in */a.rill) if [ "$1" != check ]; then echo "error[R9000]: the backend failed" >&2; exit 3; fi;; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(base_body=base, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill run: base error[R0604] -> head error[R9000]", summary)
+
+    def test_a_base_run_that_panicked_with_its_own_error_text_and_a_head_refusal_is_a_regression(self):
+        # N1: check refused at both sides; the base's run exited 101 carrying the error form on its
+        # own stderr and the head refuses run. 101 is the program's own status, so it ran.
+        base = ('case "$2" in */a.rill)\n'
+                '  if [ "$1" = check ]; then echo "error[R0605]: shape" >&2; exit 1; fi\n'
+                '  if [ "$1" = run ]; then echo "error[R0001]: mine" >&2; exit 101; fi\n'
+                '  ;;\nesac\necho out\nexit 0\n')
+        head = ('case "$2" in */a.rill)\n'
+                '  if [ "$1" = check ]; then echo "error[R0605]: shape" >&2; exit 1; fi\n'
+                '  if [ "$1" = run ]; then echo "error[R0604]: cc failed" >&2; exit 1; fi\n'
+                '  ;;\nesac\necho out\nexit 0\n')
+        result, out = self.run_tool(base_body=base, head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill run: base ran(101) -> head refused(1)", summary)
+
+    def test_a_head_refusal_after_a_base_run_is_labelled_refused(self):
+        # N1: the base ran and the head refused; the label says refused, not a bare status.
+        head = ('case "$2" in */a.rill) if [ "$1" != check ]; then echo "error[R0605]: x" >&2; exit 1; fi;; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill run: base ran(0) -> head refused(1)", summary)
+
+    def test_a_head_panic_after_a_base_refusal_is_newly_accepted_with_its_status(self):
+        # N8: 101 is a panic the program chose (d02_panic_arm_taken panics by design): it is
+        # listed as newly accepted with its status, not under crashes.
+        head = ('case "$2" in */a.rill) if [ "$1" = run ]; then echo "panic: q" >&2; exit 101; fi;; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(base_body=REFUSES, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill run: base refused(1) -> head ran(101)", summary)
+        self.assertIn("crashes at the head: 0", summary)
+
     def test_output_over_the_cap_is_killed_not_collected_forever(self):
         result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
