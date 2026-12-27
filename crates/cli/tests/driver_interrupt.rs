@@ -25,8 +25,7 @@ const STARTED: &str = "RILL_DRIVER_INTERRUPT_STARTED";
 const REPORT: &str = "RILL_DRIVER_INTERRUPT_REPORT";
 const RECORDS: &str = "RILL_DRIVER_INTERRUPT_RECORDS";
 const WAIT: &str = "printf 'out\\n\\001'; printf 'err\\n\\002' >&2; \
-    echo $$ > \"$RILL_DRIVER_INTERRUPT_STARTED.tmp\"; \
-    mv \"$RILL_DRIVER_INTERRUPT_STARTED.tmp\" \"$RILL_DRIVER_INTERRUPT_STARTED\"; exec /bin/sleep 30";
+    echo $$ > \"$RILL_DRIVER_INTERRUPT_STARTED\"; exec /bin/sleep 30";
 const POSSIBLE: &str = "printf 'rill-test 1\\nresult 0 pass\\nresult 1 fail\\n' >&3;";
 const IMPOSSIBLE: &str =
     "printf 'rill-test 1\\nresult 0 pass\\nresult 5 pass\\nresult 1 fail\\n' >&3;";
@@ -95,19 +94,19 @@ fn interrupted(signal: i32, status: i32, records: &str, results: &str) {
         .env(RECORDS, records);
     let mut child = rill_test_support::spawn_staged(&mut command).expect("start the helper");
     let deadline = Instant::now() + Duration::from_secs(60);
-    while !started.exists() {
+    let program: i32 = loop {
+        if let Ok(text) = fs::read_to_string(&started)
+            && let Some(pid) = text.strip_suffix('\n').and_then(|text| text.parse().ok())
+        {
+            break pid;
+        }
         assert!(
             child.try_wait().unwrap().is_none(),
             "the helper ended before the program started"
         );
         assert!(Instant::now() < deadline, "the program never started");
         std::thread::park_timeout(Duration::from_millis(10));
-    }
-    let program: i32 = fs::read_to_string(&started)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
+    };
     assert_eq!(
         fs::read_dir(&temporary).unwrap().count(),
         1,
