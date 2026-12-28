@@ -219,7 +219,7 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_timeout_is_reported_and_never_counted_as_equal(self):
-        result, out = self.run_tool(head_body="sleep 30\n", timeout="1")
+        result, out = self.run_tool(head_body="sleep 5\n", timeout="1")
         # base ran and head timed out: a regression, reported as a timeout
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
@@ -228,7 +228,7 @@ class CompareProgramsTest(unittest.TestCase):
 
     def test_both_timing_out_is_listed_and_does_not_fail(self):
         # a.rill times out at both ends; b.rill answers, so the comparison measured something.
-        body = 'case "$2" in */a.rill) sleep 30;; *) echo out;; esac\nexit 0\n'
+        body = 'case "$2" in */a.rill) sleep 5;; *) echo out;; esac\nexit 0\n'
         result, out = self.run_tool(base_body=body, head_body=body, timeout="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
@@ -239,9 +239,9 @@ class CompareProgramsTest(unittest.TestCase):
         # The stub spawns a grandchild that ignores SIGTERM too and publishes its pid. Nothing may survive.
         grandchild = self.root / "grandchild.pid"
         body = (
-            "python3 -c 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(300)' &\n"
+            "python3 -c 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(5)' &\n"
             f"echo $! > {grandchild}\n"
-            "sleep 300\n"
+            "sleep 5\n"
         )
         result, out = self.run_tool(head_body=body, timeout="1")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -309,7 +309,7 @@ class CompareProgramsTest(unittest.TestCase):
     def test_an_exception_inside_a_run_kills_the_group(self):
         import compare_programs
         pid_file = self.root / "flaky.pid"
-        stub = make_prefix(self.root, "prefix-flaky", f"echo $$ > {pid_file}\nsleep 30\n")
+        stub = make_prefix(self.root, "prefix-flaky", f"echo $$ > {pid_file}\nsleep 5\n")
         stage = self.root / "stage-flaky"
         stage.mkdir()
         real_popen = subprocess.Popen
@@ -358,7 +358,7 @@ class CompareProgramsTest(unittest.TestCase):
         import compare_programs
         self.with_signal_handlers()
         pid_file = self.root / "sig-gap.pid"
-        stub = make_prefix(self.root, "prefix-sig-gap", f"trap '' TERM HUP INT\necho $$ > {pid_file}\nsleep 30\n")
+        stub = make_prefix(self.root, "prefix-sig-gap", f"trap '' TERM HUP INT\necho $$ > {pid_file}\nsleep 5\n")
         stage = self.root / "stage-sig-gap"
         stage.mkdir()
         real_popen = subprocess.Popen
@@ -408,7 +408,7 @@ class CompareProgramsTest(unittest.TestCase):
         self.with_signal_handlers()
         pid_file = self.root / "kill-signal.pid"
         base = make_prefix(self.root, "prefix-ks-base", RAN)
-        head = make_prefix(self.root, "prefix-ks-head", f"echo $$ > {pid_file}\ntrap '' TERM HUP INT\nsleep 30\n")
+        head = make_prefix(self.root, "prefix-ks-head", f"echo $$ > {pid_file}\ntrap '' TERM HUP INT\nsleep 5\n")
         out = self.root / "out-kill-signal"
         real_kill = compare_programs.kill_group
 
@@ -441,7 +441,7 @@ class CompareProgramsTest(unittest.TestCase):
         self.with_signal_handlers()
         pid_file = self.root / "poll-error.pid"
         stub = make_prefix(self.root, "prefix-poll-error",
-                           f"trap '' TERM HUP INT\necho $$ > {pid_file}\nsleep 30\n")
+                           f"trap '' TERM HUP INT\necho $$ > {pid_file}\nsleep 5\n")
         stage = self.root / "stage-poll-error"
         stage.mkdir()
         real_popen = subprocess.Popen
@@ -729,7 +729,7 @@ class CompareProgramsTest(unittest.TestCase):
 
     def test_a_head_timeout_after_a_base_refusal_is_no_answer_not_a_crash(self):
         base = 'case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; *) echo out;; esac\nexit 0\n'
-        head = 'case "$2" in */a.rill) sleep 30;; *) echo out;; esac\nexit 0\n'
+        head = 'case "$2" in */a.rill) sleep 5;; *) echo out;; esac\nexit 0\n'
         result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
         # b.rill answers at both sides, so the comparison measured something.
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -741,7 +741,7 @@ class CompareProgramsTest(unittest.TestCase):
         (self.corpus / "c.rill").write_text("x\n")
         base = ('case "$2" in */c.rill) ;; *)\n'
                 '  if [ "$1" = check ]; then echo "error[R0605]: x" >&2; exit 1; fi\n'
-                '  sleep 30;;\nesac\nexit 0\n')
+                '  sleep 5;;\nesac\nexit 0\n')
         head = 'case "$2" in */c.rill) ;; *) echo "error[R0605]: x" >&2; exit 1;; esac\nexit 0\n'
         result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -1102,7 +1102,7 @@ class CompareProgramsTest(unittest.TestCase):
     def test_a_base_whose_run_times_out_for_every_program_fails(self):
         # N2: the base runs no program under run and the head prints something else; the
         # comparison measured nothing on the base.
-        base = '[ "$1" = run ] && sleep 30\necho out\nexit 0\n'
+        base = '[ "$1" = run ] && sleep 5\necho out\nexit 0\n'
         result, out = self.run_tool(base_body=base, timeout="1")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
@@ -1119,7 +1119,7 @@ class CompareProgramsTest(unittest.TestCase):
             "crashed": "kill -SEGV $$",
             "refused": 'echo "error[R0605]: x" >&2; exit 1',
             "limit": 'echo "rill: analysis is incomplete: z" >&2; exit 3',
-            "no-answer": "sleep 30",
+            "no-answer": "sleep 5",
         }
         test_crashed = ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2; '
                         'echo "rill: ended early: a signal ended the test program (11)" >&2; '
@@ -1149,7 +1149,9 @@ class CompareProgramsTest(unittest.TestCase):
                     self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr)
 
     def test_output_over_the_cap_is_killed_not_collected_forever(self):
-        result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")
+        # A few large writes pass the 1 MiB cap instantly; the time limit is far away so the
+        # test is independent of the machine's speed.  Stays red when the cap is removed.
+        result, out = self.run_tool(head_body="head -c 2000000 /dev/zero\n", timeout="60")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("a.rill check: base ran(0) -> head hit the output cap", summary)
@@ -1324,7 +1326,7 @@ class CompareProgramsTest(unittest.TestCase):
                 (directory / "control.rill").write_text("x\n")
             return directory
 
-        def run_pair_tool(corpus, out, timeout="20"):
+        def run_pair_tool(corpus, out, timeout="1"):
             return subprocess.run(
                 [sys.executable, str(TOOL), "base-rev", "--head", "head-rev",
                  "--base-prefix", str(base_prefix), "--head-prefix", str(head_prefix),
@@ -1358,19 +1360,14 @@ class CompareProgramsTest(unittest.TestCase):
         result2 = run_pair_tool(corpus2, self.root / "pair-out-pass")
         self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr[-2000:])
 
-        # Phase 3: each failing pair alone, beside a healthy control, fails the task.
+        # Phase 3: all failing pairs together with a control must fail the task.
+        # Phase 1 already verified every pair's verdict; this verifies the tool's exit-status
+        # logic for failing verdicts in one run instead of one process per pair.
         failing = [index for index, (command, base, head) in enumerate(pairs)
                    if expected[command][(base, head)][1]]
-        for index in failing:
-            command, base, head = pairs[index]
-            directory = self.root / f"pair-fail-{index}"
-            directory.mkdir()
-            (directory / f"p{index:03}.rill").write_text("x\n")
-            (directory / "control.rill").write_text("x\n")
-            result3 = run_pair_tool(directory, self.root / f"pair-out-{index}")
-            self.assertEqual(result3.returncode, 1,
-                             f"pair {index} ({command} {base} -> {head}) did not fail: "
-                             + result3.stdout + result3.stderr)
+        corpus3 = corpus_dir("pair-corpus-fail", failing, with_control=True)
+        result3 = run_pair_tool(corpus3, self.root / "pair-out-fail")
+        self.assertEqual(result3.returncode, 1, result3.stdout + result3.stderr)
 
 
 def _alive(pid):

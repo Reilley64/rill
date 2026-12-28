@@ -54,8 +54,8 @@ main.rs and the runtime rather than from ADR 0035, which leaves out rill test:
     test 3 rill: analysis is incomplete                limit
     test 3 error[R9000] records cannot be correct      toolchain failure: impossible record
     test 101 thread 'main' panicked                    rill died
-    test >=128 interrupted, the report first; a rill   rill died
-          killed by another signal prints none
+    test >=128 a signal killed rill, status 128+number;   rill died
+          the driver writes its report for a catchable signal
     test source codes and R0605 refused at 1; R0602,   refused or toolchain failure
           R0603, R0604 and R9000 as under check
     any command, a timeout or the output cap            no answer
