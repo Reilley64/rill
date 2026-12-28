@@ -1,0 +1,2 @@
+//@ test-fail
+expect 2i32 <= 1i32;
