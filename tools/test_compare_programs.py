@@ -261,7 +261,9 @@ class CompareProgramsTest(unittest.TestCase):
 
         def kill_after_startup(process):
             # Let the stub publish its pid and set its traps before the kill lands.
-            time.sleep(0.3)
+            deadline = time.time() + 5
+            while time.time() < deadline and not (pid_file.is_file() and pid_file.read_text().strip()):
+                time.sleep(0.05)
             return real_kill(process)
 
         original = compare_programs.subprocess.Popen
@@ -342,7 +344,9 @@ class CompareProgramsTest(unittest.TestCase):
 
         def kill_with_signals(process):
             # Let the stub publish its pid and set its traps before the signals land.
-            time.sleep(0.3)
+            deadline = time.time() + 5
+            while time.time() < deadline and not (pid_file.is_file() and pid_file.read_text().strip()):
+                time.sleep(0.05)
             for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
                 os.kill(os.getpid(), sig)
             return real_kill(process)
