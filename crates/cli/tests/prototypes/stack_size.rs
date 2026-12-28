@@ -27,8 +27,9 @@ enum Shape {
     Test,
 }
 
-fn assert_overflow(output: &Output, shape: Shape) {
+fn assert_overflow(output: &Output, shape: Shape, expected_size: usize) {
     let status = output.status;
+    let expected_line = format!("fatal: stack overflow: the program's stack is {expected_size} bytes\n");
     match shape {
         Shape::Executable => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
@@ -42,10 +43,7 @@ fn assert_overflow(output: &Output, shape: Shape) {
             );
             assert!(status.code().is_none(), "{output:?}");
             let stderr_text = String::from_utf8_lossy(&output.stderr);
-            assert!(
-                stderr_text.contains("fatal: stack overflow:"),
-                "expected overflow line, got: {stderr_text}"
-            );
+            assert_eq!(stderr_text, expected_line, "expected exact overflow line");
         }
         Shape::Run => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
@@ -58,22 +56,19 @@ fn assert_overflow(output: &Output, shape: Shape) {
                 "an overflow exit only (134), got {code}: {output:?}"
             );
             let stderr_text = String::from_utf8_lossy(&output.stderr);
-            assert!(
-                stderr_text.contains("fatal: stack overflow:"),
-                "expected overflow line, got: {stderr_text}"
-            );
+            assert_eq!(stderr_text, expected_line, "expected exact overflow line");
         }
         Shape::Test => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
             let report = stderr(output);
             assert!(
-                report.contains("fatal: stack overflow:"),
-                "expected overflow line, got: {report}"
+                report.contains(&expected_line),
+                "expected exact overflow line, got: {report}"
             );
             assert!(report.contains("ended early"), "{report}");
             assert!(
-                report.contains("a signal ended the test program"),
-                "{report}"
+                report.contains(&format!("({})", libc::SIGABRT)),
+                "expected signal (6) in report: {report}"
             );
             assert_eq!(status.code(), Some(1), "{output:?}");
         }
@@ -110,12 +105,14 @@ fn depth_5000_overflows_a_small_stack_and_fits_the_default() {
     assert_overflow(
         &workspace.rill(&["run", "--stack-size", "64KiB", &entry]),
         Shape::Run,
+        64 * 1024,
     );
     assert_finished(&workspace.rill(&["run", &entry]));
 
     assert_overflow(
         &workspace.rill(&["test", "--stack-size", "64KiB", &test_entry]),
         Shape::Test,
+        64 * 1024,
     );
     let passed = workspace.rill(&["test", &test_entry]);
     assert_eq!(passed.status.code(), Some(0), "{}", stderr(&passed));
@@ -126,7 +123,7 @@ fn depth_5000_overflows_a_small_stack_and_fits_the_default() {
         .current_dir(&workspace.work)
         .output()
         .unwrap();
-    assert_overflow(&output, Shape::Executable);
+    assert_overflow(&output, Shape::Executable, 64 * 1024);
 
     let finished = build(&workspace, &entry, None, "deep5k-default");
     let output = Command::new(&finished)
@@ -142,10 +139,10 @@ fn depth_1000000_overflows_the_default_and_fits_a_large_stack() {
     let entry = workspace.entry("deep1m.rill", &run_source(1_000_000));
     let test_entry = workspace.entry("deep1m_test.rill", &test_source(1_000_000));
 
-    assert_overflow(&workspace.rill(&["run", &entry]), Shape::Run);
+    assert_overflow(&workspace.rill(&["run", &entry]), Shape::Run, 8 * 1024 * 1024);
     assert_finished(&workspace.rill(&["run", "--stack-size", "256MiB", &entry]));
 
-    assert_overflow(&workspace.rill(&["test", &test_entry]), Shape::Test);
+    assert_overflow(&workspace.rill(&["test", &test_entry]), Shape::Test, 8 * 1024 * 1024);
     let big = workspace.rill(&["test", "--stack-size", "256MiB", &test_entry]);
     assert_eq!(big.status.code(), Some(0), "{}", stderr(&big));
     assert!(stderr(&big).contains("1 passed"), "{}", stderr(&big));
@@ -155,7 +152,7 @@ fn depth_1000000_overflows_the_default_and_fits_a_large_stack() {
         .current_dir(&workspace.work)
         .output()
         .unwrap();
-    assert_overflow(&output, Shape::Executable);
+    assert_overflow(&output, Shape::Executable, 8 * 1024 * 1024);
 
     let finished = build(&workspace, &entry, Some("256MiB"), "deep1m-256m");
     let output = Command::new(&finished)
@@ -196,7 +193,7 @@ fn an_executable_built_with_a_size_keeps_it_wherever_it_runs() {
         .current_dir(&elsewhere)
         .output()
         .unwrap();
-    assert_overflow(&output, Shape::Executable);
+    assert_overflow(&output, Shape::Executable, 64 * 1024);
 }
 
 #[test]
