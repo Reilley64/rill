@@ -62,11 +62,19 @@ fn assert_overflow(output: &Output, shape: Shape, expected_size: usize) {
         Shape::Test => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
             let report = stderr(output);
-            assert!(
-                report.contains(&expected_line),
-                "expected exact overflow line, got: {report}"
+            assert_eq!(
+                report.matches(expected_line.as_str()).count(),
+                1,
+                "the overflow line exactly once, got: {report}"
             );
-            assert!(report.contains("ended early"), "{report}");
+            let at = report
+                .find(expected_line.as_str())
+                .expect("the overflow line is present");
+            let ended = report.find("ended early").expect("the ended-early line");
+            assert!(
+                at < ended,
+                "the overflow line above the ended-early line: {report}"
+            );
             assert!(
                 report.contains(&format!("({})", libc::SIGABRT)),
                 "expected signal (6) in report: {report}"
@@ -310,7 +318,7 @@ fn spin_test_source(depth: u32) -> String {
 }
 
 #[test]
-fn spin_overflow_at_default_64kib_and_1gib() {
+fn spin_overflow_at_default_and_64kib() {
     let workspace = Workspace::new("spin-sizes");
 
     let entry = workspace.entry("spin_default.rill", &spin_source(1_000_000));
@@ -325,13 +333,6 @@ fn spin_overflow_at_default_64kib_and_1gib() {
         &workspace.rill(&["run", "--stack-size", "64KiB", &entry_64k]),
         Shape::Run,
         64 * 1024,
-    );
-
-    let entry_1gib = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
-    assert_overflow(
-        &workspace.rill(&["run", "--stack-size", "1GiB", &entry_1gib]),
-        Shape::Run,
-        1024 * 1024 * 1024,
     );
 }
 
@@ -374,12 +375,17 @@ fn spin_64kib_through_test_and_executable() {
 }
 
 #[test]
-fn spin_1gib_through_test_and_executable() {
-    let workspace = Workspace::new("spin-1gib-full");
+fn spin_1gib_overflow_in_every_mode_one_after_the_other() {
+    let workspace = Workspace::new("spin-1gib-all");
 
     let entry = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
-    let entry_test = workspace.entry("spin_1gib_test.rill", &spin_test_source(200_000_000));
+    assert_overflow(
+        &workspace.rill(&["run", "--stack-size", "1GiB", &entry]),
+        Shape::Run,
+        1024 * 1024 * 1024,
+    );
 
+    let entry_test = workspace.entry("spin_1gib_test.rill", &spin_test_source(200_000_000));
     assert_overflow(
         &workspace.rill(&["test", "--stack-size", "1GiB", &entry_test]),
         Shape::Test,
@@ -389,4 +395,66 @@ fn spin_1gib_through_test_and_executable() {
     let exe = build(&workspace, &entry, Some("1GiB"), "spin_1gib_exec");
     let output = Command::new(&exe).output().unwrap();
     assert_overflow(&output, Shape::Executable, 1024 * 1024 * 1024);
+}
+
+const BURN: &str = "import std::log;\nfunction burn(n: i32): i32 { return match (n) { 0 => 0, _ => burn(n - 1) + burn(n - 1) }; }\nlog(\"ready\");\nlet v = burn(62);\n";
+
+struct Reaped(Option<std::process::Child>);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn kill_a_built_program(signal: i32) {
+    use std::io::{BufRead, BufReader, Read};
+    use std::time::{Duration, Instant};
+
+    let workspace = Workspace::new(&format!("kill-{signal}"));
+    let entry = workspace.entry("burn.rill", BURN);
+    let executable = build(&workspace, &entry, None, "burn");
+    let mut command = Command::new(&executable);
+    let mut child = rill_test_support::spawn_staged(&mut command).expect("spawn the built program");
+    let stdout = child.stdout.take().expect("piped standard output");
+    let mut stderr = child.stderr.take().expect("piped standard error");
+    let mut holder = Reaped(Some(child));
+    let mut line = String::new();
+    BufReader::new(stdout)
+        .read_line(&mut line)
+        .expect("read the ready line");
+    assert_eq!(line, "ready\n", "{line:?}");
+    let child = holder.0.as_mut().expect("the program is still alive");
+    // SAFETY: the pid names this test's own child process.
+    let sent = unsafe { libc::kill(child.id() as i32, signal) };
+    assert_eq!(sent, 0, "killing with signal {signal} failed");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("try_wait on the program") {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            panic!("signal {signal} did not end the program");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(status.signal(), Some(signal), "{status:?}");
+    let mut report = String::new();
+    stderr
+        .read_to_string(&mut report)
+        .expect("read the program's standard error");
+    assert!(report.is_empty(), "{report}");
+}
+
+#[test]
+fn a_built_program_killed_with_sigsegv_keeps_its_signal_and_prints_nothing() {
+    kill_a_built_program(libc::SIGSEGV);
+}
+
+#[test]
+fn a_built_program_killed_with_sigbus_keeps_its_signal_and_prints_nothing() {
+    kill_a_built_program(libc::SIGBUS);
 }

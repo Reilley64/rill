@@ -57,10 +57,6 @@ fn stderr(output: &Output) -> String {
 }
 
 fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
-    assert_runaway_strict(workspace, name, source);
-}
-
-fn assert_runaway_loose(workspace: &Workspace, name: &str, source: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let checked = workspace.rill(&["check", &entry]);
     assert_eq!(
@@ -83,7 +79,7 @@ fn assert_runaway_loose(workspace: &Workspace, name: &str, source: &str) {
     assert!(exited.status.signal().is_some(), "{source}{exited:?}");
 }
 
-fn assert_runaway_strict(workspace: &Workspace, name: &str, source: &str) {
+fn assert_overflow_runaway(workspace: &Workspace, name: &str, source: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let checked = workspace.rill(&["check", &entry]);
     assert_eq!(
@@ -118,7 +114,7 @@ fn assert_runaway_strict(workspace: &Workspace, name: &str, source: &str) {
 #[test]
 fn runaway_self_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-self");
-    assert_runaway(
+    assert_overflow_runaway(
         &workspace,
         "runaway",
         "function spin(n: i32): i32 { return spin(n) + 1i32; }\nlet v = spin(1);\n",
@@ -128,7 +124,7 @@ fn runaway_self_recursion_ends_by_a_signal_under_rill_run() {
 #[test]
 fn runaway_grouped_self_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-grouped");
-    assert_runaway_loose(
+    assert_runaway(
         &workspace,
         "runaway",
         "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n",
@@ -138,7 +134,7 @@ fn runaway_grouped_self_recursion_ends_by_a_signal_under_rill_run() {
 #[test]
 fn runaway_mutual_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-mutual");
-    assert_runaway(
+    assert_overflow_runaway(
         &workspace,
         "runaway",
         "function ping(n: i32): i32 { return pong(n) + 1i32; }\nfunction pong(n: i32): i32 { return ping(n) + 1i32; }\nlet v = ping(1);\n",
