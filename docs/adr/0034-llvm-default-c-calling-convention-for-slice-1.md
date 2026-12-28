@@ -36,3 +36,7 @@ The owner did not decide these. Nothing above decides them.
 ## Note (2026-12-19): `tailcc` moves from slice 3 to slice 3b
 
 Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): `tailcc`, which the Decision and Consequences above place in slice 3 with recursion, and the convention change it brings, move to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above.
+
+## Note (2026-12-29): `tailcc` moves to mutual recursion (ri-qlh.185.4)
+
+Owner decision of 2026-12-28, in the slice 3b spec ri-qlh.185 decision 10: self tail calls lower as a jump back to the entry after all arguments are read, not with `tailcc` or `musttail`. The convention does not change; `tailcc` moves to mutual recursion, which stays an ordinary call. R0600 has no case in this slice and stays reserved. This note does not change the text above.

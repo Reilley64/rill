@@ -1,9 +1,12 @@
 #![cfg(feature = "llvm")]
 
 use std::fs;
+use std::io::BufRead;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 #[expect(
     dead_code,
@@ -56,29 +59,6 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
-    let entry = workspace.entry(&format!("{name}.rill"), source);
-    let checked = workspace.rill(&["check", &entry]);
-    assert_eq!(
-        checked.status.code(),
-        Some(0),
-        "{source}{}",
-        stderr(&checked)
-    );
-    assert!(checked.stdout.is_empty(), "{source}{checked:?}");
-    let ran = workspace.rill(&["run", &entry]);
-    assert!(!ran.status.success(), "{source}{ran:?}");
-    assert!(ran.stdout.is_empty(), "{source}{ran:?}");
-    let executable = workspace.work.join(name);
-    let built = workspace.rill(&["build", &entry, "-o", executable.to_str().unwrap()]);
-    assert_eq!(built.status.code(), Some(0), "{source}{}", stderr(&built));
-    let exited = Command::new(&executable)
-        .current_dir(&workspace.work)
-        .output()
-        .expect("run the built executable");
-    assert!(exited.status.signal().is_some(), "{source}{exited:?}");
-}
-
 fn assert_overflow_runaway(workspace: &Workspace, name: &str, source: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let checked = workspace.rill(&["check", &entry]);
@@ -122,21 +102,87 @@ fn runaway_self_recursion_ends_by_a_signal_under_rill_run() {
 }
 
 #[test]
-fn runaway_grouped_self_recursion_ends_by_a_signal_under_rill_run() {
-    let workspace = Workspace::new("runaway-grouped");
-    assert_runaway(
-        &workspace,
-        "runaway",
-        "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n",
-    );
-}
-
-#[test]
 fn runaway_mutual_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-mutual");
     assert_overflow_runaway(
         &workspace,
         "runaway",
         "function ping(n: i32): i32 { return pong(n) + 1i32; }\nfunction pong(n: i32): i32 { return ping(n) + 1i32; }\nlet v = ping(1);\n",
+    );
+}
+
+struct ChildGuard(std::process::Child);
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn grouped_self_recursion_without_a_base_case_keeps_running() {
+    let workspace = Workspace::new("keeps-grouped");
+    let entry = workspace.entry(
+        "keeps.rill",
+        "import std::log;\nfunction forever(n: i32): i32 { if (n >= 999999i32) { log(&\"tick\"); return (((forever(0i32)))); } return (((forever(n + 1i32)))); }\nforever(0i32);\n",
+    );
+    let executable = workspace.work.join("keeps");
+    let built = workspace.rill(&[
+        "build",
+        "--stack-size",
+        "64KiB",
+        &entry,
+        "-o",
+        executable.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        built.status.code(),
+        Some(0),
+        "build failed: {}",
+        stderr(&built)
+    );
+
+    let mut child = Command::new(&executable)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn the program");
+    let stdout = child.stdout.take().expect("stdout");
+    let guard = ChildGuard(child);
+
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(stdout);
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => {
+                    let _ = sender.send(false);
+                    break;
+                }
+                Ok(_) => {
+                    if sender.send(true).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let mut lines = 0;
+    while lines < 5 {
+        let timeout = deadline.saturating_duration_since(Instant::now());
+        match receiver.recv_timeout(timeout) {
+            Ok(true) => lines += 1,
+            Ok(false) | Err(_) => break,
+        }
+    }
+    drop(guard);
+
+    assert!(
+        lines >= 5,
+        "a self tail call without a base case must keep logging; read {lines} lines"
     );
 }

@@ -20,6 +20,9 @@ mod flow;
 mod graph;
 mod join;
 mod scalar;
+mod tail_calls;
+
+pub use tail_calls::is_self_tail_call;
 
 pub(in crate::analysis) use graph::Unresolved;
 pub use graph::{

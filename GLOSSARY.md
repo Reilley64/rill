@@ -217,7 +217,7 @@ The narrowly approved agreement admitting a particular external provider's nativ
 _Avoid_: general FFI, native plugin registry, ordinary overload declaration
 
 **Proper tail call**:
-A Rill call that needs no eliminated caller storage or post-return disposal/joins. It guarantees bounded activation growth in all supported builds, not merely a final-looking expression.
+A Rill call that needs no eliminated caller storage or post-return disposal/joins. It guarantees bounded activation growth in all supported builds, not merely a final-looking expression. As of slice 3b, the guarantee covers a function calling itself; mutual recursion stays an ordinary call.
 _Avoid_: final-looking call, optional tail-call optimization
 
 **Record**:

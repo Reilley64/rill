@@ -1,0 +1,15 @@
+//@ run-pass
+import std::log;
+import std::string::append;
+function f(owned: string, other: string, n: i32): void {
+  { let mut inner = "in"; append(&mut inner, &"-x"); log(&inner); }
+  if (n == 0i32) { log(&owned); log(&other); return; }
+  { let mut temp = "tmp"; append(&mut temp, &"-y"); log(&temp); }
+  f(other, owned, n - 1i32);
+}
+let mut a = "aa";
+append(&mut a, &"-a");
+let mut b = "bb";
+append(&mut b, &"-b");
+f(a, b, 3);
+log(&"after");

@@ -1,0 +1,5 @@
+//@ run-fail status=101
+import std::{log, panic};
+function boom(v: i32): i32 { if (v == 0i32) { panic("boom"); } return v; }
+function f(a: i32, n: i32): i32 { log(&"enter"); return f(boom(n), n - 1i32); }
+let r = f(5, 3);
