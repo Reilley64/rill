@@ -37,7 +37,8 @@ fn assert_overflow(output: &Output, shape: Shape) {
             });
             // With the overflow handler, a stack overflow dies by SIGABRT after printing the line.
             assert_eq!(
-                signal, libc::SIGABRT,
+                signal,
+                libc::SIGABRT,
                 "SIGABRT only, got {signal}: {output:?}"
             );
             assert!(status.code().is_none(), "{output:?}");
@@ -55,7 +56,8 @@ fn assert_overflow(output: &Output, shape: Shape) {
                 .unwrap_or_else(|| panic!("rill run exits with a code: {output:?}"));
             // SIGABRT is signal 6, so the exit code is 128 + 6 = 134.
             assert_eq!(
-                code, 128 + libc::SIGABRT,
+                code,
+                128 + libc::SIGABRT,
                 "an overflow exit only (134), got {code}: {output:?}"
             );
             // The overflow line appears on stderr.

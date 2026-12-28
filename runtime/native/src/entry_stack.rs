@@ -29,9 +29,7 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     // Install the overflow handler before mapping the entry stack, so a fault during setup is
     // caught. The handler needs the guard bounds, which we publish after mapping.
     // SAFETY: `install` maps a signal stack and installs SIGSEGV/SIGBUS handlers.
-    if let Err(message) = unsafe { crate::overflow::install(page) } {
-        return Err(message);
-    }
+    unsafe { crate::overflow::install(page) }?;
 
     // SAFETY: an anonymous private mapping of `mapped` bytes at a kernel-chosen address.
     let base = unsafe {

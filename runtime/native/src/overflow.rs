@@ -151,7 +151,7 @@ unsafe extern "C" fn on_fault(signal: c_int, info: *mut libc::siginfo_t, _: *mut
 pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
     // Map the signal stack with its own guard page. The probe found the signal stack directly
     // below the guard on linux-arm, where a jump corrupts memory instead of faulting.
-    let signal_stack_size = (64 * 1024).max(libc::SIGSTKSZ as usize).next_multiple_of(page);
+    let signal_stack_size = (64 * 1024).max(libc::SIGSTKSZ).next_multiple_of(page);
     let signal_mapped = signal_stack_size + page;
 
     // SAFETY: an anonymous private mapping with its lowest page protected.
@@ -204,7 +204,13 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
     if unsafe { libc::sigaction(libc::SIGBUS, &action, &raw mut PREVIOUS_SIGBUS) } != 0 {
         // Restore SIGSEGV before returning.
         // SAFETY: `PREVIOUS_SIGSEGV` was filled by the successful `sigaction` above.
-        unsafe { libc::sigaction(libc::SIGSEGV, &raw const PREVIOUS_SIGSEGV, std::ptr::null_mut()) };
+        unsafe {
+            libc::sigaction(
+                libc::SIGSEGV,
+                &raw const PREVIOUS_SIGSEGV,
+                std::ptr::null_mut(),
+            )
+        };
         unmap_signal(signal_base, signal_mapped);
         return Err(b"cannot install the SIGBUS handler");
     }
