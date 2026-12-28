@@ -123,5 +123,29 @@ fn the_form_files_hold_three_places_for_every_matrix_row() {
             covered.contains(&row.to_string()),
             "form file {name} names a row the table does not cover"
         );
+        let text = fs::read_to_string(directory.join(name))
+            .unwrap_or_else(|error| panic!("cannot read {name}: {error}"));
+        let first = text.lines().next().unwrap_or_default();
+        if place == "pl03" {
+            assert!(
+                first == "//@ test-pass" || first == "//@ test-fail",
+                "{name} is not a test directive: {first:?}"
+            );
+            assert!(
+                text.lines().any(|line| line.starts_with("expect ")),
+                "{name} has no expect line"
+            );
+        } else {
+            assert!(
+                first == "//@ run-pass" || is_run_fail(first),
+                "{name} is not a run directive: {first:?}"
+            );
+        }
     }
+}
+
+fn is_run_fail(line: &str) -> bool {
+    line.strip_prefix("//@ run-fail status=")
+        .and_then(|status| status.parse::<i32>().ok())
+        .is_some_and(|status| status != 0)
 }

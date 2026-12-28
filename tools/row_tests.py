@@ -97,7 +97,6 @@ INT = re.compile(r"[+-]?[0-9]+")
 
 
 def has_directive(path):
-    """True when the file's first line is a directive the runner accepts."""
     try:
         with path.open() as source:
             first = source.readline()
@@ -110,11 +109,11 @@ def has_directive(path):
     if status == line or not INT.fullmatch(status):
         return False
     number = int(status)
-    return -(2**31) <= number < 2**31
+    return number != 0 and -(2**31) <= number < 2**31
 
 
 def ui_programs(ui_dir):
-    """Every `.rill` program under `ui_dir` the runner would run, as (path, [], name) pairs."""
+    """Every `.rill` program under `ui_dir` the runner would run, as (path, [], name) triples."""
     found = []
     if not ui_dir.is_dir():
         return found
