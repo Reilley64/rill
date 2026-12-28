@@ -42,7 +42,13 @@ impl Workspace {
         let mut command = Command::new(&self.rill);
         command.args(args).current_dir(&self.work);
         command.env("TMPDIR", &self.temporary);
-        rill_test_support::run_staged(&mut command).expect("run a staged executable")
+        let label = format!("rill {}", args.join(" "));
+        rill_test_support::run_staged_in_own_group(
+            &mut command,
+            &label,
+            rill_test_support::PROGRAM_TIME_LIMIT,
+        )
+        .expect("run a staged executable")
     }
 
     fn build(&self, name: &str, source: &Path) -> PathBuf {
@@ -65,10 +71,19 @@ impl Workspace {
     }
 
     fn run(&self, executable: &Path) -> Output {
-        Command::new(executable)
-            .current_dir(&self.work)
-            .output()
-            .expect("run the built executable")
+        let mut command = Command::new(executable);
+        command.current_dir(&self.work);
+        let label = executable
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("program")
+            .to_owned();
+        rill_test_support::run_staged_in_own_group(
+            &mut command,
+            &label,
+            rill_test_support::PROGRAM_TIME_LIMIT,
+        )
+        .expect("run the built executable")
     }
 }
 

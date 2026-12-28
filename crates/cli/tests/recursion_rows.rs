@@ -51,7 +51,13 @@ impl Workspace {
         let mut command = Command::new(&self.rill);
         command.args(args).current_dir(&self.work);
         command.env("TMPDIR", &self.temporary);
-        rill_test_support::run_staged(&mut command).expect("run a staged executable")
+        let label = format!("rill {}", args.join(" "));
+        rill_test_support::run_staged_in_own_group(
+            &mut command,
+            &label,
+            rill_test_support::PROGRAM_TIME_LIMIT,
+        )
+        .expect("run a staged executable")
     }
 }
 
@@ -78,10 +84,14 @@ fn assert_overflow_runaway(workspace: &Workspace, name: &str, source: &str) {
     let executable = workspace.work.join(name);
     let built = workspace.rill(&["build", &entry, "-o", executable.to_str().unwrap()]);
     assert_eq!(built.status.code(), Some(0), "{source}{}", stderr(&built));
-    let exited = Command::new(&executable)
-        .current_dir(&workspace.work)
-        .output()
-        .expect("run the built executable");
+    let mut command = Command::new(&executable);
+    command.current_dir(&workspace.work);
+    let exited = rill_test_support::run_staged_in_own_group(
+        &mut command,
+        name,
+        rill_test_support::PROGRAM_TIME_LIMIT,
+    )
+    .expect("run the built executable");
     assert!(exited.status.signal().is_some(), "{source}{exited:?}");
     assert_eq!(
         exited.status.signal(),

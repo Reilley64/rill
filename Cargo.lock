@@ -184,6 +184,9 @@ dependencies = [
 [[package]]
 name = "rill-test-support"
 version = "0.1.0-dev"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "semver"

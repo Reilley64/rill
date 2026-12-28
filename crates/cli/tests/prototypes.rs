@@ -115,7 +115,20 @@ impl Workspace {
         if let Some(path) = path {
             command.env("PATH", path);
         }
-        rill_test_support::run_staged(&mut command).expect("run a staged executable")
+        let label = format!(
+            "{} {}",
+            program
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("program"),
+            args.join(" ")
+        );
+        rill_test_support::run_staged_in_own_group(
+            &mut command,
+            &label,
+            rill_test_support::PROGRAM_TIME_LIMIT,
+        )
+        .expect("run a staged executable")
     }
 
     fn command_with_standard_output(&self, program: &Path, args: &[&str], pipe: bool) -> Output {
