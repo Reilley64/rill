@@ -1088,7 +1088,7 @@ fn signalling_program_cc(workspace: &Workspace, signal: &str) -> String {
     fs::write(
         &cc,
         format!(
-            "#!/bin/sh\nprintf '#!/bin/sh\\necho $$ > {}\\nkill -{signal} $PPID\\nexec /bin/sleep 30\\n' > \"$2\"\n/bin/chmod +x \"$2\"\n",
+            "#!/bin/sh\nprintf '#!/bin/sh\\necho $$ > {}\\nkill -{signal} $PPID\\nexec /bin/sleep 31\\n' > \"$2\"\n/bin/chmod +x \"$2\"\n",
             started.display()
         ),
     )
@@ -1121,9 +1121,15 @@ fn a_run_whose_program_interrupts_it_stops_the_program_and_exits_130() {
     );
     assert_eq!(output.status.code(), Some(130), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    // SAFETY: signal 0 only checks that the process id exists.
-    let alive = unsafe { libc::kill(program, 0) } == 0;
-    assert!(!alive, "the program survived as pid {program}");
+    let survivors = Command::new("pgrep")
+        .args(["-f", "sleep 31"])
+        .output()
+        .unwrap();
+    assert!(
+        survivors.stdout.is_empty(),
+        "the program survived (recorded pid {program}): {}",
+        String::from_utf8_lossy(&survivors.stdout)
+    );
     workspace.assert_no_scratch();
     fs::remove_file(&started).unwrap();
     fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
@@ -1142,7 +1148,7 @@ fn a_run_whose_link_is_interrupted_stops_cc_and_exits_130() {
     fs::write(
         &cc,
         format!(
-            "#!/bin/sh\necho $$ > {}\nkill -INT $PPID\nexec /bin/sleep 30\n",
+            "#!/bin/sh\necho $$ > {}\nkill -INT $PPID\nexec /bin/sleep 37\n",
             started.display()
         ),
     )
@@ -1165,9 +1171,15 @@ fn a_run_whose_link_is_interrupted_stops_cc_and_exits_130() {
     );
     assert_eq!(output.status.code(), Some(130), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    // SAFETY: signal 0 only checks that the process id exists.
-    let alive = unsafe { libc::kill(linker, 0) } == 0;
-    assert!(!alive, "cc survived as pid {linker}");
+    let survivors = Command::new("pgrep")
+        .args(["-f", "sleep 37"])
+        .output()
+        .unwrap();
+    assert!(
+        survivors.stdout.is_empty(),
+        "cc survived (recorded pid {linker}): {}",
+        String::from_utf8_lossy(&survivors.stdout)
+    );
     workspace.assert_no_scratch();
     fs::remove_file(&started).unwrap();
     fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
