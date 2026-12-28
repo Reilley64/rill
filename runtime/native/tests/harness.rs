@@ -1053,10 +1053,7 @@ impl Drop for Reaped {
     }
 }
 
-fn signal_ends_the_child(
-    child: &mut std::process::Child,
-    signal: i32,
-) -> std::process::ExitStatus {
+fn signal_ends_the_child(child: &mut std::process::Child, signal: i32) -> std::process::ExitStatus {
     use std::time::{Duration, Instant};
 
     // SAFETY: the pid names this test's own child process.
