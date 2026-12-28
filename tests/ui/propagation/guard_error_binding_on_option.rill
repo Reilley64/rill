@@ -1,0 +1,5 @@
+//@ check-fail
+import std::option::Option;
+function o(): Option<i32> { return Option.Some(1i32); }
+function f(): void { guard let x = o() else (e) { return; } }
+//~^ ERROR R0100 an error binding needs a Result; an Option has no error

@@ -1,0 +1,6 @@
+//@ check-fail
+enum E { A { x: i32 }, B }
+type R = { e: E };
+function f(r: &mut R): void { match (r.e) { E.A {} => { r.e = E.B; }, E.B => {} }; }
+//~^ ERROR R0100 a variant cannot be changed here
+//~^^ ERROR R0100 the type of this value is not the type expected here

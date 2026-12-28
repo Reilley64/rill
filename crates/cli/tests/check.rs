@@ -253,40 +253,6 @@ fn the_same_use_after_move_on_a_path_that_runs_is_reported_at_its_site() {
     });
 }
 
-const R0103_MESSAGE: &str = "a Result is discarded when its scope ends";
-const R0103_IMPORT: &str = "import std::result::Result;\n";
-const MAKE_RESULT: &str = "function make(): Result<i32, i32> { return Result.Ok(1); }\n";
-
-#[test]
-fn a_result_unhandled_on_one_path_of_an_if_is_reported_at_scope_exit() {
-    let source = format!(
-        "{R0103_IMPORT}{MAKE_RESULT}function f(b: bool): void {{\n    let r = make();\n    if (b) {{\n        let _q = 0i32;\n    }} else {{\n        match (r) {{ Result.Ok(v) => {{ let _ = v; }}, Result.Err(_) => {{}} }};\n    }}\n}}\nf(true);\n"
-    );
-    assert_reports("if-unhandled-result", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0103", R0103_MESSAGE),
-            (3, "function f(b: bool): void {"),
-            (27, 1),
-        )
-    });
-}
-
-#[test]
-fn a_result_unhandled_in_one_arm_of_a_match_is_reported_at_scope_exit() {
-    let source = format!(
-        "{R0103_IMPORT}{MAKE_RESULT}function f(n: i32): void {{\n    let r = make();\n    match (n) {{ 0 => {{ match (r) {{ Result.Ok(v) => {{ let _ = v; }}, Result.Err(_) => {{}} }}; }}, _ => {{}} }};\n}}\nf(1);\n"
-    );
-    assert_reports("match-unhandled-result", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0103", R0103_MESSAGE),
-            (3, "function f(n: i32): void {"),
-            (26, 1),
-        )
-    });
-}
-
 const CONSTANT_DEAD_SHAPES: [(&str, &str); 5] = [
     (
         "if-false",
@@ -802,31 +768,6 @@ fn assert_analysis_stopped(installation: &Installation, analysis: &str) {
     );
 }
 
-#[test]
-fn a_result_dropped_through_a_swapping_back_call_exits_one_with_r0103_and_its_exact_report() {
-    let installation = Installation::stage("swap-back-call");
-    let output = installation.check(
-        "import std::result::Result;
-function make(): Result<bool, bool> { return Result.Ok(true); }
-function f<T, U>(x: T, y: U, again: bool): void { k(x, y, again); }
-function k<A, B>(a: A, b: B, again: bool): void { if (again) { f(b, a, false); } else { let _ = a; } }
-function start(): void { f(make(), 1i32, true); }
-",
-    );
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
-    let body = "{ if (again) { f(b, a, false); } else { let _ = a; } }";
-    assert_eq!(
-        stderr(&output),
-        format!(
-            "error[R0103]: a Result is discarded when its scope ends\n --> {}:4:49\n  |\n4 | function k<A, B>(a: A, b: B, again: bool): void {body}\n  |                                                 {}\n",
-            entry.display(),
-            "^".repeat(body.len())
-        )
-    );
-}
-
 fn assert_the_assertion_refuses(test: &str, program: &str) {
     let installation = Installation::stage(test);
     let entry = installation.root.join("app/main.rill");
@@ -978,157 +919,6 @@ fn the_unsupported_shape_assertion_reads_a_clean_program_as_checked() {
     );
 }
 
-const RESULT_IMPORT: &str = "import std::result::{Result, Ok};\n";
-const OK_FUNCTION: &str = "function ok(): Result<bool, string> { return Ok(true); }\n";
-
-fn assert_one_finding(
-    test: &str,
-    source: &str,
-    (code, message): (&str, &str),
-    (line, column, width): (usize, usize, usize),
-) {
-    let text = source.lines().nth(line - 1).unwrap().to_owned();
-    assert_reports(test, source, |installation| {
-        diagnostic(
-            installation,
-            (code, message),
-            (line, &text),
-            (column, width),
-        )
-    });
-}
-
-#[test]
-fn a_break_or_continue_outside_a_loop_is_a_transfer_without_a_target() {
-    let message = "a break or continue must be inside a loop of the same function";
-    assert_one_finding(
-        "break-outside-loop",
-        "function f(): void { break; }\n",
-        ("R0110", message),
-        (1, 22, 6),
-    );
-    assert_one_finding(
-        "continue-outside-loop",
-        "function f(): void { continue; }\n",
-        ("R0110", message),
-        (1, 22, 9),
-    );
-}
-
-#[test]
-fn a_return_at_startup_is_a_transfer_without_a_target() {
-    assert_one_finding(
-        "return-at-startup",
-        "return;\n",
-        ("R0110", "a return must be inside a function"),
-        (1, 1, 7),
-    );
-}
-
-#[test]
-fn a_propagation_no_enclosing_function_can_receive_is_a_transfer_without_a_target() {
-    let message = "no enclosing function can receive the failure this ? passes on";
-    let option =
-        "import std::option::Option;\nfunction o(): Option<i32> { return Option.Some(1i32); }\n";
-    let cases = [
-        (
-            "propagate-at-startup",
-            format!("{RESULT_IMPORT}{OK_FUNCTION}let x = ok()?;\n"),
-            (3, 9, 5),
-        ),
-        (
-            "propagate-in-expectation",
-            format!("{RESULT_IMPORT}{OK_FUNCTION}expect ok()?;\n"),
-            (3, 8, 5),
-        ),
-        (
-            "propagate-in-non-result-function",
-            format!(
-                "{RESULT_IMPORT}{OK_FUNCTION}function f(): i32 {{ let x = ok()?; return 1i32; }}\n"
-            ),
-            (3, 29, 5),
-        ),
-        (
-            "propagate-option-in-result-function",
-            format!(
-                "{RESULT_IMPORT}{option}function f(): Result<i32, string> {{ let x = o()?; return Ok(x); }}\n"
-            ),
-            (4, 45, 4),
-        ),
-        (
-            "infix-in-non-result-function",
-            format!(
-                "{RESULT_IMPORT}{OK_FUNCTION}function f(): i32 {{ let x = ok() ? \"e\"; return 1i32; }}\n"
-            ),
-            (3, 29, 10),
-        ),
-    ];
-    for (name, source, place) in cases {
-        assert_one_finding(name, &source, ("R0110", message), place);
-    }
-}
-
-#[test]
-fn a_propagation_on_something_that_is_not_an_owned_result_or_option_is_a_type_mismatch() {
-    let message = "a ? needs an owned Result or Option, which this is not";
-    let cases = [
-        (
-            "propagate-i32",
-            format!(
-                "{RESULT_IMPORT}function f(): Result<i32, string> {{ let x = 1i32?; return Ok(x); }}\n"
-            ),
-            (2, 45, 5),
-        ),
-        (
-            "propagate-user-type",
-            format!(
-                "{RESULT_IMPORT}type Local = {{}};\nfunction f(l: Local): Result<i32, string> {{ let x = l?; return Ok(1i32); }}\n"
-            ),
-            (3, 53, 2),
-        ),
-        (
-            "propagate-borrowed-result",
-            format!(
-                "{RESULT_IMPORT}function f(r: &Result<i32, string>): Result<i32, string> {{ let x = r?; return Ok(1i32); }}\n"
-            ),
-            (2, 68, 2),
-        ),
-        (
-            "infix-left-not-result",
-            format!(
-                "{RESULT_IMPORT}function f(): Result<i32, string> {{ let x = 1i32 ? \"e\"; return Ok(x); }}\n"
-            ),
-            (2, 45, 10),
-        ),
-    ];
-    for (name, source, place) in cases {
-        assert_one_finding(name, &source, ("R0100", message), place);
-    }
-}
-
-#[test]
-fn a_guard_that_binds_an_error_on_an_option_is_a_type_mismatch() {
-    assert_one_finding(
-        "guard-error-on-option",
-        "import std::option::Option;\nfunction o(): Option<i32> { return Option.Some(1i32); }\nfunction f(): void { guard let x = o() else (e) { return; } }\n",
-        (
-            "R0100",
-            "an error binding needs a Result; an Option has no error",
-        ),
-        (3, 46, 1),
-    );
-}
-
-#[test]
-fn an_err_whose_cause_is_not_an_err_is_a_type_mismatch() {
-    assert_one_finding(
-        "err-cause-not-err",
-        "import std::result::{Result, Err};\nfunction f(): Result<i32, string> { return Err(\"a\", 1i32); }\n",
-        ("R0100", "the cause of an Err must itself be an Err"),
-        (2, 53, 4),
-    );
-}
-
 type Place = (usize, usize, usize);
 
 fn assert_findings(test: &str, source: &str, findings: &[(&str, &str, Place)]) {
@@ -1251,24 +1041,6 @@ fn the_closed_err_implementation_grants_no_typed_receipt() {
 }
 
 #[test]
-fn a_path_that_falls_through_without_a_result_is_r0109() {
-    assert_findings(
-        "return-coverage",
-        "function choose(b: bool): i32 { if (b) { return 1i32; } if (!b) { return 2i32; } }\n",
-        &[("R0109", "not every path returns a value", (1, 31, 52))],
-    );
-    assert_findings(
-        "guard-fallthrough",
-        "function f(b: bool): void { guard b else { while (true) { break; } } }\n",
-        &[(
-            "R0109",
-            "a guard here can fall through without a result",
-            (1, 29, 40),
-        )],
-    );
-}
-
-#[test]
 fn an_implementation_outside_its_permitted_module_is_r0305() {
     assert_findings_beside(
         "unauthorized-implementation",
@@ -1337,36 +1109,6 @@ fn a_record_written_with_missing_or_repeated_fields_is_r0105() {
         "duplicate-field-literal",
         "type P = { x: i32; y: i32; };\nlet p = P { x: 1i32, x: 2i32, y: 3i32 };\n",
         &[("R0105", "a field is written twice", (2, 22, 7))],
-    );
-}
-
-#[test]
-fn an_incomplete_or_refutable_pattern_is_r0106() {
-    assert_findings(
-        "non-exhaustive",
-        "function f(): i32 { return match (true) { true => 1i32 }; }\n",
-        &[("R0106", "the match does not cover every case", (1, 28, 29))],
-    );
-    assert_findings(
-        "refutable-binding",
-        "enum E { V(bool, bool) }\nfunction f(v: E): void { let E.V(true, _) = v; }\n",
-        &[("R0106", "this pattern can fail to match", (2, 30, 12))],
-    );
-}
-
-#[test]
-fn a_variant_written_through_a_variant_typed_place_is_r0100() {
-    assert_findings(
-        "tag-change",
-        "enum E { A { x: i32 }, B }\ntype R = { e: E };\nfunction f(r: &mut R): void { match (r.e) { E.A {} => { r.e = E.B; }, E.B => {} }; }\n",
-        &[
-            ("R0100", "a variant cannot be changed here", (3, 57, 10)),
-            (
-                "R0100",
-                "the type of this value is not the type expected here",
-                (3, 63, 3),
-            ),
-        ],
     );
 }
 

@@ -1,0 +1,5 @@
+error[R0100]: the cause of an Err must itself be an Err
+ --> $DIR/err_cause_not_an_err.rill:3:53
+  |
+3 | function f(): Result<i32, string> { return Err("a", 1i32); }
+  |                                                     ^^^^

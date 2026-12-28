@@ -1,0 +1,5 @@
+error[R0110]: no enclosing function can receive the failure this ? passes on
+ --> $DIR/propagate_in_expectation.rill:4:8
+  |
+4 | expect ok()?;
+  |        ^^^^^

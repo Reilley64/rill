@@ -1,0 +1,10 @@
+error[R0100]: a variant cannot be changed here
+ --> $DIR/tag_change.rill:4:57
+  |
+4 | function f(r: &mut R): void { match (r.e) { E.A {} => { r.e = E.B; }, E.B => {} }; }
+  |                                                         ^^^^^^^^^^
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/tag_change.rill:4:63
+  |
+4 | function f(r: &mut R): void { match (r.e) { E.A {} => { r.e = E.B; }, E.B => {} }; }
+  |                                                               ^^^

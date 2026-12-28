@@ -1,0 +1,5 @@
+error[R0110]: no enclosing function can receive the failure this ? passes on
+ --> $DIR/propagate_option_in_result_function.rill:5:45
+  |
+5 | function f(): Result<i32, string> { let x = o()?; return Ok(x); }
+  |                                             ^^^^
