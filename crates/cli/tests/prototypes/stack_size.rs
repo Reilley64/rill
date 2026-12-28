@@ -296,3 +296,46 @@ fn the_default_stack_is_eight_mebibytes_and_a_chosen_size_is_honoured() {
     assert_region_size(&workspace, &["--stack-size", "64KiB"], 64 * 1024);
     assert_region_size(&workspace, &["--stack-size", "2097153"], rounded);
 }
+
+const SPIN_FN: &str = "function spin(n: i32): i32 { return spin(n) + 1i32; }\n";
+
+fn spin_source(depth: u32) -> String {
+    format!("{SPIN_FN}let v = spin({depth});\nimport std::log;\nif (v == {depth}) {{ log(\"spun\"); }}\n")
+}
+
+fn spin_test_source(depth: u32) -> String {
+    format!("{SPIN_FN}expect spin({depth}) == {depth};\n")
+}
+
+#[test]
+fn spin_overflow_at_default_64kib_and_1gib() {
+    let workspace = Workspace::new("spin-sizes");
+    
+    // Test at default (8 MiB)
+    let entry = workspace.entry("spin_default.rill", &spin_source(1_000_000));
+    assert_overflow(&workspace.rill(&["run", &entry]), Shape::Run, 8 * 1024 * 1024);
+    
+    // Test at 64 KiB
+    let entry_64k = workspace.entry("spin_64k.rill", &spin_source(10_000));
+    assert_overflow(&workspace.rill(&["run", "--stack-size", "64KiB", &entry_64k]), Shape::Run, 64 * 1024);
+    
+    // Test at 1 GiB - this should overflow too with deep enough recursion
+    let entry_1gib = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
+    assert_overflow(&workspace.rill(&["run", "--stack-size", "1GiB", &entry_1gib]), Shape::Run, 1024 * 1024 * 1024);
+}
+
+#[test]
+fn spin_through_test_mode() {
+    let workspace = Workspace::new("spin-test");
+    let entry = workspace.entry("spin_test.rill", &spin_test_source(1_000_000));
+    assert_overflow(&workspace.rill(&["test", &entry]), Shape::Test, 8 * 1024 * 1024);
+}
+
+#[test]
+fn spin_through_executable() {
+    let workspace = Workspace::new("spin-exec");
+    let entry = workspace.entry("spin_exec.rill", &spin_source(1_000_000));
+    let exe = build(&workspace, &entry, None, "spin_overflow");
+    let output = Command::new(&exe).output().unwrap();
+    assert_overflow(&output, Shape::Executable, 8 * 1024 * 1024);
+}
