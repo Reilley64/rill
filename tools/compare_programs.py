@@ -17,9 +17,9 @@ are measured to report.partial.tsv, renamed to report.tsv on completion, so an i
 leaves a partial report marked by its name.
 
 The corpus is taken from the invoking checkout: the prototypes listed by prototype-status.tsv,
-the programs of tests/cost/, the committed reviewer probes of tests/compare/programs/ and the
-generated set of tools/compare_gen.py over tests/compare/seeds.tsv. --corpus <dir> replaces the
-whole enumeration with one directory, which the tests use with stub prefixes.
+the programs of tests/cost/, the probe programs of tests/compare/programs/ from earlier reviews
+and tasks and the generated set of tools/compare_gen.py over tests/compare/seeds.tsv. --corpus
+<dir> replaces the whole enumeration with one directory, which the tests use with stub prefixes.
 
     mise run compare:programs -- <base> [--head <rev>] [--base-prefix <dir>] [--head-prefix <dir>]
                                        [--allow <file>] [--timeout <secs>] [--out <dir>] [--cache <dir>]
@@ -27,17 +27,51 @@ whole enumeration with one directory, which the tests use with stub prefixes.
 An installation prefix is a staged layout with bin/rill beside lib/rill. --base-prefix and
 --head-prefix take one as is; without them the tool builds the revision through that revision's
 own `mise run build:prototypes` in a temporary worktree and caches the prefix under <cache>/<sha>.
-Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). A side is measured
-when a check ran, hit a limit or was refused by a source error and some run ran a program;
-with no program run under run, any toolchain failure — R0602, R0604 or R9000 — any error or
-any no answer fails the side, so a scoped corpus whose programs are refused by source errors
-at both sides is legitimate while a broken cc, an R0602 installation or a base whose run times
-out everywhere fails the task. --allow names an
-allowlist of decided differences: a row is program, command, verdict, bead and reason and covers
-exactly that difference — a row decided for a changed output (regression-changed) covers no crash,
-refusal or timeout, and the verdict is the one the report prints. Decided rows belong to the
-comparison they were decided for, so --allow passes them and the committed
-tools/compare-exceptions.tsv stays empty; a row that matches no difference fails the task.
+Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm).
+
+The whole table of endings, read from crates/cli/src/check.rs, compile.rs, driver.rs, report.rs,
+main.rs and the runtime rather than from ADR 0035, which leaves out rill test (the full table
+with file and line is in the handoff):
+
+    check 0 silent                                     ran
+    check 1 error[R0605] or a source code              refused
+    check 2 error[R0603], 1 error[R0602]/[R0604],
+          3 error[R9000]                               toolchain failure
+    check 3 rill: analysis is incomplete               limit
+    check 101 thread 'main' panicked, or >=128         rill died
+    run 0 the program's own streams                    ran
+    run 101 "panic: <message>"                         ran      the program's own panic, ADR 0035
+    run >=128 a signal, or a signal to rill            crashed  128+number; nowhere told apart
+    run 101 thread 'main' panicked, no panic line      rill died
+    run error[R0602]/[R0603]/[R0604]/[R9000]           toolchain failure: cc, archive, backend
+    run 1 error[R0605] or a source code                refused
+    run 3 rill: analysis is incomplete                 limit
+    test 0 every expectation passed                    ran
+    test 1 the discovered line, an expectation failed  ran
+    test 1 the discovered line, ended early: panicked  ran      the program's own panic
+    test 1 the discovered line, ended early: a signal  crashed  C1: the line sits directly below
+    test 3 error[R9000] records cannot be correct      toolchain failure: impossible record
+    test >=128 interrupted, the report first            rill died
+    test source codes and R0605 refused at 1; R0602,   refused or toolchain failure
+          R0603, R0604 and R9000 as under check
+    any command, a timeout or the output cap            no answer
+
+A rill death is a crash at the head (regression-crashed, or crashed after a base refusal,
+limit or toolchain failure) and a toolchain failure at the base, where a head that runs is
+newly accepted and not a failure. A side is measured when a check ran, hit a limit or was
+refused by a source error and some run ran a program; a rill death never counts as a run
+that ran. With no program run under run, any toolchain failure — R0602, R0603, R0604 or
+R9000 — any error or any no answer fails the side, so a scoped corpus whose programs are
+refused by source errors at both sides is legitimate while a broken cc, an R0602
+installation or a base whose run times out everywhere fails the task. An error[R0602] of a
+side that is a toolchain failure fails the task per program and command, names the side and
+the program, and no allowlist row covers it; R0602 comes only from the installation, cc or
+a build without LLVM. --allow names an allowlist of decided differences: a row is program,
+command, verdict, bead and reason and covers exactly that difference — a row decided for a
+changed output (regression-changed) covers no crash, refusal or timeout, and the verdict is
+the one the report prints. Decided rows belong to the comparison they were decided for, so
+--allow passes them and the committed tools/compare-exceptions.tsv stays empty; a row that
+matches no difference fails the task.
 """
 import argparse
 import hashlib
@@ -61,7 +95,7 @@ OUTPUT_CAP = 1 << 20  # bytes per stream; a program that prints past it is kille
 KILL_GRACE = 2.0  # seconds between SIGTERM and SIGKILL of a timed-out group
 BUILD_TIMEOUT = 3600.0
 GIT_TIMEOUT = 120.0
-ERROR_RE = re.compile(r"error\[R\d+\]")
+ERROR_RE = re.compile(r"^error\[R\d+\]", re.M)
 INCOMPLETE = "rill: analysis is incomplete"
 DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused", "crashed")
 
@@ -149,8 +183,8 @@ _SIGNALED = None
 
 
 def _interrupt(signum, _frame):
-    """Record the first stop signal; checkpoints in the run and the cleanup consume it, so no
-    kill, copy or worktree removal is interrupted half-way."""
+    """Record the first stop signal; checkpoints in the run consume it, so no kill, copy or
+    worktree removal is interrupted half-way."""
     global _SIGNALED
     if _SIGNALED is None:
         _SIGNALED = signum
@@ -232,41 +266,65 @@ def run_one(rill, command, program, timeout, stage_dir):
 
 
 DISCOVERED = re.compile(r"^rill: \d+ discovered, ", re.M)
+TEST_SIGNAL_END = "rill: ended early: a signal ended the test program ("
+
+
+def _test_signal_end(text):
+    """True when the driver's ended-early signal line sits directly below its last counts
+    line: the report is written after the program's own output, so a program cannot imitate
+    the pair from behind it (C1)."""
+    last = None
+    for match in re.finditer(r"^rill: \d+ discovered, [^\n]*", text, re.M):
+        last = match
+    return last is not None and text[last.end():].startswith("\n" + TEST_SIGNAL_END)
 
 
 def classify(command, run):
-    """The outcome a driver contract names: ran with its status, refused, a limit stop, or an error.
-
-    Exit 0 is never a refusal: `run` passes the program's own status through and the streams are
-    the program's own. ADR 0035 and the driver status table make 1, 2 and 3 the driver's statuses:
-    a program ends with 0, 101 or 128 plus a signal. So under run and test a refusal is status 1,
-    2 or 3 carrying the error form, and a test that ran prints `rill: N discovered, ...`; a
-    driver status carrying neither the error form nor that line is an error, never a program's
-    own exit.
-    Check keeps its rule: 0 ran, 1 with the error form refused, 3 with INCOMPLETE a limit stop.
-    A refusal whose code differs from another side's is a changed refusal, compared by code and
-    not by message text.
-    """
+    """The outcome a driver contract names: ran, a crash of the program, the death of rill
+    itself, a limit stop, a refusal by a source code or a toolchain code, an error, or no
+    answer. The module docstring's table is the whole of it, read from the driver's source.
+    A refusal whose code differs from another side's is a changed refusal, compared by code
+    and not by message text."""
     if run.no_answer:
         return "no-answer"
     text = run.stderr.decode(errors="replace")
-    if command == "check":
-        if run.status == 0:
-            return "ran"
-        if run.status == 1 and ERROR_RE.search(text):
-            return "refused"
-        if run.status == 3 and INCOMPLETE in text:
-            return "limit"
-        return "error"
     if run.status == 0:
         return "ran"
     if run.status == 3 and INCOMPLETE in text:
         return "limit"
-    if run.status in (1, 2, 3):
-        ran_test = command == "test" and DISCOVERED.search(text) is not None
+    if command == "check":
+        # check runs no program: 101 and a signal are rill itself, never the program's.
+        if run.status == 101 or run.status >= 128:
+            return "rill-died"
         if ERROR_RE.search(text):
-            return "ran" if ran_test else "refused"
-        return "ran" if ran_test else "error"
+            return "refused"
+        return "error"
+    if command == "test":
+        # The driver maps a panic and a signal of the test program to status 1 with its own
+        # ended-early line; a signal is the crash (C1), told from the program's own panic by
+        # the driver's text. 101 and >=128 under test are rill itself.
+        if run.status == 1 and _test_signal_end(text):
+            return "crashed"
+        if run.status == 101 or run.status >= 128:
+            return "rill-died"
+        if run.status in (1, 2, 3):
+            if DISCOVERED.search(text):
+                return "ran"
+            if ERROR_RE.search(text):
+                return "refused"
+            return "error"
+        return "ran"
+    # run: the program's own statuses pass through (ADR 0035). A panic carries its "panic: "
+    # line; 101 without it is rill panicking itself, and a signal death of the program or of
+    # rill is told apart nowhere below 128 plus the number.
+    if run.status == 101:
+        return "ran" if re.search(r"^panic: ", text, re.M) else "rill-died"
+    if run.status >= 128:
+        return "crashed"
+    if run.status in (1, 2, 3):
+        if ERROR_RE.search(text):
+            return "refused"
+        return "error"
     return "ran"
 
 
@@ -274,17 +332,12 @@ def refusal_codes(run):
     return tuple(sorted(set(ERROR_RE.findall(run.stderr.decode(errors="replace")))))
 
 
-TOOLCHAIN_CODES = {"error[R0602]", "error[R0604]", "error[R9000]"}
+TOOLCHAIN_CODES = {"error[R0602]", "error[R0603]", "error[R0604]", "error[R9000]"}
 
 
 def toolchain_failure(run):
     return any(code in TOOLCHAIN_CODES for code in refusal_codes(run))
 
-
-def crashed(command, run):
-    # 101 is a panic the program chose under run and test; under check no program runs, so it
-    # can only be rill panicking itself.
-    return run.status is not None and (run.status >= 128 or (command == "check" and run.status == 101))
 
 def fingerprint(run):
     return hashlib.sha256(run.stdout + b"\n---\n" + run.stderr).hexdigest()[:12]
@@ -296,41 +349,44 @@ def no_answer_text(run):
 
 def compare_command(command, base, head):
     """One verdict for one (program, command): same, a regression-* naming what the head did,
-    newly-accepted, crashed, changed-refused or no-answer. Only a base that ran can regress, and
-    the regression is split by the head's outcome — changed output or status, refused, a limit
-    stop, a crash or no answer — so an allowlist row decided for one covers none of the others.
-    A base refusal the head accepts is an improvement and is listed, not failed, and so is a
-    head crash after a base refusal or limit stop. A real status is always printed."""
+    newly-accepted, crashed, changed-refused or no-answer. Only a base that ran or crashed can
+    regress, and the regression is split by the head's outcome — a crash of rill or of the
+    program, a changed output or status, refused, a limit stop or no answer — so an allowlist
+    row decided for one covers none of the others. A base refusal, limit, toolchain failure or
+    rill death that the head accepts is an improvement and is listed, not failed, and so is a
+    head crash after them. A real status is always printed."""
     bc, hc = classify(command, base), classify(command, head)
     if bc in ("no-answer", "error"):
         detail = no_answer_text(base) if bc == "no-answer" else f"{bc}({base.status})"
         return "no-answer", f"base {detail}"
-    if bc == "ran":
-        if hc == "ran" and (base.status, fingerprint(base)) == (head.status, fingerprint(head)):
+    if bc in ("ran", "crashed"):
+        if hc in ("ran", "crashed") and (base.status, fingerprint(base)) == (head.status, fingerprint(head)):
             return "same", ""
-        if not head.no_answer and crashed(command, head):
-            return "regression-crashed", f"base ran({base.status}) -> head ran({head.status})"
+        if not head.no_answer and hc in ("crashed", "rill-died"):
+            return "regression-crashed", f"base {bc}({base.status}) -> head crashed({head.status})"
         if hc == "refused":
-            return "regression-refused", f"base ran({base.status}) -> head refused({head.status})"
+            return "regression-refused", f"base {bc}({base.status}) -> head refused({head.status})"
         if hc == "limit":
-            return "regression-limit", f"base ran({base.status}) -> head limit({head.status})"
+            return "regression-limit", f"base {bc}({base.status}) -> head limit({head.status})"
         if hc in ("no-answer", "error"):
             detail = no_answer_text(head) if hc == "no-answer" else f"error({head.status})"
-            return "regression-no-answer", f"base ran({base.status}) -> head {detail}"
-        return "regression-changed", f"base ran({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
-    if bc in ("refused", "limit") and not head.no_answer and crashed(command, head):
-        return "crashed", f"base {bc}({base.status}) -> head ran({head.status})"
+            return "regression-no-answer", f"base {bc}({base.status}) -> head {detail}"
+        return "regression-changed", f"base {bc}({base.status}) output {fingerprint(base)} -> head {head.status} output {fingerprint(head)}"
+    # A base refusal, limit, toolchain failure or rill death: the head's crash is listed under
+    # its own heading, an acceptance is an improvement, and a refusal compares by code.
+    if not head.no_answer and hc in ("crashed", "rill-died"):
+        return "crashed", f"base {bc}({base.status}) -> head crashed({head.status})"
     if hc == "ran":
         return "newly-accepted", f"base {bc}({base.status}) -> head ran({head.status})"
     if hc in ("no-answer", "error"):
         detail = no_answer_text(head) if hc == "no-answer" else f"{hc}({head.status})"
         return "no-answer", f"head {detail}"
-    if bc == hc == "refused":
-        if refusal_codes(base) != refusal_codes(head):
-            return "changed-refused", f"base {','.join(refusal_codes(base))} -> head {','.join(refusal_codes(head))}"
-        return "same-refused", ""
-    if bc == hc and base.status == head.status:
-        return "same-refused", ""
+    if bc in ("refused", "limit") and hc in ("refused", "limit"):
+        base_codes, head_codes = refusal_codes(base), refusal_codes(head)
+        if base_codes == head_codes and base.status == head.status:
+            return "same-refused", ""
+        if base_codes and head_codes:
+            return "changed-refused", f"base {','.join(base_codes)} -> head {','.join(head_codes)}"
     return "changed-refused", f"base {bc}({base.status}) -> head {hc}({head.status})"
 
 
@@ -543,13 +599,15 @@ def main(argv=None):
         stage_dir = out / "stage"
         judged = []
         facts = {"base": [False, False, False], "head": [False, False, False]}
+        r0602 = []
         with (out / "report.partial.tsv").open("w") as report_file:
             report_file.write("program\tcommand\tverdict\tdetail\n")
             for count, spec in enumerate(specs, 1):
                 _check_signalled()
-                program_judged, program_facts = judge_program(
+                program_judged, program_facts, program_r0602 = judge_program(
                     compare_program(spec, base_rill, head_rill, args.timeout, stage_dir))
                 judged.extend(program_judged)
+                r0602.extend(program_r0602)
                 for row in program_judged:
                     report_file.write("\t".join(row) + "\n")
                 report_file.flush()
@@ -560,7 +618,7 @@ def main(argv=None):
                     print(f"compare:programs: {count} programs measured, "
                           f"{time.monotonic() - started:.1f} s elapsed", file=sys.stderr)
         answered = {side: measured[0] and (measured[1] or not measured[2]) for side, measured in facts.items()}
-        rc = write_summary(judged, allowlist, base_label, head_label, out, started, answered)
+        rc = write_summary(judged, allowlist, base_label, head_label, out, started, answered, r0602)
         os.replace(out / "report.partial.tsv", out / "report.tsv")
     except _Interrupted as interruption:
         if out is not None:
@@ -575,12 +633,15 @@ def main(argv=None):
 
 
 def judge_program(program_rows):
-    """Normalise, classify and compare one program's rows. Returns (judged_rows, facts): per
-    side, [check answered, some run ran, some run unanswered]. A check answers when it ran, hit
-    a limit or was refused with a non-toolchain code; a run answers by running the program —
-    toolchain failures and no-answers answer nothing about it."""
+    """Normalise, classify and compare one program's rows. Returns (judged_rows, facts,
+    r0602): per side, [check answered, some run ran, some run unanswered]; and the rows whose
+    toolchain failure carries R0602, which fails the task per program and command (C3). A
+    check answers when it ran, hit a limit or was refused with a non-toolchain code; a run
+    answers by running the program — toolchain failures, rill deaths and no-answers answer
+    nothing about it."""
     judged = []
     facts = {"base": [False, False, False], "head": [False, False, False]}
+    r0602 = []
     for name, command, base, head, replacements in program_rows:
         for run in (base, head):
             run.stdout = normalize(run.stdout.decode(errors="replace"), replacements).encode()
@@ -588,19 +649,20 @@ def judge_program(program_rows):
         verdict, detail = compare_command(command, base, head)
         judged.append((name, command, verdict, detail))
         for side, run in (("base", base), ("head", head)):
+            outcome = classify(command, run)
             if command == "check":
-                outcome = classify("check", run)
                 answered = outcome in ("ran", "limit") or (outcome == "refused" and not toolchain_failure(run))
                 facts[side][0] |= answered
             elif command == "run":
-                outcome = classify("run", run)
-                facts[side][1] |= outcome == "ran"
-                facts[side][2] |= not (outcome == "ran" or outcome == "limit"
+                facts[side][1] |= outcome in ("ran", "crashed")
+                facts[side][2] |= not (outcome in ("ran", "crashed") or outcome == "limit"
                                        or (outcome == "refused" and not toolchain_failure(run)))
-    return judged, facts
+            if outcome == "refused" and "error[R0602]" in refusal_codes(run):
+                r0602.append((side, name, command))
+    return judged, facts, r0602
 
 
-def write_summary(judged, allowlist, base_label, head_label, out, started, answered):
+def write_summary(judged, allowlist, base_label, head_label, out, started, answered, r0602=()):
     differences = {}
     for name, command, verdict, detail in judged:
         if verdict.startswith(DIFFERENCE_VERDICTS):
@@ -618,11 +680,16 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
     summary = [f"compare:programs: base {base_label} vs head {head_label}",
                f"{len({name for name, _, _, _ in judged})} programs, {len(judged)} invocations per side",
                ""]
-    failed = uncovered_regressions > 0 or bool(stale_rows) or not answered["base"] or not answered["head"]
+    failed = uncovered_regressions > 0 or bool(stale_rows) or not answered["base"] or not answered["head"] or bool(r0602)
     for side in ("base", "head"):
         if not answered[side]:
             summary.append(f"the {side} side answered no program; nothing was measured on it")
             summary.append("")
+    if r0602:
+        summary.append(f"R0602 toolchain failures: {len(r0602)}")
+        for side, name, command in r0602:
+            summary.append(f"  {side} {name} {command}: error[R0602]")
+        summary.append("")
     for title, prefix in (("regressions", "regression"),
                           ("newly accepted", "newly-accepted"),
                           ("crashes at the head", "crashed"),

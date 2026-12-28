@@ -35,6 +35,122 @@ RAN = 'echo out\nexit 0\n'
 REFUSES = 'echo "error[R0605]: valid source whose shape the compiler cannot compile yet" >&2\nexit 1\n'
 LIMITS = 'echo "rill: analysis is incomplete: reached work 2000000 of 2000000; this is not a passed check" >&2\nexit 3\n'
 
+# The endings of the module docstring's table, each stub printing what the driver prints at
+# ed2d8b82 (crates/cli/src/check.rs, compile.rs, driver.rs, report.rs and the runtime).
+NEUTRAL = {"check": "exit 0\n", "run": "echo out\nexit 0\n",
+           "test": "echo \"rill: 0 discovered, 0 evaluated, 0 passed, 0 failed\" >&2\nexit 0\n"}
+ENDINGS = {
+    "check": {
+        "ck_ok": NEUTRAL["check"],
+        "ck_src": 'echo "error[R0605]: valid source whose shape the compiler cannot compile yet" >&2\nexit 1\n',
+        "ck_src2": 'echo "error[R0200]: value used after it was moved" >&2\nexit 1\n',
+        "ck_r0602": 'echo "error[R0602]: the installation cannot supply the load" >&2\nexit 1\n',
+        "ck_r0603": 'echo "error[R0603]: expected at most one entry path; use \'rill --help\'" >&2\nexit 2\n',
+        "ck_r0604": 'echo "error[R0604]: cannot read the entry" >&2\nexit 1\n',
+        "ck_r9000": 'echo "error[R9000]: the program is rejected for a finding this report does not locate" >&2\nexit 3\n',
+        "ck_limit": LIMITS,
+        "ck_rill_died": 'echo "thread \'main\' panicked at crates/cli/src/check.rs:1:1: boom" >&2\nexit 101\n',
+        "ck_sig": "kill -SEGV $$\n",
+    },
+    "run": {
+        "rn_ok": NEUTRAL["run"],
+        "rn_ok2": "echo other\nexit 0\n",
+        "rn_panic": 'echo "panic: boom" >&2\nexit 101\n',
+        "rn_sig": "kill -SEGV $$\n",
+        "rn_rill_died": 'echo "thread \'main\' panicked at crates/codegen-llvm/src/lower.rs:1:1: boom" >&2\nexit 101\n',
+        "rn_src": 'echo "error[R0605]: valid source whose shape the compiler cannot compile yet" >&2\nexit 1\n',
+        "rn_r0602": 'echo "error[R0602]: the installation has no runtime archive at lib/rill/runtime/t/librill_runtime.a" >&2\nexit 1\n',
+        "rn_r0603": 'echo "error[R0603]: expected at most one entry path; use \'rill --help\'" >&2\nexit 2\n',
+        "rn_r0604": 'echo "error[R0604]: cc failed to link the program (exit status: 1)" >&2\nexit 1\n',
+        "rn_r9000": 'echo "error[R9000]: the backend failed: z; this is a compiler failure, not a source error" >&2\nexit 3\n',
+        "rn_limit": LIMITS,
+        "rn_noanswer": "head -c 2000000 /dev/zero\nexit 0\n",
+    },
+    "test": {
+        "rt_pass": 'echo "a.rill:1:8: pass" >&2\necho "rill: 1 discovered, 1 evaluated, 1 passed, 0 failed" >&2\nexit 0\n',
+        "rt_fail": 'echo "a.rill:1:8: fail: e == 1" >&2\necho "rill: 1 discovered, 1 evaluated, 0 passed, 1 failed" >&2\nexit 1\n',
+        "rt_panic": ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2\n'
+                     'echo "rill: ended early: the test program panicked" >&2\n'
+                     'echo "rill: first expectation without a record: a.rill:1:8: e" >&2\n'
+                     "exit 1\n"),
+        "rt_signal": ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2\n'
+                      'echo "rill: ended early: a signal ended the test program (11)" >&2\n'
+                      'echo "rill: first expectation without a record: a.rill:1:8: e" >&2\n'
+                      "exit 1\n"),
+        "rt_impossible": 'echo "error[R9000]: the test program\'s records cannot be correct: a line is not a record; this is a tool failure, not a test result" >&2\nexit 3\n',
+        "rt_src": 'echo "error[R0605]: valid source whose shape the compiler cannot compile yet" >&2\nexit 1\n',
+        "rt_r0602": 'echo "error[R0602]: the installation has no runtime archive at lib/rill/runtime/t/librill_runtime_test.a" >&2\nexit 1\n',
+        "rt_limit": LIMITS,
+        "rt_rill_died": 'echo "thread \'main\' panicked at crates/cli/src/driver.rs:1:1: boom" >&2\nexit 101\n',
+        "rt_interrupted": ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2\n'
+                           'echo "rill: ended early: rill was interrupted by signal 15" >&2\n'
+                           "exit 143\n"),
+        "rt_noanswer": "head -c 2000000 /dev/zero\nexit 0\n",
+    },
+}
+
+# The class of every ending, from the table: ran and crashed are the base-ran group; a head
+# in the crash or rill-died sets is a crash at the head; the refused group covers source
+# refusals, the toolchain codes and the limit stop; no-answer is the output cap.
+CLASS_RAN = frozenset({"ck_ok", "rn_ok", "rn_ok2", "rn_panic", "rt_pass", "rt_fail", "rt_panic"})
+CLASS_CRASHED = frozenset({"rn_sig", "rt_signal"})
+CLASS_RILL_DIED = frozenset({"ck_rill_died", "ck_sig", "rn_rill_died", "rt_rill_died", "rt_interrupted"})
+CLASS_REFUSED = frozenset({"ck_src", "ck_src2", "ck_r0602", "ck_r0603", "ck_r0604", "ck_r9000",
+                           "rn_src", "rn_r0602", "rn_r0603", "rn_r0604", "rn_r9000",
+                           "rt_src", "rt_r0602", "rt_impossible"})
+CLASS_LIMIT = frozenset({"ck_limit", "rn_limit", "rt_limit"})
+CLASS_NO_ANSWER = frozenset({"rn_noanswer", "rt_noanswer"})
+BASE_RAN_OR_CRASHED = CLASS_RAN | CLASS_CRASHED
+BASE_TOOLCHAIN_GROUP = CLASS_REFUSED | CLASS_LIMIT | CLASS_RILL_DIED
+
+
+R0602_ENDINGS = frozenset({"ck_r0602", "rn_r0602", "rt_r0602"})
+
+
+def pair_expectations(command):
+    """{(base ending, head ending): (verdict, fails)} for one command, from the literal
+    class sets above — the table's verdict section expanded; never the tool's own rule. A pair
+    carrying an R0602 ending fails the task whatever its verdict (C3)."""
+    endings = tuple(ENDINGS[command])
+    expected = {}
+    for base in endings:
+        for head in endings:
+            if base in BASE_RAN_OR_CRASHED:
+                if base == head:
+                    expected[(base, head)] = ("same", False)
+                elif head in CLASS_CRASHED or head in CLASS_RILL_DIED:
+                    expected[(base, head)] = ("regression-crashed", True)
+                elif head in CLASS_LIMIT:
+                    expected[(base, head)] = ("regression-limit", True)
+                elif head in CLASS_REFUSED:
+                    expected[(base, head)] = ("regression-refused", True)
+                elif head in CLASS_NO_ANSWER:
+                    expected[(base, head)] = ("regression-no-answer", True)
+                elif head in CLASS_RAN:
+                    expected[(base, head)] = ("regression-changed", True)
+                else:
+                    raise AssertionError(f"{command}: uncategorised head ending {head}")
+            elif base in BASE_TOOLCHAIN_GROUP:
+                if head in CLASS_CRASHED or head in CLASS_RILL_DIED:
+                    expected[(base, head)] = ("crashed", False)
+                elif head in CLASS_RAN:
+                    expected[(base, head)] = ("newly-accepted", False)
+                elif head in CLASS_REFUSED or head in CLASS_LIMIT:
+                    expected[(base, head)] = (("same-refused", False) if base == head
+                                              else ("changed-refused", False))
+                elif head in CLASS_NO_ANSWER:
+                    expected[(base, head)] = ("no-answer", False)
+                else:
+                    raise AssertionError(f"{command}: uncategorised head ending {head}")
+            elif base in CLASS_NO_ANSWER:
+                expected[(base, head)] = ("no-answer", False)
+            else:
+                raise AssertionError(f"{command}: uncategorised base ending {base}")
+    for (base, head), (verdict, fails) in expected.items():
+        if base in R0602_ENDINGS or head in R0602_ENDINGS:
+            expected[(base, head)] = (verdict, True)
+    return expected
+
 
 class CompareProgramsTest(unittest.TestCase):
     def setUp(self):
@@ -73,25 +189,12 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("test", report)
         self.read(out, "summary.txt")
 
-    def test_base_accepted_program_refused_at_head_fails(self):
-        result, out = self.run_tool(head_body=REFUSES)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        report = self.read(out, "report.tsv")
-        self.assertIn("regression", report)
-        summary = self.read(out, "summary.txt")
-        self.assertIn("a.rill", summary)
-
     def test_base_refused_program_accepted_at_head_is_newly_accepted_not_a_failure(self):
         result, out = self.run_tool(base_body=REFUSES)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("newly accepted: 6", summary)
         self.assertIn("a.rill check: base refused(1) -> head ran(0)", summary)
-
-    def test_limit_stop_at_head_is_a_refusal_and_fails(self):
-        result, out = self.run_tool(head_body=LIMITS)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("regression", self.read(out, "report.tsv"))
 
     def test_changed_output_at_head_fails(self):
         result, out = self.run_tool(head_body='echo different\nexit 0\n')
@@ -595,7 +698,7 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("crashes at the head: 4", summary)
-        self.assertIn("head ran(139)", summary)
+        self.assertIn("head crashed(139)", summary)
 
     def test_a_changed_refusal_code_is_listed_and_does_not_fail(self):
         head = 'echo "error[R0200]: value used after it was moved" >&2\nexit 1\n'
@@ -698,7 +801,7 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("crashes at the head: 1", summary)
-        self.assertIn("head ran(139)", summary)
+        self.assertIn("head crashed(139)", summary)
 
     def test_a_refused_head_row_carries_the_error_status(self):
         head = 'echo "rill: no library" >&2\nexit 2\n'
@@ -930,11 +1033,12 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("a.rill run: base error[R0604] -> head error[R9000]", summary)
 
     def test_a_base_run_that_panicked_with_its_own_error_text_and_a_head_refusal_is_a_regression(self):
-        # N1: check refused at both sides; the base's run exited 101 carrying the error form on its
-        # own stderr and the head refuses run. 101 is the program's own status, so it ran.
+        # N1: check refused at both sides; the base's run exited 101 carrying a panic line and
+        # the error form on its own stderr (a real program panic writes both, ADR 0035) and the
+        # head refuses run. 101 with a "panic: " line is the program's own status, so it ran.
         base = ('case "$2" in */a.rill)\n'
                 '  if [ "$1" = check ]; then echo "error[R0605]: shape" >&2; exit 1; fi\n'
-                '  if [ "$1" = run ]; then echo "error[R0001]: mine" >&2; exit 101; fi\n'
+                '  if [ "$1" = run ]; then echo "error[R0001]: mine" >&2; echo "panic: q" >&2; exit 101; fi\n'
                 '  ;;\nesac\necho out\nexit 0\n')
         head = ('case "$2" in */a.rill)\n'
                 '  if [ "$1" = check ]; then echo "error[R0605]: shape" >&2; exit 1; fi\n'
@@ -994,35 +1098,44 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("the base side answered no program", summary)
 
     def test_an_allowlist_row_for_a_changed_output_covers_no_crash_refusal_or_timeout(self):
-        # N3/N4: the head does one behaviour on a.rill's run only — crash, refusal, limit or
-        # timeout — while check and test stay identical; b.rill answers, so the comparison
-        # measures. A row decided for a changed output covers none of them: each fails the
-        # task, and only a row naming the measured verdict covers it.
+        # N3/N4, C1: the head does one behaviour on a.rill's run or test only — crash,
+        # refusal, limit or timeout — while the other commands stay identical; b.rill answers,
+        # so the comparison measures. A row decided for a changed output covers none of them:
+        # each fails the task, and only a row naming the measured verdict covers it. Under
+        # test a crash is the driver's ended-early signal form at status 1, not a signal of
+        # the stub itself, which under test would be rill dying.
         behaviors = {
             "crashed": "kill -SEGV $$",
             "refused": 'echo "error[R0605]: x" >&2; exit 1',
             "limit": 'echo "rill: analysis is incomplete: z" >&2; exit 3',
             "no-answer": "sleep 30",
         }
-        for measured, body in behaviors.items():
-            with self.subTest(behaviour=measured):
-                head = ('case "$2" in */a.rill) if [ "$1" = run ]; then ' + body + '; fi;; esac\n'
-                        'echo out\nexit 0\n')
-                changed = self.root / f"allow-changed-{measured}.tsv"
-                changed.write_text(f"a.rill\trun\tregression-changed\tri-x.1\tdecided\n")
-                result, out = self.run_tool(head_body=head, timeout="1",
-                                            extra=("--allow", str(changed)),
-                                            out=self.root / f"out-n3-{measured}")
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                summary = self.read(out, "summary.txt")
-                self.assertIn(f"a.rill run", summary)
-                self.assertNotIn("[allowed]", summary)
-                right = self.root / f"allow-right-{measured}.tsv"
-                right.write_text(f"a.rill\trun\tregression-{measured}\tri-x.1\tdecided\n")
-                result2, out2 = self.run_tool(head_body=head, timeout="1",
-                                              extra=("--allow", str(right)),
-                                              out=self.root / f"out-n3r-{measured}")
-                self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr)
+        test_crashed = ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2; '
+                        'echo "rill: ended early: a signal ended the test program (11)" >&2; '
+                        "exit 1")
+        for command in ("run", "test"):
+            for measured, body in behaviors.items():
+                with self.subTest(command=command, behaviour=measured):
+                    if command == "test" and measured == "crashed":
+                        body = test_crashed
+                    head = ('case "$2" in */a.rill) if [ "$1" = ' + command + ' ]; then '
+                            + body + "; fi;; esac\n"
+                            "echo out\nexit 0\n")
+                    changed = self.root / f"allow-changed-{command}-{measured}.tsv"
+                    changed.write_text(f"a.rill\t{command}\tregr" + "ession-changed\tri-x.1\tdecided\n")
+                    result, out = self.run_tool(head_body=head, timeout="1",
+                                                extra=("--allow", str(changed)),
+                                                out=self.root / f"out-n3-{command}-{measured}")
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    summary = self.read(out, "summary.txt")
+                    self.assertIn(f"a.rill {command}", summary)
+                    self.assertNotIn("[allowed]", summary)
+                    right = self.root / f"allow-right-{command}-{measured}.tsv"
+                    right.write_text(f"a.rill\t{command}\tregr" + f"ession-{measured}\tri-x.1\tdecided\n")
+                    result2, out2 = self.run_tool(head_body=head, timeout="1",
+                                                  extra=("--allow", str(right)),
+                                                  out=self.root / f"out-n3r-{command}-{measured}")
+                    self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr)
 
     def test_output_over_the_cap_is_killed_not_collected_forever(self):
         result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")
@@ -1030,6 +1143,220 @@ class CompareProgramsTest(unittest.TestCase):
         summary = self.read(out, "summary.txt")
         self.assertIn("a.rill check: base ran(0) -> head hit the output cap", summary)
 
+
+    def test_a_signal_in_the_test_program_is_a_crash(self):
+        # C1: a signal in the test program is status 1 with the driver's ended-early line; it
+        # is a crash, not a changed output, and a row for a changed output covers none of it.
+        signal = ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2;'
+                  ' echo "rill: ended early: a signal ended the test program (11)" >&2;'
+                  ' echo "rill: first expectation without a record: a.rill:1:8: e" >&2;'
+                  ' exit 1')
+        head = (f'case "$2" in */a.rill) [ "$1" = test ] && {{ {signal}; }};; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = self.read(out, "report.tsv")
+        self.assertIn("a.rill\ttest\tregression-crashed\tbase ran(0) -> head crashed(1)", report)
+        # A row decided for a changed output covers no crash: the task still fails.
+        changed = self.root / "allow-c1-changed.tsv"
+        changed.write_text("a.rill\ttest\tregression-changed\tri-x.1\tdecided\n")
+        result2, out2 = self.run_tool(head_body=head, extra=("--allow", str(changed)),
+                                      out=self.root / "out-c1-changed")
+        self.assertEqual(result2.returncode, 1, result2.stdout + result2.stderr)
+        # The row naming the measured verdict covers it.
+        right = self.root / "allow-c1-right.tsv"
+        right.write_text("a.rill\ttest\tregression-crashed\tri-x.1\tdecided\n")
+        result3, out3 = self.run_tool(head_body=head, extra=("--allow", str(right)),
+                                      out=self.root / "out-c1-right")
+        self.assertEqual(result3.returncode, 0, result3.stdout + result3.stderr)
+
+    def test_a_test_signal_after_a_base_refusal_is_listed_as_a_crash(self):
+        # C1: a crash at the head after a base refusal is listed under crashes, not failed.
+        signal = ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2;'
+                  ' echo "rill: ended early: a signal ended the test program (11)" >&2;'
+                  ' exit 1')
+        base = ('case "$2" in */a.rill) [ "$1" = test ] && { echo "error[R0605]: x" >&2; exit 1; };; esac\n'
+                'echo out\nexit 0\n')
+        head = (f'case "$2" in */a.rill) [ "$1" = test ] && {{ {signal}; }};; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(base_body=base, head_body=head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("crashes at the head: 1", summary)
+        self.assertIn("a.rill test: base refused(1) -> head crashed(1)", summary)
+
+    def test_a_panic_of_rill_itself_at_the_head_is_a_crash_not_a_changed_output(self):
+        # C2: status 101 without a "panic: " line is rill panicking itself: a crash of the
+        # head, which a row for a changed output does not cover.
+        rill_died = 'echo "thread \'main\' panicked at crates/codegen-llvm/src/lower.rs:1:1: boom" >&2; exit 101'
+        head = (f'case "$2" in */a.rill) [ "$1" = run ] && {{ {rill_died}; }};; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = self.read(out, "report.tsv")
+        self.assertIn("a.rill\trun\tregression-crashed\tbase ran(0) -> head crashed(101)", report)
+        changed = self.root / "allow-c2-changed.tsv"
+        changed.write_text("a.rill\trun\tregression-changed\tri-x.1\tdecided\n")
+        result2, out2 = self.run_tool(head_body=head, extra=("--allow", str(changed)),
+                                      out=self.root / "out-c2-changed")
+        self.assertEqual(result2.returncode, 1, result2.stdout + result2.stderr)
+
+    def test_a_panic_of_rill_itself_at_the_base_is_newly_accepted_when_the_head_runs(self):
+        # C2: a panic of rill itself at the base is a toolchain failure, so a head that runs
+        # is newly accepted and not a failure.
+        base = ('case "$2" in */a.rill) [ "$1" = run ] && { echo "thread \'main\' panicked at x.rs:1:1: boom" >&2; exit 101; };; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(base_body=base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill run: base rill-died(101) -> head ran(0)", summary)
+        self.assertNotIn("regression", summary.split("newly accepted")[0].split("regressions:")[1]
+                         if "regressions:" in summary else "")
+
+    def test_a_base_whose_run_is_a_panic_of_rill_itself_everywhere_answers_nothing(self):
+        # C2: a rill death is not "some run ran", so a base that panics everywhere measured
+        # nothing and fails the task.
+        base = '[ "$1" = run ] && { echo "thread \'main\' panicked at x.rs:1:1: boom" >&2; exit 101; }\necho out\nexit 0\n'
+        result, out = self.run_tool(base_body=base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("the base side answered no program", summary)
+
+    def test_an_r0602_at_the_head_fails_naming_side_and_program(self):
+        # C3: R0602 on either side fails the task, naming the side and the program, and no
+        # allowlist row covers it. Only test is broken at the head here.
+        r0602 = 'echo "error[R0602]: the installation has no runtime archive at lib/rill/runtime/t/librill_runtime_test.a" >&2; exit 1'
+        head = (f'case "$2" in */a.rill) [ "$1" = test ] && {{ {r0602}; }};; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("head a.rill test", summary)
+        row = self.root / "allow-c3.tsv"
+        row.write_text("a.rill\ttest\tregression-refused\tri-x.1\tdecided\n")
+        result2, out2 = self.run_tool(head_body=head, extra=("--allow", str(row)),
+                                      out=self.root / "out-c3-allowed")
+        self.assertEqual(result2.returncode, 1, result2.stdout + result2.stderr)
+
+    def test_an_r0602_at_the_base_fails_naming_side_and_program(self):
+        # C3: the same at the base, where the verdict alone (newly accepted) would pass.
+        r0602 = 'echo "error[R0602]: the installation has no runtime archive at lib/rill/runtime/t/librill_runtime_test.a" >&2; exit 1'
+        base = (f'case "$2" in */a.rill) [ "$1" = test ] && {{ {r0602}; }};; esac\n'
+                'echo out\nexit 0\n')
+        result, out = self.run_tool(base_body=base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("base a.rill test", summary)
+
+    def test_an_r0602_printed_by_a_program_that_ran_does_not_fail(self):
+        # C3: the code is recorded only for an outcome that is a toolchain failure; a program
+        # that ran and printed the code on its own stderr is not scanned.
+        body = 'echo "error[R0602]: mine" >&2\necho out\nexit 0\n'
+        result, out = self.run_tool(base_body=body, head_body=body)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_the_pair_table_of_every_ending(self):
+        # The table-driven test: every pair (base ending, head ending) of the module
+        # docstring's table gives the verdict and the failure the table states. One run over
+        # all pairs checks the verdicts, one run over the non-failing pairs must give rc 0,
+        # and each failing pair gets its own rc 1 run beside a healthy control program.
+        commands = ("check", "run", "test")
+        pairs = [(command, base, head)
+                 for command in commands
+                 for base in tuple(ENDINGS[command])
+                 for head in tuple(ENDINGS[command])]
+        expected = {command: pair_expectations(command) for command in commands}
+
+        def stub_for(side):
+            lines = ["#!/bin/sh", 'case "$2" in']
+            for index, (command, base, head) in enumerate(pairs):
+                program = f"p{index:03}.rill"
+                name = base if side == "base" else head
+                body = ENDINGS[command][name]
+                lines.append(f'*/{program})')
+                lines.append('  case $1 in')
+                for side_command in commands:
+                    ending = body if side_command == command else NEUTRAL[side_command]
+                    lines.append(f'    {side_command}) {{ {ending}}};;')
+                lines.append('  esac')
+                lines.append('  ;;')
+            lines.append('*/control.rill)')
+            lines.append('  case $1 in')
+            for side_command in commands:
+                lines.append(f'    {side_command}) {{ {NEUTRAL[side_command]}}};;')
+            lines.append('  esac')
+            lines.append('  ;;')
+            lines.append('esac')
+            lines.append('exit 0')
+            return "\n".join(lines) + "\n"
+
+        base_prefix = make_prefix(self.root, "pair-base", stub_for("base"))
+        head_prefix = make_prefix(self.root, "pair-head", stub_for("head"))
+
+        def corpus_dir(name, indices, with_control):
+            directory = self.root / name
+            directory.mkdir()
+            for index in indices:
+                (directory / f"p{index:03}.rill").write_text("x\n")
+            if with_control:
+                (directory / "control.rill").write_text("x\n")
+            return directory
+
+        def run_pair_tool(corpus, out, timeout="20"):
+            return subprocess.run(
+                [sys.executable, str(TOOL), "base-rev", "--head", "head-rev",
+                 "--base-prefix", str(base_prefix), "--head-prefix", str(head_prefix),
+                 "--corpus", str(corpus), "--timeout", timeout, "--out", str(out)],
+                capture_output=True, text=True, timeout=600)
+
+        # Phase 1: one run over all pairs; every row must carry the table's verdict.
+        all_indices = list(range(len(pairs)))
+        corpus = corpus_dir("pair-corpus", all_indices, with_control=False)
+        out = self.root / "pair-out"
+        result = run_pair_tool(corpus, out)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr[-2000:])
+        rows = {}
+        for line in self.read(out, "report.tsv").splitlines()[1:]:
+            program, command, verdict, detail = line.split("\t")
+            rows[(program, command)] = (verdict, detail)
+        for index, (command, base, head) in enumerate(pairs):
+            program = f"p{index:03}.rill"
+            want_verdict, _ = expected[command][(base, head)]
+            for side_command in commands:
+                want = want_verdict if side_command == command else "same"
+                got = rows.get((program, side_command))
+                self.assertIsNotNone(got, f"{program} {side_command}: no row")
+                self.assertEqual(got[0], want,
+                                 f"{program} {side_command}: base {base}, head {head}: {got[1]}")
+
+        # Phase 2: the non-failing pairs alone must pass.
+        passing = [index for index, (command, base, head) in enumerate(pairs)
+                   if not expected[command][(base, head)][1]]
+        corpus2 = corpus_dir("pair-corpus-pass", passing, with_control=True)
+        result2 = run_pair_tool(corpus2, self.root / "pair-out-pass")
+        self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr[-2000:])
+
+        # Phase 3: each failing pair alone, beside a healthy control, fails the task.
+        failing = [index for index, (command, base, head) in enumerate(pairs)
+                   if expected[command][(base, head)][1]]
+        for index in failing:
+            command, base, head = pairs[index]
+            directory = self.root / f"pair-fail-{index}"
+            directory.mkdir()
+            (directory / f"p{index:03}.rill").write_text("x\n")
+            (directory / "control.rill").write_text("x\n")
+            result3 = run_pair_tool(directory, self.root / f"pair-out-{index}")
+            self.assertEqual(result3.returncode, 1,
+                             f"pair {index} ({command} {base} -> {head}) did not fail: "
+                             + result3.stdout + result3.stderr)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 def _alive(pid):
     try:
