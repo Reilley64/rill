@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function seven(): i32 { log("call"); return 7i32; }
+match (seven()) { 7 => { log("seven"); }, _ => { log("other"); } };
+log("done");

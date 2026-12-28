@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function mark(first: bool, second: bool): void { if (first) { log("one"); } else if (second) { log("two"); } else { log("both"); } }
+mark(false, true);
+log("done");

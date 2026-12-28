@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function fib(n: i32): i32 { return match (n) { 0 => 0, 1 => 1, _ => fib(n - 1) + fib(n - 2) }; }
+function outer(): i32 { return fib(10) - 54i32; }
+let r = outer();
+let ok = r == 1i32;
+if (ok) { log("computed"); }

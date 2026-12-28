@@ -1,0 +1,4 @@
+//@ run-fail status=101
+import std::log;
+function fire(): void { log("before"); let unused = -2147483648i32 - 1i32; }
+fire();

@@ -32,6 +32,9 @@ class RowTestsTests(unittest.TestCase):
         (self.root / "matrix.md").write_text(MATRIX)
         self.tests = self.root / "tests"
         self.tests.mkdir()
+        root_patch = mock.patch.object(row_tests, "ROOT", self.root)
+        root_patch.start()
+        self.addCleanup(root_patch.stop)
 
     def write(self, name, text):
         path = self.tests / name
@@ -40,7 +43,11 @@ class RowTestsTests(unittest.TestCase):
 
     def mapping(self):
         rows = row_tests.matrix_rows((self.root / "matrix.md").read_text())
-        return row_tests.row_tests(rows, row_tests.source_tests(self.tests))
+        tests = [
+            *row_tests.source_tests(self.tests),
+            *row_tests.ui_programs(self.root / "tests" / "ui"),
+        ]
+        return row_tests.row_tests(rows, tests)
 
     def test_rows_are_the_table_rows_whose_first_cell_is_an_id(self):
         rows = row_tests.matrix_rows(MATRIX)
@@ -150,6 +157,58 @@ class RowTestsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| O1 | `m5.rs::o01_first` |", out)
         self.assertIn("| K3 | none |", out)
+
+    def test_a_rill_program_counts_for_the_row_in_its_name(self):
+        self.write("ui/fam/o01_first.rill", "//@ check-pass\nlet x = 1i32;\n")
+        self.assertEqual(self.mapping()["O1"], ["tests/ui/fam/o01_first.rill::o01_first"])
+        self.assertEqual(self.mapping()["K3"], [])
+
+    def test_a_program_directory_counts_by_its_name_when_main_rill_is_there(self):
+        self.write("ui/fam/k03_forms/main.rill", "//@ run-pass\n")
+        self.write("ui/fam/k03_forms/k03_helper.rill", "// a module beside main.rill is not a test\n")
+        self.assertEqual(self.mapping()["K3"], ["tests/ui/fam/k03_forms/main.rill::k03_forms"])
+
+    def test_every_directive_the_runner_accepts_counts(self):
+        for name, directive in [
+            ("o01_a", "//@ check-pass"),
+            ("o01_b", "//@ check-fail"),
+            ("o01_c", "//@ run-pass"),
+            ("o01_d", "//@ test-pass"),
+            ("o01_e", "//@ test-fail"),
+            ("o01_f", "//@ run-fail status=101"),
+        ]:
+            self.write(f"ui/fam/{name}.rill", f"{directive}\nlet x = 1i32;\n")
+        self.assertEqual(len(self.mapping()["O1"]), 6)
+
+    def test_files_the_runner_would_not_run_do_not_count(self):
+        self.write("ui/fam/o01_no_directive.rill", "let x = 1i32;\n")
+        self.write("ui/fam/o01_unknown_directive.rill", "//@ bogus\n")
+        self.write("ui/fam/o01_bad_status.rill", "//@ run-fail status=x\n")
+        self.write("ui/fam/o01_status_too_large.rill", "//@ run-fail status=2147483648\n")
+        self.write("ui/fam/o01_underscore_status.rill", "//@ run-fail status=1_0\n")
+        self.write("ui/fam/o01_space_status.rill", "//@ run-fail status= 101\n")
+        self.write("ui/fam/O01_upper.rill", "//@ check-pass\n")
+        self.write("ui/fam/o01_X.rill", "//@ check-pass\n")
+        self.write("ui/fam/o01-dash.rill", "//@ check-pass\n")
+        self.write("ui/fam/o01_saved_only.stderr", "a saved report\n")
+        self.write("ui/fam/c12_nodir/helper.rill", "//@ check-pass\n")
+        self.write("ui/.hidden/o01_dot.rill", "//@ check-pass\n")
+        self.write("ui/stray.rill", "//@ check-pass\n")
+        self.assertEqual(self.mapping()["O1"], [])
+        self.assertEqual(self.mapping()["C12"], [])
+
+    def test_check_fails_a_pending_row_that_is_held_only_by_a_file(self):
+        self.write("ui/fam/o01_first.rill", "//@ check-pass\n")
+        with self.register({"O1": "no honest test yet"}):
+            code, _, err = run("check")
+        self.assertEqual(code, 1)
+        self.assertIn("row O1 is marked pending but has a test: remove the mark", err)
+
+    def test_map_counts_a_row_held_only_by_a_file(self):
+        self.write("ui/fam/k03_first.rill", "//@ check-fail\n")
+        code, out, _ = run("map", str(self.root / "matrix.md"), str(self.tests))
+        self.assertEqual(code, 0)
+        self.assertIn("| K3 | `tests/ui/fam/k03_first.rill::k03_first` |", out)
 
 
     def test_the_documentation_task_runs_the_check(self):

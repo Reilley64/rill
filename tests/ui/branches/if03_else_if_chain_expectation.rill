@@ -1,0 +1,5 @@
+//@ test-pass
+function pick(first: bool, second: bool): i32 { if (first) { return 1; } else if (second) { return 2; } else { return 3; } }
+expect pick(true, false) == 1;
+expect pick(false, true) == 2;
+expect pick(false, false) == 3;

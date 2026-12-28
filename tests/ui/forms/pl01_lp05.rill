@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+let mut outer: i32 = 0i32;
+while (outer < 2i32) { outer += 1; log("outer"); let mut inner: i32 = 0i32; while (inner < 5i32) { inner += 1; if (inner == 2i32) { continue; } if (inner == 4i32) { break; } log("inner"); } }
+log("outer-done");

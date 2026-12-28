@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function f(x: i32, y: i32): i32 { return match (x) { 1 => 1i32, _ if (y == 0) => 2i32, 5 => 3i32, _ => 4i32 }; }
+function s(n: i32): void { if (n == 1i32) { log("1"); } if (n == 2i32) { log("2"); } if (n == 3i32) { log("3"); } if (n == 4i32) { log("4"); } }
+s(f(1, 0)); s(f(7, 0)); s(f(5, 1)); s(f(7, 1));

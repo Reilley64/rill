@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/mt26_a_guard_only_coverage_stays_refused_shape_3.rill:3:37
+  |
+3 | function f(b: bool, x: i32): void { match (b) { true if (x == 0) => { log("g"); }, true => { log("t"); }, false => { log("f"); } }; }
+  |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

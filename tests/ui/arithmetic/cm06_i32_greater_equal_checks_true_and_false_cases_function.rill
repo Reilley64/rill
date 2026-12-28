@@ -1,0 +1,6 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+function at_least(left: i32, right: i32): bool { return left >= right; }
+let ok = at_least(id(3), 2i32);
+log("computed");

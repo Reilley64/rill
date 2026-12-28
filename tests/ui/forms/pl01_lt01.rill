@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function id(x: i32): i32 { return x; }
+let a = -1i32;
+let b = id(-5);
+if (a + b == -6i32) { log("computed"); }
+log("done");

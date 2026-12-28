@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+function f(b: bool, x: i32): void { match (b) { true if (x == 1) => { log("t1"); }, _ if (x == 0) => { log("g"); }, true => { log("t"); }, false => { log("f"); } }; }
+f(true, 1);
+f(true, 0);
+f(true, 5);
+f(false, 1);
+f(false, 0);

@@ -1,0 +1,5 @@
+panic: attempt to subtract with overflow
+$DIR/tp12_a_trap_inside_an_expectation_ends_the_run_early.rill:3:8: pass
+rill: 3 discovered, 1 evaluated, 1 passed, 0 failed
+rill: ended early: the test program panicked
+rill: first expectation without a record: $DIR/tp12_a_trap_inside_an_expectation_ends_the_run_early.rill:4:8: -2147483648i32 - 1i32 == 0

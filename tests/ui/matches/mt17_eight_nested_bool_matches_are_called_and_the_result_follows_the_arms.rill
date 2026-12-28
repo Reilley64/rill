@@ -1,0 +1,16 @@
+//@ run-pass
+import std::log;
+function probe(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool, q: bool): i32 {
+    let mut total: i32 = 0i32;
+match (b0) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+match (b1) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+match (b2) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+match (b3) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+match (b4) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+match (b5) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+match (b6) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+match (b7) { true => { match (q) { true => { total = total + 1i32; }, false => { total = total + 10i32; } }; }, false => { total = total + 100i32; } };
+    return total;
+}
+if (probe(false, true, false, true, false, true, false, true, true) == 404i32) { log("ok1"); } else { log("bad1"); }
+if (probe(false, true, false, true, false, true, false, true, false) == 440i32) { log("ok2"); } else { log("bad2"); }

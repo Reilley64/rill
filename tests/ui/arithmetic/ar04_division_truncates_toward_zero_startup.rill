@@ -1,0 +1,12 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+let a = 7i32;
+let b = 2i32;
+let c = a / b;
+let d = -a / b;
+let e = id(7) / id(2);
+let ok1 = c == 3i32;
+let ok2 = d == -3i32;
+let ok3 = e == 3i32;
+if (ok1) { if (ok2) { if (ok3) { log("computed"); } } }

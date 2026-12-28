@@ -1,0 +1,3 @@
+$DIR/if07_if_expression_on_a_literal_condition_expectation.rill:4:8: pass
+$DIR/if07_if_expression_on_a_literal_condition_expectation.rill:5:8: pass
+rill: 2 discovered, 2 evaluated, 2 passed, 0 failed

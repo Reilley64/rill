@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+function take(s: string): void { log(s); }
+function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, _ => { take(s); } }; take(s); }
+//~^ ERROR R0200 value used after it was moved
+f(true, 5); f(false, 0);

@@ -12,6 +12,13 @@ that names several ids (`T16, T17`) and a table whose first cell is not an id ad
 A row that cannot yet have an honest test is marked pending, with its reason, in `MATRICES`. `check`
 passes a pending row that has no test and fails one that has a test, so the mark goes when a test comes.
 `check` also fails when `MATRICES` is empty.
+
+A `.rill` program counts where the runner would run it: `tests/ui/<family>/<name>.rill` or
+`tests/ui/<family>/<name>/main.rill`, with `<family>` and `<name>` valid names (lower case letters,
+digits and underscores) and a directive on the program's first line (`//@ check-pass`,
+`//@ check-fail`, `//@ run-pass`, `//@ run-fail status=<n>`, `//@ test-pass` or `//@ test-fail`).
+A program counts by its name, as a function does; a module beside `main.rill`, a saved output and
+a stray file are not programs.
 """
 from pathlib import Path
 import re
@@ -72,6 +79,60 @@ def belongs(prefix, parts, name):
     return any(segment == prefix or segment.startswith(prefix + "_") for segment in [*parts, name])
 
 
+def valid_name(name):
+    return bool(name) and all(c.isascii() and (c.islower() or c.isdigit() or c == "_") for c in name)
+
+
+DIRECTIVES = frozenset(
+    {
+        "//@ check-pass",
+        "//@ check-fail",
+        "//@ run-pass",
+        "//@ test-pass",
+        "//@ test-fail",
+    }
+)
+
+INT = re.compile(r"[+-]?[0-9]+")
+
+
+def has_directive(path):
+    """True when the file's first line is a directive the runner accepts."""
+    try:
+        with path.open() as source:
+            first = source.readline()
+    except OSError:
+        return False
+    line = first.rstrip("\n")
+    if line in DIRECTIVES:
+        return True
+    status = line.removeprefix("//@ run-fail status=")
+    if status == line or not INT.fullmatch(status):
+        return False
+    number = int(status)
+    return -(2**31) <= number < 2**31
+
+
+def ui_programs(ui_dir):
+    """Every `.rill` program under `ui_dir` the runner would run, as (path, [], name) pairs."""
+    found = []
+    if not ui_dir.is_dir():
+        return found
+    for family in sorted(p for p in ui_dir.iterdir() if not p.name.startswith(".")):
+        if not family.is_dir() or not valid_name(family.name):
+            continue
+        for entry in sorted(p for p in family.iterdir() if not p.name.startswith(".")):
+            if entry.is_dir():
+                main = entry / "main.rill"
+                if valid_name(entry.name) and main.is_file() and has_directive(main):
+                    found.append((main.relative_to(ROOT), [], entry.name))
+            elif entry.suffix == ".rill":
+                name = entry.stem
+                if valid_name(name) and has_directive(entry):
+                    found.append((entry.relative_to(ROOT), [], name))
+    return found
+
+
 def row_tests(rows, tests):
     """Each row id mapped to the `file::fn` names of its tests."""
     return {
@@ -109,7 +170,7 @@ def main(argv):
         rows = matrix_rows(Path(matrix).read_text())
         if not rows:
             raise SystemExit(f"{matrix}: no matrix row found (a table row whose first cell is an id such as O1)")
-        mapping = row_tests(rows, source_tests(tests_dir))
+        mapping = row_tests(rows, [*source_tests(tests_dir), *ui_programs(ROOT / "tests" / "ui")])
         if command == "map":
             print(render(mapping, pending))
         if command == "map":

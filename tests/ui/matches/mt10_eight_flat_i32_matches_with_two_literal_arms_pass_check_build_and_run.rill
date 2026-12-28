@@ -1,0 +1,16 @@
+//@ run-pass
+import std::log;
+function probe(c0: i32, c1: i32, c2: i32, c3: i32, c4: i32, c5: i32, c6: i32, c7: i32): i32 {
+    let mut total: i32 = 0;
+match (c0) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+match (c1) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+match (c2) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+match (c3) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+match (c4) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+match (c5) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+match (c6) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+match (c7) { 0 => { total = 0i32; }, 1 => { total = 1i32; }, _ => { total = 9; } };
+    return total;
+}
+let t = probe(0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32);
+if (t == 0) { log("Z"); } else { log("N"); }

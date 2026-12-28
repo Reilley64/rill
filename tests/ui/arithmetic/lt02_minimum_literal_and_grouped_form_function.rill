@@ -1,0 +1,6 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+function lowest(): i32 { return -2147483648i32; }
+let r = lowest();
+log("computed");

@@ -1,0 +1,5 @@
+//@ test-pass
+function id(x: i32): i32 { return x; }
+function f(x: i32): i32 { return x * 3i32; }
+expect f(id(5) - 1i32) == 12i32;
+expect f(4i32 - 1i32) == 9i32;

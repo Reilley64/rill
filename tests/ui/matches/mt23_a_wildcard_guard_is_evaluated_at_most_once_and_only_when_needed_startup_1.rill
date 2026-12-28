@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function g(): bool { log("guard"); return false; }
+function pick(a: i32): void { match (a) { _ if g() => { log("gg"); }, _ => { log("o"); } }; }
+pick(5);

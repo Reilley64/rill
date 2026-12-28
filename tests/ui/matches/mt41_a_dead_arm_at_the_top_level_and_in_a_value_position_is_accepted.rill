@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let b = true; let x: i32 = 0;
+match (b) { true => { log("t"); }, false => { log("f"); }, _ if (x == 0) => { log("g"); } };
+let n: i32 = match (b) { false => 1i32, true => 2i32, _ if (x == 0) => 3i32 };
+if (n == 2i32) { log("two"); }

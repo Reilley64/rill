@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function eat(s: string): bool { return false; }
+function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, false => { log("f"); }, _ if (eat(s)) => { log("g"); } }; log(s); }
+f(true, 5);

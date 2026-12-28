@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function note(): i32 { log("n"); return 2i32; }
+let mut a = 1i32;
+a += note();
+log("done");

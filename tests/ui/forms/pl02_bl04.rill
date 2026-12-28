@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+function disj(a: bool, b: bool): bool { return a || b; }
+function checks(): void {
+    if (disj(false, true)) { log("ft"); }
+    if (disj(false, false)) { log("ff"); } else { log("fff"); }
+}
+checks();
+log("done");

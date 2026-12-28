@@ -1,0 +1,4 @@
+//@ test-pass
+function g(a: i32): bool { return true; }
+function pick(x: i32): i32 { if (g(-x)) { return 1; } return 2; }
+expect pick(3) == 1;

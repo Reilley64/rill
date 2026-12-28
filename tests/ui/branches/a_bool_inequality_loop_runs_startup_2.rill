@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function count(): i32 { let p: bool = true; let q: bool = false; let mut n = 0i32; while (p != q) { n += 1i32; if (n == 3i32) { break; } } return n; }
+if (count() == 3) { log("three"); }
+log("done");

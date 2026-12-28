@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function stop_at(limit: i32): i32 { let mut k: i32 = 0i32; while (k < 10i32) { k += 1; if (k == limit) { break; } } return k; }
+let r = stop_at(4);
+if (r == 4i32) { log("broke"); }
+log("done");

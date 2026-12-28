@@ -1,0 +1,3 @@
+//@ run-fail status=101
+function over(): i32 { return 1i32 % 0i32; }
+let r = over();

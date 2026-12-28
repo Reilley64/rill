@@ -1,0 +1,28 @@
+//@ run-pass
+import std::log;
+function probe(value: i32): i32 {
+    let mut total: i32 = 0;
+if (value > 0) { total = total + 1; }
+if (value > 1) { total = total + 1; }
+if (value > 2) { total = total + 1; }
+if (value > 3) { total = total + 1; }
+if (value > 4) { total = total + 1; }
+if (value > 5) { total = total + 1; }
+if (value > 6) { total = total + 1; }
+if (value > 7) { total = total + 1; }
+if (value > 8) { total = total + 1; }
+if (value > 9) { total = total + 1; }
+if (value > 10) { total = total + 1; }
+if (value > 11) { total = total + 1; }
+if (value > 12) { total = total + 1; }
+if (value > 13) { total = total + 1; }
+if (value > 14) { total = total + 1; }
+if (value > 15) { total = total + 1; }
+if (value > 16) { total = total + 1; }
+if (value > 17) { total = total + 1; }
+if (value > 18) { total = total + 1; }
+if (value > 19) { total = total + 1; }
+    return total;
+}
+let t = probe(5);
+if (t == 5) { log("A"); } else { log("B"); }

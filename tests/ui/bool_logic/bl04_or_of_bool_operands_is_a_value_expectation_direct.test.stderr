@@ -1,0 +1,5 @@
+$DIR/bl04_or_of_bool_operands_is_a_value_expectation_direct.rill:3:8: pass
+$DIR/bl04_or_of_bool_operands_is_a_value_expectation_direct.rill:4:8: pass
+$DIR/bl04_or_of_bool_operands_is_a_value_expectation_direct.rill:5:8: pass
+$DIR/bl04_or_of_bool_operands_is_a_value_expectation_direct.rill:6:8: pass
+rill: 4 discovered, 4 evaluated, 4 passed, 0 failed

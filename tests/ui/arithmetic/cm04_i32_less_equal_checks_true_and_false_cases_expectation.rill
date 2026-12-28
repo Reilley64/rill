@@ -1,0 +1,3 @@
+//@ test-pass
+function id(x: i32): i32 { return x; }
+expect id(2) <= 2i32;

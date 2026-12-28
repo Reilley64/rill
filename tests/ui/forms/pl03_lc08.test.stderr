@@ -1,0 +1,4 @@
+$DIR/pl03_lc08.rill:3:8: pass
+$DIR/pl03_lc08.rill:5:8: pass
+$DIR/pl03_lc08.rill:7:8: pass
+rill: 3 discovered, 3 evaluated, 3 passed, 0 failed

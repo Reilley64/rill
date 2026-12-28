@@ -1,0 +1,20 @@
+//@ run-pass
+function probe(a0: bool, a1: bool, a2: bool, a3: bool, a4: bool, a5: bool, a6: bool): i32 {
+    let mut total: i32 = 0i32;
+    let mut k = 0i32;
+    while (k < 2i32) {
+    if (a0) { total = total + 1i32; }
+    if (a1) { total = total + 1i32; }
+    if (a2) { total = total + 1i32; }
+    if (a3) { total = total + 1i32; }
+    if (a4) { total = total + 1i32; }
+    if (a5) { total = total + 1i32; }
+    if (a6) { total = total + 1i32; }
+    k = k + 1i32;
+    }
+    return total;
+}
+function pad0(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
+function pad1(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
+function pad2(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }
+function pad3(a: bool, b: bool, c: bool): i32 { let mut t = 0i32; if (a) { t = t + 1i32; } if (b) { t = t + 1i32; } if (c) { t = t + 1i32; } return t; }

@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+function truth(): bool { return true; }
+function checks(): void {
+    let p: bool = false;
+    let n1: bool = !p;
+    let n2: bool = !truth();
+    let n3: bool = !(1i32 == 2i32);
+    if (n1) { log("n1"); }
+    if (n2) { log("n2"); }
+    if (n3) { log("n3"); }
+}
+checks();
+log("done");

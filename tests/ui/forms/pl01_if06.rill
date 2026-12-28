@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let on: bool = true;
+let v = if (on) 1i32 else 2i32;
+if (v == 1i32) { log("one"); } else { log("two"); }
+log("done");

@@ -1,0 +1,4 @@
+panic: attempt to divide with overflow
+rill: 1 discovered, 0 evaluated, 0 passed, 0 failed
+rill: ended early: the test program panicked
+rill: first expectation without a record: $DIR/tp06_minimum_over_negative_one_exits_101_with_its_exact_text_expectation.rill:2:8: -2147483648i32 / -1i32 == 0

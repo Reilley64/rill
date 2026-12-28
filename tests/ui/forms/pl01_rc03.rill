@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function fib(n: i32): i32 { return match (n) { 0 => 0, 1 => 1, _ => fib(n - 1) + fib(n - 2) }; }
+let f = fib(10);
+if (f == 55i32) { log("fib"); }
+log("done");

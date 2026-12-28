@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function is_even(n: i32): bool { return match (n) { 0 => true, _ => is_odd(n - 1) }; }
+function is_odd(n: i32): bool { return match (n) { 0 => false, _ => is_even(n - 1) }; }
+function outer(): bool { return is_even(4); }
+let r = outer();
+if (r) { log("computed"); } else { log("odd"); }

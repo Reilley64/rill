@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function seven(): i32 { log("call"); return 7; }
+function pick(): i32 { return match (seven()) { 7 => 1, _ => 2 }; }
+let n = pick();
+if (n == 1) { log("matched"); } else { log("other"); }
+log("done");

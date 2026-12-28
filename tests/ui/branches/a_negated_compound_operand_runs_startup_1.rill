@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+let y = 2i32;
+let mut x = 1i32;
+x += -y;
+if (x == -1) { log("neg"); }
+log("done");

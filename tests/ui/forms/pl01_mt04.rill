@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+let flag: bool = true;
+match (flag) { true => { log("yes"); }, false => { log("no"); } };
+log("done");

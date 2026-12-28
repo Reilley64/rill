@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let x = 7i32;
+let n = match (x) { 7 if x == 7 => 50i32, _ => 60i32 };
+if (n == 50i32) { log("guard"); }
+log("done");

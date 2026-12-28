@@ -1,0 +1,5 @@
+//@ test-pass
+import std::log;
+function conj(a: bool, b: bool): bool { return a && b; }
+expect conj(true, true);
+expect !(conj(true, false));

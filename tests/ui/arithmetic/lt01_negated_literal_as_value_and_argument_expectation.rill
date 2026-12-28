@@ -1,0 +1,5 @@
+//@ test-pass
+function id(x: i32): i32 { return x; }
+function add(a: i32, b: i32): i32 { return a + b; }
+expect id(-1) + 1i32 == 0;
+expect add(-1, 1) == 0;

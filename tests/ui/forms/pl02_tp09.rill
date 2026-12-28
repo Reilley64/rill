@@ -1,0 +1,3 @@
+//@ run-fail status=101
+function over(): i32 { let mut a = 2147483647i32; a += 1i32; return a; }
+let r = over();

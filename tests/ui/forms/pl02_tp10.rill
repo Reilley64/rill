@@ -1,0 +1,12 @@
+//@ run-pass
+import std::log;
+function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function boom(): void { let v = 1i32 / 0i32; }
+function guarded(p: bool): void { if (p && trapped()) { boom(); } }
+function checks(): void {
+    guarded(false);
+    if (true || trapped()) { log("or-skipped"); }
+    if (false) { boom(); }
+}
+checks();
+log("done");

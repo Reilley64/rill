@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function enabled(): bool { return false; }
+if (enabled()) { log("yes"); } else { log("no"); }
+log("done");
