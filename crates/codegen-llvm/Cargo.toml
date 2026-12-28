@@ -10,6 +10,7 @@ inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1
 
 [dev-dependencies]
 rill-test-support.workspace = true
+libc = "0.2"
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]
 inkwell = { version = "=0.11.0", default-features = false, features = ["target-x86"] }
