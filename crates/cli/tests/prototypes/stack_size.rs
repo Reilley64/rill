@@ -1,5 +1,6 @@
-use super::{HELLO, Workspace, stderr};
+use super::{ACCEPTANCE, HELLO, Workspace, stderr};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -205,18 +206,76 @@ fn a_refused_stack_size_builds_no_file() {
 #[test]
 fn words_after_the_separator_reach_the_program_including_stack_size() {
     let workspace = Workspace::new("stack-separator");
-    let entry = workspace.entry("hello.rill", HELLO);
-    let output = workspace.rill(&[
-        "run",
-        "--stack-size",
-        "8MiB",
-        &entry,
-        "--",
-        "--stack-size",
-        "64KiB",
-        "extra",
-    ]);
-    assert_eq!(output.stdout, b"hello world\n", "{}", stderr(&output));
+    let entry = workspace.entry("hello.rill", ACCEPTANCE);
+    let output = workspace.rill(&["run", "--stack-size", "8MiB", &entry, "--", "--stack-size"]);
+    assert_eq!(
+        output.stdout,
+        b"Hello --stack-size\n",
+        "{}",
+        stderr(&output)
+    );
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     workspace.assert_no_scratch();
+}
+
+const INTERPOSE_SIZE: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+void rill_rt_entry_stack_region(uintptr_t *low, uintptr_t *high);
+
+ssize_t write(int fd, const void *buffer, size_t length) {
+    static ssize_t (*real)(int, const void *, size_t);
+    if (!real) real = (ssize_t (*)(int, const void *, size_t))dlsym(RTLD_NEXT, "write");
+    if (fd == 1) {
+        uintptr_t low, high;
+        rill_rt_entry_stack_region(&low, &high);
+        char text[32];
+        int n = snprintf(text, sizeof text, "%zu\n", (size_t)(high - low));
+        real(2, text, n);
+    }
+    return real(fd, buffer, length);
+}
+"#;
+
+fn assert_region_size(workspace: &Workspace, size_args: &[&str], expected: u64) {
+    let entry = workspace.entry("log.rill", LOGGING);
+    let bin = workspace.work.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let cc = bin.join("cc");
+    fs::write(bin.join("interpose.c"), INTERPOSE_SIZE).unwrap();
+    fs::write(
+        &cc,
+        "#!/bin/sh\nexec /usr/bin/cc \"$(dirname \"$0\")/interpose.c\" \"$@\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let mut args: Vec<&str> = vec!["build", "--check-allocations"];
+    args.extend_from_slice(size_args);
+    args.push(entry.as_str());
+    args.extend(["-o", "app/prog"]);
+    let built = workspace.command(&workspace.rill, &args, Some(&path));
+    assert_eq!(built.status.code(), Some(0), "{}", stderr(&built));
+    let output = workspace.command(&workspace.work.join("app/prog"), &[], None);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = stderr(&output);
+    assert!(
+        report.contains(&expected.to_string()),
+        "the region {expected} was not reported: {report:?}"
+    );
+}
+
+#[test]
+fn the_default_stack_is_eight_mebibytes_and_a_chosen_size_is_honoured() {
+    let workspace = Workspace::new("stack-default");
+    // SAFETY: `sysconf` only reads a system constant.
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64;
+    let rounded = 2_097_153u64.div_ceil(page) * page;
+    assert_region_size(&workspace, &[], 8 * 1024 * 1024);
+    assert_region_size(&workspace, &["--stack-size", "64KiB"], 64 * 1024);
+    assert_region_size(&workspace, &["--stack-size", "2097153"], rounded);
 }

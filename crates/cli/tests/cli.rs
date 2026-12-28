@@ -457,30 +457,34 @@ fn check_takes_no_stack_size() {
 
 #[test]
 fn an_out_of_limits_stack_size_is_a_coded_error() {
-    for word in ["0", "65535", "1073741825"] {
-        let output = rill(&["build", "--stack-size", word, "entry.rill"]);
-        assert_eq!(output.status.code(), Some(2), "{output:?}");
-        assert!(output.stdout.is_empty(), "{output:?}");
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.starts_with("error[R0601]: "), "{stderr}");
-        assert!(
-            stderr.contains(word),
-            "the size asked for is named: {stderr}"
-        );
-        assert!(
-            stderr.contains("65536") && stderr.contains("1073741824"),
-            "both limits are named: {stderr}"
-        );
+    for command in ["build", "run", "test"] {
+        for word in ["0", "65535", "1073741825"] {
+            let output = rill(&[command, "--stack-size", word, "entry.rill"]);
+            assert_eq!(output.status.code(), Some(2), "{output:?}");
+            assert!(output.stdout.is_empty(), "{output:?}");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.starts_with("error[R0601]: "), "{stderr}");
+            assert!(
+                stderr.contains(word),
+                "the size asked for is named: {stderr}"
+            );
+            assert!(
+                stderr.contains("65536") && stderr.contains("1073741824"),
+                "both limits are named: {stderr}"
+            );
+        }
     }
 }
 
 #[test]
 fn a_stack_size_outside_the_limits_is_reported_before_a_missing_entry() {
-    let output = rill(&["run", "--stack-size", "65535", "missing.rill"]);
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.starts_with("error[R0601]: "), "{stderr}");
-    assert!(stderr.contains("65535"), "{stderr}");
+    for command in ["build", "run", "test"] {
+        let output = rill(&[command, "--stack-size", "65535", "missing.rill"]);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.starts_with("error[R0601]: "), "{stderr}");
+        assert!(stderr.contains("65535"), "{stderr}");
+    }
 }
 
 #[test]

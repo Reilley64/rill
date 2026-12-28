@@ -10,8 +10,7 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
         .ok()
         .filter(|page| page.is_power_of_two())
         .ok_or(&b"cannot read the page size"[..])?;
-    // SAFETY: the generated object, or the C harness in tests, defines `rill_stack_size` as
-    // this program's stack size in bytes; the runtime reads it and rounds it up to a page.
+    // SAFETY: the linked object defines `rill_stack_size` as an immutable, initialized u64.
     let requested = unsafe { rill_stack_size };
     let usable = usize::try_from(requested)
         .ok()

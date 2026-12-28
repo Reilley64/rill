@@ -414,6 +414,7 @@ fn startup_and_cleanup_run_inside_a_one_mebibyte_region() {
 #[test]
 fn the_runtime_reserves_the_stack_size_constant_rounded_up_to_a_page() {
     let requested: u64 = 2 * 1024 * 1024 + 1;
+    // SAFETY: `sysconf` only reads a system constant.
     let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
     assert!(
         page.is_power_of_two(),

@@ -65,8 +65,9 @@ pub fn emit_object(
 /// `uint64_t` holding the number of expectations, `rill_tests`, an array
 /// of that many `bool (*)(void)` functions in the order of
 /// [`TestProgram::expectations`], and the read-only `rill_stack_size` constant
-/// holding `stack_size`, which the runtime reads and rounds up to a page. Each function evaluates its expectation once,
-/// runs its cleanup and returns the Boolean. When the expectation's expression
+/// holding `stack_size`, which the runtime reads and rounds up to a page. Each
+/// function evaluates its expectation once, runs its cleanup and returns the
+/// Boolean. When the expectation's expression
 /// is a top-level comparison, its function also reports both operands before it
 /// compares: `rill_rt_test_operand_i32(side, value)` for a comparison of two
 /// `i32` values and `rill_rt_test_operand_bool(side, value)` for `==` or `!=`
