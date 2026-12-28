@@ -1,4 +1,5 @@
 use rill_test_support::run_staged;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -204,25 +205,226 @@ fn run_program(cfg: &Runner, program: &Program) -> String {
     }
     let entry = directory.join(program.entry.file_name().unwrap());
     match program.directive {
-        Directive::CheckPass => check(cfg, program, &id, &entry, &temporary),
+        Directive::CheckPass => check(cfg, program, &id, &entry, &temporary, 0),
+        Directive::CheckFail => check(cfg, program, &id, &entry, &temporary, 1),
         _ => format!("test {id} ... FAILED\nerror: directive not run yet"),
     }
 }
 
-fn check(cfg: &Runner, program: &Program, id: &str, entry: &Path, temporary: &Path) -> String {
+fn check(
+    cfg: &Runner,
+    program: &Program,
+    id: &str,
+    entry: &Path,
+    temporary: &Path,
+    want: i32,
+) -> String {
     let output = rill_command(cfg, program, id, entry, temporary, &["check"]);
     let report = normalise(&output, cfg, program);
     let saved = saved_report(cfg, program);
-    if output.status.code() != Some(0) {
+    if output.status.code() != Some(want) {
         return format!("test {id} ... FAILED\ncheck exited {}", code(&output));
     }
     if !output.stdout.is_empty() {
         return format!("test {id} ... FAILED\ncheck printed standard output");
     }
+    let mut problems = Vec::new();
     if report != saved {
-        return format!("test {id} ... FAILED\nreport differs");
+        problems.push(format!(
+            "the check report differs from the saved file\n{}",
+            unified_diff(&saved, &report)
+        ));
     }
-    format!("test {id} ... ok")
+    match comments(&report, program) {
+        Ok(()) => {}
+        Err(problem) => problems.push(problem),
+    }
+    if problems.is_empty() {
+        format!("test {id} ... ok")
+    } else {
+        format!("test {id} ... FAILED\n{}", problems.join("\n"))
+    }
+}
+
+struct Finding {
+    file: String,
+    line: usize,
+    severity: String,
+    code: String,
+    message: String,
+    used: bool,
+}
+
+struct Annotation {
+    file: String,
+    target: usize,
+    severity: String,
+    code: String,
+    message: String,
+}
+
+fn comments(report: &str, program: &Program) -> Result<(), String> {
+    let mut findings: Vec<Finding> = Vec::new();
+    let lines: Vec<&str> = report.lines().collect();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        let (severity, rest) = if let Some(rest) = line.strip_prefix("error[") {
+            ("ERROR", rest)
+        } else if let Some(rest) = line.strip_prefix("warning[") {
+            ("WARN", rest)
+        } else {
+            index += 1;
+            continue;
+        };
+        let Some(bracket) = rest.find(']') else {
+            index += 1;
+            continue;
+        };
+        let code = rest[..bracket].to_owned();
+        let message = rest[bracket + 1..]
+            .strip_prefix(':')
+            .unwrap_or_default()
+            .trim_start()
+            .to_owned();
+        let mut file = String::new();
+        let mut at = 0;
+        if let Some(location) = lines.get(index + 1).and_then(|l| l.strip_prefix(" --> ")) {
+            if let Some((path, number)) = split_location(location) {
+                file = path.strip_prefix("$DIR/").unwrap_or(&path).to_owned();
+                at = number;
+            }
+        }
+        findings.push(Finding {
+            file,
+            line: at,
+            severity: severity.to_owned(),
+            code,
+            message,
+            used: false,
+        });
+        index += 1;
+    }
+    let mut annotations = parse_annotations(program)?;
+    annotations.sort_by(|a, b| b.message.len().cmp(&a.message.len()));
+    let mut problems = Vec::new();
+    for annotation in &annotations {
+        let found = findings.iter_mut().find(|finding| {
+            !finding.used
+                && finding.file == annotation.file
+                && finding.line == annotation.target
+                && finding.severity == annotation.severity
+                && finding.code == annotation.code
+                && finding.message.contains(&annotation.message)
+        });
+        match found {
+            Some(finding) => finding.used = true,
+            None => problems.push(format!(
+                "comment at {}:{} matches no finding: {} {} {}",
+                annotation.file, annotation.target, annotation.severity, annotation.code, annotation.message
+            )),
+        }
+    }
+    for finding in findings.iter().filter(|finding| !finding.used) {
+        problems.push(format!(
+            "the finding at {}:{} has no comment: {} {} {}",
+            finding.file, finding.line, finding.severity, finding.code, finding.message
+        ));
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n"))
+    }
+}
+
+fn split_location(location: &str) -> Option<(String, usize)> {
+    let column = location.rfind(':')?;
+    let line = location[..column].rfind(':')?;
+    let number: usize = location[line + 1..column].parse().ok()?;
+    let _: usize = location[column + 1..].parse().ok()?;
+    Some((location[..line].to_owned(), number))
+}
+
+fn parse_annotations(program: &Program) -> Result<Vec<Annotation>, String> {
+    let mut out = Vec::new();
+    for source in &program.sources {
+        let text = fs::read_to_string(source).map_err(|error| error.to_string())?;
+        let file = source.file_name().unwrap().to_string_lossy().into_owned();
+        for (index, line) in text.lines().enumerate() {
+            let Some(position) = line.find("//~") else {
+                continue;
+            };
+            let rest = &line[position + 3..];
+            let carets = rest.chars().take_while(|&c| c == '^').count();
+            let rest = rest[carets..].trim_start();
+            let mut parts = rest.splitn(3, char::is_whitespace);
+            let (Some(severity), Some(code), Some(message)) =
+                (parts.next(), parts.next(), parts.next())
+            else {
+                return Err(format!("{file}:{}: a malformed comment", index + 1));
+            };
+            let message = message.trim();
+            if (!matches!(severity, "ERROR" | "WARN")
+                || !code.starts_with('R')
+                || code.get(1..).map(|d| d.parse::<u32>().is_err()).unwrap_or(true)
+                || message.is_empty())
+            {
+                return Err(format!("{file}:{}: a malformed comment", index + 1));
+            }
+            out.push(Annotation {
+                file: file.clone(),
+                target: (index + 1).saturating_sub(carets),
+                severity: severity.to_owned(),
+                code: code.to_owned(),
+                message: message.to_owned(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn unified_diff(saved: &str, actual: &str) -> String {
+    let saved_lines: Vec<&str> = saved.lines().collect();
+    let actual_lines: Vec<&str> = actual.lines().collect();
+    let shared = saved_lines.len().min(actual_lines.len());
+    let mut prefix = 0;
+    while prefix < shared && saved_lines[prefix] == actual_lines[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < shared - prefix
+        && saved_lines[saved_lines.len() - 1 - suffix] == actual_lines[actual_lines.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let saved_mid = &saved_lines[prefix..saved_lines.len() - suffix];
+    let actual_mid = &actual_lines[prefix..actual_lines.len() - suffix];
+    let before = prefix.min(3);
+    let after = suffix.min(3);
+    let mut out = String::from("--- saved\n+++ actual\n");
+    let _ = writeln!(
+        out,
+        "@@ -{},{} +{},{} @@",
+        prefix - before + 1,
+        before + saved_mid.len() + after,
+        prefix - before + 1,
+        before + actual_mid.len() + after
+    );
+    for line in &actual_lines[prefix - before..prefix] {
+        let _ = writeln!(out, " {line}");
+    }
+    for line in saved_mid {
+        let _ = writeln!(out, "-{line}");
+    }
+    for line in actual_mid {
+        let _ = writeln!(out, "+{line}");
+    }
+    let end = actual_lines.len() - suffix;
+    for line in &actual_lines[end..(end + after).min(actual_lines.len())] {
+        let _ = writeln!(out, " {line}");
+    }
+    out
 }
 
 fn rill_command(
