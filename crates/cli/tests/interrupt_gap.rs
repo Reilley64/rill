@@ -1,20 +1,16 @@
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "the module files are shared with the binary"
-)]
-
 #[path = "../src/interrupt.rs"]
+#[allow(dead_code, reason = "the module files are shared with the binary")]
 mod interrupt;
 #[path = "../src/scratch.rs"]
 mod scratch;
 
 use scratch::Scratch;
+use std::cell::Cell;
 use std::fs;
 use std::io;
-use std::mem;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -102,6 +98,7 @@ fn helper() -> ! {
 }
 
 fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
+    // SAFETY: `getpid` takes no arguments and touches no memory.
     let pid = unsafe { libc::getpid() };
     let mut digits = [0u8; 16];
     let mut value = pid as u32;
@@ -114,7 +111,8 @@ fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
             break;
         }
     }
-    // SAFETY: `write` to a descriptor number is async-signal-safe.
+    // SAFETY: `write` is async-signal-safe; `descriptor` stays open across the fork and the
+    // pointer and length cover the live on-stack `digits` buffer.
     unsafe {
         libc::write(
             descriptor,
@@ -122,29 +120,15 @@ fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
             digits.len() - index,
         )
     };
-    // SAFETY: `write` to a descriptor number is async-signal-safe.
+    // SAFETY: `write` is async-signal-safe; the descriptor stays open across the fork and the
+    // pointer and length cover the static newline literal.
     unsafe { libc::write(descriptor, b"\n".as_ptr().cast(), 1) };
+    // SAFETY: `getppid` takes no arguments and touches no memory.
     let parent = unsafe { libc::getppid() };
     // SAFETY: `kill` takes a process id and a signal number and touches no memory.
     unsafe { libc::kill(parent, signal) };
-    for _ in 0..300 {
-        if unsafe { libc::getppid() } != parent {
-            break;
-        }
-        let request = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 1_000_000,
-        };
-        // SAFETY: `nanosleep` takes two pointers and touches no shared memory.
-        unsafe { libc::nanosleep(&request, std::ptr::null_mut()) };
-    }
-    let mut none: libc::sigset_t = unsafe { mem::zeroed() };
-    // SAFETY: `sigemptyset` and `pthread_sigmask` initialise and read `none`, an all-zero
-    // sigset_t being a valid place to build one.
-    unsafe {
-        libc::sigemptyset(&mut none);
-        libc::pthread_sigmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
-    }
+    // SAFETY: `sleep` takes a whole number of seconds as one value and touches no memory.
+    unsafe { libc::sleep(1) };
     Ok(())
 }
 
@@ -163,6 +147,40 @@ fn wait_until_gone(pid: i32) -> bool {
     }
 }
 
+struct Cleanup {
+    pid_file: PathBuf,
+    root: PathBuf,
+    gone: Cell<bool>,
+}
+
+impl Cleanup {
+    fn new(root: PathBuf) -> Self {
+        let pid_file = root.join("pid");
+        Self {
+            pid_file,
+            root,
+            gone: Cell::new(false),
+        }
+    }
+
+    fn program_confirmed_gone(&self) {
+        self.gone.set(true);
+    }
+}
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        if !self.gone.get()
+            && let Ok(text) = fs::read_to_string(&self.pid_file)
+            && let Ok(program) = text.trim().parse::<i32>()
+        {
+            // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+            unsafe { libc::kill(program, libc::SIGKILL) };
+        }
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
 fn gap(signal: i32, status: i32, piped: bool) {
     let root = std::env::temp_dir().join(format!(
         "rill-interrupt-gap-{}-{}",
@@ -170,6 +188,7 @@ fn gap(signal: i32, status: i32, piped: bool) {
         CALLS.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = fs::remove_dir_all(&root);
+    let cleanup = Cleanup::new(root.clone());
     let temporary = root.join("tmp");
     fs::create_dir_all(&temporary).unwrap();
     let helper = root.join("helper");
@@ -197,10 +216,10 @@ fn gap(signal: i32, status: i32, piped: bool) {
         wait_until_gone(program),
         "the program survived the interrupted run as pid {program}"
     );
+    cleanup.program_confirmed_gone();
     assert_eq!(
         fs::read_dir(&temporary).unwrap().count(),
         0,
         "a scratch directory is left"
     );
-    fs::remove_dir_all(&root).unwrap();
 }

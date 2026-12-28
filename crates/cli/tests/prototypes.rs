@@ -1178,7 +1178,7 @@ fn a_run_whose_link_is_interrupted_stops_cc_and_exits_130() {
     let output = child.wait_with_output().unwrap();
     assert!(
         interrupted.elapsed() < Duration::from_secs(20),
-        "the waiting program was not stopped"
+        "the waiting linker was not stopped"
     );
     assert_eq!(output.status.code(), Some(130), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
@@ -1190,6 +1190,86 @@ fn a_run_whose_link_is_interrupted_stops_cc_and_exits_130() {
     fs::remove_file(&started).unwrap();
     fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
     assert_eq!(workspace.files(), before);
+}
+
+fn recording_sleeping_cc(workspace: &Workspace) -> String {
+    let directory = workspace.work.join("fake-bin");
+    fs::create_dir_all(&directory).unwrap();
+    let started = workspace.work.join("started");
+    let cc = directory.join("cc");
+    fs::write(
+        &cc,
+        format!(
+            "#!/bin/sh\nprintf '#!/bin/sh\\necho $$ > {}\\nexec /bin/sleep 30 >/dev/null 2>&1\\n' > \"$2\"\n/bin/chmod +x \"$2\"\n",
+            started.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    directory.into_os_string().into_string().unwrap()
+}
+
+fn run_signalled_with_both_together(name: &str, order: &str, first: i32, second: i32) {
+    let workspace = Workspace::new(name);
+    let entry = workspace.entry("hello-world.rill", HELLO);
+    let before = workspace.files();
+    let path = recording_sleeping_cc(&workspace);
+    let started = workspace.work.join("started");
+    let mut command = Command::new(&workspace.rill);
+    command
+        .args(["run", &entry])
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary)
+        .env("PATH", &path);
+    let child = rill_test_support::spawn_staged(&mut command).expect("start rill run");
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let program = wait_for_recorded_pid(&started, deadline, "program");
+    // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+    let sent = unsafe { libc::kill(i32::try_from(child.id()).unwrap(), first) };
+    assert_eq!(sent, 0);
+    // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+    let sent = unsafe { libc::kill(i32::try_from(child.id()).unwrap(), second) };
+    assert_eq!(sent, 0);
+    let interrupted = Instant::now();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        interrupted.elapsed() < Duration::from_secs(20),
+        "{order}: the waiting program was not stopped"
+    );
+    let code = output.status.code();
+    assert!(
+        code == Some(130) || code == Some(143),
+        "{order}: expected exit 130 or 143, got {output:?}"
+    );
+    assert!(output.stdout.is_empty(), "{order}: {output:?}");
+    assert!(
+        wait_until_gone(program),
+        "{order}: the program survived the interrupted run as pid {program}"
+    );
+    workspace.assert_no_scratch();
+    fs::remove_file(&started).unwrap();
+    fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
+    assert_eq!(workspace.files(), before);
+}
+
+#[test]
+fn an_interrupt_and_a_termination_together_stop_the_program_and_exit_130_or_143() {
+    run_signalled_with_both_together(
+        "interrupt-together-int-term",
+        "interrupt then termination",
+        libc::SIGINT,
+        libc::SIGTERM,
+    );
+}
+
+#[test]
+fn a_termination_and_an_interrupt_together_stop_the_program_and_exit_130_or_143() {
+    run_signalled_with_both_together(
+        "interrupt-together-term-int",
+        "termination then interrupt",
+        libc::SIGTERM,
+        libc::SIGINT,
+    );
 }
 
 fn dynamic_libraries(program: &Path) -> BTreeSet<String> {

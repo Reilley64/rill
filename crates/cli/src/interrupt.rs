@@ -51,6 +51,9 @@ pub fn exit_on_signals() -> io::Result<()> {
             if unsafe { libc::sigwait(&set, &mut signal) } != 0 {
                 continue;
             }
+            if !matches!(signal, libc::SIGINT | libc::SIGTERM) {
+                continue;
+            }
             let mut state = state();
             if let Some(child) = state.child.and_then(|child| i32::try_from(child).ok()) {
                 // SAFETY: `kill` takes a process id and a signal number and touches no memory.
