@@ -69,6 +69,10 @@ fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
     let ran = workspace.rill(&["run", &entry]);
     assert!(!ran.status.success(), "{source}{ran:?}");
     assert!(ran.stdout.is_empty(), "{source}{ran:?}");
+    // The overflow line appears on stderr and the exit status is 134 (128 + SIGABRT).
+    let expected_line = "fatal: stack overflow: the program's stack is 8388608 bytes\n";
+    assert_eq!(stderr(&ran), expected_line, "{source}{ran:?}");
+    assert_eq!(ran.status.code(), Some(134), "{source}{ran:?}");
     let executable = workspace.work.join(name);
     let built = workspace.rill(&["build", &entry, "-o", executable.to_str().unwrap()]);
     assert_eq!(built.status.code(), Some(0), "{source}{}", stderr(&built));
@@ -77,6 +81,14 @@ fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
         .output()
         .expect("run the built executable");
     assert!(exited.status.signal().is_some(), "{source}{exited:?}");
+    // The built executable dies by SIGABRT and prints the overflow line.
+    use std::os::unix::process::ExitStatusExt;
+    assert_eq!(
+        exited.status.signal(),
+        Some(libc::SIGABRT),
+        "{source}{exited:?}"
+    );
+    assert_eq!(stderr(&exited), expected_line, "{source}{exited:?}");
 }
 
 #[test]
