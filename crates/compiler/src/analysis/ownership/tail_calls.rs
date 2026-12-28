@@ -104,9 +104,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
             Some(Definition::Source(*parent))
         }
         Operation::Borrow { holder, .. } if holder == place => Some(Definition::Borrow),
-        Operation::BorrowStatic { holder, .. } if holder == place => {
-            Some(Definition::BorrowStatic)
-        }
+        Operation::BorrowStatic { holder, .. } if holder == place => Some(Definition::BorrowStatic),
         Operation::CommitListText { into, .. }
         | Operation::CommitListRecordText { into, .. }
         | Operation::CommitListI32 { into, .. }
@@ -152,10 +150,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         }
         | Operation::InstallThroughTwoHop {
             parameter: target, ..
-        } if target == place =>
-        {
-            Some(Definition::Other)
-        }
+        } if target == place => Some(Definition::Other),
         Operation::OpenOwnedListI32 { cursor, .. }
         | Operation::OpenOwnedListText { cursor, .. }
         | Operation::OpenOwnedListOptionText { cursor, .. }
@@ -178,10 +173,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         }
         | Operation::CopyThrough {
             into: Some(into), ..
-        } if into == place =>
-        {
-            Some(Definition::Other)
-        }
+        } if into == place => Some(Definition::Other),
         Operation::FormScopedValueArrow { environment, .. } if environment == place => {
             Some(Definition::Other)
         }
@@ -198,7 +190,6 @@ mod tests {
 
     struct Fixture {
         module: ModuleKey,
-        snapshot: Snapshot,
         span: crate::source::Span,
     }
 
@@ -211,7 +202,6 @@ mod tests {
                     origin: Origin::Application,
                     path: "tail-calls.rill".to_owned(),
                 },
-                snapshot,
                 span,
             }
         }
@@ -227,11 +217,7 @@ mod tests {
             }
         }
 
-        fn block<'a>(
-            &'a self,
-            operation: Operation<'a>,
-            terminator: Terminator<'a>,
-        ) -> Block<'a> {
+        fn block<'a>(&'a self, operation: Operation<'a>, terminator: Terminator<'a>) -> Block<'a> {
             Block {
                 site: self.place(0).root,
                 operation,

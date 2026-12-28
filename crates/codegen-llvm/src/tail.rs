@@ -3,11 +3,6 @@ use crate::mono::Instance;
 use crate::types::Type;
 use compiler::analysis::ownership::{Mir, Operation, tail_arguments_borrow, tail_owes_nothing};
 
-/// Whether the call at `at` is a self tail call: it targets the same
-/// instance the blocks belong to, nothing is owed between the call and the
-/// return, and no argument borrows storage of this activation. `target` is
-/// the instance the call resolves to, as the monomorphizer resolved it, or
-/// `None` when the call does not resolve to one.
 pub(crate) fn is_self_tail_call(
     mir: &Mir<'_>,
     at: usize,

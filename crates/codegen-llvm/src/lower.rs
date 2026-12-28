@@ -680,7 +680,10 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let module = syntax::module(self.graph, block.site.module)?;
         let argument_types = arguments
             .iter()
-            .map(|argument| self.facts.place_type(&slots, argument, &instance.substitution))
+            .map(|argument| {
+                self.facts
+                    .place_type(&slots, argument, &instance.substitution)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let substitution = self.facts.substitution(
             self.facts.call(module, block.site.node)?,
