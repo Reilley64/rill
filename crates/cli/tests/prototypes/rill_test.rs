@@ -152,12 +152,27 @@ fn t10_an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_ru
     let workspace = Workspace::new("test-invocation");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
     let before = workspace.files();
-    for args in [
-        vec!["test", &entry, "extra"],
-        vec!["test", "--unknown", &entry],
-        vec!["test", &entry, "--unknown"],
-        vec!["test", "--color", "auto", &entry],
-        vec!["test", "--check-allocations", &entry],
+    for (args, expected) in [
+        (
+            vec!["test", &entry, "extra"],
+            "Error: `extra` is not expected in this context\n",
+        ),
+        (
+            vec!["test", "--unknown", &entry],
+            "Error: `--unknown` is not expected in this context\n",
+        ),
+        (
+            vec!["test", &entry, "--unknown"],
+            "Error: `--unknown` is not expected in this context\n",
+        ),
+        (
+            vec!["test", "--color", "auto", &entry],
+            "Error: `--color` is not expected in this context\n",
+        ),
+        (
+            vec!["test", "--check-allocations", &entry],
+            "Error: `--check-allocations` is not expected in this context\n",
+        ),
     ] {
         let output = workspace.rill(&args);
         assert_eq!(
@@ -167,8 +182,10 @@ fn t10_an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_ru
             stderr(&output)
         );
         assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
-        assert!(stderr(&output).starts_with("error[R0603]: "), "{args:?}");
-        assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
+        let report = stderr(&output);
+        assert_eq!(report, expected, "{args:?}");
+        assert!(!report.contains("error["), "{args:?}: {report}");
+        assert_eq!(report.lines().count(), 1, "{args:?}");
         workspace.assert_no_scratch();
         assert_eq!(workspace.files(), before);
     }
@@ -673,36 +690,57 @@ fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_c
     let workspace = Workspace::new("test-jsonl-no-file");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");
     let before = workspace.files();
-    for args in [
-        vec!["test", "--report-format", "jsonl", &entry],
-        vec![
-            "test",
-            "--report-format",
-            "jsonl",
-            "--report-file",
-            "-",
-            &entry,
-        ],
-        vec!["test", "--report-file", "report.jsonl", &entry],
-        vec![
-            "test",
-            "--report-format",
-            "csv",
-            "--report-file",
-            "report.jsonl",
-            &entry,
-        ],
-        vec!["test", "--report-format", "jsonl", "--report-file"],
-        vec!["test", "--color", "never", &entry],
-        vec![
-            "test",
-            "--report-format",
-            "jsonl",
-            "--report-file",
-            "report.jsonl",
-            &entry,
-            "extra",
-        ],
+    for (args, expected) in [
+        (
+            vec!["test", "--report-format", "jsonl", &entry],
+            "error[R0603]: test JSONL needs --report-file <path> naming a file, not standard output\n",
+        ),
+        (
+            vec![
+                "test",
+                "--report-format",
+                "jsonl",
+                "--report-file",
+                "-",
+                &entry,
+            ],
+            "error[R0603]: test JSONL needs --report-file <path> naming a file, not standard output\n",
+        ),
+        (
+            vec!["test", "--report-file", "report.jsonl", &entry],
+            "error[R0603]: --report-file applies only to --report-format jsonl\n",
+        ),
+        (
+            vec![
+                "test",
+                "--report-format",
+                "csv",
+                "--report-file",
+                "report.jsonl",
+                &entry,
+            ],
+            "Error: couldn't parse `csv`: expected human or jsonl, got \"csv\"\n",
+        ),
+        (
+            vec!["test", "--report-format", "jsonl", "--report-file"],
+            "Error: `--report-file` requires an argument `<path>`\n",
+        ),
+        (
+            vec!["test", "--color", "never", &entry],
+            "Error: `--color` is not expected in this context\n",
+        ),
+        (
+            vec![
+                "test",
+                "--report-format",
+                "jsonl",
+                "--report-file",
+                "report.jsonl",
+                &entry,
+                "extra",
+            ],
+            "Error: `extra` is not expected in this context\n",
+        ),
     ] {
         let output = workspace.rill(&args);
         assert_eq!(
@@ -712,8 +750,9 @@ fn jsonl_without_a_report_file_or_with_standard_output_as_the_file_exits_2_and_c
             stderr(&output)
         );
         assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
-        assert_eq!(stderr(&output).lines().count(), 1, "{args:?}");
-        assert!(stderr(&output).starts_with("error[R0603]: "), "{args:?}");
+        let report = stderr(&output);
+        assert_eq!(report, expected, "{args:?}");
+        assert_eq!(report.lines().count(), 1, "{args:?}");
         workspace.assert_no_scratch();
         assert_eq!(workspace.files(), before, "{args:?}");
     }
@@ -1372,10 +1411,18 @@ fn max_diagnostics_is_an_unknown_option_that_checks_nothing() {
             stderr(&output)
         );
         assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
-        assert_eq!(stderr(&output), stderr(&control), "{args:?}");
-        assert!(stderr(&output).starts_with("error[R0603]: "), "{args:?}");
+        assert_eq!(
+            stderr(&output),
+            stderr(&control).replace("--frobnicate", "--max-diagnostics"),
+            "{args:?}"
+        );
         assert!(
-            !stderr(&output).contains("--max-diagnostics"),
+            !stderr(&output).contains("error["),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("--max-diagnostics"),
             "{args:?}: {}",
             stderr(&output)
         );
@@ -1539,14 +1586,24 @@ fn rill_tests_own_errors_reach_standard_error_when_standard_output_is_closed() {
     let unsupported = workspace.entry("main.rill", &format!("{MASK}expect mask(3, 1) == 1;\n"));
     let finding = workspace.entry("finding.rill", "expect 1u8;\n");
     let absent = workspace.work.join("absent.rill");
-    let cases: [(&[&str], i32, &str); 5] = [
-        (&["test", &unsupported], 1, "R0605"),
-        (&["test", &finding], 1, "R0101"),
-        (&["test", absent.to_str().unwrap()], 2, "absent.rill"),
-        (&["test"], 2, "error[R0603]: test expects an entry path"),
-        (&["test", &finding, "extra"], 2, "error[R0603]: "),
+    let cases: [(&[&str], i32, &str, bool); 5] = [
+        (&["test", &unsupported], 1, "R0605", false),
+        (&["test", &finding], 1, "R0101", false),
+        (&["test", absent.to_str().unwrap()], 2, "absent.rill", false),
+        (
+            &["test"],
+            2,
+            "Error: expected `<entry>`, pass `--help` for usage information",
+            true,
+        ),
+        (
+            &["test", &finding, "extra"],
+            2,
+            "Error: `extra` is not expected in this context",
+            true,
+        ),
     ];
-    for (args, status, text) in cases {
+    for (args, status, text, parse_error) in cases {
         let output = workspace.command_with_closed(&workspace.rill, args, &[1]);
         assert_eq!(
             output.status.code(),
@@ -1554,11 +1611,11 @@ fn rill_tests_own_errors_reach_standard_error_when_standard_output_is_closed() {
             "{args:?}: {}",
             stderr(&output)
         );
-        assert!(
-            stderr(&output).contains(text),
-            "{args:?}: {}",
-            stderr(&output)
-        );
+        let report = stderr(&output);
+        assert!(report.contains(text), "{args:?}: {report}");
+        if parse_error {
+            assert!(!report.contains("error["), "{args:?}: {report}");
+        }
         workspace.assert_no_scratch();
     }
 }

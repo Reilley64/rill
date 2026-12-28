@@ -140,6 +140,8 @@ The requested target/context/toolchain facts cannot be supplied. Distinguish con
 ### R0603. Invalid driver invocation
 Arguments, report destination mode or code lookup are invalid. Explain usage without a fabricated source location.
 
+2026-12-28, the bpaf command line (ri-qlh.185.1). R0603 no longer covers a command line the parser rejects: bpaf judges an unknown command or option, a missing or extra entry, a missing value, a `--report-format` value other than human or jsonl, an option given twice and a command line word that is not UTF-8 where a path or value is expected, printing bpaf's error on standard error with status 2 and no code. R0603 keeps what needs two options together or a file: `--report-file` without jsonl, jsonl without `--report-file` or with `-`, and an unreadable entry.
+
 ### R0604. Driver I/O/report failure
 Reading or writing the requested inputs, artifacts or report failed. This is a nonzero operation failure, not successful analysis or automatically an internal compiler defect. A host operation the driver needs to produce or run the requested artifact (starting or waiting for a process, installing its signal handling) is the same failure.
 

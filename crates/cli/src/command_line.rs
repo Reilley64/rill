@@ -1,0 +1,183 @@
+use bpaf::{Args, Parser, construct, long, positional, short};
+use std::ffi::OsString;
+use std::str::FromStr;
+
+#[cfg_attr(
+    not(feature = "llvm"),
+    expect(
+        dead_code,
+        reason = "build, run and test data is read only with the llvm feature"
+    )
+)]
+#[derive(Debug, Clone)]
+pub(crate) enum Invocation {
+    Help,
+    Version,
+    Check {
+        entry: String,
+    },
+    Build {
+        entry: String,
+        output: Option<String>,
+        check_allocations: bool,
+    },
+    Run {
+        entry: String,
+        arguments: Vec<OsString>,
+        check_allocations: bool,
+    },
+    Test {
+        entry: String,
+        report_format: Option<ReportFormat>,
+        report_file: Option<String>,
+    },
+    Lsp,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum ReportFormat {
+    Human,
+    Jsonl,
+}
+
+impl FromStr for ReportFormat {
+    type Err = String;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        match word {
+            "human" => Ok(Self::Human),
+            "jsonl" => Ok(Self::Jsonl),
+            _ => Err(format!("expected human or jsonl, got {word:?}")),
+        }
+    }
+}
+
+#[cfg(feature = "llvm")]
+const BUILD_DESCR: &str = "Build an executable, ./<entry stem> by default";
+#[cfg(not(feature = "llvm"))]
+const BUILD_DESCR: &str =
+    "Build an executable, ./<entry stem> by default (not implemented in this build)";
+#[cfg(feature = "llvm")]
+const RUN_DESCR: &str = "Build and run a program, then delete the executable";
+#[cfg(not(feature = "llvm"))]
+const RUN_DESCR: &str =
+    "Build and run a program, then delete the executable (not implemented in this build)";
+#[cfg(feature = "llvm")]
+const TEST_DESCR: &str = "Build and run the expectations, then delete the executable";
+#[cfg(not(feature = "llvm"))]
+const TEST_DESCR: &str =
+    "Build and run the expectations, then delete the executable (not implemented in this build)";
+
+const FOOTER: &str = "\
+A command line that bpaf rejects prints bpaf's error on standard error and exits 2
+with no code. A driver message prints as error[R0603] (an invalid invocation found
+after parsing), error[R0604] (an input, artifact or report that cannot be read or
+written), error[R0602] (an unavailable command or toolchain) or error[R9000] (an
+internal tool failure, status 3), followed by the message and no location. A limit
+that stops analysis prints a rill: analysis is incomplete line with status 3 and no
+code.
+";
+
+fn check_allocations() -> impl Parser<bool> {
+    long("check-allocations")
+        .req_flag(())
+        .many()
+        .map(|words: Vec<()>| !words.is_empty())
+        .hide()
+}
+
+pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
+    let check = construct!(Invocation::Check { entry(positional::<String>("entry")) })
+        .to_options()
+        .descr("Check without code generation or execution")
+        .command("check");
+    let build = construct!(Invocation::Build {
+        check_allocations(check_allocations()),
+        output(
+            short('o')
+                .argument::<String>("path")
+                .help("Write the built executable to this path")
+                .optional()
+        ),
+        entry(positional::<String>("entry")),
+    })
+    .to_options()
+    .descr(BUILD_DESCR)
+    .command("build");
+    let run = construct!(Invocation::Run {
+        check_allocations(check_allocations()),
+        entry(positional::<String>("entry").non_strict()),
+        arguments(positional::<OsString>("argument").strict().many()),
+    })
+    .to_options()
+    .descr(RUN_DESCR)
+    .command("run");
+    let test = construct!(Invocation::Test {
+        report_format(
+            long("report-format")
+                .argument::<ReportFormat>("format")
+                .help("human (the default) or jsonl; jsonl needs --report-file <path>")
+                .optional()
+        ),
+        report_file(
+            long("report-file")
+                .argument::<String>("path")
+                .help("Write the JSONL report to this file; jsonl requires it")
+                .optional()
+        ),
+        entry(positional::<String>("entry")),
+    })
+    .to_options()
+    .descr(TEST_DESCR)
+    .command("test");
+    let lsp = bpaf::pure(Invocation::Lsp)
+        .to_options()
+        .descr("Start the language server (not implemented)")
+        .command("lsp");
+    let help = bpaf::pure(Invocation::Help)
+        .to_options()
+        .descr("Show this help")
+        .command("help");
+    let version = bpaf::pure(Invocation::Version)
+        .to_options()
+        .descr("Show version")
+        .command("version");
+    let flags = short('V')
+        .long("version")
+        .help("Show version")
+        .req_flag(())
+        .map(|()| Invocation::Version);
+    construct!([check, build, run, test, lsp, help, version, flags])
+        .to_options()
+        .descr("Rill compiler scaffold")
+        .footer(FOOTER)
+}
+
+pub(crate) fn parse() -> Result<Invocation, bpaf::ParseFailure> {
+    root().run_inner(Args::current_args().set_name("rill"))
+}
+
+pub(crate) fn root_help() -> bpaf::ParseFailure {
+    match root().run_inner(Args::from(&["--help"]).set_name("rill")) {
+        Err(failure) => failure,
+        Ok(_) => unreachable!("the root parser always renders help for --help"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::root;
+
+    #[test]
+    fn the_parser_satisfies_bpafs_invariants() {
+        root().check_invariants(false);
+    }
+
+    #[test]
+    fn the_root_help_names_the_usage_and_the_codes() {
+        let help = super::root_help().unwrap_stdout();
+        assert!(help.contains("Usage: rill"), "{help}");
+        assert!(help.contains("error[R0603]"), "{help}");
+        assert!(!help.contains("check-allocations"), "{help}");
+    }
+}
