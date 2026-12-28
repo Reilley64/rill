@@ -1,13 +1,8 @@
-use super::{Block, Cleanup, Mir, Operation, Place, Terminator};
+use super::{Block, Cleanup, Mir, Operation, Place, RetainedPlace, Terminator};
 use crate::parser::NodeId;
 use std::collections::BTreeSet;
 
-/// Whether the blocks from the call at `at` to its return hold only moves or
-/// copies of the call's own result, its export, and cleanups that only end
-/// storage. The call's own result is the place its `into` names; a copy or
-/// move of it hands the holder on, and an export reports the holder without
-/// consuming it.
-pub fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
+fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
     let Some(call) = blocks.get(at) else {
         return false;
     };
@@ -70,14 +65,7 @@ pub fn is_self_tail_call(
         && tail_owes_nothing(blocks, at)
 }
 
-/// Whether any of `places` borrows storage of the activation the blocks
-/// belong to. A place borrows one when the definitions ownership recorded for
-/// it, matched on the storage they name rather than on a projection, lead
-/// back to a `Borrow` of a place of this activation or to any producer that
-/// is not a static literal borrow, a copy or move from another traced place,
-/// or an incoming parameter: a place with no recorded definition borrows
-/// nothing only when its root is one of `parameter_nodes`.
-pub fn tail_arguments_borrow<'g>(
+fn tail_arguments_borrow<'g>(
     blocks: &[Block<'g>],
     places: &[Place<'g>],
     parameter_nodes: &[NodeId],
@@ -174,22 +162,13 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         | Operation::InvokeDeclaredShared { into, .. }
         | Operation::InvokeReadOnlyClosurePair { into, .. }
         | Operation::InvokeMutableI32Cell { into, .. }
+        | Operation::CopyOptionPayload { into, .. }
+        | Operation::TakeOptionPayload { into, .. }
+        | Operation::ConstructVariant { into, .. }
+        | Operation::ConstructResultError { into, .. }
+        | Operation::ForwardResultFailure { into, .. }
+        | Operation::WrapResultFailure { into, .. }
             if names(into) =>
-        {
-            Some(Definition::Other)
-        }
-        Operation::Install { target, .. }
-        | Operation::InstallThrough {
-            descriptor: target, ..
-        }
-        | Operation::InstallThroughTwoHop {
-            parameter: target, ..
-        } if names(target) => Some(Definition::Other),
-        Operation::OpenOwnedListI32 { cursor, .. }
-        | Operation::OpenOwnedListText { cursor, .. }
-        | Operation::OpenOwnedListOptionText { cursor, .. }
-        | Operation::OpenOwnedListRecordText { cursor, .. }
-            if names(cursor) =>
         {
             Some(Definition::Other)
         }
@@ -207,11 +186,145 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         }
         | Operation::CopyThrough {
             into: Some(into), ..
+        }
+        | Operation::TakeResultSuccess {
+            into: Some(into), ..
         } if names(into) => Some(Definition::Other),
+        Operation::Install { target, .. }
+        | Operation::InstallThrough {
+            descriptor: target, ..
+        }
+        | Operation::InstallThroughTwoHop {
+            parameter: target, ..
+        } if names(target) => Some(Definition::Other),
+        Operation::OpenOwnedListI32 { cursor, .. }
+        | Operation::OpenOwnedListText { cursor, .. }
+        | Operation::OpenOwnedListOptionText { cursor, .. }
+        | Operation::OpenOwnedListRecordText { cursor, .. }
+            if names(cursor) =>
+        {
+            Some(Definition::Other)
+        }
         Operation::FormScopedValueArrow { environment, .. } if names(environment) => {
             Some(Definition::Other)
         }
-        _ => None,
+        Operation::CallRetaining { destination, .. }
+        | Operation::CallRetainingNoInput { destination, .. }
+        | Operation::CallRetainingPair { destination, .. }
+        | Operation::CallRetainingWithBool { destination, .. }
+            if retained_names(destination, place) =>
+        {
+            Some(Definition::Other)
+        }
+        Operation::CallRetainingWithOptionBool {
+            destination, into, ..
+        } if retained_names(destination, place) || names(into) => Some(Definition::Other),
+        Operation::None
+        | Operation::Initialize(_)
+        | Operation::Dereference(_)
+        | Operation::EndEmptyOption(_)
+        | Operation::Drop(_)
+        | Operation::Export(_)
+        | Operation::WriteLine { .. }
+        | Operation::Panic { .. }
+        | Operation::AppendText { .. }
+        | Operation::FormClosure { .. }
+        | Operation::StageScopedValue { .. }
+        | Operation::FormClosurePair { .. }
+        | Operation::CallListArrows { .. }
+        | Operation::ScopedJoin(_)
+        | Operation::DisposeText { .. }
+        | Operation::CallScalarDispose { .. }
+        | Operation::Dispose { .. }
+        | Operation::EndDescriptor { .. }
+        | Operation::DropCapture { .. }
+        | Operation::Cleanup(_)
+        | Operation::TestVariant { .. }
+        | Operation::Copy { .. }
+        | Operation::Move { .. }
+        | Operation::CommitListText { .. }
+        | Operation::CommitListRecordText { .. }
+        | Operation::CommitListI32 { .. }
+        | Operation::OpenOwnedListI32 { .. }
+        | Operation::AdvanceOwnedListI32 { .. }
+        | Operation::OpenOwnedListText { .. }
+        | Operation::AdvanceOwnedListText { .. }
+        | Operation::OpenOwnedListOptionText { .. }
+        | Operation::AdvanceOwnedListOptionText { .. }
+        | Operation::OpenOwnedListRecordText { .. }
+        | Operation::AdvanceOwnedListRecordText { .. }
+        | Operation::Borrow { .. }
+        | Operation::Reborrow { .. }
+        | Operation::ReadListI32 { .. }
+        | Operation::LookupListElement { .. }
+        | Operation::EqualI32Literal { .. }
+        | Operation::CheckedI32Multiply { .. }
+        | Operation::CheckedI32Mul { .. }
+        | Operation::CheckedI32Add { .. }
+        | Operation::CheckedI32Sub { .. }
+        | Operation::CheckedI32Div { .. }
+        | Operation::CheckedI32Rem { .. }
+        | Operation::NegateI32 { .. }
+        | Operation::NotBool { .. }
+        | Operation::EqualI32 { .. }
+        | Operation::NotEqualI32 { .. }
+        | Operation::LessI32 { .. }
+        | Operation::LessEqI32 { .. }
+        | Operation::GreaterI32 { .. }
+        | Operation::GreaterEqI32 { .. }
+        | Operation::FormatI32Template { .. }
+        | Operation::BorrowStatic { .. }
+        | Operation::CopyReferent { .. }
+        | Operation::BindBorrowedMember { .. }
+        | Operation::FormScopedValueArrow { .. }
+        | Operation::CopyClosure { .. }
+        | Operation::Call { .. }
+        | Operation::CallCallableTransfer { .. }
+        | Operation::CallScalarCopy { .. }
+        | Operation::CallBorrowingRecord { .. }
+        | Operation::CallExclusiveView { .. }
+        | Operation::CallIntoTemporary { .. }
+        | Operation::InvokeClosurePair { .. }
+        | Operation::InvokeDeclaredOnce { .. }
+        | Operation::InvokeDeclaredShared { .. }
+        | Operation::InvokeReadOnlyClosurePair { .. }
+        | Operation::InvokeMutableI32Cell { .. }
+        | Operation::CallRetaining { .. }
+        | Operation::CallRetainingNoInput { .. }
+        | Operation::CallRetainingPair { .. }
+        | Operation::CallRetainingWithBool { .. }
+        | Operation::CallRetainingWithOptionBool { .. }
+        | Operation::CopyOptionPayload { .. }
+        | Operation::TakeOptionPayload { .. }
+        | Operation::ConstructVariant { .. }
+        | Operation::ConstructResultError { .. }
+        | Operation::TakeResultSuccess { .. }
+        | Operation::ForwardResultFailure { .. }
+        | Operation::WrapResultFailure { .. }
+        | Operation::Install { .. }
+        | Operation::CopyThrough { .. }
+        | Operation::InstallThrough { .. }
+        | Operation::InstallThroughTwoHop { .. }
+        | Operation::DropResultFailure { .. } => None,
+    }
+}
+
+fn retained_names(destination: &RetainedPlace<'_>, place: &Place<'_>) -> bool {
+    let same = |candidate: &Place| candidate.root.node == place.root.node;
+    match destination {
+        RetainedPlace::Local(inner) | RetainedPlace::ThroughParameter(inner) => same(inner),
+        RetainedPlace::ThroughTwoHopParameter {
+            parameter,
+            argument,
+        }
+        | RetainedPlace::ThroughAlias {
+            descriptor: parameter,
+            target: argument,
+        } => same(parameter) || same(argument),
+        RetainedPlace::ThroughParameterAlias {
+            descriptor,
+            parameter,
+        } => same(descriptor) || same(parameter),
     }
 }
 
@@ -377,6 +490,22 @@ mod tests {
         ];
         let mir = fixture.mir(blocks);
         assert!(is_self_tail_call(&mir, 1, true, &[argument], &[1]));
+    }
+
+    #[test]
+    fn a_parameter_root_written_by_an_unlisted_producer_is_not_a_tail_call() {
+        let fixture = Fixture::new();
+        let parameter = fixture.place(1);
+        let input = fixture.place(2);
+        let blocks = vec![fixture.block(
+            Operation::CallRetaining {
+                callee: &fixture.callee,
+                destination: super::super::RetainedPlace::Local(parameter),
+                input,
+            },
+            Terminator::Return,
+        )];
+        assert!(tail_arguments_borrow(&blocks, &[parameter], &[1]));
     }
 
     #[test]

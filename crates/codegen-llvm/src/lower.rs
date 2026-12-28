@@ -658,9 +658,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             let Operation::Call { callee: id, .. } = &block.operation else {
                 continue;
             };
-            if Body::Declaration(Declared(DeclarationId::clone(id))) != instance.body {
-                continue;
-            }
             if self.facts.bridge(id).is_some() {
                 continue;
             }
