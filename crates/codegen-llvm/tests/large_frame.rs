@@ -22,8 +22,8 @@ fn a_frame_wider_than_the_guard_reports_an_overflow_at_every_stack_size() {
     let base: u64 = 1024 * 1024;
     let sizes: Vec<u64> = (0..SIZES).map(|step| base + step * page).collect();
     let limits = AnalysisLimits {
-        max_work: 256_000_000,
-        max_entries: 64_000_000,
+        max_work: 64_000_000,
+        max_entries: 32_000_000,
         max_depth: 64,
     };
     let Some(emitted) = support::emit_every(
