@@ -40,3 +40,7 @@ The owner did not decide these. Nothing above decides them.
 - Whether grow may extend in place, and what release may assume about the pointer's origin.
 - Whether the list backing in `runtime/collection` passes through the three functions. Q24 links that crate unchanged, and it allocates through Rust's own allocator. If it does not pass through them, the checking allocator cannot see list allocations, and "zero live allocations" would hold for strings only. Ri-qlh.22.9 answers it for the count: `rill-runtime` installs a global allocator that forwards to the system allocator and counts through the same counter as the three functions.
 - Whether a later milestone lets a program choose its allocator.
+
+## Note (2026-12-28): the command line moves to bpaf
+
+The hand-written parser gave way to bpaf (ri-qlh.185.1). `--check-allocations` stays hidden on `rill build` and `rill run` and appears in no help, usage or error text; bpaf parses it before or after the entry for `build`, and for `run` anywhere before the first `--`, because every word after that separator belongs to the program. The Decision text's "written before the entry" states the old parser's form for `run`; it is superseded for that command.

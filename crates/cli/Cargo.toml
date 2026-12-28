@@ -13,6 +13,7 @@ default = ["llvm"]
 llvm = ["dep:codegen-llvm"]
 
 [dependencies]
+bpaf = "0.9.29"
 compiler.workspace = true
 lsp.workspace = true
 codegen-llvm = { workspace = true, optional = true }

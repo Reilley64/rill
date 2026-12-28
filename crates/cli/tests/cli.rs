@@ -7,11 +7,6 @@ const OPERATIONS: [&str; 4] = ["build", "check", "run", "test"];
 const UNAVAILABLE: [&str; 0] = [];
 #[cfg(not(feature = "llvm"))]
 const UNAVAILABLE: [&str; 3] = ["build", "run", "test"];
-#[cfg(feature = "llvm")]
-const SINGLE_ENTRY: [&str; 2] = ["check", "test"];
-#[cfg(not(feature = "llvm"))]
-const SINGLE_ENTRY: [&str; 4] = OPERATIONS;
-
 fn rill(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_rill"))
         .args(args)
@@ -30,6 +25,14 @@ fn assert_failure_coded(output: &Output, code: &str, message: &str) {
 
 fn assert_failure(output: &Output, message: &str) {
     assert_failure_coded(output, "R0603", message);
+}
+
+fn assert_parse_error(output: &Output, word: &str) {
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 error message");
+    assert!(!stderr.contains("error["), "{stderr}");
+    assert!(stderr.contains(word), "{stderr}");
 }
 
 fn assert_unavailable(output: &Output, command: &str) {
@@ -55,10 +58,6 @@ fn help_is_real_and_describes_scaffold_status() {
         for command in ["build", "check", "run", "test", "lsp"] {
             assert!(help.contains(command), "{help}");
         }
-        assert!(help.contains("unavailable\ncommands exit 2"));
-        assert!(help.contains("limitation, not a compiler check/build/test outcome"));
-        assert!(help.contains("do not open\nentry paths"));
-        assert!(help.contains("check exits 0 for a compilable program, 1 for a"));
     }
 }
 
@@ -67,14 +66,48 @@ fn help_names_every_code_a_driver_message_prints_in_one_paragraph() {
     let output = rill(&["--help"]);
     let help = std::str::from_utf8(&output.stdout).expect("UTF-8 help");
     let paragraph = "\
-A driver message prints as error[R0603] (an invalid invocation), error[R0604]
-(an input, artifact or report that cannot be read or written), error[R0602]
-(an unavailable command or toolchain) or error[R9000] (an internal tool
-failure, status 3), followed by the message and no location. A limit that
-stops analysis prints a rill: analysis is incomplete line with status 3 and no
+A command line that bpaf rejects prints bpaf's error on standard error and exits 2
+with no code. A driver message prints as error[R0603] (an invalid invocation found
+after parsing), error[R0604] (an input, artifact or report that cannot be read or
+written), error[R0602] (an unavailable command or toolchain) or error[R9000] (an
+internal tool failure, status 3), followed by the message and no location. A limit
+that stops analysis prints a rill: analysis is incomplete line with status 3 and no
 code.
 ";
-    assert_eq!(help.matches(paragraph).count(), 1, "{help}");
+    let normalize = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let help = normalize(help);
+    assert_eq!(help.matches(&normalize(paragraph)).count(), 1, "{help}");
+}
+
+#[test]
+fn the_help_word_prints_the_same_text_as_the_help_flag() {
+    let flag = rill(&["--help"]);
+    let word = rill(&["help"]);
+    assert!(flag.status.success(), "{flag:?}");
+    assert!(word.status.success(), "{word:?}");
+    assert_eq!(word.stdout, flag.stdout);
+}
+
+#[test]
+fn help_of_every_command_exits_zero_on_standard_output() {
+    for command in ["build", "check", "run", "test", "lsp"] {
+        for spelling in ["--help", "-h"] {
+            let output = rill(&[command, spelling]);
+            assert_eq!(output.status.code(), Some(0), "{output:?}");
+            assert!(!output.stdout.is_empty(), "{output:?}");
+            assert!(output.stderr.is_empty(), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn help_ignores_words_after_it() {
+    for args in [&["--help", "extra"][..], &["-h", "extra"]] {
+        let output = rill(args);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert!(!output.stdout.is_empty(), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+    }
 }
 
 #[test]
@@ -92,9 +125,10 @@ fn version_uses_the_package_version() {
 
 #[test]
 fn every_unavailable_command_fails_without_fake_output() {
-    for command in UNAVAILABLE.into_iter().chain(["lsp"]) {
-        assert_unavailable(&rill(&[command]), command);
+    for command in ["build", "run", "test"] {
+        assert_parse_error(&rill(&[command]), "expected `<entry>`");
     }
+    assert_unavailable(&rill(&["lsp"]), "lsp");
 }
 
 #[test]
@@ -150,50 +184,73 @@ fn source_and_lsp_input_are_not_read() {
 
 #[test]
 fn check_needs_an_entry_path() {
-    assert_failure(&rill(&["check"]), "check expects an entry path");
+    assert_parse_error(&rill(&["check"]), "expected `<entry>`");
 }
 
 #[test]
 fn unknown_and_missing_commands_are_invocation_errors() {
-    assert_failure(&rill(&[]), "expected a command");
-    for command in ["unknown", "--unknown", "explain", "", "unknown\ncommand"] {
-        assert_failure(&rill(&[command]), "unknown command");
+    assert_parse_error(&rill(&[]), "expected `COMMAND");
+    for command in ["unknown", "--unknown", "explain", ""] {
+        let output = rill(&[command]);
+        assert_parse_error(&output, "expected `COMMAND");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(command),
+            "{output:?}"
+        );
     }
+    assert_parse_error(&rill(&["unknown\ncommand"]), "expected `COMMAND");
 }
 
 #[test]
 fn extra_arguments_and_unsupported_options_are_rejected() {
-    for command in ["help", "--help", "-h", "version", "--version", "-V"] {
-        assert_failure(&rill(&[command, "extra"]), "additional arguments");
+    for command in ["help", "version", "--version", "-V"] {
+        let output = rill(&[command, "extra"]);
+        assert_parse_error(&output, "`extra` is not expected");
     }
-    for command in SINGLE_ENTRY {
-        assert_failure(
+    for command in ["build", "check", "test"] {
+        assert_parse_error(
             &rill(&[command, "entry.rill", "extra"]),
-            "at most one entry path",
+            "`extra` is not expected",
         );
     }
+    assert_parse_error(&rill(&["run", "entry.rill", "extra"]), "right side of `--`");
     for command in OPERATIONS {
-        for option in ["--unknown", "--help", "--report-format", "-"] {
-            let message =
-                if cfg!(feature = "llvm") && command == "test" && option == "--report-format" {
-                    "--report-format expects a value"
-                } else {
-                    "options are not supported"
-                };
-            assert_failure(&rill(&[command, option]), message);
-        }
+        assert_parse_error(&rill(&[command, "--unknown"]), "--unknown");
     }
-    assert_failure(&rill(&["lsp", "extra"]), "lsp does not accept arguments");
+    assert_parse_error(&rill(&["test", "--report-format"]), "requires an argument");
+    assert_parse_error(&rill(&["lsp", "extra"]), "`extra` is not expected");
+}
+
+#[test]
+fn a_report_format_value_outside_human_and_jsonl_is_a_parse_error() {
+    assert_parse_error(
+        &rill(&["test", "--report-format", "xml", "entry.rill"]),
+        "xml",
+    );
+}
+
+#[test]
+fn jsonl_without_a_named_report_file_keeps_its_code() {
+    let output = rill(&["test", "--report-format", "jsonl", "entry.rill"]);
+    if cfg!(feature = "llvm") {
+        assert_failure(&output, "not standard output");
+    } else {
+        assert_unavailable(&output, "test");
+    }
 }
 
 fn assert_invalid_encoding(arg: &OsStr) {
-    for prefix in [None, Some("check"), Some("--help")] {
+    for prefix in [None, Some("check")] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rill"));
         if let Some(prefix) = prefix {
             command.arg(prefix);
         }
         let output = command.arg(arg).output().expect("run with non-UTF-8 input");
-        assert_failure(&output, "arguments must be valid UTF-8");
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("error["), "{stderr}");
+        assert!(stderr.contains("invalid-"), "{stderr}");
     }
 }
 

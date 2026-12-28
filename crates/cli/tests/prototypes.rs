@@ -422,6 +422,7 @@ fn run_with_check_allocations_reports_zero_live_allocations() {
         "run",
         "--check-allocations",
         &entry,
+        "--",
         "an",
         "argument",
     ]));
@@ -533,7 +534,7 @@ fn run_prints_hello_world_and_leaves_nothing_behind() {
     let workspace = Workspace::new("run");
     let entry = workspace.entry("hello-world.rill", HELLO);
     let before = workspace.files();
-    let output = workspace.rill(&["run", &entry, "an", "--argument"]);
+    let output = workspace.rill(&["run", &entry, "--", "an", "--argument"]);
     assert_hello(&output);
     assert_eq!(workspace.files(), before);
     workspace.assert_no_scratch();
@@ -575,6 +576,7 @@ fn run_passes_the_entry_as_argument_zero_and_the_rest_untouched_and_in_order() {
     command
         .arg("run")
         .arg(&entry)
+        .arg("--")
         .args(
             arguments
                 .iter()
@@ -606,6 +608,50 @@ fn run_passes_the_entry_as_argument_zero_and_the_rest_untouched_and_in_order() {
             .cloned()
             .collect()
     );
+}
+
+#[test]
+fn run_passes_every_argument_after_the_first_separator_unchanged() {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = Workspace::new("arguments-separator");
+    let entry = workspace.entry("hello-world.rill", HELLO);
+    let bin = workspace.work.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let cc = bin.join("cc");
+    fs::write(bin.join("echo.c"), ECHO_PROGRAM).unwrap();
+    fs::write(&cc, ECHO_CC).unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    let arguments: [&[u8]; 4] = [b"a", b"--", b"-x", b"\xff-last"];
+    let mut command = Command::new(&workspace.rill);
+    command
+        .arg("run")
+        .arg(&entry)
+        .arg("--")
+        .args(
+            arguments
+                .iter()
+                .map(|bytes| std::ffi::OsStr::from_bytes(bytes)),
+        )
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    let output = rill_test_support::run_staged(&mut command).expect("run a staged executable");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let hex = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let mut expected = format!("{}\n", hex(entry.as_bytes()));
+    for bytes in arguments {
+        expected += &format!("{}\n", hex(bytes));
+    }
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    workspace.assert_no_scratch();
+    fs::remove_dir_all(&bin).unwrap();
 }
 
 #[test]
@@ -1336,6 +1382,9 @@ fn run_with(workspace: &Workspace, flags: &[&str], entry: &str, arguments: &[&st
     let mut args = vec!["run"];
     args.extend(flags);
     args.push(entry);
+    if !arguments.is_empty() {
+        args.push("--");
+    }
     args.extend(arguments);
     workspace.rill(&args)
 }
@@ -1387,6 +1436,58 @@ fn run_greets_the_world_when_no_name_is_given() {
 }
 
 #[test]
+fn run_with_the_separator_and_no_arguments_runs_the_program() {
+    let workspace = Workspace::new("hello-separator-only");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let output = workspace.rill(&["run", &entry, "--"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"Hello world\n");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn arguments_without_the_separator_are_a_parse_error_and_no_program_starts() {
+    let workspace = Workspace::new("hello-argument-without-separator");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let before = workspace.files();
+    let output = workspace.rill(&["run", &entry, "Ada"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let report = stderr(&output);
+    assert!(!report.contains("error["), "{report}");
+    assert!(report.contains("<argument>"), "{report}");
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn a_mistyped_option_after_the_entry_never_reaches_the_program() {
+    let workspace = Workspace::new("hello-mistyped-option");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let output = workspace.rill(&["run", &entry, "--nope"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let report = stderr(&output);
+    assert!(!report.contains("error["), "{report}");
+    assert!(report.contains("--nope"), "{report}");
+    workspace.assert_no_scratch();
+}
+
+#[test]
+fn the_entry_must_come_before_the_separator() {
+    let workspace = Workspace::new("hello-entry-after-separator");
+    let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
+    let output = workspace.rill(&["run", "--", &entry]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let report = stderr(&output);
+    assert!(!report.contains("error["), "{report}");
+    assert!(report.contains("<entry>"), "{report}");
+    workspace.assert_no_scratch();
+}
+
+#[test]
 fn a_non_utf8_argument_panics_from_the_guard_with_status_101() {
     let workspace = Workspace::new("hello-non-utf8");
     let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
@@ -1394,6 +1495,7 @@ fn a_non_utf8_argument_panics_from_the_guard_with_status_101() {
     command
         .arg("run")
         .arg(&entry)
+        .arg("--")
         .arg(non_utf8_argument())
         .current_dir(&workspace.work)
         .env("TMPDIR", &workspace.temporary);
@@ -1444,8 +1546,11 @@ fn a_built_acceptance_program_whose_standard_output_reader_has_exited_panics_wit
 fn run_with_a_standard_output_whose_reader_has_exited_panics_with_status_101() {
     let workspace = Workspace::new("hello-run-pipe");
     let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
-    let output =
-        workspace.command_with_standard_output(&workspace.rill, &["run", &entry, "Ada"], true);
+    let output = workspace.command_with_standard_output(
+        &workspace.rill,
+        &["run", &entry, "--", "Ada"],
+        true,
+    );
     assert_panicked(&output, NOT_WRITABLE);
     workspace.assert_no_scratch();
 }
@@ -1454,7 +1559,8 @@ fn run_with_a_standard_output_whose_reader_has_exited_panics_with_status_101() {
 fn run_with_standard_output_closed_panics_with_status_101() {
     let workspace = Workspace::new("hello-run-closed");
     let entry = workspace.entry("00-hello.rill", ACCEPTANCE);
-    let output = workspace.command_with_closed(&workspace.rill, &["run", &entry, "Ada"], &[1]);
+    let output =
+        workspace.command_with_closed(&workspace.rill, &["run", &entry, "--", "Ada"], &[1]);
     assert_panicked(&output, NOT_WRITABLE);
     workspace.assert_no_scratch();
 }
@@ -1467,7 +1573,7 @@ fn rills_own_errors_reach_standard_error_when_standard_output_is_closed() {
     let cases: [(&[&str], i32, &str); 3] = [
         (&["run", &unsupported], 1, "R0605"),
         (&["run", absent.to_str().unwrap()], 2, "absent.rill"),
-        (&["run"], 2, "error[R0603]: run expects an entry path"),
+        (&["run"], 2, "expected `<entry>`"),
     ];
     for (args, status, text) in cases {
         let output = workspace.command_with_closed(&workspace.rill, args, &[1]);
@@ -1641,6 +1747,7 @@ fn r08_a_panic_disposes_nothing_so_values_stay_live() {
     command
         .args(["run", "--check-allocations"])
         .arg(&entry)
+        .arg("--")
         .arg(non_utf8_argument())
         .current_dir(&workspace.work)
         .env("TMPDIR", &workspace.temporary);
@@ -1767,6 +1874,7 @@ fn a_non_utf8_argument_makes_args_return_its_error_and_the_program_panics_from_i
     command
         .arg("run")
         .arg(&entry)
+        .arg("--")
         .arg("Ada")
         .arg(non_utf8_argument())
         .current_dir(&workspace.work)
