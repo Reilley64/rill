@@ -82,10 +82,42 @@ fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
     assert!(exited.status.signal().is_some(), "{source}{exited:?}");
 }
 
+fn assert_overflow_runaway(workspace: &Workspace, name: &str, source: &str) {
+    let entry = workspace.entry(&format!("{name}.rill"), source);
+    let checked = workspace.rill(&["check", &entry]);
+    assert_eq!(
+        checked.status.code(),
+        Some(0),
+        "{source}{}",
+        stderr(&checked)
+    );
+    assert!(checked.stdout.is_empty(), "{source}{checked:?}");
+    let ran = workspace.rill(&["run", &entry]);
+    assert!(!ran.status.success(), "{source}{ran:?}");
+    assert!(ran.stdout.is_empty(), "{source}{ran:?}");
+    let expected_line = "fatal: stack overflow: the program's stack is 8388608 bytes\n";
+    assert_eq!(stderr(&ran), expected_line, "{source}{ran:?}");
+    assert_eq!(ran.status.code(), Some(134), "{source}{ran:?}");
+    let executable = workspace.work.join(name);
+    let built = workspace.rill(&["build", &entry, "-o", executable.to_str().unwrap()]);
+    assert_eq!(built.status.code(), Some(0), "{source}{}", stderr(&built));
+    let exited = Command::new(&executable)
+        .current_dir(&workspace.work)
+        .output()
+        .expect("run the built executable");
+    assert!(exited.status.signal().is_some(), "{source}{exited:?}");
+    assert_eq!(
+        exited.status.signal(),
+        Some(libc::SIGABRT),
+        "{source}{exited:?}"
+    );
+    assert_eq!(stderr(&exited), expected_line, "{source}{exited:?}");
+}
+
 #[test]
 fn runaway_self_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-self");
-    assert_runaway(
+    assert_overflow_runaway(
         &workspace,
         "runaway",
         "function spin(n: i32): i32 { return spin(n) + 1i32; }\nlet v = spin(1);\n",
@@ -95,7 +127,7 @@ fn runaway_self_recursion_ends_by_a_signal_under_rill_run() {
 #[test]
 fn runaway_mutual_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-mutual");
-    assert_runaway(
+    assert_overflow_runaway(
         &workspace,
         "runaway",
         "function ping(n: i32): i32 { return pong(n) + 1i32; }\nfunction pong(n: i32): i32 { return ping(n) + 1i32; }\nlet v = ping(1);\n",

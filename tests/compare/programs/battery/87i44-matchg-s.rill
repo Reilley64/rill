@@ -1,0 +1,7 @@
+import std::log;
+let a: i32 = 7;
+let c: i32 = match (a) {
+  _ if a == 7 => 1,
+  _ => 0,
+};
+log("done");

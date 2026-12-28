@@ -1,0 +1,4 @@
+import std::log;
+function gs(s: &string): bool { return true; }
+let s = "abc";
+if (gs(&s)) { log("k-view-local yes"); }

@@ -1,0 +1,6 @@
+import std::log;
+function f(): i32 {
+  return if (true) 1 else 2;
+}
+let c: i32 = f();
+log("done");

@@ -27,42 +27,57 @@ enum Shape {
     Test,
 }
 
-fn assert_overflow(output: &Output, shape: Shape) {
+fn assert_overflow(output: &Output, shape: Shape, expected_size: usize) {
     let status = output.status;
+    let expected_line =
+        format!("fatal: stack overflow: the program's stack is {expected_size} bytes\n");
     match shape {
         Shape::Executable => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
             let signal = status.signal().unwrap_or_else(|| {
                 panic!("a built executable dies by a signal, not a code: {output:?}")
             });
-            assert!(
-                signal == libc::SIGSEGV || signal == libc::SIGBUS,
-                "SIGSEGV or SIGBUS only, got {signal}: {output:?}"
+            assert_eq!(
+                signal,
+                libc::SIGABRT,
+                "SIGABRT only, got {signal}: {output:?}"
             );
             assert!(status.code().is_none(), "{output:?}");
+            let stderr_text = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(stderr_text, expected_line, "expected exact overflow line");
         }
         Shape::Run => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
             let code = status
                 .code()
                 .unwrap_or_else(|| panic!("rill run exits with a code: {output:?}"));
-            assert!(
-                code == 128 + libc::SIGSEGV || code == 128 + libc::SIGBUS,
-                "an overflow exit only, got {code}: {output:?}"
+            assert_eq!(
+                code,
+                128 + libc::SIGABRT,
+                "an overflow exit only (134), got {code}: {output:?}"
             );
+            let stderr_text = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(stderr_text, expected_line, "expected exact overflow line");
         }
         Shape::Test => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
             let report = stderr(output);
-            assert!(report.contains("ended early"), "{report}");
+            assert_eq!(
+                report.matches(expected_line.as_str()).count(),
+                1,
+                "the overflow line exactly once, got: {report}"
+            );
+            let at = report
+                .find(expected_line.as_str())
+                .expect("the overflow line is present");
+            let ended = report.find("ended early").expect("the ended-early line");
             assert!(
-                report.contains("a signal ended the test program"),
-                "{report}"
+                at < ended,
+                "the overflow line above the ended-early line: {report}"
             );
             assert!(
-                report.contains(&format!("({})", libc::SIGSEGV))
-                    || report.contains(&format!("({})", libc::SIGBUS)),
-                "SIGSEGV or SIGBUS only: {report}"
+                report.contains(&format!("({})", libc::SIGABRT)),
+                "expected signal (6) in report: {report}"
             );
             assert_eq!(status.code(), Some(1), "{output:?}");
         }
@@ -99,12 +114,14 @@ fn depth_5000_overflows_a_small_stack_and_fits_the_default() {
     assert_overflow(
         &workspace.rill(&["run", "--stack-size", "64KiB", &entry]),
         Shape::Run,
+        64 * 1024,
     );
     assert_finished(&workspace.rill(&["run", &entry]));
 
     assert_overflow(
         &workspace.rill(&["test", "--stack-size", "64KiB", &test_entry]),
         Shape::Test,
+        64 * 1024,
     );
     let passed = workspace.rill(&["test", &test_entry]);
     assert_eq!(passed.status.code(), Some(0), "{}", stderr(&passed));
@@ -115,7 +132,7 @@ fn depth_5000_overflows_a_small_stack_and_fits_the_default() {
         .current_dir(&workspace.work)
         .output()
         .unwrap();
-    assert_overflow(&output, Shape::Executable);
+    assert_overflow(&output, Shape::Executable, 64 * 1024);
 
     let finished = build(&workspace, &entry, None, "deep5k-default");
     let output = Command::new(&finished)
@@ -131,10 +148,18 @@ fn depth_1000000_overflows_the_default_and_fits_a_large_stack() {
     let entry = workspace.entry("deep1m.rill", &run_source(1_000_000));
     let test_entry = workspace.entry("deep1m_test.rill", &test_source(1_000_000));
 
-    assert_overflow(&workspace.rill(&["run", &entry]), Shape::Run);
+    assert_overflow(
+        &workspace.rill(&["run", &entry]),
+        Shape::Run,
+        8 * 1024 * 1024,
+    );
     assert_finished(&workspace.rill(&["run", "--stack-size", "256MiB", &entry]));
 
-    assert_overflow(&workspace.rill(&["test", &test_entry]), Shape::Test);
+    assert_overflow(
+        &workspace.rill(&["test", &test_entry]),
+        Shape::Test,
+        8 * 1024 * 1024,
+    );
     let big = workspace.rill(&["test", "--stack-size", "256MiB", &test_entry]);
     assert_eq!(big.status.code(), Some(0), "{}", stderr(&big));
     assert!(stderr(&big).contains("1 passed"), "{}", stderr(&big));
@@ -144,7 +169,7 @@ fn depth_1000000_overflows_the_default_and_fits_a_large_stack() {
         .current_dir(&workspace.work)
         .output()
         .unwrap();
-    assert_overflow(&output, Shape::Executable);
+    assert_overflow(&output, Shape::Executable, 8 * 1024 * 1024);
 
     let finished = build(&workspace, &entry, Some("256MiB"), "deep1m-256m");
     let output = Command::new(&finished)
@@ -185,7 +210,7 @@ fn an_executable_built_with_a_size_keeps_it_wherever_it_runs() {
         .current_dir(&elsewhere)
         .output()
         .unwrap();
-    assert_overflow(&output, Shape::Executable);
+    assert_overflow(&output, Shape::Executable, 64 * 1024);
 }
 
 #[test]
@@ -278,4 +303,158 @@ fn the_default_stack_is_eight_mebibytes_and_a_chosen_size_is_honoured() {
     assert_region_size(&workspace, &[], 8 * 1024 * 1024);
     assert_region_size(&workspace, &["--stack-size", "64KiB"], 64 * 1024);
     assert_region_size(&workspace, &["--stack-size", "2097153"], rounded);
+}
+
+const SPIN_FN: &str = "function spin(n: i32): i32 { return spin(n) + 1i32; }\n";
+
+fn spin_source(depth: u32) -> String {
+    format!(
+        "{SPIN_FN}let v = spin({depth});\nimport std::log;\nif (v == {depth}) {{ log(\"spun\"); }}\n"
+    )
+}
+
+fn spin_test_source(depth: u32) -> String {
+    format!("{SPIN_FN}expect spin({depth}) == {depth};\n")
+}
+
+#[test]
+fn spin_overflow_at_default_and_64kib() {
+    let workspace = Workspace::new("spin-sizes");
+
+    let entry = workspace.entry("spin_default.rill", &spin_source(1_000_000));
+    assert_overflow(
+        &workspace.rill(&["run", &entry]),
+        Shape::Run,
+        8 * 1024 * 1024,
+    );
+
+    let entry_64k = workspace.entry("spin_64k.rill", &spin_source(10_000));
+    assert_overflow(
+        &workspace.rill(&["run", "--stack-size", "64KiB", &entry_64k]),
+        Shape::Run,
+        64 * 1024,
+    );
+}
+
+#[test]
+fn spin_through_test_mode() {
+    let workspace = Workspace::new("spin-test");
+    let entry = workspace.entry("spin_test.rill", &spin_test_source(1_000_000));
+    assert_overflow(
+        &workspace.rill(&["test", &entry]),
+        Shape::Test,
+        8 * 1024 * 1024,
+    );
+}
+
+#[test]
+fn spin_through_executable() {
+    let workspace = Workspace::new("spin-exec");
+    let entry = workspace.entry("spin_exec.rill", &spin_source(1_000_000));
+    let exe = build(&workspace, &entry, None, "spin_overflow");
+    let output = Command::new(&exe).output().unwrap();
+    assert_overflow(&output, Shape::Executable, 8 * 1024 * 1024);
+}
+
+#[test]
+fn spin_64kib_through_test_and_executable() {
+    let workspace = Workspace::new("spin-64k-full");
+
+    let entry = workspace.entry("spin_64k.rill", &spin_source(10_000));
+    let entry_test = workspace.entry("spin_64k_test.rill", &spin_test_source(10_000));
+
+    assert_overflow(
+        &workspace.rill(&["test", "--stack-size", "64KiB", &entry_test]),
+        Shape::Test,
+        64 * 1024,
+    );
+
+    let exe = build(&workspace, &entry, Some("64KiB"), "spin_64k_exec");
+    let output = Command::new(&exe).output().unwrap();
+    assert_overflow(&output, Shape::Executable, 64 * 1024);
+}
+
+#[test]
+fn spin_1gib_overflow_in_every_mode_one_after_the_other() {
+    let workspace = Workspace::new("spin-1gib-all");
+
+    let entry = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
+    assert_overflow(
+        &workspace.rill(&["run", "--stack-size", "1GiB", &entry]),
+        Shape::Run,
+        1024 * 1024 * 1024,
+    );
+
+    let entry_test = workspace.entry("spin_1gib_test.rill", &spin_test_source(200_000_000));
+    assert_overflow(
+        &workspace.rill(&["test", "--stack-size", "1GiB", &entry_test]),
+        Shape::Test,
+        1024 * 1024 * 1024,
+    );
+
+    let exe = build(&workspace, &entry, Some("1GiB"), "spin_1gib_exec");
+    let output = Command::new(&exe).output().unwrap();
+    assert_overflow(&output, Shape::Executable, 1024 * 1024 * 1024);
+}
+
+const BURN: &str = "import std::log;\nfunction burn(n: i32): i32 { return match (n) { 0 => 0, _ => burn(n - 1) + burn(n - 1) }; }\nlog(\"ready\");\nlet v = burn(62);\n";
+
+struct Reaped(Option<std::process::Child>);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn kill_a_built_program(signal: i32) {
+    use std::io::{BufRead, BufReader, Read};
+    use std::time::{Duration, Instant};
+
+    let workspace = Workspace::new(&format!("kill-{signal}"));
+    let entry = workspace.entry("burn.rill", BURN);
+    let executable = build(&workspace, &entry, None, "burn");
+    let mut command = Command::new(&executable);
+    let mut child = rill_test_support::spawn_staged(&mut command).expect("spawn the built program");
+    let stdout = child.stdout.take().expect("piped standard output");
+    let mut stderr = child.stderr.take().expect("piped standard error");
+    let mut holder = Reaped(Some(child));
+    let mut line = String::new();
+    BufReader::new(stdout)
+        .read_line(&mut line)
+        .expect("read the ready line");
+    assert_eq!(line, "ready\n", "{line:?}");
+    let child = holder.0.as_mut().expect("the program is still alive");
+    // SAFETY: the pid names this test's own child process.
+    let sent = unsafe { libc::kill(child.id() as i32, signal) };
+    assert_eq!(sent, 0, "killing with signal {signal} failed");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("try_wait on the program") {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            panic!("signal {signal} did not end the program");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(status.signal(), Some(signal), "{status:?}");
+    let mut report = String::new();
+    stderr
+        .read_to_string(&mut report)
+        .expect("read the program's standard error");
+    assert!(report.is_empty(), "{report}");
+}
+
+#[test]
+fn a_built_program_killed_with_sigsegv_keeps_its_signal_and_prints_nothing() {
+    kill_a_built_program(libc::SIGSEGV);
+}
+
+#[test]
+fn a_built_program_killed_with_sigbus_keeps_its_signal_and_prints_nothing() {
+    kill_a_built_program(libc::SIGBUS);
 }

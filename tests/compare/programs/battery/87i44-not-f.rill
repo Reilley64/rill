@@ -1,0 +1,6 @@
+import std::log;
+function f(p: bool): bool {
+  return !p;
+}
+let c: bool = f(true);
+log("done");

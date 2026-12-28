@@ -1,0 +1,10 @@
+import std::log;
+function f(a: i32): i32 {
+  return match (a) {
+    0 => 10,
+    1 => 11,
+    _ => 12,
+  };
+}
+let c: i32 = f(1);
+log("done");

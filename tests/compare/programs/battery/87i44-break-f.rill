@@ -1,0 +1,9 @@
+import std::log;
+function f(): i32 {
+  while (true) {
+    break;
+  }
+  return 1;
+}
+let c: i32 = f();
+log("done");

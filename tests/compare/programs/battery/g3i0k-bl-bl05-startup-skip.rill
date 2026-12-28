@@ -1,0 +1,5 @@
+import std::log;
+function mark(): bool { log("right"); return false; }
+let p: bool = true;
+if (p || mark()) { log("taken"); }
+log("done");

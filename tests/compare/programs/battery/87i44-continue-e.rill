@@ -1,0 +1,9 @@
+function f(): i32 {
+  let mut i: i32 = 0;
+  while (i == 0) {
+    i = 1;
+    continue;
+  }
+  return i;
+}
+expect f() == 1;

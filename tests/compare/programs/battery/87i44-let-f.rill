@@ -1,0 +1,8 @@
+import std::log;
+function f(): i32 {
+  let a: i32 = 7;
+  let p: bool = true;
+  return a;
+}
+let c: i32 = f();
+log("done");

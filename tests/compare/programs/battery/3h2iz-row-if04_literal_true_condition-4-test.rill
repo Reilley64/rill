@@ -1,0 +1,2 @@
+function pick(): i32 { if (true) { return 1; } return 2; }
+expect pick() == 1;

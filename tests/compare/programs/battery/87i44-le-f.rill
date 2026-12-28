@@ -1,0 +1,6 @@
+import std::log;
+function f(a: i32, b: i32): bool {
+  return a <= b;
+}
+let c: bool = f(2, 7);
+log("done");

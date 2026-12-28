@@ -1,0 +1,9 @@
+function ping(n: i32): i32 {
+  return pong(n);
+}
+function pong(n: i32): i32 {
+  return ping(n);
+}
+import std::log;
+let c: i32 = ping(0);
+log("done");

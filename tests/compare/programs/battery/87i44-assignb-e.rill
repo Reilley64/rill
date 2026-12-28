@@ -1,0 +1,6 @@
+function f(): bool {
+  let mut p: bool = false;
+  p = true;
+  return p;
+}
+expect f();

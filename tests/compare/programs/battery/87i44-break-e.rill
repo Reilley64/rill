@@ -1,0 +1,7 @@
+function f(): i32 {
+  while (true) {
+    break;
+  }
+  return 1;
+}
+expect f() == 1;

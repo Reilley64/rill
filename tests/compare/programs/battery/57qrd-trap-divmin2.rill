@@ -1,0 +1,4 @@
+import std::log;
+function d(a: i32, b: i32): i32 { return a / b; }
+function h2(): i32 { let h: i32 = 0i32 - 1073741824i32; return h + h; }
+expect d(h2(), 0i32 - 1) == 0i32 - 2147483647i32 - 1i32;

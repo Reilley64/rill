@@ -1,0 +1,4 @@
+import std::log;
+function mark(): void { while (true) { log("once"); break; } }
+mark();
+log("done");

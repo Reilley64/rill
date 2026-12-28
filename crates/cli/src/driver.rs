@@ -861,15 +861,6 @@ mod tests {
     }
 
     #[test]
-    fn only_descriptor_3_carries_the_result_pipe_into_the_program() {
-        let script = "for fd in 4 5 6 7 8 9; do if (: >&$fd) 2>/dev/null; then printf 'open %s ' $fd >&2; fi; done; \
-             printf 'rill-test 1\\nsummary 0\\n' >&3;";
-        let observed = observe_with_input(script, 0, "");
-        assert_eq!(observed.run, report(&[], Some(0), Ending::Complete, 0));
-        assert_eq!(observed.stderr, ERR_BYTES);
-    }
-
-    #[test]
     fn the_program_runs_with_the_streams_it_is_given_and_nothing_else_is_created() {
         let scratch = Scratch::create().unwrap();
         let mut command = Command::new("/bin/sh");

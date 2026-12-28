@@ -1,0 +1,4 @@
+import std::log;
+function up_to(limit: i32): void { let mut i: i32 = 0; while (i < limit) { i += 1; if (i == 3) { break; } log("tick"); } }
+up_to(10);
+log("done");

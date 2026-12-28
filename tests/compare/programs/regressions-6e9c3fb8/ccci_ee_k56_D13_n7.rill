@@ -1,0 +1,98 @@
+import std::log;
+function id(x: i32): i32 { return x; }
+function idb(x: bool): bool { return x; }
+function probe(z: bool, q3: bool, q7: bool, q11: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool): i32 {
+let mut total: i32 = 0i32;
+let a0 = &z;
+let a1 = &z;
+let a2 = &z;
+let a3 = &z;
+let a4 = &z;
+let a5 = &z;
+let a6 = &z;
+let a7 = &z;
+let a8 = &z;
+let a9 = &z;
+let a10 = &z;
+let a11 = &z;
+let a12 = &z;
+let a13 = &z;
+let a14 = &z;
+let a15 = &z;
+let a16 = &z;
+let a17 = &z;
+let a18 = &z;
+let a19 = &z;
+let a20 = &z;
+let a21 = &z;
+let a22 = &z;
+let a23 = &z;
+let a24 = &z;
+let a25 = &z;
+let a26 = &z;
+let a27 = &z;
+let a28 = &z;
+let a29 = &z;
+let a30 = &z;
+let a31 = &z;
+let a32 = &z;
+let a33 = &z;
+let a34 = &z;
+let a35 = &z;
+let a36 = &z;
+let a37 = &z;
+let a38 = &z;
+let a39 = &z;
+let a40 = &z;
+let a41 = &z;
+let a42 = &z;
+let a43 = &z;
+let a44 = &z;
+let a45 = &z;
+let a46 = &z;
+let a47 = &z;
+let a48 = &z;
+let a49 = &z;
+let a50 = &z;
+let a51 = &z;
+let a52 = &z;
+let a53 = &z;
+let a54 = &z;
+let a55 = &z;
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+if (q3) {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+if (q7) {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+match (idb(true)) { true => {
+if (q11) {
+match (idb(true)) { true => {
+if (b0) { } else { }
+if (b1) { } else { }
+if (b2) { } else { }
+if (b3) { } else { }
+if (b4) { } else { }
+if (b5) { } else { }
+if (b6) { } else { }
+}, false => { total = 2i32; } };
+}
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+}, false => { total = 2i32; } };
+return total;
+}
+let r = probe(true, true, true, true, true, true, true, true, true, true, true);
+log("ran");

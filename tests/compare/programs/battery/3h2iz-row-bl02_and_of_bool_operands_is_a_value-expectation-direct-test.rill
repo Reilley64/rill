@@ -1,0 +1,5 @@
+import std::log;
+expect true && true;
+expect (true && false) == false;
+expect (false && true) == false;
+expect (false && false) == false;

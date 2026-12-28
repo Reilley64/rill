@@ -1,0 +1,2 @@
+function gb(b: bool): bool { return b; }
+function f(a: u64): bool { return gb(!(a == 2u64)) && true; }

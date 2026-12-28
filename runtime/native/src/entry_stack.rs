@@ -4,6 +4,8 @@ unsafe extern "C" {
     static rill_stack_size: u64;
 }
 
+const GUARD_BYTES: usize = 64 * 1024;
+
 pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     // SAFETY: `sysconf` only reads a system constant.
     let page = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) })
@@ -16,9 +18,14 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
         .ok()
         .and_then(|size| size.checked_next_multiple_of(page))
         .ok_or(&b"cannot reserve the entry stack"[..])?;
+    let guard = GUARD_BYTES.next_multiple_of(page);
     let mapped = usable
-        .checked_add(page)
+        .checked_add(guard)
         .ok_or(&b"cannot reserve the entry stack"[..])?;
+
+    // SAFETY: `install` maps a signal stack and installs SIGSEGV/SIGBUS handlers.
+    unsafe { crate::overflow::install(page) }?;
+
     // SAFETY: an anonymous private mapping of `mapped` bytes at a kernel-chosen address.
     let base = unsafe {
         libc::mmap(
@@ -33,21 +40,28 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     if base == libc::MAP_FAILED {
         return Err(b"cannot reserve the entry stack");
     }
-    // SAFETY: the first page of the mapping just created is guard space, below the usable bytes.
-    if unsafe { libc::mprotect(base, page, libc::PROT_NONE) } != 0 {
+    // SAFETY: the first `guard` bytes of the mapping just created are guard space, below the
+    // usable bytes.
+    if unsafe { libc::mprotect(base, guard, libc::PROT_NONE) } != 0 {
         unmap(base, mapped);
         return Err(b"cannot protect the entry stack's guard page");
     }
     // SAFETY: `mapped` is the length of the mapping, so the result is its one-past-the-end
     // address.
     let top = unsafe { base.cast::<u8>().add(mapped) };
+    let low = top.addr() - usable;
+
+    // SAFETY: `low` and `top` are the usable bounds, page-aligned, and `guard` is the guard size.
+    unsafe { crate::overflow::publish(low - guard, low, usable) };
+
     #[cfg(feature = "checking")]
-    crate::stack_region::publish(top.addr() - usable, top.addr());
+    crate::stack_region::publish(low, top.addr());
     // SAFETY: `top` is the page-aligned end of the mapping, so it is 16-byte aligned, and
     // the `usable` bytes below it are writable.
     unsafe { switch_and_call(top, entry) };
     #[cfg(feature = "checking")]
     crate::stack_region::publish(0, 0);
+    crate::overflow::clear();
     unmap(base, mapped);
     Ok(())
 }
