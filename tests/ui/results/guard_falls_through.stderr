@@ -1,0 +1,5 @@
+error[R0109]: a guard here can fall through without a result
+ --> $DIR/guard_falls_through.rill:2:29
+  |
+2 | function f(b: bool): void { guard b else { while (true) { break; } } }
+  |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

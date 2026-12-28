@@ -1,0 +1,5 @@
+error[R0104]: more type arguments are given than the type takes
+ --> $DIR/excess_type_arguments.rill:3:15
+  |
+3 | type B = { x: Box<i32, i32> };
+  |               ^^^^^^^^^^^^^

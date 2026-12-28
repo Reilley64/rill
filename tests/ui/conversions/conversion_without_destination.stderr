@@ -1,0 +1,5 @@
+error[R0315]: this conversion names no destination type
+ --> $DIR/conversion_without_destination.rill:4:1
+  |
+4 | implement into(value: bool): Local { return Local {}; }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

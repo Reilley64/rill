@@ -1,0 +1,5 @@
+error[R0301]: the type cannot be inferred here
+ --> $DIR/missing_inference_context.rill:4:15
+  |
+4 | let stalled = Box { value: stop() };
+  |               ^^^^^^^^^^^^^^^^^^^^^

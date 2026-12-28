@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/bool_ordering.rill:2:10
+  |
+2 | let ok = true < false;
+  |          ^^^^^^^^^^^^

@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/unfinished_typed_analysis.rill:3:14
+  |
+3 | let n: i32 = flag;
+  |              ^^^^

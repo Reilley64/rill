@@ -1,0 +1,5 @@
+error[R0110]: a break or continue must be inside a loop of the same function
+ --> $DIR/break_outside_loop.rill:2:22
+  |
+2 | function f(): void { break; }
+  |                      ^^^^^^

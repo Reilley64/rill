@@ -1,0 +1,4 @@
+//@ check-pass
+type R = { a: string };
+implement dispose(value: R): void { let x = value.a; }
+function use(r: R): void { }

@@ -1,0 +1,5 @@
+error[R0108]: this place is read-only
+ --> $DIR/write_to_read_only_place.rill:2:28
+  |
+2 | function f(x: i32): void { x = 2i32; }
+  |                            ^^^^^^^^^

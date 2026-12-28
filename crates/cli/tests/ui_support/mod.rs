@@ -924,6 +924,14 @@ fn comments(report: &str, program: &Program) -> Result<(), String> {
         index += 1;
     }
     let mut annotations = parse_annotations(program)?;
+    if matches!(program.directive, Directive::CheckFail)
+        && annotations.is_empty()
+        && findings.is_empty()
+    {
+        return Err(String::from(
+            "the check-fail file has no comment and its report has no finding",
+        ));
+    }
     annotations.sort_by_key(|a| std::cmp::Reverse(a.message.len()));
     let mut problems = Vec::new();
     for annotation in &annotations {

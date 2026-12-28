@@ -1,0 +1,5 @@
+error[R0100]: an error binding needs a Result; an Option has no error
+ --> $DIR/guard_error_binding_on_option.rill:4:46
+  |
+4 | function f(): void { guard let x = o() else (e) { return; } }
+  |                                              ^

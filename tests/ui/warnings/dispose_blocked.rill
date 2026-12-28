@@ -1,0 +1,5 @@
+//@ check-pass
+type R = { a: string };
+implement dispose(value: R): void { let l = [1i32]; let x = value.a; }
+//~^ WARN R0702 this implementation of `dispose` was not fully checked
+function use(r: R): void { }

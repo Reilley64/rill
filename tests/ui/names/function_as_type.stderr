@@ -1,0 +1,5 @@
+error[R0400]: the type is not defined
+ --> $DIR/function_as_type.rill:3:15
+  |
+3 | type B = { x: g };
+  |               ^

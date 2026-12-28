@@ -1,0 +1,6 @@
+//@ check-pass
+type R = { a: string; };
+implement dispose(value: R): void { let x = value.a; }
+//~^ WARN R0702 this implementation of `dispose` was not fully checked
+function sink<T>(v: T): void { }
+function h(): void { let r = R { a: "x" }; sink(r); }

@@ -1,0 +1,11 @@
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/arrow_unreached.rill:2:10
+  |
+2 | function f(): void { let a = (x: i32): i32 => x; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/arrow_unreached.rill:2:30
+  |
+2 | function f(): void { let a = (x: i32): i32 => x; }
+  |                              ^^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

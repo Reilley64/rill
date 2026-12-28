@@ -1,0 +1,13 @@
+//@ check-fail
+import std::result::Result;
+function make(): Result<i32, i32> { return Result.Ok(1); }
+function f(b: bool): void {
+//~^ ERROR R0103 a Result is discarded when its scope ends
+    let r = make();
+    if (b) {
+        let _q = 0i32;
+    } else {
+        match (r) { Result.Ok(v) => { let _ = v; }, Result.Err(_) => {} };
+    }
+}
+f(true);

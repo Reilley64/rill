@@ -1,0 +1,5 @@
+//@ check-fail
+import std::result::{Result, Ok};
+type Local = {};
+function f(l: Local): Result<i32, string> { let x = l?; return Ok(1i32); }
+//~^ ERROR R0100 a ? needs an owned Result or Option, which this is not

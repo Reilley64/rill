@@ -1,0 +1,5 @@
+error[R0103]: a Result is discarded when its scope ends
+ --> $DIR/unhandled_result_on_one_if_path.rill:4:27
+  |
+4 | function f(b: bool): void {
+  |                           ^

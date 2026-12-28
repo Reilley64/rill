@@ -1,0 +1,5 @@
+error[R0104]: a type parameter with a default cannot come before one without
+ --> $DIR/non_trailing_default.rill:2:17
+  |
+2 | type B<T = i32, U> = { v: U };
+  |                 ^

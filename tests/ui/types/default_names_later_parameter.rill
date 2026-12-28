@@ -1,0 +1,3 @@
+//@ check-fail
+type B<T = U, U = i32> = { v: T };
+//~^ ERROR R0104 this default names a type parameter that is not visible here

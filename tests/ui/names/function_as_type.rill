@@ -1,0 +1,4 @@
+//@ check-fail
+function g(): void {}
+type B = { x: g };
+//~^ ERROR R0400 the type is not defined

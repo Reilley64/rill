@@ -1,0 +1,10 @@
+//@ check-fail
+import std::{log, panic};
+let s = "a";
+if (true) {
+log("a");
+} else {
+log(s);
+log(s);
+//~^ ERROR R0200 value used after it was moved
+}
