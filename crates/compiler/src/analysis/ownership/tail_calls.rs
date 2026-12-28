@@ -1,4 +1,5 @@
-use super::{Block, Cleanup, Operation, Place, Terminator};
+use super::{Block, Cleanup, Mir, Operation, Place, Terminator};
+use crate::parser::NodeId;
 use std::collections::BTreeSet;
 
 /// Whether the blocks from the call at `at` to its return hold only moves or
@@ -47,18 +48,43 @@ pub fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
     }
 }
 
+/// The whole eligibility decision over the MIR, without any LLVM: the call
+/// targets the same instance (`same_instance`, as the monomorphizer resolved
+/// it), no argument in `traced_arguments` borrows storage of this activation,
+/// and nothing is owed between the call and the return. `traced_arguments`
+/// are the call's arguments whose type can hold a reference; the caller
+/// resolves each argument's slot type and passes only those that can.
+/// `parameter_nodes` are the nodes of the function's own parameters: a place
+/// with no recorded definition is an incoming parameter only when its root is
+/// one of them.
+pub fn is_self_tail_call(
+    mir: &Mir<'_>,
+    at: usize,
+    same_instance: bool,
+    traced_arguments: &[Place<'_>],
+    parameter_nodes: &[NodeId],
+) -> bool {
+    let blocks = mir.blocks.as_slice();
+    same_instance
+        && !tail_arguments_borrow(blocks, traced_arguments, parameter_nodes)
+        && tail_owes_nothing(blocks, at)
+}
+
 /// Whether any of `places` borrows storage of the activation the blocks
 /// belong to. A place borrows one when the definitions ownership recorded for
-/// it lead back to a `Borrow` of a place of this activation, or to any
-/// producer that is not a static literal borrow, a copy or move from another
-/// traced place, or an incoming parameter: a place with no definition at all
-/// is an incoming parameter, whose value the caller supplied. `places` are
-/// the call's arguments whose type can hold a reference: the caller resolves
-/// each argument's slot type and passes only those that can.
-pub fn tail_arguments_borrow<'g>(blocks: &[Block<'g>], places: &[Place<'g>]) -> bool {
-    places
-        .iter()
-        .any(|place| place_borrows(blocks, place, &mut Vec::new()))
+/// it, matched on the storage they name rather than on a projection, lead
+/// back to a `Borrow` of a place of this activation or to any producer that
+/// is not a static literal borrow, a copy or move from another traced place,
+/// or an incoming parameter: a place with no recorded definition borrows
+/// nothing only when its root is one of `parameter_nodes`.
+pub fn tail_arguments_borrow<'g>(
+    blocks: &[Block<'g>],
+    places: &[Place<'g>],
+    parameter_nodes: &[NodeId],
+) -> bool {
+    places.iter().any(|place| {
+        place_borrows(blocks, place, parameter_nodes, &mut Vec::new())
+    })
 }
 
 enum Definition<'g> {
@@ -68,43 +94,53 @@ enum Definition<'g> {
     Other,
 }
 
-fn place_borrows<'g>(blocks: &[Block<'g>], place: &Place<'g>, seen: &mut Vec<Place<'g>>) -> bool {
-    if seen.contains(place) {
+fn place_borrows(
+    blocks: &[Block<'_>],
+    place: &Place<'_>,
+    parameter_nodes: &[NodeId],
+    seen: &mut Vec<NodeId>,
+) -> bool {
+    if seen.contains(&place.root.node) {
         return false;
     }
-    seen.push(*place);
+    seen.push(place.root.node);
+    let mut defined = false;
     for block in blocks {
         let Some(definition) = definition_of(&block.operation, place) else {
             continue;
         };
+        defined = true;
         match definition {
             Definition::BorrowStatic => {}
             Definition::Source(source) => {
-                if place_borrows(blocks, &source, seen) {
+                if place_borrows(blocks, &source, parameter_nodes, seen) {
                     return true;
                 }
             }
             Definition::Borrow | Definition::Other => return true,
         }
     }
-    false
+    !defined && !parameter_nodes.contains(&place.root.node)
 }
 
 fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Definition<'g>> {
+    let names = |candidate: &Place| candidate.root.node == place.root.node;
     match operation {
         Operation::Copy {
             from,
             into: Some(into),
-        } if into == place => Some(Definition::Source(*from)),
+        } if names(into) => Some(Definition::Source(*from)),
         Operation::Move {
             from,
             into: Some(into),
-        } if into == place => Some(Definition::Source(*from)),
-        Operation::Reborrow { parent, holder, .. } if holder == place => {
+        } if names(into) => Some(Definition::Source(*from)),
+        Operation::Reborrow { parent, holder, .. } if names(holder) => {
             Some(Definition::Source(*parent))
         }
-        Operation::Borrow { holder, .. } if holder == place => Some(Definition::Borrow),
-        Operation::BorrowStatic { holder, .. } if holder == place => Some(Definition::BorrowStatic),
+        Operation::Borrow { holder, .. } if names(holder) => Some(Definition::Borrow),
+        Operation::BorrowStatic { holder, .. } if names(holder) => {
+            Some(Definition::BorrowStatic)
+        }
         Operation::CommitListText { into, .. }
         | Operation::CommitListRecordText { into, .. }
         | Operation::CommitListI32 { into, .. }
@@ -140,7 +176,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         | Operation::InvokeDeclaredShared { into, .. }
         | Operation::InvokeReadOnlyClosurePair { into, .. }
         | Operation::InvokeMutableI32Cell { into, .. }
-            if into == place =>
+            if names(into) =>
         {
             Some(Definition::Other)
         }
@@ -150,12 +186,15 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         }
         | Operation::InstallThroughTwoHop {
             parameter: target, ..
-        } if target == place => Some(Definition::Other),
+        } if names(target) =>
+        {
+            Some(Definition::Other)
+        }
         Operation::OpenOwnedListI32 { cursor, .. }
         | Operation::OpenOwnedListText { cursor, .. }
         | Operation::OpenOwnedListOptionText { cursor, .. }
         | Operation::OpenOwnedListRecordText { cursor, .. }
-            if cursor == place =>
+            if names(cursor) =>
         {
             Some(Definition::Other)
         }
@@ -173,8 +212,11 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         }
         | Operation::CopyThrough {
             into: Some(into), ..
-        } if into == place => Some(Definition::Other),
-        Operation::FormScopedValueArrow { environment, .. } if environment == place => {
+        } if names(into) =>
+        {
+            Some(Definition::Other)
+        }
+        Operation::FormScopedValueArrow { environment, .. } if names(environment) => {
             Some(Definition::Other)
         }
         _ => None,
@@ -184,6 +226,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::CallArguments;
     use crate::analysis::scalars::Site;
     use crate::loader::{ModuleKey, Origin};
     use crate::source::Snapshot;
@@ -191,6 +234,7 @@ mod tests {
     struct Fixture {
         module: ModuleKey,
         span: crate::source::Span,
+        callee: crate::loader::DeclarationId,
     }
 
     impl Fixture {
@@ -203,10 +247,11 @@ mod tests {
                     path: "tail-calls.rill".to_owned(),
                 },
                 span,
+                callee: loaded_declaration_id(),
             }
         }
 
-        fn place<'a>(&'a self, node: usize) -> Place<'a> {
+        fn place(&self, node: usize) -> Place<'_> {
             Place {
                 root: Site {
                     module: &self.module,
@@ -217,7 +262,11 @@ mod tests {
             }
         }
 
-        fn block<'a>(&'a self, operation: Operation<'a>, terminator: Terminator<'a>) -> Block<'a> {
+        fn block<'a>(
+            &'a self,
+            operation: Operation<'a>,
+            terminator: Terminator<'a>,
+        ) -> Block<'a> {
             Block {
                 site: self.place(0).root,
                 operation,
@@ -225,6 +274,124 @@ mod tests {
                 fresh_result_storage: None,
             }
         }
+
+        fn mir<'a>(&'a self, blocks: Vec<Block<'a>>) -> Mir<'a> {
+            Mir {
+                entry: 0,
+                blocks,
+                slot_types: Vec::new(),
+                disposer_bodies: crate::loader::keyed::PathMap::new(),
+                cancellation: None,
+                replacement: None,
+                active_leaf: None,
+            }
+        }
+
+        fn call<'a>(
+            &'a self,
+            arguments: Vec<Place<'a>>,
+            into: Option<Place<'a>>,
+        ) -> Operation<'a> {
+            Operation::Call {
+                callee: &self.callee,
+                arguments: CallArguments::Spilled(arguments),
+                into,
+            }
+        }
+    }
+
+    fn loaded_declaration_id() -> crate::loader::DeclarationId {
+        use crate::loader::{Limits, Request, Selector, load};
+        static CALLEE: std::sync::OnceLock<crate::loader::DeclarationId> =
+            std::sync::OnceLock::new();
+        CALLEE.get_or_init(|| {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let request = Request {
+                entry: root.join("prototypes/00-hello.rill"),
+                standard_root: root.join("stdlib"),
+                prelude: crate::loader::Prelude {
+                    copy: Selector {
+                        module: "core.rill".into(),
+                        name: "copy".into(),
+                    },
+                    dispose: Selector {
+                        module: "core.rill".into(),
+                        name: "dispose".into(),
+                    },
+                },
+                target: "tail-call-tests".into(),
+                options: Default::default(),
+                test_mode: false,
+                limits: Limits::default(),
+            };
+            let graph = load(request).expect("the test program loads");
+            for module in graph.modules() {
+                if let Some(declaration) = module.declarations.first() {
+                    return declaration.id.clone();
+                }
+            }
+            panic!("the loaded program carries no declaration");
+        })
+        .clone()
+    }
+
+    #[test]
+    fn the_whole_rule_refuses_a_borrow_whose_cleanup_only_ends_storage() {
+        let fixture = Fixture::new();
+        let local = fixture.place(1);
+        let holder = fixture.place(2);
+        let result = fixture.place(3);
+        let blocks = vec![
+            fixture.block(
+                Operation::Borrow {
+                    source: local,
+                    holder,
+                    exclusive: false,
+                },
+                Terminator::Goto(1),
+            ),
+            fixture.block(
+                fixture.call(vec![holder], Some(result)),
+                Terminator::Goto(2),
+            ),
+            fixture.block(Operation::Export(result), Terminator::Goto(3)),
+            fixture.block(
+                Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
+                Terminator::Return,
+            ),
+        ];
+        let mir = fixture.mir(blocks);
+        assert!(tail_owes_nothing(mir.blocks.as_slice(), 1));
+        assert!(!is_self_tail_call(&mir, 1, true, &[holder], &[]));
+        assert!(!is_self_tail_call(&mir, 1, false, &[], &[]));
+    }
+
+    #[test]
+    fn the_whole_rule_accepts_a_forwarded_parameter_with_a_clean_tail() {
+        let fixture = Fixture::new();
+        let parameter = fixture.place(1);
+        let argument = fixture.place(2);
+        let result = fixture.place(3);
+        let blocks = vec![
+            fixture.block(
+                Operation::Copy {
+                    from: parameter,
+                    into: Some(argument),
+                },
+                Terminator::Goto(1),
+            ),
+            fixture.block(
+                fixture.call(vec![argument], Some(result)),
+                Terminator::Goto(2),
+            ),
+            fixture.block(Operation::Export(result), Terminator::Goto(3)),
+            fixture.block(
+                Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
+                Terminator::Return,
+            ),
+        ];
+        let mir = fixture.mir(blocks);
+        assert!(is_self_tail_call(&mir, 1, true, &[argument], &[1]));
     }
 
     #[test]
@@ -251,7 +418,7 @@ mod tests {
             ),
             fixture.block(Operation::None, Terminator::Return),
         ];
-        assert!(tail_arguments_borrow(&blocks, &[argument]));
+        assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
     }
 
     #[test]
@@ -287,7 +454,7 @@ mod tests {
             ),
             fixture.block(Operation::None, Terminator::Return),
         ];
-        assert!(tail_arguments_borrow(&blocks, &[argument]));
+        assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
     }
 
     #[test]
@@ -302,7 +469,7 @@ mod tests {
             },
             Terminator::Return,
         )];
-        assert!(tail_arguments_borrow(&blocks, &[argument]));
+        assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
     }
 
     #[test]
@@ -316,7 +483,7 @@ mod tests {
             },
             Terminator::Return,
         )];
-        assert!(!tail_arguments_borrow(&blocks, &[argument]));
+        assert!(!tail_arguments_borrow(&blocks, &[argument], &[]));
     }
 
     #[test]
@@ -334,7 +501,7 @@ mod tests {
             ),
             fixture.block(Operation::None, Terminator::Return),
         ];
-        assert!(!tail_arguments_borrow(&blocks, &[argument]));
+        assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
     }
 
     #[test]
@@ -361,6 +528,6 @@ mod tests {
             ),
             fixture.block(Operation::None, Terminator::Return),
         ];
-        assert!(!tail_arguments_borrow(&blocks, &[argument]));
+        assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
     }
 }

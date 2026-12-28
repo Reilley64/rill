@@ -473,7 +473,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let entry = self.context.append_basic_block(function, "entry");
         self.builder.position_at_end(entry);
         let order = reachable(body)?;
-        let eligible = self.tail_call_blocks(instance, body, &order)?;
+        let eligible = self.tail_call_blocks(instance, body, &signature, &order)?;
         let expectation = matches!(&instance.body, Body::Declaration(id) if id.kind == DeclarationKind::Expectation);
         let mut frame = Frame {
             function,
@@ -644,9 +644,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         &self,
         instance: &Instance<Body>,
         body: &CheckedBody<'_, '_>,
+        signature: &Signature,
         order: &[(usize, &Block<'_>)],
     ) -> Result<BTreeSet<usize>, BackendError> {
         let mir = body.mir();
+        let parameter_nodes: Vec<NodeId> =
+            signature.parameters.iter().map(|parameter| parameter.node).collect();
         let mut eligible = BTreeSet::new();
         for &(at, block) in order {
             let Operation::Call { callee: id, .. } = &block.operation else {
@@ -659,7 +662,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 continue;
             }
             let target = self.tail_target(instance, body, id, block)?;
-            if tail::is_self_tail_call(mir, at, instance, Some(&target)) {
+            if tail::is_self_tail_call(mir, at, instance, Some(&target), &parameter_nodes) {
                 eligible.insert(at);
             }
         }
