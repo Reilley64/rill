@@ -3,15 +3,15 @@ mod support;
 use compiler::analysis::AnalysisLimits;
 use std::os::unix::process::ExitStatusExt;
 
-const STRINGS: usize = 12000;
+const STRINGS: usize = 3500;
 const SIZES: u64 = 32;
 
 fn frame_source(strings: usize) -> String {
-    let mut source = String::from("function f(n: i32): i32 {\n");
+    let mut source = String::from("function f(n: i32): i32 {\n  if (n == 0i32) {\n");
     for index in 0..strings {
         source.push_str(&format!("  let s{index} = \"x\";\n"));
     }
-    source.push_str("  return f(n) + 1i32;\n}\nlet r = f(1);\n");
+    source.push_str("  }\n  return f(n) + 1i32;\n}\nlet r = f(1);\n");
     source
 }
 
@@ -22,8 +22,8 @@ fn a_frame_wider_than_the_guard_reports_an_overflow_at_every_stack_size() {
     let base: u64 = 1024 * 1024;
     let sizes: Vec<u64> = (0..SIZES).map(|step| base + step * page).collect();
     let limits = AnalysisLimits {
-        max_work: 4_000_000 * 5_000,
-        max_entries: 200_000 * 5_000,
+        max_work: 256_000_000,
+        max_entries: 64_000_000,
         max_depth: 64,
     };
     let Some(emitted) = support::emit_every(
