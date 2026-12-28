@@ -331,6 +331,15 @@ fn emit(
     constant.set_initializer(&int64.const_int(stack_size, false));
     constant.set_constant(true);
 
+    let probe_attr = emitter
+        .context
+        .create_string_attribute("probe-stack", "inline-asm");
+    for function in emitter.module.get_functions() {
+        if function.count_basic_blocks() > 0 {
+            function.add_attribute(AttributeLoc::Function, probe_attr);
+        }
+    }
+
     emitter
         .module
         .verify()

@@ -2,7 +2,7 @@
 //!
 //! The C symbols below are the contract with generated code. `main` captures the arguments and
 //! environment, then calls `rill_startup` and `rill_startup_cleanup`, which generated code
-//! provides, on a managed entry stack with a guard page whose usable size is the `rill_stack_size`
+//! provides, on a managed entry stack with a 64 KiB guard whose usable size is the `rill_stack_size`
 //! constant generated code provides and the runtime rounds up to a page, and returns 0. In the
 //! `test-entry` build, `main` instead calls each generated expectation once and writes a result
 //! record per Boolean to file descriptor 3.
@@ -14,6 +14,7 @@ compile_error!(
 #[cfg(feature = "checking")]
 mod counting;
 mod entry_stack;
+mod overflow;
 #[cfg(feature = "checking")]
 mod stack_region;
 #[cfg(feature = "test-entry")]

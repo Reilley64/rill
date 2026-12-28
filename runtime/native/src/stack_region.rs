@@ -10,7 +10,7 @@ pub fn publish(low: usize, high: usize) {
 
 /// Writes the bounds of the entry stack's usable bytes to `low` and `high`: the lowest usable
 /// address and one past the highest. Both are 0 outside the entry stack's lifetime, that is
-/// before `main` switches to it and after it switches back. The guard page lies just below `low`.
+/// before `main` switches to it and after it switches back. The 64 KiB guard lies just below `low`.
 /// Test support, in the checking archive only.
 ///
 /// # Safety
