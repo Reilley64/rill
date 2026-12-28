@@ -1,0 +1,5 @@
+//@ test-pass
+function f(): i32 { let x = 1i32; return x; }
+function g(): bool { let t = true; return t; }
+expect f() == 1;
+expect g();

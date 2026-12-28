@@ -1,0 +1,7 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+let a = 3i32;
+let b = 2i32;
+let gt = a > b;
+log("computed");

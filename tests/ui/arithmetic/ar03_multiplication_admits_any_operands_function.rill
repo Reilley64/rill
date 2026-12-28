@@ -1,0 +1,6 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+function product(a: i32, b: i32): i32 { return a * id(2) * (a * b); }
+let r = product(3, 4);
+log("computed");

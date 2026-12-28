@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let x: bool = true;
+let y: bool = false;
+let ne = x != y;
+log("computed");

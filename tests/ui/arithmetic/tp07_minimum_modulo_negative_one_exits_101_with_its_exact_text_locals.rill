@@ -1,0 +1,4 @@
+//@ run-fail status=101
+let m = -2147483648i32;
+let n = -1i32;
+let v = m % n;

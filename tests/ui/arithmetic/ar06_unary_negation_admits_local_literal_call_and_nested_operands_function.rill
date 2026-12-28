@@ -1,0 +1,6 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+function flip(a: i32): i32 { return -a - id(1); }
+let r = flip(4);
+log("computed");

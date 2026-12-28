@@ -1,0 +1,3 @@
+//@ test-pass
+function f(): i32 { let mut a = 12i32; a /= 4i32; return a; }
+expect f() == 3;

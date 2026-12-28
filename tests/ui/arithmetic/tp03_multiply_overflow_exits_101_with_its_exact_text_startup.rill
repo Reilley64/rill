@@ -1,0 +1,2 @@
+//@ run-fail status=101
+let v = 2147483647i32 * 2i32;

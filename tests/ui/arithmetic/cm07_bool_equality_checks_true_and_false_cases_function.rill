@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function same(a: bool, b: bool): bool { return a == b; }
+let ok = same(true, false);
+log("computed");

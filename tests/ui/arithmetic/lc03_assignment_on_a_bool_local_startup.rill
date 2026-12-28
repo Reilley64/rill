@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+let mut b = false;
+b = true;
+log("computed");

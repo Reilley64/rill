@@ -1,0 +1,7 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+function rest(a: i32, b: i32): i32 { return a % id(2) % (a % b); }
+let r = rest(-7, 2);
+let ok = r == 0i32;
+if (ok) { log("computed"); }
