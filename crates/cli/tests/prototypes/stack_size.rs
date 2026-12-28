@@ -300,7 +300,9 @@ fn the_default_stack_is_eight_mebibytes_and_a_chosen_size_is_honoured() {
 const SPIN_FN: &str = "function spin(n: i32): i32 { return spin(n) + 1i32; }\n";
 
 fn spin_source(depth: u32) -> String {
-    format!("{SPIN_FN}let v = spin({depth});\nimport std::log;\nif (v == {depth}) {{ log(\"spun\"); }}\n")
+    format!(
+        "{SPIN_FN}let v = spin({depth});\nimport std::log;\nif (v == {depth}) {{ log(\"spun\"); }}\n"
+    )
 }
 
 fn spin_test_source(depth: u32) -> String {
@@ -310,22 +312,38 @@ fn spin_test_source(depth: u32) -> String {
 #[test]
 fn spin_overflow_at_default_64kib_and_1gib() {
     let workspace = Workspace::new("spin-sizes");
-    
+
     let entry = workspace.entry("spin_default.rill", &spin_source(1_000_000));
-    assert_overflow(&workspace.rill(&["run", &entry]), Shape::Run, 8 * 1024 * 1024);
-    
+    assert_overflow(
+        &workspace.rill(&["run", &entry]),
+        Shape::Run,
+        8 * 1024 * 1024,
+    );
+
     let entry_64k = workspace.entry("spin_64k.rill", &spin_source(10_000));
-    assert_overflow(&workspace.rill(&["run", "--stack-size", "64KiB", &entry_64k]), Shape::Run, 64 * 1024);
-    
+    assert_overflow(
+        &workspace.rill(&["run", "--stack-size", "64KiB", &entry_64k]),
+        Shape::Run,
+        64 * 1024,
+    );
+
     let entry_1gib = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
-    assert_overflow(&workspace.rill(&["run", "--stack-size", "1GiB", &entry_1gib]), Shape::Run, 1024 * 1024 * 1024);
+    assert_overflow(
+        &workspace.rill(&["run", "--stack-size", "1GiB", &entry_1gib]),
+        Shape::Run,
+        1024 * 1024 * 1024,
+    );
 }
 
 #[test]
 fn spin_through_test_mode() {
     let workspace = Workspace::new("spin-test");
     let entry = workspace.entry("spin_test.rill", &spin_test_source(1_000_000));
-    assert_overflow(&workspace.rill(&["test", &entry]), Shape::Test, 8 * 1024 * 1024);
+    assert_overflow(
+        &workspace.rill(&["test", &entry]),
+        Shape::Test,
+        8 * 1024 * 1024,
+    );
 }
 
 #[test]
@@ -340,12 +358,16 @@ fn spin_through_executable() {
 #[test]
 fn spin_64kib_through_test_and_executable() {
     let workspace = Workspace::new("spin-64k-full");
-    
+
     let entry = workspace.entry("spin_64k.rill", &spin_source(10_000));
     let entry_test = workspace.entry("spin_64k_test.rill", &spin_test_source(10_000));
-    
-    assert_overflow(&workspace.rill(&["test", "--stack-size", "64KiB", &entry_test]), Shape::Test, 64 * 1024);
-    
+
+    assert_overflow(
+        &workspace.rill(&["test", "--stack-size", "64KiB", &entry_test]),
+        Shape::Test,
+        64 * 1024,
+    );
+
     let exe = build(&workspace, &entry, Some("64KiB"), "spin_64k_exec");
     let output = Command::new(&exe).output().unwrap();
     assert_overflow(&output, Shape::Executable, 64 * 1024);
@@ -354,12 +376,16 @@ fn spin_64kib_through_test_and_executable() {
 #[test]
 fn spin_1gib_through_test_and_executable() {
     let workspace = Workspace::new("spin-1gib-full");
-    
+
     let entry = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
     let entry_test = workspace.entry("spin_1gib_test.rill", &spin_test_source(200_000_000));
-    
-    assert_overflow(&workspace.rill(&["test", "--stack-size", "1GiB", &entry_test]), Shape::Test, 1024 * 1024 * 1024);
-    
+
+    assert_overflow(
+        &workspace.rill(&["test", "--stack-size", "1GiB", &entry_test]),
+        Shape::Test,
+        1024 * 1024 * 1024,
+    );
+
     let exe = build(&workspace, &entry, Some("1GiB"), "spin_1gib_exec");
     let output = Command::new(&exe).output().unwrap();
     assert_overflow(&output, Shape::Executable, 1024 * 1024 * 1024);

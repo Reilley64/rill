@@ -987,35 +987,38 @@ fn the_outside_mode_faults_on_a_prot_none_page() {
 fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
     let mut saw_success = false;
     let mut saw_overflow = false;
-    
+
     for distance in (256..=8192).step_by(256) {
-        let output = run_checking(vec![
-            "near-end".into(),
-            distance.to_string().into(),
-        ]);
-        
+        let output = run_checking(vec!["near-end".into(), distance.to_string().into()]);
+
         if output.status.code() == Some(0) {
             assert_eq!(output.stdout, b"near the end\ncleanup\n");
             assert_eq!(output.stderr, b"live allocations: 0\n");
             saw_success = true;
         } else if output.status.signal() == Some(libc::SIGABRT) {
-            let expected = format!("fatal: stack overflow: the program's stack is {} bytes\n", 1048576);
+            let expected = format!(
+                "fatal: stack overflow: the program's stack is {} bytes\n",
+                1048576
+            );
             assert_eq!(output.stderr, expected.as_bytes());
             saw_overflow = true;
         } else {
-            panic!("unexpected outcome at distance {}: {:?}", distance, output.status);
+            panic!(
+                "unexpected outcome at distance {}: {:?}",
+                distance, output.status
+            );
         }
     }
-    
+
     assert!(saw_success, "never saw a successful run");
     assert!(saw_overflow, "never saw an overflow");
 }
 
 #[test]
 fn the_wait_mode_keeps_its_signal_when_killed() {
-    use std::process::Stdio;
     use std::io::{BufRead, BufReader};
-    
+    use std::process::Stdio;
+
     let mut child = Command::new(checking_executable())
         .args(mode("wait"))
         .env_clear()
@@ -1023,17 +1026,17 @@ fn the_wait_mode_keeps_its_signal_when_killed() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    
+
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
     stdout.read_line(&mut line).unwrap();
     assert_eq!(line, "ready\n");
-    
+
     unsafe { libc::kill(child.id() as i32, libc::SIGSEGV) };
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.signal(), Some(libc::SIGSEGV));
     assert_eq!(output.stderr, b"");
-    
+
     let mut child = Command::new(checking_executable())
         .args(mode("wait"))
         .env_clear()
@@ -1041,12 +1044,12 @@ fn the_wait_mode_keeps_its_signal_when_killed() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    
+
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
     stdout.read_line(&mut line).unwrap();
     assert_eq!(line, "ready\n");
-    
+
     unsafe { libc::kill(child.id() as i32, libc::SIGBUS) };
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.signal(), Some(libc::SIGBUS));
