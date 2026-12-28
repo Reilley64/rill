@@ -99,7 +99,6 @@ fn keeps_running_without_base_case() {
     let source = "import std::log;\nfunction forever(n: i32): i32 { if (n % 1000000 == 0i32) { log(&\"tick\"); } return forever(n + 1i32); }\nforever(0i32);\n";
     let entry = workspace.entry("keeps.rill", source);
 
-    // Build the program first
     let executable = workspace.work.join("keeps");
     let built = workspace.rill(&[
         "build",
@@ -116,7 +115,6 @@ fn keeps_running_without_base_case() {
         stderr(&built)
     );
 
-    // Run it and read from stdout
     let mut child = Command::new(&executable)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -129,7 +127,6 @@ fn keeps_running_without_base_case() {
     let start = Instant::now();
     let timeout = Duration::from_secs(120);
 
-    // Read five lines
     loop {
         if start.elapsed() > timeout {
             let _ = child.kill();
@@ -138,7 +135,7 @@ fn keeps_running_without_base_case() {
         }
         let mut line = String::new();
         match reader.read_line(&mut line) {
-            Ok(0) => break, // EOF
+            Ok(0) => break,
             Ok(_) => {
                 lines += 1;
                 if lines >= 5 {
@@ -149,7 +146,6 @@ fn keeps_running_without_base_case() {
         }
     }
 
-    // Kill the program and wait for it
     let _ = child.kill();
     let _ = child.wait();
 
