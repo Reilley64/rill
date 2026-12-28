@@ -1,52 +1,43 @@
-
 use std::ffi::{c_int, c_void};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static GUARD_LOW: AtomicUsize = AtomicUsize::new(0);
 static GUARD_HIGH: AtomicUsize = AtomicUsize::new(0);
-static STACK_SIZE: AtomicUsize = AtomicUsize::new(0);
 
 static mut PREVIOUS_SIGSEGV: libc::sigaction = unsafe { std::mem::zeroed() };
 static mut PREVIOUS_SIGBUS: libc::sigaction = unsafe { std::mem::zeroed() };
 
+static mut LINE_BUF: [u8; 80] = [0u8; 80];
+static LINE_LEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Publishes the guard bounds and formats the overflow line. Called before installing the handler.
+///
+/// # Safety
+///
+/// `low` and `high` are the guard region bounds, `low < high`, both page-aligned.
+/// `size` is the usable stack size in bytes.
 pub(crate) unsafe fn publish(low: usize, high: usize, size: usize) {
     GUARD_LOW.store(low, Ordering::Relaxed);
     GUARD_HIGH.store(high, Ordering::Relaxed);
-    STACK_SIZE.store(size, Ordering::Relaxed);
+
+    // Format the overflow line once, before startup runs.
+    let mut line = [0u8; 80];
+    let mut free: &mut [u8] = &mut line[..];
+    let _ = std::io::Write::write_fmt(&mut free, format_args!("fatal: stack overflow: the program's stack is {size} bytes\n"));
+    let len = 80 - free.len();
+
+    // SAFETY: `LINE_BUF` is a static buffer of at least 80 bytes.
+    unsafe {
+        std::ptr::copy_nonoverlapping(line.as_ptr(), &raw mut LINE_BUF as *mut u8, len);
+    }
+    LINE_LEN.store(len, Ordering::Relaxed);
 }
 
+/// Clears the guard bounds after the entry stack is unmapped.
 pub(crate) fn clear() {
     GUARD_LOW.store(0, Ordering::Relaxed);
     GUARD_HIGH.store(0, Ordering::Relaxed);
-    STACK_SIZE.store(0, Ordering::Relaxed);
-}
-
-unsafe fn write_u64(mut value: u64, buf: *mut u8, mut pos: usize) -> usize {
-    if value == 0 {
-        // SAFETY: the caller guarantees `buf` is valid for a write at `pos`.
-        unsafe { *buf.add(pos) = b'0' };
-        return pos + 1;
-    }
-    let start = pos;
-    while value > 0 {
-        // SAFETY: the caller guarantees `buf` is valid for a write at `pos`.
-        unsafe { *buf.add(pos) = b'0' + (value % 10) as u8 };
-        value /= 10;
-        pos += 1;
-    }
-    let mut left = start;
-    let mut right = pos - 1;
-    while left < right {
-        // SAFETY: `left` and `right` are within the written region.
-        unsafe {
-            let tmp = *buf.add(left);
-            *buf.add(left) = *buf.add(right);
-            *buf.add(right) = tmp;
-        }
-        left += 1;
-        right -= 1;
-    }
-    pos
+    LINE_LEN.store(0, Ordering::Relaxed);
 }
 
 unsafe extern "C" fn on_fault(signal: c_int, info: *mut libc::siginfo_t, _: *mut c_void) {
@@ -66,27 +57,11 @@ unsafe extern "C" fn on_fault(signal: c_int, info: *mut libc::siginfo_t, _: *mut
     let high = GUARD_HIGH.load(Ordering::Relaxed);
 
     if is_fault && address >= low && address < high {
-        let mut line = [0u8; 80];
-        let prefix: &[u8] = b"fatal: stack overflow: the program's stack is ";
-        let suffix: &[u8] = b" bytes\n";
-        let size = STACK_SIZE.load(Ordering::Relaxed) as u64;
-
-        // SAFETY: `line` is a valid buffer of at least 80 bytes, and the prefix/suffix are
-        // static slices.
+        let len = LINE_LEN.load(Ordering::Relaxed);
+        // SAFETY: `write` and `abort` are async-signal-safe. `LINE_BUF` is a static buffer
+        // of at least 80 bytes, and `len` is at most 80.
         unsafe {
-            let mut pos = 0;
-            for &byte in prefix {
-                *line.get_unchecked_mut(pos) = byte;
-                pos += 1;
-            }
-            pos = write_u64(size, line.as_mut_ptr(), pos);
-            for &byte in suffix {
-                *line.get_unchecked_mut(pos) = byte;
-                pos += 1;
-            }
-            // SAFETY: `write` is async-signal-safe. The buffer is valid for `pos` bytes.
-            libc::write(2, line.as_ptr().cast(), pos);
-            // SAFETY: `abort` is async-signal-safe and ends the process.
+            libc::write(2, &raw const LINE_BUF as *const c_void, len);
             libc::abort();
         }
     }
@@ -146,8 +121,12 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
     // SAFETY: `on_fault` is a valid function pointer with the right signature.
     action.sa_sigaction = on_fault as *const () as usize;
     action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
-    // SAFETY: `sigemptyset` initializes the signal mask.
-    unsafe { libc::sigemptyset(&mut action.sa_mask) };
+    // SAFETY: `sigemptyset` initializes the signal mask, then we add both signals to it.
+    unsafe {
+        libc::sigemptyset(&mut action.sa_mask);
+        libc::sigaddset(&mut action.sa_mask, libc::SIGSEGV);
+        libc::sigaddset(&mut action.sa_mask, libc::SIGBUS);
+    }
 
     // SAFETY: `sigaction` installs the handler and saves the previous action.
     if unsafe { libc::sigaction(libc::SIGSEGV, &action, &raw mut PREVIOUS_SIGSEGV) } != 0 {
