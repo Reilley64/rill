@@ -311,15 +311,12 @@ fn spin_test_source(depth: u32) -> String {
 fn spin_overflow_at_default_64kib_and_1gib() {
     let workspace = Workspace::new("spin-sizes");
     
-    // Test at default (8 MiB)
     let entry = workspace.entry("spin_default.rill", &spin_source(1_000_000));
     assert_overflow(&workspace.rill(&["run", &entry]), Shape::Run, 8 * 1024 * 1024);
     
-    // Test at 64 KiB
     let entry_64k = workspace.entry("spin_64k.rill", &spin_source(10_000));
     assert_overflow(&workspace.rill(&["run", "--stack-size", "64KiB", &entry_64k]), Shape::Run, 64 * 1024);
     
-    // Test at 1 GiB - this should overflow too with deep enough recursion
     let entry_1gib = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
     assert_overflow(&workspace.rill(&["run", "--stack-size", "1GiB", &entry_1gib]), Shape::Run, 1024 * 1024 * 1024);
 }

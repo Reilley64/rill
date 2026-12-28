@@ -973,18 +973,14 @@ fn a_result_channel_with_no_reader_is_a_panic_with_status_101() {
 #[test]
 fn the_outside_mode_faults_on_a_prot_none_page() {
     let output = run(mode("outside"));
-    // The program should fault on the PROT_NONE page read
     assert!(output.status.signal().is_some());
     let signal = output.status.signal().unwrap();
     assert!(signal == libc::SIGSEGV || signal == libc::SIGBUS);
-    // stderr should be empty (no overflow line)
     assert_eq!(output.stderr, b"");
 }
 
 #[test]
 fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
-    // Sweep from 256 to 8192 in steps of 256
-    // Each run should either exit 0 or give the exact overflow line with SIGABRT
     let mut saw_success = false;
     let mut saw_overflow = false;
     
@@ -995,10 +991,8 @@ fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
         ]);
         
         if output.status.code() == Some(0) {
-            // Success: completed without overflow
             saw_success = true;
         } else if output.status.signal() == Some(libc::SIGABRT) {
-            // Overflow: should have the exact line
             let expected = format!("fatal: stack overflow: the program's stack is {} bytes\n", 1048576);
             assert_eq!(output.stderr, expected.as_bytes());
             saw_overflow = true;
@@ -1006,13 +1000,11 @@ fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
             panic!("unexpected outcome at distance {}: {:?}", distance, output.status);
         }
         
-        // Once we've seen both, we can stop
         if saw_success && saw_overflow {
             break;
         }
     }
     
-    // We should have seen both outcomes in the sweep
     assert!(saw_success, "never saw a successful run");
     assert!(saw_overflow, "never saw an overflow");
 }
@@ -1022,7 +1014,6 @@ fn the_wait_mode_keeps_its_signal_when_killed() {
     use std::process::Stdio;
     use std::io::{BufRead, BufReader};
     
-    // Test SIGSEGV
     let mut child = Command::new(checking_executable())
         .args(mode("wait"))
         .env_clear()
@@ -1031,19 +1022,16 @@ fn the_wait_mode_keeps_its_signal_when_killed() {
         .spawn()
         .unwrap();
     
-    // Read the "ready" line
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
     stdout.read_line(&mut line).unwrap();
     assert_eq!(line, "ready\n");
     
-    // Kill with SIGSEGV
     unsafe { libc::kill(child.id() as i32, libc::SIGSEGV) };
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.signal(), Some(libc::SIGSEGV));
     assert_eq!(output.stderr, b"");
     
-    // Test SIGBUS
     let mut child = Command::new(checking_executable())
         .args(mode("wait"))
         .env_clear()
