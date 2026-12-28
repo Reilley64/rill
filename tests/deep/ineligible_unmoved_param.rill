@@ -1,0 +1,7 @@
+import std::log;
+import std::string::append;
+function f(s: string, n: i32): i32 { if (n == 0i32) { return 0; } let mut t = "new"; append(&mut t, &"-t"); return f(t, n - 1i32); }
+let mut a = "old";
+append(&mut a, &"-a");
+let r = f(a, 1000000);
+if (r == 0i32) { log(&"ok"); } else { log(&"wrong"); }

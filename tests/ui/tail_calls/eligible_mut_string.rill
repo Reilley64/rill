@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+import std::string::append;
+function f(s: &mut string, n: i32): void { if (n > 0i32) { append(s, &"."); f(s, n - 1i32); } else { log(&"done"); } }
+let mut a = "x";
+f(&mut a, 10000000);

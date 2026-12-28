@@ -1,3 +1,0 @@
-import std::log;
-function forever(n: i32): i32 { if (n % 1000000 == 0i32) { log(&"tick"); } return forever(n + 1i32); }
-forever(0i32);

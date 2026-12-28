@@ -1,5 +1,4 @@
 //@ run-pass
 import std::log;
-function f(n: i32): i32 { if (n == 0i32) { return 0; } return match (n) { 0 => 0, _ => f(n - 1i32) }; }
-let r = f(1000);
-if (r == 0i32) { log(&"ok"); } else { log(&"wrong"); }
+function f(n: i32, acc: i32): i32 { return match (n) { 0 => acc, 1 => f(n - 1i32, acc + 1i32), _ => f(n - 1i32, acc + 1i32) }; }
+if (f(10000000, 0) == 10000000i32) { log(&"ok"); } else { log(&"wrong"); }

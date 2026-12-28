@@ -1,5 +1,0 @@
-//@ run-pass
-import std::log;
-function f(s: &string, n: i32): void { if (n == 0i32) { log(s); return; } f(s, n - 1i32); }
-f(&"hello", 1000);
-log(&"done");

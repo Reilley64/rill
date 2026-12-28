@@ -1,3 +1,4 @@
+//@ run-pass
 import std::log;
 import std::string::append;
 function f(a: string, b: &string, c: string, n: i32): void { if (n == 0i32) { log(&a); log(b); log(&c); return; } f(c, b, a, n - 1i32); }
@@ -6,4 +7,3 @@ append(&mut x, &"-heap");
 let mut y = "y";
 append(&mut y, &"-heap");
 f(x, &"view", y, 10000001);
-log(&"done");

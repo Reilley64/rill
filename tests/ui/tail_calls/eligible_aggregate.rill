@@ -1,0 +1,7 @@
+//@ run-pass
+import std::{log, panic};
+import std::env::{inputs, Inputs, EnvError};
+import std::result::Result;
+function f(n: i32): Result<Inputs, EnvError> { if (n == 0i32) { return inputs(); } return f(n - 1i32); }
+guard let snapshot = f(10000000) else { panic("x"); }
+log(&"ok");

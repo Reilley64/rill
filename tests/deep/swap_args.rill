@@ -1,4 +1,0 @@
-import std::log;
-function f(a: i32, b: i32, n: i32): i32 { if (n == 0i32) { return a * 10i32 + b; } return f(b, a, n - 1i32); }
-let r = f(1, 2, 10000001);
-if (r == 21i32) { log(&"ok"); } else { log(&"wrong"); }

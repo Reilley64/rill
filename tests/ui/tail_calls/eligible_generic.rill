@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function f<T>(v: &T, a: string, n: i32): i32 { if (n == 0i32) { log(&a); return 0; } return f(v, a, n - 1i32); }
+let mut s = "moved";
+let r = f(&"q", s, 10000000);

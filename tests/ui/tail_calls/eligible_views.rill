@@ -1,4 +1,4 @@
+//@ run-pass
 import std::log;
 function f(a: &string, b: &string, n: i32): void { if (n == 0i32) { log(a); log(b); return; } f(b, a, n - 1i32); }
 f(&"first", &"second", 10000001);
-log(&"done");

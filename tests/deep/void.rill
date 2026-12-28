@@ -1,4 +1,0 @@
-import std::log;
-function f(n: i32): void { if (n == 0i32) { return; } f(n - 1i32); }
-f(10000000);
-log(&"done");
