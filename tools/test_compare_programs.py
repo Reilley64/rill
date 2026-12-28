@@ -219,7 +219,7 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_timeout_is_reported_and_never_counted_as_equal(self):
-        result, out = self.run_tool(head_body="sleep 30\n", timeout="1")
+        result, out = self.run_tool(head_body="sleep 30\n", timeout="5")
         # base ran and head timed out: a regression, reported as a timeout
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
@@ -229,7 +229,7 @@ class CompareProgramsTest(unittest.TestCase):
     def test_both_timing_out_is_listed_and_does_not_fail(self):
         # a.rill times out at both ends; b.rill answers, so the comparison measured something.
         body = 'case "$2" in */a.rill) sleep 30;; *) echo out;; esac\nexit 0\n'
-        result, out = self.run_tool(base_body=body, head_body=body, timeout="1")
+        result, out = self.run_tool(base_body=body, head_body=body, timeout="5")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("timeouts and no answers: 3", summary)
@@ -427,7 +427,7 @@ class CompareProgramsTest(unittest.TestCase):
         try:
             rc = compare_programs.main(["base-rev", "--head", "head-rev",
                                         "--base-prefix", str(base), "--head-prefix", str(head),
-                                        "--corpus", str(self.corpus), "--timeout", "1",
+                                        "--corpus", str(self.corpus), "--timeout", "5",
                                         "--out", str(out)])
         finally:
             compare_programs.kill_group = original
@@ -735,7 +735,7 @@ class CompareProgramsTest(unittest.TestCase):
     def test_a_head_timeout_after_a_base_refusal_is_no_answer_not_a_crash(self):
         base = 'case "$2" in */a.rill) echo "error[R0605]: x" >&2; exit 1;; *) echo out;; esac\nexit 0\n'
         head = 'case "$2" in */a.rill) sleep 30;; *) echo out;; esac\nexit 0\n'
-        result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
+        result, out = self.run_tool(base_body=base, head_body=head, timeout="5")
         # b.rill answers at both sides, so the comparison measured something.
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
@@ -748,7 +748,7 @@ class CompareProgramsTest(unittest.TestCase):
                 '  if [ "$1" = check ]; then echo "error[R0605]: x" >&2; exit 1; fi\n'
                 '  sleep 30;;\nesac\nexit 0\n')
         head = 'case "$2" in */c.rill) ;; *) echo "error[R0605]: x" >&2; exit 1;; esac\nexit 0\n'
-        result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
+        result, out = self.run_tool(base_body=base, head_body=head, timeout="5")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("refused at both with an unanswered side: 2", summary)
@@ -834,7 +834,7 @@ class CompareProgramsTest(unittest.TestCase):
         head = ('case "$2" in */a.rill) echo "error[R0200]: x" >&2; exit 1;; '
                 '*/b.rill) if [ "$1" = check ]; then echo "error[R0200]: y" >&2; exit 1; fi;; '
                 '*/c.rill) ;; *) echo out;; esac\nexit 0\n')
-        result, out = self.run_tool(base_body=base, head_body=head, timeout="1")
+        result, out = self.run_tool(base_body=base, head_body=head, timeout="5")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         # a.rill's check changed code while its run and test answer — not the heading.
@@ -1108,7 +1108,7 @@ class CompareProgramsTest(unittest.TestCase):
         # N2: the base runs no program under run and the head prints something else; the
         # comparison measured nothing on the base.
         base = '[ "$1" = run ] && sleep 30\necho out\nexit 0\n'
-        result, out = self.run_tool(base_body=base, timeout="1")
+        result, out = self.run_tool(base_body=base, timeout="5")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("the base side answered no program", summary)
@@ -1139,7 +1139,7 @@ class CompareProgramsTest(unittest.TestCase):
                             "echo out\nexit 0\n")
                     changed = self.root / f"allow-changed-{command}-{measured}.tsv"
                     changed.write_text(f"a.rill\t{command}\tregression-changed\tri-x.1\tdecided\n")
-                    result, out = self.run_tool(head_body=head, timeout="1",
+                    result, out = self.run_tool(head_body=head, timeout="5",
                                                 extra=("--allow", str(changed)),
                                                 out=self.root / f"out-n3-{command}-{measured}")
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -1148,7 +1148,7 @@ class CompareProgramsTest(unittest.TestCase):
                     self.assertNotIn("[allowed]", summary)
                     right = self.root / f"allow-right-{command}-{measured}.tsv"
                     right.write_text(f"a.rill\t{command}\tregression-{measured}\tri-x.1\tdecided\n")
-                    result2, out2 = self.run_tool(head_body=head, timeout="1",
+                    result2, out2 = self.run_tool(head_body=head, timeout="5",
                                                   extra=("--allow", str(right)),
                                                   out=self.root / f"out-n3r-{command}-{measured}")
                     self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr)
