@@ -54,6 +54,7 @@ static void recurse_near_end(uintptr_t low, uintptr_t distance) {
     } else {
         recurse_near_end(low, distance);
     }
+    sink = local;
 }
 
 static void describe_stack(const char *label) {
@@ -179,10 +180,13 @@ void rill_startup(void) {
 #ifdef CHECKING
     else if (mode_is("near-end")) {
         size_t len;
-        const uint8_t *arg = rill_rt_arg(1, &len);
+        const uint8_t *arg = rill_rt_arg(2, &len);
         uintptr_t low, high;
         rill_rt_entry_stack_region(&low, &high);
-        size_t distance = strtoul((const char *)arg, NULL, 10);
+        char buf[32];
+        memset(buf, 0, sizeof buf);
+        memcpy(buf, arg, len < 31 ? len : 31);
+        size_t distance = strtoul(buf, NULL, 10);
         recurse_near_end(low, distance);
     }
 #endif
@@ -980,18 +984,19 @@ fn the_outside_mode_faults_on_a_prot_none_page() {
 }
 
 #[test]
-#[ignore = "needs logic refinement - recursion always overflows in current implementation"]
 fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
     let mut saw_success = false;
     let mut saw_overflow = false;
     
-    for distance in (65536..=262144).step_by(65536) {
+    for distance in (256..=8192).step_by(256) {
         let output = run_checking(vec![
             "near-end".into(),
             distance.to_string().into(),
         ]);
         
         if output.status.code() == Some(0) {
+            assert_eq!(output.stdout, b"near the end\ncleanup\n");
+            assert_eq!(output.stderr, b"live allocations: 0\n");
             saw_success = true;
         } else if output.status.signal() == Some(libc::SIGABRT) {
             let expected = format!("fatal: stack overflow: the program's stack is {} bytes\n", 1048576);
@@ -999,10 +1004,6 @@ fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
             saw_overflow = true;
         } else {
             panic!("unexpected outcome at distance {}: {:?}", distance, output.status);
-        }
-        
-        if saw_success && saw_overflow {
-            break;
         }
     }
     
