@@ -1,0 +1,11 @@
+warning[R0702]: the function `k` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/i64_sum_unreached.rill:2:10
+  |
+2 | function k(): i64 { return 1i64 + 2i64; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/i64_sum_unreached.rill:2:28
+  |
+2 | function k(): i64 { return 1i64 + 2i64; }
+  |                            ^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

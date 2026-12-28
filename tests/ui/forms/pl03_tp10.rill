@@ -1,0 +1,10 @@
+//@ test-pass
+function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function boom(): void { let v = 1i32 / 0i32; }
+function guarded(p: bool): bool {
+    if (p) { boom(); }
+    return !p;
+}
+expect guarded(false);
+expect (false && trapped()) == false;
+expect true || trapped();

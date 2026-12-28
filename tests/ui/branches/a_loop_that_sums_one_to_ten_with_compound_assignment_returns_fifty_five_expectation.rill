@@ -1,0 +1,3 @@
+//@ test-pass
+function sum_to(n: i32): i32 { let mut total: i32 = 0; let mut i: i32 = 1; while (i <= n) { total += i; i += 1; } return total; }
+expect sum_to(10) == 55;

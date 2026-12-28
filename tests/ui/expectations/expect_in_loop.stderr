@@ -1,0 +1,5 @@
+error[R0102]: an expect declaration must be at the top level of a module
+ --> $DIR/expect_in_loop.rill:2:16
+  |
+2 | while (true) { expect true; }
+  |                ^^^^^^

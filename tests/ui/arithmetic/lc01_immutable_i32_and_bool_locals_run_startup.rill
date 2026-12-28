@@ -1,0 +1,8 @@
+//@ run-fail status=101
+function idb(t: bool): bool { return t; }
+import std::log;
+let x = 1i32;
+let t = true;
+let r = idb(t);
+let z = 1i32 / (x - 1i32);
+log("computed");

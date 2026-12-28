@@ -1,0 +1,4 @@
+//@ test-pass
+function id(x: i32): i32 { return x; }
+function f(): i32 { let mut a = 5i32; a -= (id(2) + 1i32); return a; }
+expect f() == 2;

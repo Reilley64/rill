@@ -1,0 +1,5 @@
+error[R0002]: this number is not valid
+ --> $DIR/invalid_number.rill:2:9
+  |
+2 | let n = 1__2;
+  |         ^^^^

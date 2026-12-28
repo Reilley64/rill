@@ -1,0 +1,5 @@
+error[R0110]: no enclosing function can receive the failure this ? passes on
+ --> $DIR/propagate_at_startup.rill:4:9
+  |
+4 | let x = ok()?;
+  |         ^^^^^

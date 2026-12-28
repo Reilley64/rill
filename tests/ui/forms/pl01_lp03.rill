@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let mut k: i32 = 0i32;
+while (k < 10i32) { k += 1; if (k == 4i32) { break; } }
+if (k == 4i32) { log("broke"); }
+log("done");

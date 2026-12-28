@@ -1,0 +1,5 @@
+//@ test-pass
+import std::log;
+function flag(): bool { return false; }
+expect !flag();
+expect !(1i32 == 2i32);

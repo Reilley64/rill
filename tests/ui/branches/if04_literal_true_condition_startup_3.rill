@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function mark(): void { if (true) { log("yes"); } }
+mark();
+log("done");

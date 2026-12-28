@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+function checks(): void {
+    if (5i32 == 5i32) { log("eq-t"); } else { log("eq-f"); }
+    if (5i32 == 10i32) { log("eq-t"); } else { log("eq-f"); }
+}
+checks();
+log("done");

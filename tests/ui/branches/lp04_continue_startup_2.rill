@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function skip_three(limit: i32): void { let mut i: i32 = 0; while (i < limit) { i += 1; if (i == 3) { continue; } log("tick"); } }
+skip_three(5);
+log("done");

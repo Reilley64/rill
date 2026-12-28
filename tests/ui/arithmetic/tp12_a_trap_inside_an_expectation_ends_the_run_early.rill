@@ -1,0 +1,5 @@
+//@ test-fail
+function id(x: i32): i32 { return x; }
+expect id(1) + 0i32 == 1;
+expect -2147483648i32 - 1i32 == 0;
+expect true;

@@ -1,0 +1,4 @@
+//@ test-pass
+import std::log;
+function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+expect true || trapped();

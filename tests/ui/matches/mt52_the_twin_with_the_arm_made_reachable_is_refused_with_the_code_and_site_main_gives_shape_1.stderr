@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/mt52_the_twin_with_the_arm_made_reachable_is_refused_with_the_code_and_site_main_gives_shape_1.rill:4:145
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; let mut i: i32 = 0; while (i < 2) { match (b) { true => { log("t"); }, _ if (x == 0) => { take(s); }, false => { log("f"); } }; i = i + 1; } }
+  |                                                                                                                                                 ^

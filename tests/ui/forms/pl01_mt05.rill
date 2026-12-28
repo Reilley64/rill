@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let q = 9i32;
+let r = match (q) { 1 => 10i32, _ => 20i32 };
+if (r == 20i32) { log("wildcard"); }
+log("done");

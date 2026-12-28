@@ -1,0 +1,5 @@
+error[R0315]: this conversion's signature does not fit its family
+ --> $DIR/conversion_signature_does_not_fit.rill:4:1
+  |
+4 | implement into<Local>(value: bool): bool { return true; }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

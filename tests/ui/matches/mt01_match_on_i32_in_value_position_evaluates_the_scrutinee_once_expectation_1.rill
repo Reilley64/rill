@@ -1,0 +1,4 @@
+//@ test-pass
+function pick(a: i32): i32 { return match (a) { 7 => 1, _ => 2 }; }
+expect pick(7) == 1;
+expect pick(8) == 2;

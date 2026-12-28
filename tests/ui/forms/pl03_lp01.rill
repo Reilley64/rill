@@ -1,0 +1,4 @@
+//@ test-pass
+function count_up(limit: i32): i32 { let mut i: i32 = 0i32; while (i < limit) { i += 1; } return i; }
+expect count_up(3) == 3;
+expect count_up(0) == 0;

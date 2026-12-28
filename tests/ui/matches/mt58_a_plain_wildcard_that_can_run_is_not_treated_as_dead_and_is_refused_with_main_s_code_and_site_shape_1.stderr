@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/mt58_a_plain_wildcard_that_can_run_is_not_treated_as_dead_and_is_refused_with_main_s_code_and_site_shape_1.rill:4:111
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, _ => { take(s); } }; take(s); }
+  |                                                                                                               ^

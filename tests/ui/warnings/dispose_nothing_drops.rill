@@ -1,0 +1,5 @@
+//@ check-pass
+import std::core::dispose;
+type R = { a: string };
+implement dispose(value: R): void { let x = value.a; }
+//~^ WARN R0702 this implementation of `dispose` was not fully checked

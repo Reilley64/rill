@@ -1,0 +1,5 @@
+//@ check-fail
+type R = { a: string };
+implement dispose(value: R): void { let x = value.a; let y = value.a; }
+//~^ ERROR R0200 value used after it was moved
+function use(r: R): void { }

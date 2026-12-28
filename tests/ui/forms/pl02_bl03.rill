@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+function mark(): bool { log("right"); return true; }
+function choose(p: bool): bool { return p && mark(); }
+function checks(): void {
+    if (choose(false)) { log("f"); } else { log("ff"); }
+    if (choose(true)) { log("t"); }
+}
+checks();
+log("done");

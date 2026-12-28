@@ -1,0 +1,5 @@
+error[R0103]: a Result is discarded when its scope ends
+ --> $DIR/unhandled_result_in_one_match_arm.rill:4:26
+  |
+4 | function f(n: i32): void {
+  |                          ^

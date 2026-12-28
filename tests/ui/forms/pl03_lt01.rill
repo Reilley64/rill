@@ -1,0 +1,4 @@
+//@ test-pass
+function id(x: i32): i32 { return x; }
+expect id(-1) + 1i32 == 0;
+expect -5i32 + id(4) == -1i32;

@@ -1,0 +1,12 @@
+//@ run-pass
+import std::log;
+function id(x: i32): i32 { return x; }
+function checks(): void {
+    let a = 7i32;
+    let b = 2i32;
+    if (a * id(b) == 14i32) { log("local-call"); }
+    if (7i32 * 2i32 == 14i32) { log("literal"); }
+    if ((a + b) * id(2) == 18i32) { log("nested"); }
+}
+checks();
+log("done");

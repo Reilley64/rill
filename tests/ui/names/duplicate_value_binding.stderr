@@ -1,0 +1,5 @@
+error[R0403]: this name is already bound in this scope
+ --> $DIR/duplicate_value_binding.rill:2:36
+  |
+2 | function f(): void { let x = 1i32; let x = 2i32; }
+  |                                    ^^^^^^^^^^^^^

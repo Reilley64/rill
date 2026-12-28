@@ -1,0 +1,4 @@
+//@ test-pass
+function mark(on: bool): i32 { if (on) { return 1; } return 2; }
+expect mark(true) == 1;
+expect mark(false) == 2;

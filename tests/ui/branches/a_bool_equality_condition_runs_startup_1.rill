@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let p: bool = true;
+let q: bool = true;
+if (p == q) { log("yes"); } else { log("no"); }
+log("done");

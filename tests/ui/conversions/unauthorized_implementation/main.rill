@@ -1,0 +1,4 @@
+//@ check-fail
+import helper::describe;
+implement describe(value: &i32): string { return "i32"; }
+//~^ ERROR R0305 this implementation is not allowed in this module

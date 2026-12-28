@@ -1,0 +1,2 @@
+//@ run-fail status=101
+let v = -2147483648i32 / -1i32;

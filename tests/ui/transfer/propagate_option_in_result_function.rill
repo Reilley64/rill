@@ -1,0 +1,6 @@
+//@ check-fail
+import std::result::{Result, Ok};
+import std::option::Option;
+function o(): Option<i32> { return Option.Some(1i32); }
+function f(): Result<i32, string> { let x = o()?; return Ok(x); }
+//~^ ERROR R0110 no enclosing function can receive the failure this ? passes on

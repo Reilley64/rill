@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function g(a: i32): bool { return true; }
+function mark(x: i32): void { if (g(-x)) { log("yes"); } }
+mark(1);
+log("done");

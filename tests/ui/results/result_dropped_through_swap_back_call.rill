@@ -1,0 +1,7 @@
+//@ check-fail
+import std::result::Result;
+function make(): Result<bool, bool> { return Result.Ok(true); }
+function f<T, U>(x: T, y: U, again: bool): void { k(x, y, again); }
+function k<A, B>(a: A, b: B, again: bool): void { if (again) { f(b, a, false); } else { let _ = a; } }
+//~^ ERROR R0103 a Result is discarded when its scope ends
+function start(): void { f(make(), 1i32, true); }

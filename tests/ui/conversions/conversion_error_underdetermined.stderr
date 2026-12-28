@@ -1,0 +1,5 @@
+error[R0315]: this fallible conversion does not determine its error type
+ --> $DIR/conversion_error_underdetermined.rill:5:1
+  |
+5 | implement<E> tryInto<NoRoute>(text: string): Result<NoRoute, E> where noBorrow(E) { while (true) {} }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

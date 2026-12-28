@@ -1,0 +1,5 @@
+error[R0202]: reference escapes the value it borrows
+ --> $DIR/mt52_the_twin_with_the_arm_made_reachable_is_refused_with_the_code_and_site_main_gives_shape_3.rill:3:80
+  |
+3 | function pick(a: &string, c: &string, b: bool, x: i32): &string { let l = "L"; return match (b) { true => a, _ if (x == 0) => &l, false => c }; }
+  |                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

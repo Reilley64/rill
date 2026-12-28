@@ -1,0 +1,4 @@
+//@ test-pass
+function pick(c: bool): i32 { return match (c) { true => 1, false => 2 }; }
+expect pick(true) == 1;
+expect pick(false) == 2;

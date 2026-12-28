@@ -44,13 +44,6 @@ impl Workspace {
         relative
     }
 
-    fn identity(&self, entry: &str) -> String {
-        fs::canonicalize(self.work.join(entry))
-            .unwrap()
-            .display()
-            .to_string()
-    }
-
     fn rill(&self, args: &[&str]) -> Output {
         let mut command = Command::new(&self.rill);
         command.args(args).current_dir(&self.work);
@@ -61,40 +54,6 @@ impl Workspace {
 
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
-}
-
-fn assert_runs_clean(workspace: &Workspace, name: &str, source: &str) {
-    let entry = workspace.entry(&format!("{name}.rill"), source);
-    let output = workspace.rill(&["run", &entry]);
-    assert_eq!(output.status.code(), Some(0), "{source}{}", stderr(&output));
-    assert_eq!(output.stdout, b"computed\n", "{source}{output:?}");
-    assert!(output.stderr.is_empty(), "{source}{}", stderr(&output));
-}
-
-fn assert_expectations_pass(workspace: &Workspace, name: &str, source: &str) {
-    let entry = workspace.entry(&format!("{name}.rill"), source);
-    let identity = workspace.identity(&entry);
-    let output = workspace.rill(&["test", &entry]);
-    assert_eq!(output.status.code(), Some(0), "{source}{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{source}{output:?}");
-    let expectations = source
-        .lines()
-        .filter(|line| line.starts_with("expect "))
-        .count();
-    let mut report = String::new();
-    for line in 1..=source.lines().count() {
-        if source
-            .lines()
-            .nth(line - 1)
-            .is_some_and(|line| line.starts_with("expect "))
-        {
-            report.push_str(&format!("{identity}:{line}:8: pass\n"));
-        }
-    }
-    report.push_str(&format!(
-        "rill: {expectations} discovered, {expectations} evaluated, {expectations} passed, 0 failed\n"
-    ));
-    assert_eq!(stderr(&output), report, "{source}");
 }
 
 fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
@@ -118,87 +77,6 @@ fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
         .output()
         .expect("run the built executable");
     assert!(exited.status.signal().is_some(), "{source}{exited:?}");
-}
-
-const IMPORT: &str = "import std::log;\n";
-const SUM: &str =
-    "function sum(n: i32): i32 { return match (n) { 0 => 0, _ => n + sum(n - 1) }; }\n";
-const IS_EVEN: &str =
-    "function is_even(n: i32): bool { return match (n) { 0 => true, _ => is_odd(n - 1) }; }\n";
-const IS_ODD: &str =
-    "function is_odd(n: i32): bool { return match (n) { 0 => false, _ => is_even(n - 1) }; }\n";
-const FIB: &str = "function fib(n: i32): i32 { return match (n) { 0 => 0, 1 => 1, _ => fib(n - 1) + fib(n - 2) }; }\n";
-
-#[test]
-fn rc01_self_recursion_runs_in_startup_a_function_and_an_expectation() {
-    let workspace = Workspace::new("rc01");
-    assert_runs_clean(
-        &workspace,
-        "startup",
-        &format!(
-            "{IMPORT}{SUM}let r = sum(4);\nlet ok = r == 10i32;\nif (ok) {{ log(\"computed\"); }}\n"
-        ),
-    );
-    assert_runs_clean(
-        &workspace,
-        "function",
-        &format!(
-            "{IMPORT}{SUM}function outer(): i32 {{ return sum(4) * 2i32; }}\nlet r = outer();\nlet ok = r == 20i32;\nif (ok) {{ log(\"computed\"); }}\n"
-        ),
-    );
-    assert_expectations_pass(
-        &workspace,
-        "expectation",
-        &format!("{SUM}expect sum(4) == 10i32;\n"),
-    );
-}
-
-#[test]
-fn rc02_mutual_recursion_runs_in_startup_a_function_and_an_expectation() {
-    let workspace = Workspace::new("rc02");
-    assert_runs_clean(
-        &workspace,
-        "startup",
-        &format!(
-            "{IMPORT}{IS_EVEN}{IS_ODD}let r = is_even(4);\nif (r) {{ log(\"computed\"); }} else {{ log(\"odd\"); }}\n"
-        ),
-    );
-    assert_runs_clean(
-        &workspace,
-        "function",
-        &format!(
-            "{IMPORT}{IS_EVEN}{IS_ODD}function outer(): bool {{ return is_even(4); }}\nlet r = outer();\nif (r) {{ log(\"computed\"); }} else {{ log(\"odd\"); }}\n"
-        ),
-    );
-    assert_expectations_pass(
-        &workspace,
-        "expectation",
-        &format!("{IS_EVEN}{IS_ODD}expect is_even(4) == true;\nexpect is_odd(4) == false;\n"),
-    );
-}
-
-#[test]
-fn rc03_a_recursive_function_reached_from_an_expectation_runs() {
-    let workspace = Workspace::new("rc03");
-    assert_runs_clean(
-        &workspace,
-        "startup",
-        &format!(
-            "{IMPORT}{FIB}let r = fib(10);\nlet ok = r == 55i32;\nif (ok) {{ log(\"computed\"); }}\n"
-        ),
-    );
-    assert_runs_clean(
-        &workspace,
-        "function",
-        &format!(
-            "{IMPORT}{FIB}function outer(): i32 {{ return fib(10) - 54i32; }}\nlet r = outer();\nlet ok = r == 1i32;\nif (ok) {{ log(\"computed\"); }}\n"
-        ),
-    );
-    assert_expectations_pass(
-        &workspace,
-        "expectation",
-        &format!("{FIB}expect fib(10) == 55;\n"),
-    );
 }
 
 #[test]

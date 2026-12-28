@@ -1,0 +1,7 @@
+warning[R0702]: this implementation of `dispose` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/dispose_dropped_through_generic.rill:3:1
+  |
+3 | implement dispose(value: R): void { let x = value.a; }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: the ownership check reads a dispose body only where code it could follow drops a value known to be of this type, and it found none
+  = note: neither the entry file's startup nor an expectation reaches it

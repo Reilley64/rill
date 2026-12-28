@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/typed_error_in_unreachable_body.rill:3:43
+  |
+3 | function f(): i32 { panic("boom"); return true; }
+  |                                           ^^^^

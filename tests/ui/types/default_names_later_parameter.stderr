@@ -1,0 +1,5 @@
+error[R0104]: this default names a type parameter that is not visible here
+ --> $DIR/default_names_later_parameter.rill:2:12
+  |
+2 | type B<T = U, U = i32> = { v: T };
+  |            ^

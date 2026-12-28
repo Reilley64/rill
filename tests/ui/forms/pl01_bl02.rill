@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+let t: bool = true && true;
+let f: bool = true && false;
+if (t) { log("and-t"); }
+if (f) { log("and-f"); } else { log("not-and-f"); }
+log("done");

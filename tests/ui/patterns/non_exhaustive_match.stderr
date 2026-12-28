@@ -1,0 +1,5 @@
+error[R0106]: the match does not cover every case
+ --> $DIR/non_exhaustive_match.rill:2:28
+  |
+2 | function f(): i32 { return match (true) { true => 1i32 }; }
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

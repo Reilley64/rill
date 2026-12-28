@@ -1,0 +1,1 @@
+export function describe<T>(value: &T): string;

@@ -1,0 +1,2 @@
+//@ run-fail status=101
+let v = 1i32 / 0i32;

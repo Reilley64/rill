@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+function checks(): void {
+    if (5i32 < 10i32) { log("lt-t"); } else { log("lt-f"); }
+    if (10i32 < 5i32) { log("lt-t"); } else { log("lt-f"); }
+}
+checks();
+log("done");

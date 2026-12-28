@@ -1,0 +1,5 @@
+error[R0110]: a return must be inside a function
+ --> $DIR/return_at_startup.rill:2:1
+  |
+2 | return;
+  | ^^^^^^^

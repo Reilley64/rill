@@ -1,0 +1,6 @@
+//@ run-fail status=101
+function id(x: i32): i32 { return x; }
+import std::log;
+function flip(): i32 { return -(-2147483648i32); }
+let r = flip();
+log("unreached");

@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/dead_else_branch.rill:8:5
+  |
+8 | log(s);
+  |     ^

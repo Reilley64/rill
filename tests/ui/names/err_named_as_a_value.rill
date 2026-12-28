@@ -1,0 +1,4 @@
+//@ check-fail
+import std::result::Err;
+let f = Err;
+//~^ ERROR R0408 Err is not a function value

@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/mt31_a_guarded_wildcard_after_the_covering_arms_is_checked_at_its_site_shape_3.rill:3:143
+  |
+3 | function f(b: bool, x: i32): void { let s = "a"; let t = s; match (b) { true => { log("t"); }, false => { log("f"); }, _ if (x == 0) => { log(s); } }; log(t); }
+  |                                                                                                                                               ^

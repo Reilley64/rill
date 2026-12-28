@@ -1,0 +1,5 @@
+//@ test-pass
+function seven(): i32 { return if (true) 7 else 8; }
+function eight(): i32 { return if (false) 7 else 8; }
+expect seven() == 7;
+expect eight() == 8;

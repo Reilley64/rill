@@ -1,0 +1,5 @@
+error[R0403]: this type parameter name is already used
+ --> $DIR/duplicate_type_parameter.rill:2:11
+  |
+2 | type B<T, T> = { v: T };
+  |           ^

@@ -1,0 +1,2 @@
+$DIR/bl02_and_of_bool_operands_is_a_value_expectation_false.rill:3:8: fail: true && false
+rill: 1 discovered, 1 evaluated, 0 passed, 1 failed

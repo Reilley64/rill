@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+let a = 7i32;
+if (a == 7) { log("yes"); }
+log("done");

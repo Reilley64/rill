@@ -1,0 +1,2 @@
+export function fz(): void { let l = [1i32]; }
+//~^ WARN R0702 not fully checked

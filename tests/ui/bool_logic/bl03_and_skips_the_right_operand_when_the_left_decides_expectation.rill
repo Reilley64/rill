@@ -1,0 +1,4 @@
+//@ test-fail
+import std::log;
+function skipped(): bool { return 1i32 / 0i32 == 0i32; }
+expect false && skipped();

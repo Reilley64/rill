@@ -1,0 +1,6 @@
+//@ run-pass
+function id(x: i32): i32 { return x; }
+import std::log;
+function neq(left: i32, right: i32): bool { return left != right; }
+let ok = neq(id(1), 2i32);
+log("computed");

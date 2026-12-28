@@ -1,0 +1,5 @@
+//@ check-fail
+type B = { x: Missing; };
+//~^ ERROR R0400 the type is not defined
+type Point = { x: i32; y: i32 };
+function shift(point: &mut Point): void { point.x += 1; }

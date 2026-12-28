@@ -1,0 +1,3 @@
+$DIR/mt01_match_on_i32_in_value_position_evaluates_the_scrutinee_once_expectation_1.rill:3:8: pass
+$DIR/mt01_match_on_i32_in_value_position_evaluates_the_scrutinee_once_expectation_1.rill:4:8: pass
+rill: 2 discovered, 2 evaluated, 2 passed, 0 failed

@@ -1,0 +1,5 @@
+error[R0109]: not every path returns a value
+ --> $DIR/path_falls_through.rill:2:31
+  |
+2 | function choose(b: bool): i32 { if (b) { return 1i32; } if (!b) { return 2i32; } }
+  |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

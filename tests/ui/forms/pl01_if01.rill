@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+let on: bool = true;
+let off: bool = false;
+if (on) { log("on"); }
+if (off) { log("off"); }
+log("done");

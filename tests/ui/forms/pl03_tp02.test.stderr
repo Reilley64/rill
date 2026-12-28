@@ -1,0 +1,4 @@
+panic: attempt to subtract with overflow
+rill: 1 discovered, 0 evaluated, 0 passed, 0 failed
+rill: ended early: the test program panicked
+rill: first expectation without a record: $DIR/pl03_tp02.rill:2:8: -2147483648i32 - 1i32 == 0

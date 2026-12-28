@@ -1,0 +1,4 @@
+//@ test-pass
+function pick(a: i32): i32 { let mut r: i32 = 0i32; match (a) { 7 => { r = 1i32; }, _ => { r = 2i32; } }; return r; }
+expect pick(7) == 1;
+expect pick(8) == 2;

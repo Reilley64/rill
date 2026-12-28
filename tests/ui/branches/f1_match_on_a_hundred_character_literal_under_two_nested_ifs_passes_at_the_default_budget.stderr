@@ -1,0 +1,11 @@
+warning[R0702]: the function `probe` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_default_budget.rill:2:10
+  |
+2 | function probe(s: &string, q0: bool, q1: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool): i32 {
+  |          ^^^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/f1_match_on_a_hundred_character_literal_under_two_nested_ifs_passes_at_the_default_budget.rill:5:5
+  |
+5 |     match (s) { "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" => {
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

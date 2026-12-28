@@ -1,0 +1,5 @@
+error[R0001]: this literal is not closed
+ --> $DIR/unclosed_literal.rill:2:9
+  |
+2 | let s = "abc;
+  |         ^^^^^

@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let mut total: i32 = 0;
+let mut i: i32 = 1;
+while (i <= 10) { total += i; i += 1; }
+if (total == 55) { log("fifty-five"); }

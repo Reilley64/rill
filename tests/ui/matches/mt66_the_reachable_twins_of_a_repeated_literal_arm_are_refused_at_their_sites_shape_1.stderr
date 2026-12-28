@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/mt66_the_reachable_twins_of_a_repeated_literal_arm_are_refused_at_their_sites_shape_1.rill:4:135
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { false => { log("f"); }, true => { take(s); }, _ => { log("w"); } }; take(s); }
+  |                                                                                                                                       ^

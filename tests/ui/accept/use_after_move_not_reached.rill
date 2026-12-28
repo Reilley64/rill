@@ -1,0 +1,6 @@
+//@ check-pass
+import std::{log, panic};
+panic("boom");
+let s = "a";
+log(s);
+log(s);

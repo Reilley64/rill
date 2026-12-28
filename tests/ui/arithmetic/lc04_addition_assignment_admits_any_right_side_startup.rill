@@ -1,0 +1,7 @@
+//@ run-fail status=101
+function id(x: i32): i32 { return x; }
+import std::log;
+let mut a = 1i32;
+a += id(2);
+let z = 1i32 / (a - 3i32);
+log("computed");

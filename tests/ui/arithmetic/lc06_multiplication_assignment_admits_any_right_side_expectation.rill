@@ -1,0 +1,3 @@
+//@ test-pass
+function f(): i32 { let mut a = 3i32; a *= a; return a; }
+expect f() == 9;

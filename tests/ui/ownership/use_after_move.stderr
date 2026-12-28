@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/use_after_move.rill:5:5
+  |
+5 | log(s);
+  |     ^

@@ -1,0 +1,5 @@
+//@ check-fail
+function f(): void {
+  expect true;
+  //~^ ERROR R0102 an expect declaration must be at the top level of a module
+}

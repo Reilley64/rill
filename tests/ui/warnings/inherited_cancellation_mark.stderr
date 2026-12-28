@@ -1,0 +1,7 @@
+warning[R0702]: the function `u` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/inherited_cancellation_mark.rill:2:10
+  |
+2 | function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; }
+  |          ^
+  = note: the ownership check could not decide whether this is safe if the function is cancelled
+  = note: neither the entry file's startup nor an expectation reaches it
