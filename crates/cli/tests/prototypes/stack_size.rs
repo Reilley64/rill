@@ -336,3 +336,31 @@ fn spin_through_executable() {
     let output = Command::new(&exe).output().unwrap();
     assert_overflow(&output, Shape::Executable, 8 * 1024 * 1024);
 }
+
+#[test]
+fn spin_64kib_through_test_and_executable() {
+    let workspace = Workspace::new("spin-64k-full");
+    
+    let entry = workspace.entry("spin_64k.rill", &spin_source(10_000));
+    let entry_test = workspace.entry("spin_64k_test.rill", &spin_test_source(10_000));
+    
+    assert_overflow(&workspace.rill(&["test", "--stack-size", "64KiB", &entry_test]), Shape::Test, 64 * 1024);
+    
+    let exe = build(&workspace, &entry, Some("64KiB"), "spin_64k_exec");
+    let output = Command::new(&exe).output().unwrap();
+    assert_overflow(&output, Shape::Executable, 64 * 1024);
+}
+
+#[test]
+fn spin_1gib_through_test_and_executable() {
+    let workspace = Workspace::new("spin-1gib-full");
+    
+    let entry = workspace.entry("spin_1gib.rill", &spin_source(200_000_000));
+    let entry_test = workspace.entry("spin_1gib_test.rill", &spin_test_source(200_000_000));
+    
+    assert_overflow(&workspace.rill(&["test", "--stack-size", "1GiB", &entry_test]), Shape::Test, 1024 * 1024 * 1024);
+    
+    let exe = build(&workspace, &entry, Some("1GiB"), "spin_1gib_exec");
+    let output = Command::new(&exe).output().unwrap();
+    assert_overflow(&output, Shape::Executable, 1024 * 1024 * 1024);
+}
