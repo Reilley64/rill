@@ -1,0 +1,7 @@
+warning[R0702]: the function `u` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/uncalled_two_params.rill:3:10
+  |
+3 | function u(first: &mut &bool, second: &mut &bool, input: &bool): void { let flag = true; *first = &flag; *second = &flag; *first = input; *second = input; }
+  |          ^
+  = note: the ownership check could not decide whether this is safe if the function is cancelled
+  = note: neither the entry file's startup nor an expectation reaches it

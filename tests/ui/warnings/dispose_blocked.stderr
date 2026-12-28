@@ -1,0 +1,11 @@
+warning[R0702]: this implementation of `dispose` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/dispose_blocked.rill:3:1
+  |
+3 | implement dispose(value: R): void { let l = [1i32]; let x = value.a; }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/dispose_blocked.rill:3:45
+  |
+3 | implement dispose(value: R): void { let l = [1i32]; let x = value.a; }
+  |                                             ^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

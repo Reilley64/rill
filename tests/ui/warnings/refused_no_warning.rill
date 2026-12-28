@@ -1,0 +1,5 @@
+//@ check-fail
+function g(): void { let l = [1i32]; }
+function m(): i64 { return 1i64 + 2i64; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let y = m();

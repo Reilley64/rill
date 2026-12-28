@@ -1,0 +1,5 @@
+//@ check-fail
+import std::convert::into;
+type Local = {};
+implement into<Local>(value: bool): bool { return true; }
+//~^ ERROR R0315 this conversion's signature does not fit its family

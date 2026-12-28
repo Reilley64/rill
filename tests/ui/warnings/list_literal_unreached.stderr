@@ -1,0 +1,11 @@
+warning[R0702]: the function `g` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/list_literal_unreached.rill:2:10
+  |
+2 | function g(): void { let l = [1i32]; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/list_literal_unreached.rill:2:30
+  |
+2 | function g(): void { let l = [1i32]; }
+  |                              ^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

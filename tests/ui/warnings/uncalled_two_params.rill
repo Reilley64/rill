@@ -1,0 +1,5 @@
+//@ check-pass
+import std::log;
+function u(first: &mut &bool, second: &mut &bool, input: &bool): void { let flag = true; *first = &flag; *second = &flag; *first = input; *second = input; }
+//~^ WARN R0702 the function `u` was not fully checked
+log("x");

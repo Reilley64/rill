@@ -1,0 +1,4 @@
+//@ run-pass
+function g(): void { let l = [1i32]; }
+//~^ WARN R0702 the function `g` was not fully checked
+expect 1i32 == 1i32;

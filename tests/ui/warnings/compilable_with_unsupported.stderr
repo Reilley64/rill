@@ -1,0 +1,11 @@
+warning[R0702]: the function `mask` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/compilable_with_unsupported.rill:3:10
+  |
+3 | function mask(a: i32, b: i32): i32 { return a & b; }
+  |          ^^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/compilable_with_unsupported.rill:3:45
+  |
+3 | function mask(a: i32, b: i32): i32 { return a & b; }
+  |                                             ^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
