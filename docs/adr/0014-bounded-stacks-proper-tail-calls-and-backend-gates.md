@@ -69,3 +69,7 @@ Owner decision of 2026-11-25: M6 slice 1 gives no proper-tail-call guarantee. A 
 ## Note (2026-12-19): `tailcc` moves from slice 3 to slice 3b
 
 Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): the `tailcc` that the note above places in slice 3 moves to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above, which states the guarantee the language keeps.
+
+## Note (2026-12-28): the main program's stack is 8 MiB by default (ri-qlh.185.2)
+
+Owner decision of 2026-12-28, in the slice 3b spec ri-qlh.185: `--stack-size` sets the main program's stack and is the only stack option this slice, with `--entry-stack-size` for routines and spawned stacks deferred to them (decision 3); the main program's default is 8 MiB on every machine while routines stay at the planned 1 MiB (decision 5). The size is a `rill_stack_size` constant in the generated object that the runtime reads and rounds up to a page, never down; a number outside 65536..=1073741824 bytes is R0601 before anything is built. This note does not change the text above, which states the 1 MiB design baseline and the `--stack-size`/`--entry-stack-size` split.

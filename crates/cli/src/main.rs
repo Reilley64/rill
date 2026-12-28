@@ -30,9 +30,9 @@ mod sink;
 mod standard_streams;
 
 use check::DriverError;
-use command_line::Invocation;
 #[cfg(feature = "llvm")]
 use command_line::ReportFormat;
+use command_line::{Invocation, MAX_STACK_SIZE, MIN_STACK_SIZE, StackSize};
 use std::env;
 use std::process::ExitCode;
 
@@ -52,6 +52,11 @@ fn main() -> ExitCode {
 }
 
 fn act(invocation: Invocation) -> ExitCode {
+    if let Some(stack_size) = invocation.stack_size()
+        && let Some(error) = stack_size_setting(stack_size)
+    {
+        return error.report(check::INVOCATION_ERROR);
+    }
     match invocation {
         Invocation::Help => {
             command_line::root_help().print_message(100);
@@ -68,19 +73,27 @@ fn act(invocation: Invocation) -> ExitCode {
             entry,
             output,
             check_allocations,
-        } => compile::build(&entry, output.as_deref(), check_allocations),
+            stack_size,
+        } => compile::build(
+            &entry,
+            output.as_deref(),
+            check_allocations,
+            stack_size.bytes(),
+        ),
         #[cfg(feature = "llvm")]
         Invocation::Run {
             entry,
             arguments,
             check_allocations,
-        } => compile::run(&entry, &arguments, check_allocations),
+            stack_size,
+        } => compile::run(&entry, &arguments, check_allocations, stack_size.bytes()),
         #[cfg(feature = "llvm")]
         Invocation::Test {
             entry,
             report_format,
             report_file,
-        } => test(entry, report_format, report_file),
+            stack_size,
+        } => test(entry, report_format, report_file, stack_size.bytes()),
         #[cfg(not(feature = "llvm"))]
         Invocation::Build { .. } => unavailable("build"),
         #[cfg(not(feature = "llvm"))]
@@ -90,11 +103,25 @@ fn act(invocation: Invocation) -> ExitCode {
     }
 }
 
+fn stack_size_setting(stack_size: StackSize) -> Option<DriverError> {
+    let bytes = stack_size.bytes();
+    if !(MIN_STACK_SIZE..=MAX_STACK_SIZE).contains(&bytes) {
+        return Some(DriverError::new(
+            check::INVALID_BUILD_SETTING,
+            format!(
+                "the stack size {bytes} is outside the limits {MIN_STACK_SIZE}..={MAX_STACK_SIZE}"
+            ),
+        ));
+    }
+    None
+}
+
 #[cfg(feature = "llvm")]
 fn test(
     entry: String,
     report_format: Option<ReportFormat>,
     report_file: Option<String>,
+    stack_size: u64,
 ) -> ExitCode {
     let jsonl = matches!(report_format, Some(ReportFormat::Jsonl));
     let report_file = match (jsonl, &report_file) {
@@ -111,7 +138,7 @@ fn test(
         (false, Some(_)) => return fail("--report-file applies only to --report-format jsonl"),
         (_, file) => file.clone(),
     };
-    compile::test(&entry, report_file.as_deref())
+    compile::test(&entry, report_file.as_deref(), stack_size)
 }
 
 fn unavailable(command: &str) -> ExitCode {

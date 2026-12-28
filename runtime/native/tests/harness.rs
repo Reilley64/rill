@@ -13,6 +13,12 @@ const STARTUP: &str = r#"
 #include <stdio.h>
 #include <string.h>
 
+#ifndef RILL_STACK_SIZE_BYTES
+#define RILL_STACK_SIZE_BYTES (1024 * 1024)
+#endif
+
+const uint64_t rill_stack_size = RILL_STACK_SIZE_BYTES;
+
 #ifdef CHECKING
 void rill_rt_entry_stack_region(uintptr_t *low, uintptr_t *high);
 #endif
@@ -174,7 +180,7 @@ const NATIVE_LIBS: &[&str] = &[
     "-lc",
 ];
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Archive {
     Product,
     Checking,
@@ -246,14 +252,18 @@ fn build_static_library(archive_kind: Archive) -> Result<PathBuf, String> {
     Ok(archive)
 }
 
-fn build_executable(name: &str, checking: bool) -> PathBuf {
+fn build_executable(name: &str, checking: bool, stack_size: Option<u64>) -> PathBuf {
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("harness");
     fs::create_dir_all(&directory).unwrap();
-    let source = directory.join("startup.c");
+    let source = directory.join(format!("{name}.c"));
     fs::write(&source, STARTUP).unwrap();
     let program = directory.join(name);
-    let output = Command::new("cc")
-        .args(checking.then_some("-DCHECKING"))
+    let mut command = Command::new("cc");
+    command.args(checking.then_some("-DCHECKING"));
+    if let Some(size) = stack_size {
+        command.arg(format!("-DRILL_STACK_SIZE_BYTES={size}"));
+    }
+    let output = command
         .arg("-o")
         .arg(&program)
         .arg(&source)
@@ -275,12 +285,12 @@ fn build_executable(name: &str, checking: bool) -> PathBuf {
 
 fn executable() -> &'static Path {
     static EXECUTABLE: OnceLock<PathBuf> = OnceLock::new();
-    EXECUTABLE.get_or_init(|| build_executable("startup", false))
+    EXECUTABLE.get_or_init(|| build_executable("startup", false, None))
 }
 
 fn checking_executable() -> &'static Path {
     static EXECUTABLE: OnceLock<PathBuf> = OnceLock::new();
-    EXECUTABLE.get_or_init(|| build_executable("checking", true))
+    EXECUTABLE.get_or_init(|| build_executable("checking", true, None))
 }
 
 fn run(arguments: Vec<OsString>) -> Output {
@@ -399,6 +409,47 @@ fn startup_and_cleanup_run_inside_a_one_mebibyte_region() {
     );
     assert_eq!(output.stderr, b"live allocations: 0\n");
     assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn the_runtime_reserves_the_stack_size_constant_rounded_up_to_a_page() {
+    let requested: u64 = 2 * 1024 * 1024 + 1;
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
+    assert!(
+        page.is_power_of_two(),
+        "a power-of-two page size, got {page}"
+    );
+    let expected = requested.div_ceil(page as u64) * page as u64;
+    let program = build_executable("checking-sized", true, Some(requested));
+    let output = Command::new(&program)
+        .arg("stack")
+        .env_clear()
+        .output()
+        .unwrap();
+    let expected_out =
+        format!("startup inside {expected}\nbuffer inside\ncleanup inside {expected}\ncleanup\n");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        expected_out,
+        "{output:?}"
+    );
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn every_archive_references_the_stack_size_constant_and_none_defines_it() {
+    for archive in [Archive::Product, Archive::Checking, Archive::Test] {
+        let path = static_library(archive);
+        assert!(
+            undefined_symbols(&path).contains("rill_stack_size"),
+            "the {archive:?} archive references no rill_stack_size"
+        );
+        assert!(
+            !defined_symbols(&path).contains("rill_stack_size"),
+            "the {archive:?} archive defines rill_stack_size"
+        );
+    }
 }
 
 #[test]
@@ -573,6 +624,12 @@ const EXPECTATIONS: &str = r#"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+#ifndef RILL_STACK_SIZE_BYTES
+#define RILL_STACK_SIZE_BYTES (1024 * 1024)
+#endif
+
+const uint64_t rill_stack_size = RILL_STACK_SIZE_BYTES;
 
 size_t rill_rt_arg_count(void);
 size_t rill_rt_env_count(void);

@@ -213,6 +213,7 @@ pub(crate) fn emit_object(
     graph: &Graph,
     typed: &TypedReport<'_>,
     program: &CompilableProgram<'_, '_>,
+    stack_size: u64,
     object: &Path,
 ) -> Result<(), BackendError> {
     let mut bodies = BTreeMap::new();
@@ -226,6 +227,7 @@ pub(crate) fn emit_object(
         &bodies,
         &BTreeMap::new(),
         &Entry::Program,
+        stack_size,
         object,
     )
 }
@@ -234,6 +236,7 @@ pub(crate) fn emit_test_object(
     graph: &Graph,
     typed: &TypedReport<'_>,
     program: &TestProgram<'_, '_>,
+    stack_size: u64,
     object: &Path,
 ) -> Result<(), BackendError> {
     let mut bodies = BTreeMap::new();
@@ -256,6 +259,7 @@ pub(crate) fn emit_test_object(
         &bodies,
         &comparisons,
         &Entry::Tests(order),
+        stack_size,
         object,
     )
 }
@@ -266,6 +270,7 @@ fn emit(
     bodies: &BTreeMap<Body, &CheckedBody<'_, '_>>,
     comparisons: &BTreeMap<Body, NodeId>,
     entry: &Entry,
+    stack_size: u64,
     object: &Path,
 ) -> Result<(), BackendError> {
     let facts = Facts::new(graph, typed);
@@ -320,6 +325,11 @@ fn emit(
         Entry::Program => emitter.define_startup_cleanup()?,
         Entry::Tests(order) => emitter.define_test_table(order)?,
     }
+
+    let int64 = emitter.context.i64_type();
+    let constant = emitter.module.add_global(int64, None, "rill_stack_size");
+    constant.set_initializer(&int64.const_int(stack_size, false));
+    constant.set_constant(true);
 
     emitter
         .module

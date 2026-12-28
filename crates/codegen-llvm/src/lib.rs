@@ -25,12 +25,17 @@ use std::path::Path;
 /// types, literals and call arguments from its facts and from the program's
 /// MIR, never from source spelling.
 ///
-/// The object defines exactly two external symbols, `rill_startup` (the
-/// entry module's startup body) and `rill_startup_cleanup`, and needs the
+/// The object defines exactly three external symbols, `rill_startup` (the
+/// entry module's startup body), `rill_startup_cleanup` and the read-only
+/// `rill_stack_size` constant holding `stack_size`, and needs the
 /// runtime's `rill_rt_allocate`, `rill_rt_grow`, `rill_rt_release`,
 /// `rill_rt_write_line`, `rill_rt_panic`, `rill_rt_inputs_capture`,
 /// `rill_rt_args_decode`, `rill_rt_list_w24_get` and `rill_rt_list_w24_dispose`.
 /// Everything else is internal. The runtime owns `main`.
+///
+/// `stack_size` is the program's stack size in bytes. The runtime reads
+/// `rill_stack_size` and rounds it up to a page; the backend writes it
+/// unchanged.
 ///
 /// The LLVM verifier checks the module before anything is written: nothing is
 /// written on an error.
@@ -44,9 +49,10 @@ pub fn emit_object(
     graph: &Graph,
     typed: &TypedReport<'_>,
     program: &CompilableProgram<'_, '_>,
+    stack_size: u64,
     object: &Path,
 ) -> Result<(), BackendError> {
-    lower::emit_object(graph, typed, program, object)
+    lower::emit_object(graph, typed, program, stack_size, object)
 }
 
 /// Write the object file of `program`'s expectations to `object`, for the
@@ -55,10 +61,11 @@ pub fn emit_object(
 /// `graph` and `typed` are the loaded graph and typed report `program` was
 /// decided from, as for [`emit_object`].
 ///
-/// The object defines exactly two external symbols: `rill_test_count`, a
-/// `uint64_t` holding the number of expectations, and `rill_tests`, an array
+/// The object defines exactly three external symbols: `rill_test_count`, a
+/// `uint64_t` holding the number of expectations, `rill_tests`, an array
 /// of that many `bool (*)(void)` functions in the order of
-/// [`TestProgram::expectations`]. Each function evaluates its expectation once,
+/// [`TestProgram::expectations`], and the read-only `rill_stack_size` constant
+/// holding `stack_size`, which the runtime reads and rounds up to a page. Each function evaluates its expectation once,
 /// runs its cleanup and returns the Boolean. When the expectation's expression
 /// is a top-level comparison, its function also reports both operands before it
 /// compares: `rill_rt_test_operand_i32(side, value)` for a comparison of two
@@ -76,7 +83,8 @@ pub fn emit_test_object(
     graph: &Graph,
     typed: &TypedReport<'_>,
     program: &TestProgram<'_, '_>,
+    stack_size: u64,
     object: &Path,
 ) -> Result<(), BackendError> {
-    lower::emit_test_object(graph, typed, program, object)
+    lower::emit_test_object(graph, typed, program, stack_size, object)
 }

@@ -134,6 +134,8 @@ A semantically eligible transfer cannot be honored by the selected ABI/backend. 
 ### R0601. Invalid build setting
 A build-time option violates its contract (capacity bounds/alignment/representation or saved-state option on native, for example). A dynamically invalid spawn capacity remains runtime panic, not this static diagnostic.
 
+2026-12-28, the stack size option (ri-qlh.185.2). A `--stack-size` on `build`, `run` or `test` whose number, before rounding, is outside 65536..=1073741824 bytes is R0601 with status 2, reported before the entry is opened and with or without the `llvm` feature; the text names the size asked for and both limits. Text that is no size, a negative number and a number past u64 after the unit is applied are bpaf's error, status 2 with no code.
+
 ### R0602. Unavailable target or analysis context
 The requested target/context/toolchain facts cannot be supplied. Distinguish configuration failure from source invalidity and later unsupported call lowering.
 

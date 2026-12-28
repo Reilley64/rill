@@ -170,7 +170,10 @@ fn the_object_exports_the_startup_symbols_and_nothing_else() {
     assert_eq!(built.error, None);
     let mut defined = defined_symbols(&built.object());
     defined.sort();
-    assert_eq!(defined, ["rill_startup", "rill_startup_cleanup"]);
+    assert_eq!(
+        defined,
+        ["rill_stack_size", "rill_startup", "rill_startup_cleanup"]
+    );
 }
 
 #[test]
