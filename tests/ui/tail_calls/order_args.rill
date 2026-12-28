@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function tag(s: &string, v: i32): i32 { log(s); return v; }
+function f(a: i32, b: i32, n: i32): i32 { if (n == 0i32) { return a * 10i32 + b; } return f(tag(&"first", b), tag(&"second", a), tag(&"third", n - 1i32)); }
+if (f(1, 2, 3) == 21i32) { log(&"ok"); }

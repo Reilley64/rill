@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function count(n: i32, acc: i32): i32 { if (n == 0i32) { return acc; } let r = count(n - 1i32, acc + 1i32); return r; }
+let r = count(1000, 0);
+if (r == 1000i32) { log(&"ok"); } else { log(&"wrong"); }

@@ -134,6 +134,39 @@ fn reachable<'r, 'g>(
     Ok(order)
 }
 
+fn owes_nothing(mir: &Mir<'_>, at: usize) -> bool {
+    let Operation::Call { into, .. } = &mir.blocks[at].operation else {
+        return false;
+    };
+    let mut holder = *into;
+    let mut terminator = mir.blocks[at].terminator;
+    let mut seen = BTreeSet::new();
+    loop {
+        let next = match terminator {
+            Terminator::Return => return true,
+            Terminator::Goto(next) => next,
+            _ => return false,
+        };
+        if !seen.insert(next) {
+            return false;
+        }
+        let block = &mir.blocks[next];
+        match &block.operation {
+            Operation::None => {}
+            Operation::Copy { from, into: Some(into) } | Operation::Move { from, into: Some(into) }
+                if Some(*from) == holder =>
+            {
+                holder = Some(*into)
+            }
+            Operation::Export(place) if Some(*place) == holder => {}
+            Operation::Cleanup(actions)
+                if actions.iter().all(|action| matches!(action, Cleanup::EndStorage(_))) => {}
+            _ => return false,
+        }
+        terminator = block.terminator;
+    }
+}
+
 fn callees(
     graph: &Graph,
     facts: &Facts<'_, '_>,
@@ -543,6 +576,10 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 return Err(BackendError::internal("a block without a label"));
             };
             self.builder.position_at_end(current);
+            if self.is_self_tail_call(instance, &frame, block)? && owes_nothing(body.mir(), *at) {
+                self.tail_transfer(&mut frame, block, &signature, first)?;
+                continue;
+            }
             if let Flow::Diverged = self.operation(&mut frame, block)? {
                 continue;
             }
@@ -620,6 +657,115 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
         self.builder.position_at_end(entry);
         built(self.builder.build_unconditional_branch(first))?;
+        Ok(())
+    }
+
+    fn is_self_tail_call(
+        &mut self,
+        instance: &Instance<Body>,
+        frame: &Frame<'ctx>,
+        block: &Block<'_>,
+    ) -> Result<bool, BackendError> {
+        let Operation::Call { callee: id, arguments, .. } = &block.operation else {
+            return Ok(false);
+        };
+        if Body::Declaration(Declared(DeclarationId::clone(id))) != instance.body {
+            return Ok(false);
+        }
+        let types = arguments
+            .iter()
+            .map(|argument| {
+                frame
+                    .slot_types
+                    .get(&argument.root.node)
+                    .cloned()
+                    .ok_or_else(|| BackendError::internal("an argument without a type"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let module = syntax::module(self.graph, block.site.module)?;
+        let call = self.facts.call(module, block.site.node)?;
+        let substitution =
+            self.facts
+                .substitution(call, id, &frame.substitution, &types, block.site)?;
+        Ok(substitution == instance.substitution)
+    }
+
+    fn tail_transfer(
+        &mut self,
+        frame: &mut Frame<'ctx>,
+        block: &Block<'_>,
+        signature: &Signature,
+        header: BasicBlock<'ctx>,
+    ) -> Result<(), BackendError> {
+        let Operation::Call { arguments, .. } = &block.operation else {
+            return Err(BackendError::internal("not a call"));
+        };
+        let site = block.site;
+        // Read every argument before any parameter slot is written: f(b, a).
+        let mut staged: Vec<Vec<BasicMetadataValueEnum<'ctx>>> = Vec::new();
+        for (argument, parameter) in arguments.iter().zip(&signature.parameters) {
+            let slot = self.place(frame, argument, site)?;
+            let mut values: Vec<BasicMetadataValueEnum<'ctx>> = Vec::new();
+            match parameter.passing {
+                Passing::Text => {
+                    let (pointer, length) = self.load_view(slot.ptr)?;
+                    values.push(pointer.into());
+                    values.push(length.into());
+                    values.push(self.load_word(self.field(slot.ptr, 2)?)?.into());
+                }
+                Passing::View => {
+                    let (pointer, length) = self.load_view(slot.ptr)?;
+                    values.push(pointer.into());
+                    values.push(length.into());
+                }
+                Passing::Pointer => values.push(self.load_pointer(slot.ptr)?.into()),
+                Passing::Storage => {
+                    let stage = self.alloca(frame, &slot.layout)?;
+                    self.copy_bytes(stage, slot.ptr, slot.layout.size)?;
+                    values.push(stage.into());
+                }
+                Passing::Scalar(bits) => {
+                    let ty = self.int(bits);
+                    values.push(built(self.builder.build_load(ty, slot.ptr, "scalar"))?.into());
+                }
+            }
+            staged.push(values);
+        }
+        // Store the staged arguments into the parameter slots.
+        for (values, parameter) in staged.iter().zip(&signature.parameters) {
+            let target = frame
+                .slots
+                .get(&parameter.node)
+                .cloned()
+                .ok_or_else(|| BackendError::internal("a parameter without a slot"))?;
+            let value = |at: usize| match values[at] {
+                BasicMetadataValueEnum::IntValue(v) => Ok(v.into()),
+                BasicMetadataValueEnum::PointerValue(v) => Ok(v.into()),
+                _ => Err(BackendError::internal("an unexpected argument word")),
+            };
+            let value: inkwell::values::BasicValueEnum<'ctx> = match parameter.passing {
+                Passing::Text | Passing::View => {
+                    for index in 0..values.len() {
+                        let word: inkwell::values::BasicValueEnum<'ctx> = value(index)?;
+                        built(self.builder.build_store(
+                            self.field(target.ptr, index as u32)?,
+                            word,
+                        ))?;
+                    }
+                    continue;
+                }
+                Passing::Storage => {
+                    let BasicMetadataValueEnum::PointerValue(stage) = values[0] else {
+                        return Err(BackendError::internal("storage without a pointer"));
+                    };
+                    self.copy_bytes(target.ptr, stage, target.layout.size)?;
+                    continue;
+                }
+                _ => value(0)?,
+            };
+            built(self.builder.build_store(target.ptr, value))?;
+        }
+        built(self.builder.build_unconditional_branch(header))?;
         Ok(())
     }
 
