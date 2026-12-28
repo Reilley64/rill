@@ -10,17 +10,10 @@ static mut PREVIOUS_SIGBUS: libc::sigaction = unsafe { std::mem::zeroed() };
 static mut LINE_BUF: [u8; 80] = [0u8; 80];
 static LINE_LEN: AtomicUsize = AtomicUsize::new(0);
 
-/// Publishes the guard bounds and formats the overflow line. Called before installing the handler.
-///
-/// # Safety
-///
-/// `low` and `high` are the guard region bounds, `low < high`, both page-aligned.
-/// `size` is the usable stack size in bytes.
 pub(crate) unsafe fn publish(low: usize, high: usize, size: usize) {
     GUARD_LOW.store(low, Ordering::Relaxed);
     GUARD_HIGH.store(high, Ordering::Relaxed);
 
-    // Format the overflow line once, before startup runs.
     let mut line = [0u8; 80];
     let mut free: &mut [u8] = &mut line[..];
     let _ = std::io::Write::write_fmt(
@@ -36,7 +29,6 @@ pub(crate) unsafe fn publish(low: usize, high: usize, size: usize) {
     LINE_LEN.store(len, Ordering::Relaxed);
 }
 
-/// Clears the guard bounds after the entry stack is unmapped.
 pub(crate) fn clear() {
     GUARD_LOW.store(0, Ordering::Relaxed);
     GUARD_HIGH.store(0, Ordering::Relaxed);
@@ -70,10 +62,8 @@ unsafe extern "C" fn on_fault(signal: c_int, info: *mut libc::siginfo_t, _: *mut
     }
 
     let previous = if signal == libc::SIGBUS {
-        // SAFETY: `PREVIOUS_SIGBUS` was filled by `sigaction` in `install`.
         &raw const PREVIOUS_SIGBUS
     } else {
-        // SAFETY: `PREVIOUS_SIGSEGV` was filled by `sigaction` in `install`.
         &raw const PREVIOUS_SIGSEGV
     };
     // SAFETY: `sigaction` and `raise` are async-signal-safe. The previous action is valid.
@@ -108,7 +98,6 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
     }
 
     let signal_low = unsafe { signal_base.cast::<u8>().add(page) };
-    // SAFETY: `signal_low` is the start of the usable signal stack area.
     let stack = libc::stack_t {
         ss_sp: signal_low.cast(),
         ss_size: signal_stack_size,
@@ -121,7 +110,6 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
     }
 
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
-    // SAFETY: `on_fault` is a valid function pointer with the right signature.
     action.sa_sigaction = on_fault as *const () as usize;
     action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
     // SAFETY: `sigemptyset` initializes the signal mask, then we add both signals to it.
