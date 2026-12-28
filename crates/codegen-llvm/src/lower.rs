@@ -153,14 +153,19 @@ fn owes_nothing(mir: &Mir<'_>, at: usize) -> bool {
         let block = &mir.blocks[next];
         match &block.operation {
             Operation::None => {}
-            Operation::Copy { from, into: Some(into) } | Operation::Move { from, into: Some(into) }
-                if Some(*from) == holder =>
-            {
-                holder = Some(*into)
+            Operation::Copy {
+                from,
+                into: Some(into),
             }
+            | Operation::Move {
+                from,
+                into: Some(into),
+            } if Some(*from) == holder => holder = Some(*into),
             Operation::Export(place) if Some(*place) == holder => {}
             Operation::Cleanup(actions)
-                if actions.iter().all(|action| matches!(action, Cleanup::EndStorage(_))) => {}
+                if actions
+                    .iter()
+                    .all(|action| matches!(action, Cleanup::EndStorage(_))) => {}
             _ => return false,
         }
         terminator = block.terminator;
@@ -666,7 +671,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         frame: &Frame<'ctx>,
         block: &Block<'_>,
     ) -> Result<bool, BackendError> {
-        let Operation::Call { callee: id, arguments, .. } = &block.operation else {
+        let Operation::Call {
+            callee: id,
+            arguments,
+            ..
+        } = &block.operation
+        else {
             return Ok(false);
         };
         if Body::Declaration(Declared(DeclarationId::clone(id))) != instance.body {
@@ -747,10 +757,10 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 Passing::Text | Passing::View => {
                     for index in 0..values.len() {
                         let word: inkwell::values::BasicValueEnum<'ctx> = value(index)?;
-                        built(self.builder.build_store(
-                            self.field(target.ptr, index as u32)?,
-                            word,
-                        ))?;
+                        built(
+                            self.builder
+                                .build_store(self.field(target.ptr, index as u32)?, word),
+                        )?;
                     }
                     continue;
                 }

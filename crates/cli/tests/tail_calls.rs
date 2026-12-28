@@ -63,10 +63,22 @@ fn stdout(output: &std::process::Output) -> String {
 fn deep_self_calls_finish_on_64kib_stack() {
     let workspace = Workspace::new("deep");
     let programs = [
-        ("scalars", "import std::log;\nfunction count(n: i32, acc: i32): i32 { if (n == 0i32) { return acc; } return count(n - 1i32, acc + 1i32); }\nlet r = count(10000000, 0);\nif (r == 10000000i32) { log(&\"ok\"); } else { log(&\"wrong\"); }\n"),
-        ("swap_args", "import std::log;\nfunction f(a: i32, b: i32, n: i32): i32 { if (n == 0i32) { return a * 10i32 + b; } return f(b, a, n - 1i32); }\nlet r = f(1, 2, 10000001);\nif (r == 21i32) { log(&\"ok\"); } else { log(&\"wrong\"); }\n"),
-        ("bool_and", "import std::log;\nfunction f(n: i32): bool { if (n == 0i32) { return true; } return n > 0i32 && f(n - 1i32); }\nlet r = f(10000000);\nif (r) { log(&\"ok\"); } else { log(&\"wrong\"); }\n"),
-        ("void", "import std::log;\nfunction f(n: i32): void { if (n == 0i32) { return; } f(n - 1i32); }\nf(10000000);\nlog(&\"done\");\n"),
+        (
+            "scalars",
+            "import std::log;\nfunction count(n: i32, acc: i32): i32 { if (n == 0i32) { return acc; } return count(n - 1i32, acc + 1i32); }\nlet r = count(10000000, 0);\nif (r == 10000000i32) { log(&\"ok\"); } else { log(&\"wrong\"); }\n",
+        ),
+        (
+            "swap_args",
+            "import std::log;\nfunction f(a: i32, b: i32, n: i32): i32 { if (n == 0i32) { return a * 10i32 + b; } return f(b, a, n - 1i32); }\nlet r = f(1, 2, 10000001);\nif (r == 21i32) { log(&\"ok\"); } else { log(&\"wrong\"); }\n",
+        ),
+        (
+            "bool_and",
+            "import std::log;\nfunction f(n: i32): bool { if (n == 0i32) { return true; } return n > 0i32 && f(n - 1i32); }\nlet r = f(10000000);\nif (r) { log(&\"ok\"); } else { log(&\"wrong\"); }\n",
+        ),
+        (
+            "void",
+            "import std::log;\nfunction f(n: i32): void { if (n == 0i32) { return; } f(n - 1i32); }\nf(10000000);\nlog(&\"done\");\n",
+        ),
     ];
 
     for (name, source) in &programs {
@@ -89,8 +101,20 @@ fn keeps_running_without_base_case() {
 
     // Build the program first
     let executable = workspace.work.join("keeps");
-    let built = workspace.rill(&["build", "--stack-size", "64KiB", &entry, "-o", executable.to_str().unwrap()]);
-    assert_eq!(built.status.code(), Some(0), "build failed: {}", stderr(&built));
+    let built = workspace.rill(&[
+        "build",
+        "--stack-size",
+        "64KiB",
+        &entry,
+        "-o",
+        executable.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        built.status.code(),
+        Some(0),
+        "build failed: {}",
+        stderr(&built)
+    );
 
     // Run it and read from stdout
     let mut child = Command::new(&executable)
@@ -141,8 +165,20 @@ fn ineligible_form_overflows_at_depth() {
 
     // Run with a small stack - should overflow
     let executable = workspace.work.join("overflow");
-    let built = workspace.rill(&["build", "--stack-size", "64KiB", &entry, "-o", executable.to_str().unwrap()]);
-    assert_eq!(built.status.code(), Some(0), "build failed: {}", stderr(&built));
+    let built = workspace.rill(&[
+        "build",
+        "--stack-size",
+        "64KiB",
+        &entry,
+        "-o",
+        executable.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        built.status.code(),
+        Some(0),
+        "build failed: {}",
+        stderr(&built)
+    );
 
     let output = Command::new(&executable)
         .output()
