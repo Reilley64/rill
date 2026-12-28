@@ -711,9 +711,9 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("newly accepted: 6", summary)
 
     def test_a_head_that_only_stops_at_a_limit_fails(self):
-        # ri-qlh.182 F1: a lone regression-limit must decide the exit status through
-        # write_summary's own call to exit_status, which no other test drives one kind at a
-        # time. The head stops at the limit on every program; base ran everywhere.
+        # A lone regression-limit must decide the exit status through write_summary's own
+        # call to exit_status; no other test drives that call with this kind alone. The head
+        # stops at the limit on every program; base ran everywhere.
         result, out = self.run_tool(head_body=LIMITS)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
