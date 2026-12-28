@@ -632,6 +632,26 @@ fn run_files_are_left_out_without_llvm() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[test]
+fn the_runner_runs_files_in_parallel() {
+    let (code, text, root) = run_tree_kept(
+        "parallel",
+        &[
+            ("demo/a.rill", "//@ check-pass\nlet a = 1i32;\n"),
+            ("demo/b.rill", "//@ check-pass\nlet b = 1i32;\n"),
+        ],
+        "name=$(basename \"$2\" .rill)\nif [ \"$name\" = a ]; then other=b; else other=a; fi\ndir=${0%/*}\ntouch \"$dir/started-$name\"\ni=0\nwhile [ $i -lt 300 ] && [ ! -f \"$dir/started-$other\" ]; do\n  sleep 0.1\n  i=$((i+1))\ndone\n[ -f \"$dir/started-$other\" ] || { echo \"$name: $other never started\" >&2; exit 1; }\nexit 0\n",
+        false,
+        false,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert_eq!(
+        text, "test demo/a ... ok\ntest demo/b ... ok\ntest result: ok. 2 passed; 0 failed\n",
+        "{text}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
 fn stub_report_body(report: &str, status: i32) -> String {
     format!("cat <<'RILL_EOF' >&2\n{report}RILL_EOF\nexit {status}")
 }
