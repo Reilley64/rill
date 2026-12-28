@@ -83,7 +83,10 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
             .filter(|program| {
                 let kept = !matches!(
                     program.directive,
-                    Directive::RunPass | Directive::RunFail(_) | Directive::TestPass | Directive::TestFail
+                    Directive::RunPass
+                        | Directive::RunFail(_)
+                        | Directive::TestPass
+                        | Directive::TestFail
                 );
                 if !kept {
                     left_out += 1;
@@ -98,15 +101,19 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
     let outcomes = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..programs.len().min(8) {
-            scope.spawn(|| loop {
-                let index = next.fetch_add(1, Ordering::Relaxed);
-                let Some(program) = programs.get(index) else { break };
-                outcomes.lock().unwrap().push(run_program(&runner, program));
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(program) = programs.get(index) else {
+                        break;
+                    };
+                    outcomes.lock().unwrap().push(run_program(&runner, program));
+                }
             });
         }
     });
     let mut outcomes = outcomes.into_inner().unwrap();
-    outcomes.sort_by(|a, b| a.id.cmp(&b.id));
+    outcomes.sort_by_key(|outcome| outcome.id.clone());
     let mut passed = 0;
     for outcome in &outcomes {
         if outcome.ok {
@@ -181,10 +188,10 @@ fn split_saved(file_name: &str) -> Option<(String, SavedKind)> {
         (".test.stderr", SavedKind::TestStderr),
         (".stderr", SavedKind::Stderr),
     ] {
-        if let Some(base) = file_name.strip_suffix(suffix) {
-            if !base.is_empty() {
-                return Some((base.to_owned(), kind));
-            }
+        if let Some(base) = file_name.strip_suffix(suffix)
+            && !base.is_empty()
+        {
+            return Some((base.to_owned(), kind));
         }
     }
     None
@@ -200,12 +207,8 @@ fn valid_name(name: &str) -> bool {
 fn allowed(kinds: &[SavedKind], kind: SavedKind) -> bool {
     match kind {
         SavedKind::Stderr => true,
-        SavedKind::RunStdout | SavedKind::RunStderr => {
-            kinds.contains(&SavedKind::RunStdout)
-        }
-        SavedKind::TestStdout | SavedKind::TestStderr => {
-            kinds.contains(&SavedKind::TestStdout)
-        }
+        SavedKind::RunStdout | SavedKind::RunStderr => kinds.contains(&SavedKind::RunStdout),
+        SavedKind::TestStdout | SavedKind::TestStderr => kinds.contains(&SavedKind::TestStdout),
     }
 }
 
@@ -246,7 +249,9 @@ fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
             if entry.is_dir() {
                 let main = entry.join("main.rill");
                 if !main.is_file() {
-                    problems.push(format!("{family_name}/{file_name}: a directory without main.rill"));
+                    problems.push(format!(
+                        "{family_name}/{file_name}: a directory without main.rill"
+                    ));
                     continue;
                 }
                 for inner in fs::read_dir(&entry).map_err(|error| error.to_string())? {
@@ -391,8 +396,14 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
         detail,
         saves: Vec::new(),
     };
-    let directory = cfg.work.join("programs").join(format!("{}_{}", program.family, program.name));
-    let temporary = cfg.work.join("tmp").join(format!("{}_{}", program.family, program.name));
+    let directory = cfg
+        .work
+        .join("programs")
+        .join(format!("{}_{}", program.family, program.name));
+    let temporary = cfg
+        .work
+        .join("tmp")
+        .join(format!("{}_{}", program.family, program.name));
     if let Err(error) = fs::create_dir_all(&directory).and_then(|()| fs::create_dir_all(&temporary))
     {
         return fail(format!("error: {error}"));
@@ -410,31 +421,33 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
         .join(format!("{}_{}", program.family, program.name));
     fs::create_dir_all(&out_directory).ok();
     match program.directive {
-        Directive::CheckPass => check(cfg, program, &id, &entry, &temporary, 0),
+        Directive::CheckPass => check(cfg, program, &entry, &temporary, 0),
         Directive::CheckFail if cfg.llvm => {
-            let outcome = check(cfg, program, &id, &entry, &temporary, 1);
+            let outcome = check(cfg, program, &entry, &temporary, 1);
             if outcome.ok {
                 let expected = outcome
                     .saves
                     .first()
                     .map(|(_, content)| content.clone())
                     .unwrap_or_default();
-                refused_chain(cfg, program, &id, &entry, &temporary, &out_directory, &expected)
+                refused_chain(cfg, program, &entry, &temporary, &out_directory, &expected)
             } else {
                 outcome
             }
         }
-        Directive::CheckFail => check(cfg, program, &id, &entry, &temporary, 1),
-        Directive::RunPass => chain(cfg, program, &id, &entry, &temporary, &out_directory, "run", 0),
-        Directive::RunFail(want) => {
-            chain(cfg, program, &id, &entry, &temporary, &out_directory, "run", want)
-        }
-        Directive::TestPass => {
-            chain(cfg, program, &id, &entry, &temporary, &out_directory, "test", 0)
-        }
-        Directive::TestFail => {
-            chain(cfg, program, &id, &entry, &temporary, &out_directory, "test", 1)
-        }
+        Directive::CheckFail => check(cfg, program, &entry, &temporary, 1),
+        Directive::RunPass => chain(cfg, program, &entry, &temporary, &out_directory, "run", 0),
+        Directive::RunFail(want) => chain(
+            cfg,
+            program,
+            &entry,
+            &temporary,
+            &out_directory,
+            "run",
+            want,
+        ),
+        Directive::TestPass => chain(cfg, program, &entry, &temporary, &out_directory, "test", 0),
+        Directive::TestFail => chain(cfg, program, &entry, &temporary, &out_directory, "test", 1),
     }
 }
 
@@ -443,10 +456,13 @@ fn snapshot(directory: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     if let Ok(entries) = fs::read_dir(directory) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file() {
-                if let Ok(bytes) = fs::read(&path) {
-                    map.insert(path.file_name().unwrap().to_string_lossy().into_owned(), bytes);
-                }
+            if path.is_file()
+                && let Ok(bytes) = fs::read(&path)
+            {
+                map.insert(
+                    path.file_name().unwrap().to_string_lossy().into_owned(),
+                    bytes,
+                );
             }
         }
     }
@@ -457,7 +473,11 @@ fn changed(before: &std::collections::BTreeMap<String, Vec<u8>>, directory: &Pat
     let after = snapshot(directory);
     let mut names: Vec<String> = after
         .keys()
-        .filter(|name| before.get(*name).is_none_or(|bytes| bytes != after.get(*name).unwrap()))
+        .filter(|name| {
+            before
+                .get(*name)
+                .is_none_or(|bytes| bytes != after.get(*name).unwrap())
+        })
         .cloned()
         .collect();
     names.extend(
@@ -474,12 +494,12 @@ fn changed(before: &std::collections::BTreeMap<String, Vec<u8>>, directory: &Pat
 fn refused_chain(
     cfg: &Runner,
     program: &Program,
-    id: &str,
     entry: &Path,
     temporary: &Path,
     out_directory: &Path,
     expected: &str,
 ) -> Outcome {
+    let id = program.id();
     let before = snapshot(entry.parent().unwrap());
     let output_path = out_directory.join("out").to_string_lossy().into_owned();
     for command in ["build", "run"] {
@@ -541,14 +561,14 @@ fn refused_chain(
 fn chain(
     cfg: &Runner,
     program: &Program,
-    id: &str,
     entry: &Path,
     temporary: &Path,
     out_directory: &Path,
     command: &str,
     want: i32,
 ) -> Outcome {
-    let outcome = check(cfg, program, id, entry, temporary, 0);
+    let id = program.id();
+    let outcome = check(cfg, program, entry, temporary, 0);
     if !outcome.ok {
         return outcome;
     }
@@ -602,7 +622,14 @@ fn chain(
         return Outcome {
             id: id.to_owned(),
             ok: false,
-            detail: format!("build wrote {}", if written.is_empty() { "nothing" } else { "more than its output file" }),
+            detail: format!(
+                "build wrote {}",
+                if written.is_empty() {
+                    "nothing"
+                } else {
+                    "more than its output file"
+                }
+            ),
             saves: Vec::new(),
         };
     }
@@ -678,21 +705,10 @@ fn chain(
     }
 }
 
-fn check(
-    cfg: &Runner,
-    program: &Program,
-    id: &str,
-    entry: &Path,
-    temporary: &Path,
-    want: i32,
-) -> Outcome {
+fn check(cfg: &Runner, program: &Program, entry: &Path, temporary: &Path, want: i32) -> Outcome {
+    let id = program.id();
     let save_rel = format!("{}/{}.stderr", program.family, program.name);
-    let output = rill(
-        cfg,
-        entry,
-        temporary,
-        &["check", entry.to_str().unwrap()],
-    );
+    let output = rill(cfg, entry, temporary, &["check", entry.to_str().unwrap()]);
     let report = normalise(&output.stderr, cfg, program);
     if output.status.code() != Some(want) {
         return Outcome {
@@ -773,11 +789,11 @@ fn comments(report: &str, program: &Program) -> Result<(), String> {
             .to_owned();
         let mut file = String::new();
         let mut at = 0;
-        if let Some(location) = lines.get(index + 1).and_then(|l| l.strip_prefix(" --> ")) {
-            if let Some((path, number)) = split_location(location) {
-                file = path.strip_prefix("$DIR/").unwrap_or(&path).to_owned();
-                at = number;
-            }
+        if let Some(location) = lines.get(index + 1).and_then(|l| l.strip_prefix(" --> "))
+            && let Some((path, number)) = split_location(location)
+        {
+            file = path.strip_prefix("$DIR/").unwrap_or(&path).to_owned();
+            at = number;
         }
         findings.push(Finding {
             file,
@@ -790,7 +806,7 @@ fn comments(report: &str, program: &Program) -> Result<(), String> {
         index += 1;
     }
     let mut annotations = parse_annotations(program)?;
-    annotations.sort_by(|a, b| b.message.len().cmp(&a.message.len()));
+    annotations.sort_by_key(|a| std::cmp::Reverse(a.message.len()));
     let mut problems = Vec::new();
     for annotation in &annotations {
         let found = findings.iter_mut().find(|finding| {
@@ -805,7 +821,11 @@ fn comments(report: &str, program: &Program) -> Result<(), String> {
             Some(finding) => finding.used = true,
             None => problems.push(format!(
                 "comment at {}:{} matches no finding: {} {} {}",
-                annotation.file, annotation.target, annotation.severity, annotation.code, annotation.message
+                annotation.file,
+                annotation.target,
+                annotation.severity,
+                annotation.code,
+                annotation.message
             )),
         }
     }
@@ -851,7 +871,10 @@ fn parse_annotations(program: &Program) -> Result<Vec<Annotation>, String> {
             let message = message.trim();
             if !matches!(severity, "ERROR" | "WARN")
                 || !code.starts_with('R')
-                || code.get(1..).map(|d| d.parse::<u32>().is_err()).unwrap_or(true)
+                || code
+                    .get(1..)
+                    .map(|d| d.parse::<u32>().is_err())
+                    .unwrap_or(true)
                 || message.is_empty()
             {
                 return Err(format!("{file}:{}: a malformed comment", index + 1));
@@ -878,7 +901,8 @@ fn unified_diff(saved: &str, actual: &str) -> String {
     }
     let mut suffix = 0;
     while suffix < shared - prefix
-        && saved_lines[saved_lines.len() - 1 - suffix] == actual_lines[actual_lines.len() - 1 - suffix]
+        && saved_lines[saved_lines.len() - 1 - suffix]
+            == actual_lines[actual_lines.len() - 1 - suffix]
     {
         suffix += 1;
     }
@@ -943,8 +967,5 @@ fn saved_report(cfg: &Runner, program: &Program) -> String {
         .tree
         .join(&program.family)
         .join(format!("{}.stderr", program.name));
-    match fs::read_to_string(&path) {
-        Ok(report) => report,
-        Err(_) => String::new(),
-    }
+    fs::read_to_string(&path).unwrap_or_default()
 }

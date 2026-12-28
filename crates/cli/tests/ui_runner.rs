@@ -24,7 +24,11 @@ fn a_check_pass_file_passes() {
     let root = scratch("check-pass");
     let tree = root.join("tree");
     fs::create_dir_all(tree.join("demo")).unwrap();
-    fs::write(tree.join("demo/pass.rill"), "//@ check-pass\nlet x = 1i32;\n").unwrap();
+    fs::write(
+        tree.join("demo/pass.rill"),
+        "//@ check-pass\nlet x = 1i32;\n",
+    )
+    .unwrap();
     let rill = stub_rill(&root, "exit 0\n");
     let work = root.join("work");
     fs::create_dir_all(&work).unwrap();
@@ -140,8 +144,14 @@ fn a_comment_on_the_wrong_line_fails() {
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
     assert!(text.contains("FAILED"), "{text}");
-    assert!(text.contains("comment at x.rill:1 matches no finding"), "{text}");
-    assert!(text.contains("the finding at x.rill:2 has no comment"), "{text}");
+    assert!(
+        text.contains("comment at x.rill:1 matches no finding"),
+        "{text}"
+    );
+    assert!(
+        text.contains("the finding at x.rill:2 has no comment"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -155,7 +165,10 @@ fn a_changed_report_fails_with_a_diff() {
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
     assert!(text.contains("-error[R0100]: a different report"), "{text}");
-    assert!(text.contains("+error[R0100]: the type of this value is not the type expected here"), "{text}");
+    assert!(
+        text.contains("+error[R0100]: the type of this value is not the type expected here"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -230,7 +243,10 @@ fn a_saved_file_of_a_kind_the_directive_never_produces_fails() {
 fn an_empty_saved_file_fails() {
     let (code, text) = run_tree(
         "empty-saved",
-        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"), ("demo/x.stderr", "")],
+        &[
+            ("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"),
+            ("demo/x.stderr", ""),
+        ],
         None,
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
@@ -241,7 +257,10 @@ fn an_empty_saved_file_fails() {
 fn a_stray_file_fails() {
     let (code, text) = run_tree(
         "stray",
-        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"), ("demo/notes.txt", "hello\n")],
+        &[
+            ("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"),
+            ("demo/notes.txt", "hello\n"),
+        ],
         None,
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
@@ -378,7 +397,10 @@ fn run_pass_runs_check_build_and_run() {
     ]);
     let (code, text, root) = run_tree_kept_with(
         "run-pass",
-        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &[
+            ("demo/x.rill", RUN_BODY),
+            ("demo/x.run.stdout", "computed\n"),
+        ],
         &stub,
         false,
         false,
@@ -397,7 +419,10 @@ fn a_run_whose_stdout_differs_fails_with_a_diff() {
     ]);
     let (code, text, root) = run_tree_kept_with(
         "run-stdout",
-        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &[
+            ("demo/x.rill", RUN_BODY),
+            ("demo/x.run.stdout", "computed\n"),
+        ],
         &stub,
         false,
         false,
@@ -418,7 +443,10 @@ fn a_build_that_reports_something_else_fails() {
     ]);
     let (code, text, root) = run_tree_kept_with(
         "build-reports",
-        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &[
+            ("demo/x.rill", RUN_BODY),
+            ("demo/x.run.stdout", "computed\n"),
+        ],
         &stub,
         false,
         false,
@@ -438,7 +466,10 @@ fn a_build_that_exits_otherwise_fails() {
     ]);
     let (code, text, root) = run_tree_kept_with(
         "build-exit",
-        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &[
+            ("demo/x.rill", RUN_BODY),
+            ("demo/x.run.stdout", "computed\n"),
+        ],
         &stub,
         false,
         false,
@@ -458,7 +489,10 @@ fn a_run_that_leaves_a_file_fails() {
     ]);
     let (code, text, root) = run_tree_kept_with(
         "run-leaves-file",
-        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &[
+            ("demo/x.rill", RUN_BODY),
+            ("demo/x.run.stdout", "computed\n"),
+        ],
         &stub,
         false,
         false,
@@ -479,7 +513,10 @@ fn check_fail_runs_build_and_run_with_the_same_report() {
     let (code, text, root) = run_tree_kept_with(
         "check-fail-chain",
         &[
-            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
             ("demo/x.stderr", REPORT),
         ],
         &stub,
@@ -501,7 +538,10 @@ fn check_fail_build_exiting_otherwise_fails() {
     let (code, text, root) = run_tree_kept_with(
         "check-fail-build-exit",
         &[
-            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
             ("demo/x.stderr", REPORT),
         ],
         &stub,
@@ -563,7 +603,10 @@ fn bless_rewrites_a_stale_report_and_names_the_file() {
     let (code, text, root) = run_tree_kept(
         "bless-stale",
         &[
-            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
             ("demo/x.stderr", "an old report\n"),
         ],
         &stub_check(REPORT, 1),
@@ -581,7 +624,10 @@ fn bless_rewrites_a_stale_report_and_names_the_file() {
 fn bless_deletes_a_saved_file_whose_output_is_now_empty() {
     let (code, text, root) = run_tree_kept(
         "bless-empty",
-        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"), ("demo/x.stderr", "an old report\n")],
+        &[
+            ("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"),
+            ("demo/x.stderr", "an old report\n"),
+        ],
         "exit 0\n",
         true,
         false,
@@ -597,7 +643,10 @@ fn bless_writes_nothing_when_the_saved_file_is_correct() {
     let (code, text, root) = run_tree_kept(
         "bless-correct",
         &[
-            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
             ("demo/x.stderr", REPORT),
         ],
         &stub_check(REPORT, 1),
@@ -615,7 +664,10 @@ fn bless_leaves_a_wrong_comment_failing() {
     let (code, text, root) = run_tree_kept(
         "bless-wrong-comment",
         &[
-            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0105 a field is missing\n"),
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0105 a field is missing\n",
+            ),
             ("demo/x.stderr", REPORT),
         ],
         &stub_check(REPORT, 1),
