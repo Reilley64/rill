@@ -64,6 +64,7 @@ fn main() {
 
 fn helper() -> ! {
     interrupt::exit_on_signals().unwrap();
+    interrupt::report_signals();
     let scratch = Scratch::create().unwrap();
     let mut command = Command::new("/bin/sh");
     let script = format!("{} {WAIT}", std::env::var(RECORDS).unwrap());
