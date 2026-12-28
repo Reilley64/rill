@@ -1,0 +1,5 @@
+error[R0105]: a field is missing
+ --> $DIR/missing_field.rill:3:9
+  |
+3 | let p = P { x: 1i32 };
+  |         ^^^^^^^^^^^^^

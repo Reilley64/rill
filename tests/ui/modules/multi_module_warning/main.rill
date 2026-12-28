@@ -1,0 +1,5 @@
+//@ check-pass
+import zeta::fz;
+import alpha::fa;
+function fm(): void { let l = [1i32]; }
+//~^ WARN R0702 not fully checked
