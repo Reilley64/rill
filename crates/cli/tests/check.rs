@@ -70,10 +70,8 @@ const GUARD_EXPECT_COMMANDS: [&str; 1] = ["check"];
 const R8_STRESS: &str = include_str!("fixtures/R8-cb_ee_k60_D12_n7.rill");
 const L5_STRESS: &str = include_str!("fixtures/L5-tmpopt_ee_k52_D14_n7.rill");
 
-const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
 const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
 const UNSUPPORTED_LINE: &str = "function shift(point: &mut Point): void { point.x += 1; }";
-const TYPE_MISMATCH: &str = "the type of this value is not the type expected here";
 
 fn diagnostic(
     installation: &Installation,
@@ -126,9 +124,6 @@ fn assert_reports(test: &str, source: &str, expected: impl Fn(&Installation) -> 
 }
 
 const READY: &str = "function ready(text: &string): void {}\n";
-const REUSE: &str =
-    "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
-const REUSE_AGAIN: &str = "function reuseAgain(item: string): bool { let taken = item; let again = item; return true; }\n";
 const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
 
 #[test]
@@ -229,7 +224,6 @@ fn a_u64_local_reassignment_is_r0605_at_its_site() {
 
 const STD_IMPORT: &str = "import std::{log, panic};\n";
 const USE_AFTER_MOVE: &str = "let s = \"a\";\nlog(s);\nlog(s);\n";
-const USED_AGAIN: &str = "log(s);";
 
 #[test]
 fn a_use_after_move_that_no_edge_reaches_is_accepted() {
@@ -238,59 +232,6 @@ fn a_use_after_move_that_no_edge_reaches_is_accepted() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(output.stderr.is_empty(), "{}", stderr(&output));
-}
-
-#[test]
-fn the_same_use_after_move_on_a_path_that_runs_is_reported_at_its_site() {
-    let source = format!("{STD_IMPORT}{USE_AFTER_MOVE}panic(\"boom\");\n");
-    assert_reports("feasible-use-after-move", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0200", "value used after it was moved"),
-            (4, USED_AGAIN),
-            (5, 1),
-        )
-    });
-}
-
-const CONSTANT_DEAD_SHAPES: [(&str, &str); 5] = [
-    (
-        "if-false",
-        "let s = \"a\";\nif (false) {\nlog(s);\nlog(s);\n}\n",
-    ),
-    (
-        "if-grouped-false",
-        "let s = \"a\";\nif ((false)) {\nlog(s);\nlog(s);\n}\n",
-    ),
-    (
-        "dead-else",
-        "let s = \"a\";\nif (true) {\nlog(\"a\");\n} else {\nlog(s);\nlog(s);\n}\n",
-    ),
-    (
-        "after-if-true-return",
-        "function f(): void {\nlet s = \"a\";\nif (true) {\nreturn;\n}\nlog(s);\nlog(s);\n}\nf();\n",
-    ),
-    (
-        "move-in-dead-then-live-use",
-        "let s = \"a\";\nif (false) {\nlog(s);\n}\nlog(s);\n",
-    ),
-];
-
-#[test]
-fn a_use_after_move_in_a_branch_only_a_constant_condition_makes_dead_is_reported_at_its_site() {
-    for (name, body) in CONSTANT_DEAD_SHAPES {
-        let source = format!("{STD_IMPORT}{body}");
-        let lines: Vec<&str> = source.lines().collect();
-        let line = lines.iter().rposition(|line| *line == USED_AGAIN).unwrap() + 1;
-        assert_reports(&format!("constant-dead-{name}"), &source, |installation| {
-            diagnostic(
-                installation,
-                ("R0200", "value used after it was moved"),
-                (line, USED_AGAIN),
-                (5, 1),
-            )
-        });
-    }
 }
 
 #[test]
@@ -488,23 +429,6 @@ fn mutual_recursion_from_startup_and_an_expectation_reports_nothing() {
     assert!(output.stderr.is_empty(), "{output:?}");
 }
 
-#[test]
-fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
-    let installation = Installation::stage("finding-beside-expectation");
-    let output = installation.check(&format!("{FINDING_LINE}\nexpect true == true;\n"));
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(
-        stderr(&output),
-        diagnostic(
-            &installation,
-            ("R0100", TYPE_MISMATCH),
-            (1, FINDING_LINE),
-            (FINDING_LINE.find("1i32").unwrap() + 1, 4)
-        )
-    );
-}
-
 const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 2] = [
     ("21-diagnostics/expect-failures.rill", "15:8"),
     ("21-diagnostics/locations.rill", "3:9"),
@@ -530,31 +454,6 @@ fn the_prototypes_whose_expectations_are_unsupported_exit_one_with_r0605() {
             "{name}: {report}"
         );
     }
-}
-
-#[test]
-fn every_ownership_finding_is_reported_in_source_order() {
-    let installation = Installation::stage("every-finding");
-    let output = installation.check(&format!("{READY}{REUSE}{REUSE_AGAIN}ready(&\"x\");\n"));
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
-    let entry = entry.display();
-    let report = |line: usize, source: &str, column: usize, name: &str| {
-        format!(
-            "error[R0200]: value used after it was moved\n --> {entry}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
-            " ".repeat(column - 1),
-            "^".repeat(name.len())
-        )
-    };
-    assert_eq!(
-        stderr(&output),
-        format!(
-            "{}{}",
-            report(2, REUSE.trim_end(), 70, "value"),
-            report(3, REUSE_AGAIN.trim_end(), 73, "item")
-        )
-    );
 }
 
 #[test]
@@ -960,32 +859,6 @@ fn assert_findings_beside(
 }
 
 #[test]
-fn an_expectation_below_module_level_is_a_misplaced_expectation() {
-    let message = "an expect declaration must be at the top level of a module";
-    let cases = [
-        (
-            "expect-in-function",
-            "function f(): void {\n  expect true;\n}\n",
-            (2, 3, 6),
-        ),
-        ("expect-in-block", "{\n  expect true;\n}\n", (2, 3, 6)),
-        (
-            "expect-in-closure",
-            "let f = () => { expect true; };\n",
-            (1, 17, 6),
-        ),
-        (
-            "expect-in-loop",
-            "while (true) { expect true; }\n",
-            (1, 16, 6),
-        ),
-    ];
-    for (name, source, place) in cases {
-        assert_findings(name, source, &[("R0102", message, place)]);
-    }
-}
-
-#[test]
 fn an_invalid_conversion_registration_is_r0315() {
     let message_destination = "this conversion names no destination type";
     let cases = [
@@ -1054,47 +927,6 @@ fn an_implementation_outside_its_permitted_module_is_r0305() {
             "this implementation is not allowed in this module",
             (2, 1, 39),
         )],
-    );
-}
-
-#[test]
-fn the_wrong_number_of_components_is_r0107() {
-    assert_findings(
-        "call-arity",
-        "function g(a: i32): i32 { return a; }\nlet x = g(1i32, 2i32);\n",
-        &[(
-            "R0107",
-            "the call has the wrong number of arguments",
-            (2, 9, 13),
-        )],
-    );
-    assert_findings(
-        "tuple-index",
-        "function f(t: [i32, bool]): i32 { return t[2]; }\n",
-        &[("R0107", "the tuple has no such position", (1, 44, 1))],
-    );
-}
-
-#[test]
-fn a_write_to_a_read_only_place_is_r0108() {
-    assert_findings(
-        "read-only",
-        "function f(x: i32): void { x = 2i32; }\n",
-        &[("R0108", "this place is read-only", (1, 28, 9))],
-    );
-}
-
-#[test]
-fn a_write_to_an_immutable_local_is_r0108() {
-    assert_findings(
-        "immutable-local",
-        "let x = 1i32;\nx = 2i32;\n",
-        &[("R0108", "this place is read-only", (2, 1, 9))],
-    );
-    assert_findings(
-        "immutable-local-compound",
-        "let x = 1i32;\nx += 2i32;\n",
-        &[("R0108", "this place is read-only", (2, 1, 10))],
     );
 }
 

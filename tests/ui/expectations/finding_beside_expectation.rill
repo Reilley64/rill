@@ -1,0 +1,4 @@
+//@ check-fail
+function f(): bool { return 1i32; }
+//~^ ERROR R0100 the type of this value is not the type expected here
+expect true == true;

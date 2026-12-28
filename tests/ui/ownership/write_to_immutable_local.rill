@@ -1,0 +1,4 @@
+//@ check-fail
+let x = 1i32;
+x = 2i32;
+//~^ ERROR R0108 this place is read-only
