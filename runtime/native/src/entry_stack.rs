@@ -1,6 +1,8 @@
 use std::ffi::c_void;
 
-const USABLE_BYTES: usize = 1024 * 1024;
+unsafe extern "C" {
+    static rill_stack_size: u64;
+}
 
 pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     // SAFETY: `sysconf` only reads a system constant.
@@ -8,8 +10,15 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
         .ok()
         .filter(|page| page.is_power_of_two())
         .ok_or(&b"cannot read the page size"[..])?;
-    let usable = USABLE_BYTES.next_multiple_of(page);
-    let mapped = usable + page;
+    // SAFETY: the linked object defines `rill_stack_size` as an immutable, initialized u64.
+    let requested = unsafe { rill_stack_size };
+    let usable = usize::try_from(requested)
+        .ok()
+        .and_then(|size| size.checked_next_multiple_of(page))
+        .ok_or(&b"cannot reserve the entry stack"[..])?;
+    let mapped = usable
+        .checked_add(page)
+        .ok_or(&b"cannot reserve the entry stack"[..])?;
     // SAFETY: an anonymous private mapping of `mapped` bytes at a kernel-chosen address.
     let base = unsafe {
         libc::mmap(

@@ -17,6 +17,7 @@ pub const HELLO: &str = include_str!("../../../../prototypes/00-hello.rill");
 
 pub const TARGET: &str = env!("RILL_HOST_TARGET");
 const PROBE_ROOT: &str = "RILL_PROBE_ROOT";
+const STACK_SIZE: u64 = 8 * 1024 * 1024;
 
 #[cfg(target_os = "macos")]
 const NATIVE_LIBS: &[&str] = &["-liconv", "-lSystem", "-lc", "-lm"];
@@ -158,9 +159,13 @@ pub fn emit(test: &str, source: &str) -> Option<Built> {
         .map(|shape| format!("{shape:?}"))
         .collect();
     fs::write(root.join("app/shapes.txt"), shapes.join("\n")).unwrap();
-    if let Err(error) =
-        codegen_llvm::emit_object(&graph, &typed, &program, &root.join("app/program.o"))
-    {
+    if let Err(error) = codegen_llvm::emit_object(
+        &graph,
+        &typed,
+        &program,
+        STACK_SIZE,
+        &root.join("app/program.o"),
+    ) {
         fs::write(root.join("app/error.txt"), error.to_string()).unwrap();
     }
     None
@@ -371,6 +376,7 @@ fn decide_cases(root: &Path, cases: &[(&str, &str)]) {
                         &graph,
                         &typed,
                         &program,
+                        STACK_SIZE,
                         &directory.join("program.o"),
                     ),
                 );
@@ -396,6 +402,7 @@ fn decide_cases(root: &Path, cases: &[(&str, &str)]) {
                         &graph,
                         &typed,
                         &program,
+                        STACK_SIZE,
                         &directory.join("tests.o"),
                     ),
                 );

@@ -57,3 +57,7 @@ Chief of staff ruling of 2026-11-26 on ri-qlh.22. Step 5 above keeps its place i
 ## Note (2026-12-19): the stack options and the overflow report move from slice 3 to slice 3b
 
 Owner decision of 2026-12-15, recorded on ri-qlh as "slice 3 Q4" (comment on ri-qlh, 2026-12-15 22:57Z): `--stack-size`, `--entry-stack-size` and the overflow report, which the text above places in slice 3, move to slice 3b, its own spec, built straight after slice 3 and before slice 4. Slice 3 admits recursion as ordinary calls under the C convention with no depth check, and a runaway recursion ends at the entry stack's guard page until slice 3b. This note does not change the text above.
+
+## Note (2026-12-28): the entry stack size is a program constant (ri-qlh.185.2)
+
+The 1 MiB the text above states is slice 1's default. Slice 3b makes the entry stack's usable size a `rill_stack_size` constant in the generated object, which the runtime reads and reserves rounded up to a page; `--stack-size` sets it on `build`, `run` and `test`, 8 MiB by default, and the C harness in the runtime tests defines it to keep each existing assertion. The guard stays one page; the overflow report and a wider guard are ri-qlh.185.3. This note does not change the text above.

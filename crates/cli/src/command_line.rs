@@ -20,18 +20,32 @@ pub(crate) enum Invocation {
         entry: String,
         output: Option<String>,
         check_allocations: bool,
+        stack_size: StackSize,
     },
     Run {
         entry: String,
         arguments: Vec<OsString>,
         check_allocations: bool,
+        stack_size: StackSize,
     },
     Test {
         entry: String,
         report_format: Option<ReportFormat>,
         report_file: Option<String>,
+        stack_size: StackSize,
     },
     Lsp,
+}
+
+impl Invocation {
+    pub(crate) fn stack_size(&self) -> Option<StackSize> {
+        match self {
+            Self::Build { stack_size, .. }
+            | Self::Run { stack_size, .. }
+            | Self::Test { stack_size, .. } => Some(*stack_size),
+            Self::Check { .. } | Self::Lsp | Self::Help | Self::Version => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +63,45 @@ impl FromStr for ReportFormat {
             "jsonl" => Ok(Self::Jsonl),
             _ => Err(format!("expected human or jsonl, got {word:?}")),
         }
+    }
+}
+
+pub(crate) const DEFAULT_STACK_SIZE: u64 = 8 * 1024 * 1024;
+pub(crate) const MIN_STACK_SIZE: u64 = 64 * 1024;
+pub(crate) const MAX_STACK_SIZE: u64 = 1024 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StackSize(pub(crate) u64);
+
+impl StackSize {
+    pub(crate) fn bytes(self) -> u64 {
+        self.0
+    }
+}
+
+impl FromStr for StackSize {
+    type Err = String;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        let (digits, multiplier) = if let Some(digits) = word.strip_suffix("KiB") {
+            (digits, 1024u64)
+        } else if let Some(digits) = word.strip_suffix("MiB") {
+            (digits, 1024u64 * 1024)
+        } else if let Some(digits) = word.strip_suffix("GiB") {
+            (digits, 1024u64 * 1024 * 1024)
+        } else {
+            (word, 1u64)
+        };
+        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(format!("{word:?} is not a stack size"));
+        }
+        let bytes: u64 = digits
+            .parse()
+            .map_err(|_| format!("{word:?} is past the largest stack size"))?;
+        let total = bytes
+            .checked_mul(multiplier)
+            .ok_or_else(|| format!("{word:?} is past the largest stack size"))?;
+        Ok(Self(total))
     }
 }
 
@@ -72,10 +125,10 @@ const FOOTER: &str = "\
 A command line that bpaf rejects prints bpaf's error on standard error and exits 2
 with no code. A driver message prints as error[R0603] (an invalid invocation found
 after parsing), error[R0604] (an input, artifact or report that cannot be read or
-written), error[R0602] (an unavailable command or toolchain) or error[R9000] (an
-internal tool failure, status 3), followed by the message and no location. A limit
-that stops analysis prints a rill: analysis is incomplete line with status 3 and no
-code.
+written), error[R0602] (an unavailable command or toolchain), error[R0601] (a build
+setting outside its limits) or error[R9000] (an internal tool failure, status 3),
+followed by the message and no location. A limit that stops analysis prints a rill:
+analysis is incomplete line with status 3 and no code.
 ";
 
 fn check_allocations() -> impl Parser<bool> {
@@ -86,6 +139,14 @@ fn check_allocations() -> impl Parser<bool> {
         .hide()
 }
 
+fn stack_size() -> impl Parser<StackSize> {
+    long("stack-size")
+        .argument::<StackSize>("size")
+        .help("program stack size, from 64KiB to 1GiB (default 8MiB)")
+        .optional()
+        .map(|size| size.unwrap_or(StackSize(DEFAULT_STACK_SIZE)))
+}
+
 pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
     let check = construct!(Invocation::Check { entry(positional::<String>("entry")) })
         .to_options()
@@ -93,6 +154,7 @@ pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
         .command("check");
     let build = construct!(Invocation::Build {
         check_allocations(check_allocations()),
+        stack_size(stack_size()),
         output(
             short('o')
                 .argument::<String>("path")
@@ -106,6 +168,7 @@ pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
     .command("build");
     let run = construct!(Invocation::Run {
         check_allocations(check_allocations()),
+        stack_size(stack_size()),
         entry(positional::<String>("entry").non_strict()),
         arguments(positional::<OsString>("argument").strict().many()),
     })
@@ -125,6 +188,7 @@ pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
                 .help("Write the JSONL report to this file; jsonl requires it")
                 .optional()
         ),
+        stack_size(stack_size()),
         entry(positional::<String>("entry")),
     })
     .to_options()

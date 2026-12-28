@@ -75,10 +75,10 @@ fn help_names_every_code_a_driver_message_prints_in_one_paragraph() {
 A command line that bpaf rejects prints bpaf's error on standard error and exits 2
 with no code. A driver message prints as error[R0603] (an invalid invocation found
 after parsing), error[R0604] (an input, artifact or report that cannot be read or
-written), error[R0602] (an unavailable command or toolchain) or error[R9000] (an
-internal tool failure, status 3), followed by the message and no location. A limit
-that stops analysis prints a rill: analysis is incomplete line with status 3 and no
-code.
+written), error[R0602] (an unavailable command or toolchain), error[R0601] (a build
+setting outside its limits) or error[R9000] (an internal tool failure, status 3),
+followed by the message and no location. A limit that stops analysis prints a rill:
+analysis is incomplete line with status 3 and no code.
 ";
     let normalize = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let help = normalize(help);
@@ -385,4 +385,117 @@ fn non_unicode_arguments_are_rejected_without_panicking() {
     use std::os::windows::ffi::OsStringExt;
 
     assert_invalid_encoding(&OsString::from_wide(&[0xd800]));
+}
+
+#[test]
+fn a_stack_size_that_is_no_size_is_a_parse_error() {
+    for word in ["64 MiB", "64mib", "64MB", "1.5MiB", "+5", "KiB"] {
+        let output = rill(&["build", "--stack-size", word, "entry.rill"]);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("error["), "{stderr}");
+        assert!(stderr.contains(word), "{stderr}");
+    }
+}
+
+#[test]
+fn an_empty_stack_size_is_a_parse_error() {
+    let output = rill(&["build", "--stack-size", "", "entry.rill"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("error["), "{stderr}");
+    assert!(stderr.contains("stack size"), "{stderr}");
+}
+
+#[test]
+fn a_negative_stack_size_is_a_parse_error() {
+    for args in [
+        vec!["build", "--stack-size", "-5", "entry.rill"],
+        vec!["build", "--stack-size=-5", "entry.rill"],
+    ] {
+        let output = rill(&args);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("error["), "{stderr}");
+        assert!(stderr.contains("-5"), "{stderr}");
+    }
+}
+
+#[test]
+fn a_stack_size_past_u64_is_a_parse_error() {
+    for word in ["99999999999999999999999", "99999999999GiB"] {
+        let output = rill(&["build", "--stack-size", word, "entry.rill"]);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("error["), "{stderr}");
+        assert!(stderr.contains(word), "{stderr}");
+    }
+}
+
+#[test]
+fn a_second_stack_size_is_a_parse_error() {
+    let output = rill(&[
+        "build",
+        "--stack-size",
+        "64KiB",
+        "--stack-size",
+        "1MiB",
+        "entry.rill",
+    ]);
+    assert_parse_error(&output, "multiple times");
+}
+
+#[test]
+fn check_takes_no_stack_size() {
+    let output = rill(&["check", "--stack-size", "64KiB", "entry.rill"]);
+    assert_parse_error(&output, "--stack-size");
+}
+
+#[test]
+fn an_out_of_limits_stack_size_is_a_coded_error() {
+    for command in ["build", "run", "test"] {
+        for word in ["0", "65535", "1073741825"] {
+            let output = rill(&[command, "--stack-size", word, "entry.rill"]);
+            assert_eq!(output.status.code(), Some(2), "{output:?}");
+            assert!(output.stdout.is_empty(), "{output:?}");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.starts_with("error[R0601]: "), "{stderr}");
+            assert!(
+                stderr.contains(word),
+                "the size asked for is named: {stderr}"
+            );
+            assert!(
+                stderr.contains("65536") && stderr.contains("1073741824"),
+                "both limits are named: {stderr}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_stack_size_outside_the_limits_is_reported_before_a_missing_entry() {
+    for command in ["build", "run", "test"] {
+        let output = rill(&[command, "--stack-size", "65535", "missing.rill"]);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.starts_with("error[R0601]: "), "{stderr}");
+        assert!(stderr.contains("65535"), "{stderr}");
+    }
+}
+
+#[test]
+fn the_stack_size_help_names_the_default_and_the_limits() {
+    for command in ["build", "run", "test"] {
+        let output = rill(&[command, "--help"]);
+        assert!(output.status.success(), "{output:?}");
+        let help = String::from_utf8_lossy(&output.stdout);
+        assert!(help.contains("--stack-size"), "{help}");
+        assert!(help.contains("64KiB"), "{help}");
+        assert!(help.contains("1GiB"), "{help}");
+        assert!(help.contains("8MiB"), "{help}");
+    }
 }

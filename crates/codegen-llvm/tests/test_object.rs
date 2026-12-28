@@ -37,11 +37,11 @@ fn a_test_mode_object_and_a_program_mode_object_of_one_source_define_their_own_s
     assert_eq!(case.tests.error, None);
     assert_eq!(
         case.program.symbols(),
-        names(&["rill_startup", "rill_startup_cleanup"])
+        names(&["rill_stack_size", "rill_startup", "rill_startup_cleanup"])
     );
     assert_eq!(
         case.tests.symbols(),
-        names(&["rill_test_count", "rill_tests"])
+        names(&["rill_stack_size", "rill_test_count", "rill_tests"])
     );
 }
 
@@ -83,7 +83,7 @@ fn a_program_with_no_expectation_defines_an_empty_table() {
     assert_eq!(case.tests.error, None);
     assert_eq!(
         case.tests.symbols(),
-        names(&["rill_test_count", "rill_tests"])
+        names(&["rill_stack_size", "rill_test_count", "rill_tests"])
     );
     let run = case.run_tests();
     assert_eq!(run.status, Some(0), "{run:?}");

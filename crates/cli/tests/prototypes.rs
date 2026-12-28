@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 #[path = "prototypes/rill_test.rs"]
 mod rill_test;
+#[path = "prototypes/stack_size.rs"]
+mod stack_size;
 mod support;
 
 use support::{Installation, TARGET};
