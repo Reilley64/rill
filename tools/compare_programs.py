@@ -54,8 +54,9 @@ main.rs and the runtime rather than from ADR 0035, which leaves out rill test:
     test 3 rill: analysis is incomplete                limit
     test 3 error[R9000] records cannot be correct      toolchain failure: impossible record
     test 101 thread 'main' panicked                    rill died
-    test >=128 a signal killed rill, status 128+number;   rill died
-          the driver writes its report for a catchable signal
+    test >=128 interrupted, the report first if the    rill died
+          test program had started; a rill killed by
+          another signal prints none
     test source codes and R0605 refused at 1; R0602,   refused or toolchain failure
           R0603, R0604 and R9000 as under check
     any command, a timeout or the output cap            no answer
@@ -674,6 +675,16 @@ def judge_program(program_rows):
     return judged, facts, r0602
 
 
+def exit_status(judged, covered, stale_rows, answered, r0602=()):
+    """The task's exit status from judged rows: 1 when an uncovered regression, a stale
+    allowlist row, an unanswered side or an R0602 toolchain failure decides it, else 0. The one
+    decision path: write_summary prints the same rows and returns this."""
+    uncovered_regressions = sum(1 for name, command, verdict, _ in judged
+                                if verdict.startswith("regression") and (name, command, verdict) not in covered)
+    failed = uncovered_regressions > 0 or bool(stale_rows) or not answered["base"] or not answered["head"] or bool(r0602)
+    return 1 if failed else 0
+
+
 def write_summary(judged, allowlist, base_label, head_label, out, started, answered, r0602=()):
     differences = {}
     for name, command, verdict, detail in judged:
@@ -687,12 +698,10 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
     counts = {}
     for _, _, verdict, _ in judged:
         counts[verdict] = counts.get(verdict, 0) + 1
-    uncovered_regressions = sum(1 for name, command, verdict, _ in judged
-                                if verdict.startswith("regression") and (name, command, verdict) not in covered)
     summary = [f"compare:programs: base {base_label} vs head {head_label}",
                f"{len({name for name, _, _, _ in judged})} programs, {len(judged)} invocations per side",
                ""]
-    failed = uncovered_regressions > 0 or bool(stale_rows) or not answered["base"] or not answered["head"] or bool(r0602)
+    rc = exit_status(judged, covered, stale_rows, answered, r0602)
     for side in ("base", "head"):
         if not answered[side]:
             summary.append(f"the {side} side answered no program; nothing was measured on it")
@@ -739,7 +748,7 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
     sys.stdout.flush()
     (out / "summary.txt").write_text(text)
     _check_signalled()
-    return 1 if failed else 0
+    return rc
 
 
 if __name__ == "__main__":
