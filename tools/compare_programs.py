@@ -4,8 +4,10 @@
 head (the current checkout, or --head <rev>): every program of the committed corpus plus the
 generated set runs through `rill check`, `rill run` and `rill test` at each side, one program at
 a time, and the task fails when a program that ran at the base is refused, crashes, times out or
-changes exit status or output at the head. A program whose base result is a refusal and that the
-head accepts is reported as newly accepted and does not fail the task, and neither does a head
+changes exit status or output at the head. Comparing a base from before warning[R0702] with a
+head after it reports each new warning as a changed output of check. A program whose base result
+is a refusal and that the head accepts is reported as newly accepted and does not fail the task,
+and neither does a head
 crash after a base refusal or limit stop, which is listed under its own heading with the head's
 real status. A timeout kills the whole process group, is reported, and is never counted as equal;
 a program with no answer on the base side is listed and does not fail; check is compared
@@ -29,10 +31,10 @@ An installation prefix is a staged layout with bin/rill beside lib/rill. --base-
 own `mise run build:prototypes` in a temporary worktree and caches the prefix under <cache>/<sha>.
 Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm).
 
-The whole table of endings, read from crates/cli/src/check.rs, compile.rs, driver.rs, report.rs,
+The endings this tool tells apart, read from crates/cli/src/check.rs, compile.rs, driver.rs, report.rs,
 main.rs and the runtime rather than from ADR 0035, which leaves out rill test:
 
-    check 0 silent                                     ran
+    check 0 silent or warning[R0702] from cb7ff385 on  ran
     check 1 error[R0605] or a source code              refused
     check 2 error[R0603], 1 error[R0602]/[R0604],
           3 error[R9000]                               toolchain failure
@@ -49,8 +51,11 @@ main.rs and the runtime rather than from ADR 0035, which leaves out rill test:
     test 1 the discovered line, an expectation failed  ran
     test 1 the discovered line, ended early: panicked  ran      the program's own panic
     test 1 the discovered line, ended early: a signal  crashed  the line sits directly below
+    test 3 rill: analysis is incomplete                limit
     test 3 error[R9000] records cannot be correct      toolchain failure: impossible record
-    test >=128 interrupted, the report first            rill died
+    test 101 thread 'main' panicked                    rill died
+    test >=128 interrupted, the report first; a rill   rill died
+          killed by another signal prints none
     test source codes and R0605 refused at 1; R0602,   refused or toolchain failure
           R0603, R0604 and R9000 as under check
     any command, a timeout or the output cap            no answer
@@ -61,7 +66,10 @@ newly accepted and not a failure; a head crash after a base refusal, limit, tool
 or rill death is listed under crashes at the head and likewise does not fail. A side is measured
 when a check ran, hit a limit or was
 refused by a source error and some run ran a program; a rill death never counts as a run
-that ran. With no program run under run, any toolchain failure — R0602, R0603, R0604 or
+that ran. A signal death of rill under run is not told from the program's own and counts as
+a run that ran. If both sides die of the same signal without output, the verdict is same,
+although the head's rill may have died before it started the program. With no program run
+under run, any toolchain failure — R0602, R0603, R0604 or
 R9000 — any error or any no answer fails the side, so a scoped corpus whose programs are
 refused by source errors at both sides is legitimate while a broken cc, an R0602
 installation or a base whose run times out everywhere fails the task. An error[R0602] of a
@@ -283,9 +291,9 @@ def _test_signal_end(text):
 def classify(command, run):
     """The outcome a driver contract names: ran, a crash of the program, the death of rill
     itself, a limit stop, a refusal by a source code or a toolchain code, an error, or no
-    answer. The module docstring's table is the whole of it, read from the driver's source.
-    A refusal whose code differs from another side's is a changed refusal, compared by code
-    and not by message text."""
+    answer. The module docstring's table lists the endings this tool tells apart, read from the
+    driver's source. A refusal whose code differs from another side's is a changed refusal,
+    compared by code and not by message text."""
     if run.no_answer:
         return "no-answer"
     text = run.stderr.decode(errors="replace")
@@ -318,7 +326,6 @@ def classify(command, run):
         if run.status in (2, 3) and ERROR_RE.search(text):
             return "refused"
         return "error"
-        return "ran"
     # run: the program's own statuses pass through (ADR 0035). A panic carries its "panic: "
     # line; 101 without it is rill panicking itself, and a signal death of the program or of
     # rill is told apart nowhere below 128 plus the number.
