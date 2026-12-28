@@ -113,7 +113,8 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
                     let Some(program) = programs.get(index) else {
                         break;
                     };
-                    outcomes.lock().unwrap().push(run_program(&runner, program));
+                    let outcome = run_program(&runner, program);
+                    outcomes.lock().unwrap().push(outcome);
                 }
             });
         }
