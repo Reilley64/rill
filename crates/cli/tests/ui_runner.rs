@@ -555,6 +555,120 @@ fn check_fail_build_exiting_otherwise_fails() {
 }
 
 #[test]
+fn check_fail_build_reporting_something_else_fails() {
+    let other = "error[R9999]: a different report\n";
+    let stub = stub_router(&[
+        ("check", &stub_report_body(REPORT, 1)),
+        ("build", &stub_report_body(other, 1)),
+        ("run", &stub_report_body(REPORT, 1)),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "check-fail-build-report",
+        &[
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("the build report differs"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn check_fail_build_printing_on_standard_output_fails() {
+    let stub = stub_router(&[
+        ("check", &stub_report_body(REPORT, 1)),
+        (
+            "build",
+            &format!("echo noise; cat <<'RILL_EOF' >&2\n{REPORT}RILL_EOF\nexit 1"),
+        ),
+        ("run", &stub_report_body(REPORT, 1)),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "check-fail-build-stdout",
+        &[
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("build printed standard output"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn check_fail_build_leaving_a_file_in_the_program_directory_fails() {
+    let stub = stub_router(&[
+        ("check", &stub_report_body(REPORT, 1)),
+        (
+            "build",
+            &format!("cat <<'RILL_EOF' >&2\n{REPORT}RILL_EOF\ntouch stray\nexit 1"),
+        ),
+        ("run", &stub_report_body(REPORT, 1)),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "check-fail-build-file",
+        &[
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("left a file behind"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn check_fail_build_writing_its_output_file_fails() {
+    let stub = stub_router(&[
+        ("check", &stub_report_body(REPORT, 1)),
+        (
+            "build",
+            &format!("cat <<'RILL_EOF' >&2\n{REPORT}RILL_EOF\nprintf 'bin\\n' > \"$4\"\nexit 1"),
+        ),
+        ("run", &stub_report_body(REPORT, 1)),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "check-fail-build-output",
+        &[
+            (
+                "demo/x.rill",
+                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
+            ),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("left a file behind"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn test_pass_runs_check_build_and_test() {
     let report = "$DIR/x.rill:3:8: pass\nrill: 1 discovered, 1 evaluated, 1 passed, 0 failed\n";
     let stub = stub_router(&[
