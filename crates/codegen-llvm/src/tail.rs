@@ -39,8 +39,6 @@ fn type_can_hold_reference(ty: &Type) -> bool {
     match ty {
         Type::Reference { .. } => true,
         Type::Tuple(elements) => elements.iter().any(type_can_hold_reference),
-        // A nominal container can hold references in its type arguments and,
-        // out of sight here, in record or enum fields: trace it.
         Type::Nominal { .. } => true,
         _ => false,
     }

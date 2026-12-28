@@ -82,9 +82,9 @@ pub fn tail_arguments_borrow<'g>(
     places: &[Place<'g>],
     parameter_nodes: &[NodeId],
 ) -> bool {
-    places.iter().any(|place| {
-        place_borrows(blocks, place, parameter_nodes, &mut Vec::new())
-    })
+    places
+        .iter()
+        .any(|place| place_borrows(blocks, place, parameter_nodes, &mut Vec::new()))
 }
 
 enum Definition<'g> {
@@ -138,9 +138,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
             Some(Definition::Source(*parent))
         }
         Operation::Borrow { holder, .. } if names(holder) => Some(Definition::Borrow),
-        Operation::BorrowStatic { holder, .. } if names(holder) => {
-            Some(Definition::BorrowStatic)
-        }
+        Operation::BorrowStatic { holder, .. } if names(holder) => Some(Definition::BorrowStatic),
         Operation::CommitListText { into, .. }
         | Operation::CommitListRecordText { into, .. }
         | Operation::CommitListI32 { into, .. }
@@ -186,10 +184,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         }
         | Operation::InstallThroughTwoHop {
             parameter: target, ..
-        } if names(target) =>
-        {
-            Some(Definition::Other)
-        }
+        } if names(target) => Some(Definition::Other),
         Operation::OpenOwnedListI32 { cursor, .. }
         | Operation::OpenOwnedListText { cursor, .. }
         | Operation::OpenOwnedListOptionText { cursor, .. }
@@ -212,10 +207,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         }
         | Operation::CopyThrough {
             into: Some(into), ..
-        } if names(into) =>
-        {
-            Some(Definition::Other)
-        }
+        } if names(into) => Some(Definition::Other),
         Operation::FormScopedValueArrow { environment, .. } if names(environment) => {
             Some(Definition::Other)
         }
@@ -225,8 +217,8 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::CallArguments;
+    use super::*;
     use crate::analysis::scalars::Site;
     use crate::loader::{ModuleKey, Origin};
     use crate::source::Snapshot;
@@ -262,11 +254,7 @@ mod tests {
             }
         }
 
-        fn block<'a>(
-            &'a self,
-            operation: Operation<'a>,
-            terminator: Terminator<'a>,
-        ) -> Block<'a> {
+        fn block<'a>(&'a self, operation: Operation<'a>, terminator: Terminator<'a>) -> Block<'a> {
             Block {
                 site: self.place(0).root,
                 operation,
@@ -287,11 +275,7 @@ mod tests {
             }
         }
 
-        fn call<'a>(
-            &'a self,
-            arguments: Vec<Place<'a>>,
-            into: Option<Place<'a>>,
-        ) -> Operation<'a> {
+        fn call<'a>(&'a self, arguments: Vec<Place<'a>>, into: Option<Place<'a>>) -> Operation<'a> {
             Operation::Call {
                 callee: &self.callee,
                 arguments: CallArguments::Spilled(arguments),
@@ -304,35 +288,36 @@ mod tests {
         use crate::loader::{Limits, Request, Selector, load};
         static CALLEE: std::sync::OnceLock<crate::loader::DeclarationId> =
             std::sync::OnceLock::new();
-        CALLEE.get_or_init(|| {
-            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-            let request = Request {
-                entry: root.join("prototypes/00-hello.rill"),
-                standard_root: root.join("stdlib"),
-                prelude: crate::loader::Prelude {
-                    copy: Selector {
-                        module: "core.rill".into(),
-                        name: "copy".into(),
+        CALLEE
+            .get_or_init(|| {
+                let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+                let request = Request {
+                    entry: root.join("prototypes/00-hello.rill"),
+                    standard_root: root.join("stdlib"),
+                    prelude: crate::loader::Prelude {
+                        copy: Selector {
+                            module: "core.rill".into(),
+                            name: "copy".into(),
+                        },
+                        dispose: Selector {
+                            module: "core.rill".into(),
+                            name: "dispose".into(),
+                        },
                     },
-                    dispose: Selector {
-                        module: "core.rill".into(),
-                        name: "dispose".into(),
-                    },
-                },
-                target: "tail-call-tests".into(),
-                options: Default::default(),
-                test_mode: false,
-                limits: Limits::default(),
-            };
-            let graph = load(request).expect("the test program loads");
-            for module in graph.modules() {
-                if let Some(declaration) = module.declarations.first() {
-                    return declaration.id.clone();
+                    target: "tail-call-tests".into(),
+                    options: Default::default(),
+                    test_mode: false,
+                    limits: Limits::default(),
+                };
+                let graph = load(request).expect("the test program loads");
+                for module in graph.modules() {
+                    if let Some(declaration) = module.declarations.first() {
+                        return declaration.id.clone();
+                    }
                 }
-            }
-            panic!("the loaded program carries no declaration");
-        })
-        .clone()
+                panic!("the loaded program carries no declaration");
+            })
+            .clone()
     }
 
     #[test]

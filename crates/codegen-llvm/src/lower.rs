@@ -648,8 +648,11 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         order: &[(usize, &Block<'_>)],
     ) -> Result<BTreeSet<usize>, BackendError> {
         let mir = body.mir();
-        let parameter_nodes: Vec<NodeId> =
-            signature.parameters.iter().map(|parameter| parameter.node).collect();
+        let parameter_nodes: Vec<NodeId> = signature
+            .parameters
+            .iter()
+            .map(|parameter| parameter.node)
+            .collect();
         let mut eligible = BTreeSet::new();
         for &(at, block) in order {
             let Operation::Call { callee: id, .. } = &block.operation else {
