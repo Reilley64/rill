@@ -100,19 +100,81 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
     }
 }
 
+#[derive(PartialEq, Clone, Copy)]
+enum SavedKind {
+    Stderr,
+    RunStdout,
+    RunStderr,
+    TestStdout,
+    TestStderr,
+}
+
+struct Saved {
+    display: String,
+    base: String,
+    kind: SavedKind,
+    empty: bool,
+}
+
+fn split_saved(file_name: &str) -> Option<(String, SavedKind)> {
+    for (suffix, kind) in [
+        (".run.stdout", SavedKind::RunStdout),
+        (".run.stderr", SavedKind::RunStderr),
+        (".test.stdout", SavedKind::TestStdout),
+        (".test.stderr", SavedKind::TestStderr),
+        (".stderr", SavedKind::Stderr),
+    ] {
+        if let Some(base) = file_name.strip_suffix(suffix) {
+            if !base.is_empty() {
+                return Some((base.to_owned(), kind));
+            }
+        }
+    }
+    None
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn allowed(kinds: &[SavedKind], kind: SavedKind) -> bool {
+    match kind {
+        SavedKind::Stderr => true,
+        SavedKind::RunStdout | SavedKind::RunStderr => {
+            kinds.contains(&SavedKind::RunStdout)
+        }
+        SavedKind::TestStdout | SavedKind::TestStderr => {
+            kinds.contains(&SavedKind::TestStdout)
+        }
+    }
+}
+
 fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
-    let mut programs = Vec::new();
-    let mut families = fs::read_dir(tree)
-        .map_err(|error| format!("cannot read {}: {error}", tree.display()))?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<Vec<_>, std::io::Error>>()
-        .map_err(|error| error.to_string())?;
+    let mut problems: Vec<String> = Vec::new();
+    let mut programs: Vec<Program> = Vec::new();
+    let mut saved: Vec<(String, Saved)> = Vec::new();
+    let mut seen: Vec<(String, String)> = Vec::new();
+    let families = match fs::read_dir(tree) {
+        Ok(entries) => entries
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<Result<Vec<_>, std::io::Error>>()
+            .map_err(|error| error.to_string())?,
+        Err(error) => return Err(format!("cannot read {}: {error}", tree.display())),
+    };
+    let mut families = families;
     families.sort();
     for family in families {
-        if !family.is_dir() {
+        let family_name = family.file_name().unwrap().to_string_lossy().into_owned();
+        if family_name.starts_with('.') {
             continue;
         }
-        let family_name = family.file_name().unwrap().to_string_lossy().into_owned();
+        if !family.is_dir() {
+            problems.push(format!("{family_name}: a stray file in the test tree"));
+            continue;
+        }
         let mut entries: Vec<PathBuf> = fs::read_dir(&family)
             .map_err(|error| error.to_string())?
             .map(|entry| entry.map(|entry| entry.path()))
@@ -124,16 +186,92 @@ fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
             if file_name.starts_with('.') {
                 continue;
             }
-            if entry.is_file() && entry.extension().is_some_and(|e| e == "rill") {
-                let name = file_name.trim_end_matches(".rill").to_owned();
-                programs.push(load(tree, &family_name, &name, entry)?);
-            } else if entry.is_dir() {
+            if entry.is_dir() {
                 let main = entry.join("main.rill");
-                if main.is_file() {
-                    programs.push(load(tree, &family_name, &file_name, main)?);
+                if !main.is_file() {
+                    problems.push(format!("{family_name}/{file_name}: a directory without main.rill"));
+                    continue;
+                }
+                for inner in fs::read_dir(&entry).map_err(|error| error.to_string())? {
+                    let inner = inner.map_err(|error| error.to_string())?;
+                    let inner_name = inner.file_name().to_string_lossy().into_owned();
+                    if inner_name.starts_with('.') {
+                        continue;
+                    }
+                    if !inner.path().is_file()
+                        || inner.path().extension().and_then(|e| e.to_str()) != Some("rill")
+                    {
+                        problems.push(format!(
+                            "{family_name}/{file_name}/{inner_name}: a stray file in a program directory"
+                        ));
+                    }
+                }
+                if seen.contains(&(family_name.clone(), file_name.clone())) {
+                    problems.push(format!("{family_name}/{file_name}: a duplicate name"));
+                    continue;
+                }
+                seen.push((family_name.clone(), file_name.clone()));
+                match load(&family_name, &file_name, main) {
+                    Ok(program) => programs.push(program),
+                    Err(error) => problems.push(error),
+                }
+            } else if entry.extension().is_some_and(|e| e == "rill") {
+                let name = file_name.trim_end_matches(".rill").to_owned();
+                if !valid_name(&name) {
+                    problems.push(format!("{family_name}/{file_name}: an invalid name"));
+                    continue;
+                }
+                if seen.contains(&(family_name.clone(), name.clone())) {
+                    problems.push(format!("{family_name}/{name}: a duplicate name"));
+                    continue;
+                }
+                seen.push((family_name.clone(), name.clone()));
+                match load(&family_name, &name, entry) {
+                    Ok(program) => programs.push(program),
+                    Err(error) => problems.push(error),
+                }
+            } else if let Some((base, kind)) = split_saved(&file_name) {
+                let empty = fs::metadata(&entry).map(|m| m.len() == 0).unwrap_or(false);
+                saved.push((
+                    family_name.clone(),
+                    Saved {
+                        display: format!("{family_name}/{file_name}"),
+                        base,
+                        kind,
+                        empty,
+                    },
+                ));
+            } else {
+                problems.push(format!("{family_name}/{file_name}: a stray file"));
+            }
+        }
+    }
+    for (family, saved) in &saved {
+        match programs
+            .iter()
+            .find(|program| &program.family == family && program.name == saved.base)
+        {
+            None => problems.push(format!("{}: a saved file with no program", saved.display)),
+            Some(program) => {
+                let kinds: &[SavedKind] = match program.directive {
+                    Directive::CheckPass | Directive::CheckFail => &[],
+                    Directive::RunPass | Directive::RunFail(_) => &[SavedKind::RunStdout],
+                    Directive::TestPass | Directive::TestFail => &[SavedKind::TestStdout],
+                };
+                if !allowed(kinds, saved.kind) {
+                    problems.push(format!(
+                        "{}: a saved file of a kind the directive does not produce",
+                        saved.display
+                    ));
+                }
+                if saved.empty {
+                    problems.push(format!("{}: an empty saved file", saved.display));
                 }
             }
         }
+    }
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
     }
     if programs.is_empty() {
         return Err("no test files found".to_owned());
@@ -147,13 +285,13 @@ fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
     Ok(programs)
 }
 
-fn load(tree: &Path, family: &str, name: &str, entry: PathBuf) -> Result<Program, String> {
+fn load(family: &str, name: &str, entry: PathBuf) -> Result<Program, String> {
     let source = fs::read_to_string(&entry).map_err(|error| error.to_string())?;
     let directive = source
         .lines()
         .next()
         .and_then(parse_directive)
-        .ok_or_else(|| format!("{family}/{name}: no directive on the first line"))?;
+        .ok_or_else(|| format!("{family}/{name}: the first line is not a directive"))?;
     let mut sources = vec![entry.clone()];
     if entry.file_name().and_then(|n| n.to_str()) == Some("main.rill") {
         for module in fs::read_dir(entry.parent().unwrap()).map_err(|error| error.to_string())? {
@@ -165,7 +303,6 @@ fn load(tree: &Path, family: &str, name: &str, entry: PathBuf) -> Result<Program
         }
         sources.sort();
     }
-    let _ = tree;
     Ok(Program {
         family: family.to_owned(),
         name: name.to_owned(),

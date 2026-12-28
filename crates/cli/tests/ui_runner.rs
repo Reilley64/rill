@@ -170,6 +170,138 @@ fn a_changed_status_fails() {
     assert!(text.contains("check exited 0"), "{text}");
 }
 
+fn run_tree(name: &str, files: &[(&str, &str)], filter: Option<&str>) -> (ExitCode, String) {
+    let root = scratch(name);
+    let tree = root.join("tree");
+    fs::create_dir_all(&tree).unwrap();
+    for (rel, body) in files {
+        let path = tree.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, body).unwrap();
+    }
+    let rill = stub_rill(&root, "exit 0\n");
+    let work = root.join("work");
+    fs::create_dir_all(&work).unwrap();
+    let mut out: Vec<u8> = Vec::new();
+    let code = ui_support::run(ui_support::Config {
+        tree: &tree,
+        rill: &rill,
+        work: &work,
+        llvm: false,
+        filter,
+        bless: false,
+        ci: false,
+        out: &mut out,
+    });
+    let text = String::from_utf8(out).unwrap();
+    let _ = fs::remove_dir_all(&root);
+    (code, text)
+}
+
+#[test]
+fn an_orphan_saved_file_fails() {
+    let (code, text) = run_tree(
+        "orphan",
+        &[
+            ("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"),
+            ("demo/gone.stderr", "an old report\n"),
+        ],
+        None,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("demo/gone.stderr"), "{text}");
+}
+
+#[test]
+fn a_saved_file_of_a_kind_the_directive_never_produces_fails() {
+    let (code, text) = run_tree(
+        "wrong-kind",
+        &[
+            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n"),
+            ("demo/x.run.stdout", "noise\n"),
+        ],
+        None,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("demo/x.run.stdout"), "{text}");
+}
+
+#[test]
+fn an_empty_saved_file_fails() {
+    let (code, text) = run_tree(
+        "empty-saved",
+        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"), ("demo/x.stderr", "")],
+        None,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("demo/x.stderr"), "{text}");
+}
+
+#[test]
+fn a_stray_file_fails() {
+    let (code, text) = run_tree(
+        "stray",
+        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"), ("demo/notes.txt", "hello\n")],
+        None,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("demo/notes.txt"), "{text}");
+}
+
+#[test]
+fn a_duplicate_name_fails() {
+    let (code, text) = run_tree(
+        "duplicate",
+        &[
+            ("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"),
+            ("demo/x/main.rill", "//@ check-pass\nlet x = 1i32;\n"),
+        ],
+        None,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("demo/x"), "{text}");
+}
+
+#[test]
+fn an_unknown_directive_fails() {
+    let (code, text) = run_tree(
+        "unknown-directive",
+        &[("demo/x.rill", "//@ check-maybe\nlet x = 1i32;\n")],
+        None,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("demo/x"), "{text}");
+}
+
+#[test]
+fn a_directory_without_main_fails() {
+    let (code, text) = run_tree(
+        "no-main",
+        &[("demo/x/helper.rill", "export function h(): void { }\n")],
+        None,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("demo/x"), "{text}");
+}
+
+#[test]
+fn no_files_found_fails() {
+    let (code, text) = run_tree("empty-tree", &[], None);
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("no test files found"), "{text}");
+}
+
+#[test]
+fn a_filter_that_matches_nothing_fails() {
+    let (code, text) = run_tree(
+        "no-match",
+        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n")],
+        Some("nope"),
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("nope"), "{text}");
+}
+
 #[test]
 fn output_where_none_is_expected_fails() {
     let (code, text) = run_case(
@@ -180,4 +312,121 @@ fn output_where_none_is_expected_fails() {
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
     assert!(text.contains("check printed standard output"), "{text}");
+}
+
+fn run_tree_kept(
+    name: &str,
+    files: &[(&str, &str)],
+    stub: &str,
+    bless: bool,
+    ci: bool,
+) -> (ExitCode, String, std::path::PathBuf) {
+    let root = scratch(name);
+    let tree = root.join("tree");
+    fs::create_dir_all(&tree).unwrap();
+    for (rel, body) in files {
+        let path = tree.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, body).unwrap();
+    }
+    let rill = stub_rill(&root, stub);
+    let work = root.join("work");
+    fs::create_dir_all(&work).unwrap();
+    let mut out: Vec<u8> = Vec::new();
+    let code = ui_support::run(ui_support::Config {
+        tree: &tree,
+        rill: &rill,
+        work: &work,
+        llvm: false,
+        filter: None,
+        bless,
+        ci,
+        out: &mut out,
+    });
+    let text = String::from_utf8(out).unwrap();
+    (code, text, root)
+}
+
+#[test]
+fn bless_rewrites_a_stale_report_and_names_the_file() {
+    let (code, text, root) = run_tree_kept(
+        "bless-stale",
+        &[
+            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            ("demo/x.stderr", "an old report\n"),
+        ],
+        &stub_check(REPORT, 1),
+        true,
+        false,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert!(text.contains("wrote demo/x.stderr"), "{text}");
+    let saved = fs::read_to_string(root.join("tree/demo/x.stderr")).unwrap();
+    assert_eq!(saved, REPORT);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bless_deletes_a_saved_file_whose_output_is_now_empty() {
+    let (code, text, root) = run_tree_kept(
+        "bless-empty",
+        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"), ("demo/x.stderr", "an old report\n")],
+        "exit 0\n",
+        true,
+        false,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert!(text.contains("deleted demo/x.stderr"), "{text}");
+    assert!(!root.join("tree/demo/x.stderr").exists());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bless_writes_nothing_when_the_saved_file_is_correct() {
+    let (code, text, root) = run_tree_kept(
+        "bless-correct",
+        &[
+            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub_check(REPORT, 1),
+        true,
+        false,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert!(!text.contains("wrote "), "{text}");
+    assert!(!text.contains("deleted "), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bless_leaves_a_wrong_comment_failing() {
+    let (code, text, root) = run_tree_kept(
+        "bless-wrong-comment",
+        &[
+            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0105 a field is missing\n"),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub_check(REPORT, 1),
+        true,
+        false,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("matches no finding"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ci_refuses_to_bless() {
+    let (code, text, root) = run_tree_kept(
+        "bless-ci",
+        &[("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n")],
+        "exit 0\n",
+        true,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("refusing to bless"), "{text}");
+    assert!(!text.contains("test demo/x ..."), "{text}");
+    let _ = fs::remove_dir_all(&root);
 }
