@@ -1126,9 +1126,9 @@ fn a_run_whose_program_interrupts_it_stops_the_program_and_exits_130() {
         .env("TMPDIR", &workspace.temporary)
         .env("PATH", &path);
     let child = rill_test_support::spawn_staged(&mut command).expect("start rill run");
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let program = wait_for_recorded_pid(&started, deadline, "program");
     let interrupted = Instant::now();
-    let program =
-        wait_for_recorded_pid(&started, interrupted + Duration::from_secs(120), "program");
     let output = child.wait_with_output().unwrap();
     assert!(
         interrupted.elapsed() < Duration::from_secs(20),
@@ -1172,8 +1172,9 @@ fn a_run_whose_link_is_interrupted_stops_cc_and_exits_130() {
         .env("TMPDIR", &workspace.temporary)
         .env("PATH", &path);
     let child = rill_test_support::spawn_staged(&mut command).expect("start rill run");
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let linker = wait_for_recorded_pid(&started, deadline, "linker");
     let interrupted = Instant::now();
-    let linker = wait_for_recorded_pid(&started, interrupted + Duration::from_secs(120), "linker");
     let output = child.wait_with_output().unwrap();
     assert!(
         interrupted.elapsed() < Duration::from_secs(20),
