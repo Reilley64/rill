@@ -72,7 +72,6 @@ pub fn run_tests(mut command: Command, expectations: &[Expectation]) -> io::Resu
     // SAFETY: the closure runs between `fork` and `exec` and calls only `dup2` and `fcntl`, which
     // are async-signal-safe and touch no memory but their own.
     unsafe { command.pre_exec(move || result_channel(descriptor)) };
-    interrupt::unblock_signals(&mut command);
     interrupt::report_signals();
     let finished = spawn_and_read(&mut command, writer, reader, expectations.len());
     let interrupted = interrupt::finish_reporting();
@@ -115,12 +114,11 @@ fn spawn_and_read(
     reader: PipeReader,
     count: usize,
 ) -> io::Result<(Read, ExitStatus)> {
-    let mut child = command.spawn()?;
+    let mut child = interrupt::spawn(command)?;
     drop(writer);
-    interrupt::set_child(Some(child.id()));
     let read = read_records(reader, count);
     let status = child.wait();
-    interrupt::set_child(None);
+    interrupt::clear_child();
     Ok((read?, status?))
 }
 
