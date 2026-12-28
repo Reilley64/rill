@@ -1,7 +1,10 @@
 #[expect(
     dead_code,
-    unused_imports,
     reason = "shared by every cli test target, each of which uses a subset"
+)]
+#[expect(
+    unused_imports,
+    reason = "harness = false strips the shared module's #[test] probe that uses the imports"
 )]
 mod support;
 mod ui_support;
@@ -10,21 +13,13 @@ use std::env;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let mut bless = false;
-    let mut filter: Option<String> = None;
-    for arg in env::args().skip(1) {
-        match arg.as_str() {
-            "--bless" => bless = true,
-            other => {
-                if filter.is_none() {
-                    filter = Some(other.to_owned());
-                } else {
-                    eprintln!("error: more than one filter: {other}");
-                    return ExitCode::from(2);
-                }
-            }
+    let args = match ui_support::parse_args(env::args().skip(1)) {
+        Ok(args) => args,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(2);
         }
-    }
+    };
     let tree = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ui");
     let installation = support::Installation::stage("ui");
     if cfg!(feature = "llvm") {
@@ -36,9 +31,10 @@ fn main() -> ExitCode {
         rill: &installation.root.join("bin/rill"),
         work: &installation.root,
         llvm: cfg!(feature = "llvm"),
-        filter: filter.as_deref(),
-        bless,
+        filter: args.filter.as_deref(),
+        bless: args.bless,
         ci: env::var_os("CI").is_some(),
+        threads: args.threads,
         out: &mut out,
     })
 }

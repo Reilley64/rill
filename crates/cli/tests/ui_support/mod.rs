@@ -14,7 +14,56 @@ pub struct Config<'a> {
     pub filter: Option<&'a str>,
     pub bless: bool,
     pub ci: bool,
+    pub threads: usize,
     pub out: &'a mut dyn Write,
+}
+
+pub struct Args {
+    pub bless: bool,
+    pub filter: Option<String>,
+    pub threads: usize,
+}
+
+pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut bless = false;
+    let mut filter: Option<String> = None;
+    let mut threads = 8;
+    let mut args = args.peekable();
+    while let Some(arg) = args.next() {
+        if arg == "--bless" {
+            bless = true;
+        } else if let Some(value) = arg.strip_prefix("--test-threads=") {
+            threads = parse_threads(value)?;
+        } else if arg == "--test-threads" {
+            let value = args
+                .next()
+                .ok_or_else(|| String::from("error: --test-threads requires a value"))?;
+            threads = parse_threads(&value)?;
+        } else if arg.starts_with("--") {
+            return Err(format!("error: unknown option {arg}"));
+        } else if filter.is_none() {
+            filter = Some(arg);
+        } else {
+            return Err(format!("error: more than one filter: {arg}"));
+        }
+    }
+    Ok(Args {
+        bless,
+        filter,
+        threads,
+    })
+}
+
+fn parse_threads(value: &str) -> Result<usize, String> {
+    let threads = value
+        .parse::<usize>()
+        .map_err(|_| format!("error: --test-threads requires a number: {value}"))?;
+    if threads == 0 {
+        return Err(String::from(
+            "error: --test-threads requires a number above zero",
+        ));
+    }
+    Ok(threads)
 }
 
 struct Runner<'a> {
@@ -61,6 +110,28 @@ struct Outcome {
     saves: Vec<(String, Save)>,
 }
 
+impl Outcome {
+    fn unsound(id: String, detail: String) -> Self {
+        Self {
+            id,
+            ok: false,
+            sound: false,
+            detail,
+            saves: Vec::new(),
+        }
+    }
+
+    fn differs(id: String, detail: String, saves: Vec<(String, Save)>) -> Self {
+        Self {
+            id,
+            ok: false,
+            sound: true,
+            detail,
+            saves,
+        }
+    }
+}
+
 pub fn run(cfg: Config<'_>) -> ExitCode {
     if cfg.bless && cfg.ci {
         let _ = writeln!(cfg.out, "error: refusing to bless when CI is set");
@@ -103,10 +174,9 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
         (programs, left_out)
     };
     let next = AtomicUsize::new(0);
-    let programs = std::sync::Arc::new(programs);
     let outcomes = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|scope| {
-        for _ in 0..programs.len().min(8) {
+        for _ in 0..programs.len().min(cfg.threads) {
             scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
@@ -246,14 +316,13 @@ fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
     let mut programs: Vec<Program> = Vec::new();
     let mut saved: Vec<(String, Saved)> = Vec::new();
     let mut seen: Vec<(String, String)> = Vec::new();
-    let families = match fs::read_dir(tree) {
+    let mut families = match fs::read_dir(tree) {
         Ok(entries) => entries
             .map(|entry| entry.map(|entry| entry.path()))
             .collect::<Result<Vec<_>, std::io::Error>>()
             .map_err(|error| error.to_string())?,
         Err(error) => return Err(format!("cannot read {}: {error}", tree.display())),
     };
-    let mut families = families;
     families.sort();
     for family in families {
         let family_name = family.file_name().unwrap().to_string_lossy().into_owned();
@@ -315,7 +384,7 @@ fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
                     Err(error) => problems.push(error),
                 }
             } else if entry.extension().is_some_and(|e| e == "rill") {
-                let name = file_name.trim_end_matches(".rill").to_owned();
+                let name = file_name.strip_suffix(".rill").unwrap().to_owned();
                 if !valid_name(&name) {
                     problems.push(format!("{family_name}/{file_name}: an invalid name"));
                     continue;
@@ -421,19 +490,14 @@ fn parse_directive(line: &str) -> Option<Directive> {
         other => other
             .strip_prefix("//@ run-fail status=")
             .and_then(|status| status.parse::<i32>().ok())
+            .filter(|status| *status != 0)
             .map(Directive::RunFail),
     }
 }
 
 fn run_program(cfg: &Runner, program: &Program) -> Outcome {
     let id = program.id();
-    let fail = |detail: String| Outcome {
-        id: id.clone(),
-        ok: false,
-        sound: false,
-        detail,
-        saves: Vec::new(),
-    };
+    let fail = |detail: String| Outcome::unsound(id.clone(), detail);
     let directory = cfg
         .work
         .join("programs")
@@ -570,53 +634,46 @@ fn refused_chain(
         }
         let output = rill(cfg, entry, temporary, &args);
         if output.status.code() != Some(1) {
-            return Outcome {
-                id: id.to_owned(),
-                ok: false,
-                sound: false,
-                detail: format!(
+            return Outcome::unsound(
+                id.to_owned(),
+                format!(
                     "{command} exited {}\n{}",
                     code(&output),
-                    normalise(&output.stderr, cfg, program)
+                    normalise_lossy(&output.stderr, cfg, program)
                 ),
-                saves: Vec::new(),
-            };
+            );
         }
         if !output.stdout.is_empty() {
-            return Outcome {
-                id: id.to_owned(),
-                ok: false,
-                sound: false,
-                detail: format!("{command} printed standard output"),
-                saves: Vec::new(),
-            };
+            return Outcome::unsound(id.to_owned(), format!("{command} printed standard output"));
         }
-        let report = normalise(&output.stderr, cfg, program);
+        let report = match normalise(&output.stderr, cfg, program) {
+            Ok(report) => report,
+            Err(_) => {
+                return Outcome::unsound(
+                    id.to_owned(),
+                    format!("the {command} report is not valid UTF-8"),
+                );
+            }
+        };
         if report != expected {
-            return Outcome {
-                id: id.to_owned(),
-                ok: false,
-                sound: false,
-                detail: format!(
+            return Outcome::unsound(
+                id.to_owned(),
+                format!(
                     "the {command} report differs from the check report\n{}",
                     unified_diff(expected, &report)
                 ),
-                saves: Vec::new(),
-            };
+            );
         }
         let names = changed(before, entry.parent().unwrap());
         if !names.is_empty() || fs::read_dir(out_directory).map(|d| d.count()).unwrap_or(0) != 0 {
-            return Outcome {
-                id: id.to_owned(),
-                ok: false,
-                sound: false,
-                detail: if names.is_empty() {
+            return Outcome::unsound(
+                id.to_owned(),
+                if names.is_empty() {
                     format!("{command} left a file behind")
                 } else {
                     format!("{command} left a file behind: {}", names.join(", "))
                 },
-                saves: Vec::new(),
-            };
+            );
         }
     }
     Outcome {
@@ -664,40 +721,31 @@ fn chain(
         ],
     );
     if built.status.code() != Some(0) {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!(
+        return Outcome::unsound(
+            id.to_owned(),
+            format!(
                 "build exited {}\n{}",
                 code(&built),
-                normalise(&built.stderr, cfg, program)
+                normalise_lossy(&built.stderr, cfg, program)
             ),
-            saves: Vec::new(),
-        };
+        );
     }
     if !built.stdout.is_empty() || !built.stderr.is_empty() {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!(
+        return Outcome::unsound(
+            id.to_owned(),
+            format!(
                 "build printed something\nstdout: {}\nstderr: {}",
                 String::from_utf8_lossy(&built.stdout),
                 String::from_utf8_lossy(&built.stderr)
             ),
-            saves: Vec::new(),
-        };
+        );
     }
     let names = changed(before, entry.parent().unwrap());
     if !names.is_empty() {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!("build left a file behind: {}", names.join(", ")),
-            saves: Vec::new(),
-        };
+        return Outcome::unsound(
+            id.to_owned(),
+            format!("build left a file behind: {}", names.join(", ")),
+        );
     }
     let written: Vec<String> = fs::read_dir(out_directory)
         .map(|entries| {
@@ -708,11 +756,9 @@ fn chain(
         })
         .unwrap_or_default();
     if written != vec!["out".to_owned()] {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!(
+        return Outcome::unsound(
+            id.to_owned(),
+            format!(
                 "build wrote {}",
                 if written.is_empty() {
                     "nothing"
@@ -720,22 +766,25 @@ fn chain(
                     "more than its output file"
                 }
             ),
-            saves: Vec::new(),
-        };
+        );
     }
     let output = rill(cfg, entry, temporary, &[command, entry.to_str().unwrap()]);
     if output.status.code() != Some(want) {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!(
+        return Outcome::unsound(
+            id.to_owned(),
+            format!(
                 "{command} exited {}\n{}",
                 code(&output),
-                normalise(&output.stderr, cfg, program)
+                normalise_lossy(&output.stderr, cfg, program)
             ),
-            saves: Vec::new(),
-        };
+        );
+    }
+    let names = changed(before, entry.parent().unwrap());
+    if !names.is_empty() {
+        return Outcome::unsound(
+            id.to_owned(),
+            format!("{command} left a file behind: {}", names.join(", ")),
+        );
     }
     let suffix = if command == "run" { "run" } else { "test" };
     let saved_stdout = cfg
@@ -746,45 +795,62 @@ fn chain(
         .tree
         .join(&program.family)
         .join(format!("{}.{}.stderr", program.name, suffix));
-    let expect_stdout = fs::read(&saved_stdout).unwrap_or_default();
-    if output.stdout != expect_stdout && !cfg.bless {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: true,
-            detail: format!(
-                "the {command} standard output differs\n{}",
-                unified_diff(
-                    &String::from_utf8_lossy(&expect_stdout),
-                    &String::from_utf8_lossy(&output.stdout)
-                )
-            ),
-            saves: Vec::new(),
-        };
+    let saved_stdout_bytes = match read_saved(&saved_stdout) {
+        Ok(bytes) => bytes,
+        Err(problem) => {
+            return Outcome::unsound(id.to_owned(), problem);
+        }
+    };
+    let saved_report_text = match read_saved_text(&saved_stderr) {
+        Ok(text) => text,
+        Err(problem) => {
+            return Outcome::unsound(id.to_owned(), problem);
+        }
+    };
+    let report = match normalise(&output.stderr, cfg, program) {
+        Ok(report) => report,
+        Err(_) => {
+            return Outcome::unsound(
+                id.to_owned(),
+                format!("the {command} report is not valid UTF-8"),
+            );
+        }
+    };
+    let stdout_saved = saved_stdout_bytes.is_some();
+    let expect_stdout = saved_stdout_bytes.unwrap_or_default();
+    let mut problems: Vec<String> = Vec::new();
+    if !check_detail.is_empty() {
+        problems.push(check_detail);
     }
-    let report = normalise(&output.stderr, cfg, program);
-    let expect_report = fs::read_to_string(&saved_stderr).unwrap_or_default();
-    if report != expect_report && !cfg.bless {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: true,
-            detail: format!(
-                "the {command} report differs\n{}",
-                unified_diff(&expect_report, &report)
-            ),
-            saves: Vec::new(),
-        };
+    if output.stdout != expect_stdout && (stdout_saved || !cfg.bless) {
+        let rel = format!("{}/{}.{}.stdout", program.family, program.name, suffix);
+        let mut detail = format!(
+            "the {command} standard output differs\n{}",
+            unified_diff(
+                &String::from_utf8_lossy(&expect_stdout),
+                &String::from_utf8_lossy(&output.stdout)
+            )
+        );
+        if cfg.bless {
+            let _ = write!(detail, "\ndelete {rel} and bless again to record it anew");
+        }
+        problems.push(detail);
     }
-    let names = changed(before, entry.parent().unwrap());
-    if !names.is_empty() {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!("{command} left a file behind: {}", names.join(", ")),
-            saves: Vec::new(),
-        };
+    let report_saved = saved_report_text.is_some();
+    let expect_report = saved_report_text.unwrap_or_default();
+    if report != expect_report && (report_saved || !cfg.bless) {
+        let rel = format!("{}/{}.{}.stderr", program.family, program.name, suffix);
+        let mut detail = format!(
+            "the {command} report differs\n{}",
+            unified_diff(&expect_report, &report)
+        );
+        if cfg.bless {
+            let _ = write!(detail, "\ndelete {rel} and bless again to record it anew");
+        }
+        problems.push(detail);
+    }
+    if !problems.is_empty() {
+        return Outcome::differs(id.to_owned(), problems.join("\n"), outcome.saves);
     }
     let mut saves = outcome.saves;
     saves.push((
@@ -797,9 +863,9 @@ fn chain(
     ));
     Outcome {
         id: id.to_owned(),
-        ok: check_detail.is_empty(),
+        ok: true,
         sound: true,
-        detail: check_detail,
+        detail: String::new(),
         saves,
     }
 }
@@ -815,36 +881,41 @@ fn check(
     let id = program.id();
     let save_rel = format!("{}/{}.stderr", program.family, program.name);
     let output = rill(cfg, entry, temporary, &["check", entry.to_str().unwrap()]);
-    let report = normalise(&output.stderr, cfg, program);
     if output.status.code() != Some(want) {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!("check exited {}\n{report}", code(&output)),
-            saves: Vec::new(),
-        };
+        return Outcome::unsound(
+            id.to_owned(),
+            format!(
+                "check exited {}\n{}",
+                code(&output),
+                normalise_lossy(&output.stderr, cfg, program)
+            ),
+        );
     }
     if !output.stdout.is_empty() {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: "check printed standard output".to_owned(),
-            saves: Vec::new(),
-        };
+        return Outcome::unsound(id.to_owned(), "check printed standard output".to_owned());
     }
     let names = changed(before, entry.parent().unwrap());
     if !names.is_empty() {
-        return Outcome {
-            id: id.to_owned(),
-            ok: false,
-            sound: false,
-            detail: format!("check left a file behind: {}", names.join(", ")),
-            saves: Vec::new(),
-        };
+        return Outcome::unsound(
+            id.to_owned(),
+            format!("check left a file behind: {}", names.join(", ")),
+        );
     }
-    let saved = saved_report(cfg, program);
+    let report = match normalise(&output.stderr, cfg, program) {
+        Ok(report) => report,
+        Err(_) => {
+            return Outcome::unsound(
+                id.to_owned(),
+                String::from("the check report is not valid UTF-8"),
+            );
+        }
+    };
+    let saved = match saved_report(cfg, program) {
+        Ok(saved) => saved,
+        Err(problem) => {
+            return Outcome::unsound(id.to_owned(), problem);
+        }
+    };
     let mut problems = Vec::new();
     if report != saved && !cfg.bless {
         problems.push(format!(
@@ -883,58 +954,24 @@ struct Annotation {
 }
 
 fn comments(report: &str, program: &Program) -> Result<(), String> {
-    let mut findings: Vec<Finding> = Vec::new();
-    let lines: Vec<&str> = report.lines().collect();
-    let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index];
-        let (severity, rest) = if let Some(rest) = line.strip_prefix("error[") {
-            ("ERROR", rest)
-        } else if let Some(rest) = line.strip_prefix("warning[") {
-            ("WARN", rest)
-        } else {
-            index += 1;
-            continue;
-        };
-        let Some(bracket) = rest.find(']') else {
-            index += 1;
-            continue;
-        };
-        let code = rest[..bracket].to_owned();
-        let message = rest[bracket + 1..]
-            .strip_prefix(':')
-            .unwrap_or_default()
-            .trim_start()
-            .to_owned();
-        let mut file = String::new();
-        let mut at = 0;
-        if let Some(location) = lines.get(index + 1).and_then(|l| l.strip_prefix(" --> "))
-            && let Some((path, number)) = split_location(location)
-        {
-            file = path.strip_prefix("$DIR/").unwrap_or(&path).to_owned();
-            at = number;
+    let mut problems: Vec<String> = Vec::new();
+    let mut findings = parse_findings(report, &mut problems);
+    let mut annotations = match parse_annotations(program) {
+        Ok(annotations) => annotations,
+        Err(error) => {
+            problems.push(error);
+            Vec::new()
         }
-        findings.push(Finding {
-            file,
-            line: at,
-            severity: severity.to_owned(),
-            code,
-            message,
-            used: false,
-        });
-        index += 1;
-    }
-    let mut annotations = parse_annotations(program)?;
+    };
     if matches!(program.directive, Directive::CheckFail)
         && annotations.is_empty()
         && findings.is_empty()
     {
-        return Err(String::from(
+        problems.push(String::from(
             "the check-fail file has no comment and its report has no finding",
         ));
     }
     annotations.sort_by_key(|a| std::cmp::Reverse(a.message.len()));
-    let mut problems = Vec::new();
     for annotation in &annotations {
         let found = findings.iter_mut().find(|finding| {
             !finding.used
@@ -967,6 +1004,68 @@ fn comments(report: &str, program: &Program) -> Result<(), String> {
     } else {
         Err(problems.join("\n"))
     }
+}
+
+fn parse_findings(report: &str, problems: &mut Vec<String>) -> Vec<Finding> {
+    let mut findings: Vec<Finding> = Vec::new();
+    let lines: Vec<&str> = report.lines().collect();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        let (severity, rest) = if let Some(rest) = line.strip_prefix("error[") {
+            ("ERROR", rest)
+        } else if let Some(rest) = line.strip_prefix("warning[") {
+            ("WARN", rest)
+        } else if line.starts_with(' ') || is_source_line(line) {
+            index += 1;
+            continue;
+        } else {
+            problems.push(format!(
+                "the check report has a line the runner does not know: {line:?}"
+            ));
+            index += 1;
+            continue;
+        };
+        let Some(bracket) = rest.find(']') else {
+            problems.push(format!(
+                "the check report has a finding the runner cannot read: {line:?}"
+            ));
+            index += 1;
+            continue;
+        };
+        let code = rest[..bracket].to_owned();
+        let message = rest[bracket + 1..]
+            .strip_prefix(':')
+            .unwrap_or_default()
+            .trim_start()
+            .to_owned();
+        let Some((path, at)) = lines
+            .get(index + 1)
+            .and_then(|l| l.strip_prefix(" --> "))
+            .and_then(split_location)
+        else {
+            problems.push(format!(
+                "the {severity} {code} finding has a location line the runner cannot read"
+            ));
+            index += 1;
+            continue;
+        };
+        findings.push(Finding {
+            file: path.strip_prefix("$DIR/").unwrap_or(&path).to_owned(),
+            line: at,
+            severity: severity.to_owned(),
+            code,
+            message,
+            used: false,
+        });
+        index += 1;
+    }
+    findings
+}
+
+fn is_source_line(line: &str) -> bool {
+    let digits = line.chars().take_while(|c| c.is_ascii_digit()).count();
+    digits > 0 && line[digits..].starts_with(" | ")
 }
 
 fn split_location(location: &str) -> Option<(String, usize)> {
@@ -1080,20 +1179,50 @@ fn code(output: &std::process::Output) -> String {
         .unwrap_or_else(|| "a signal".to_owned())
 }
 
-fn normalise(bytes: &[u8], cfg: &Runner, program: &Program) -> String {
+fn normalise(bytes: &[u8], cfg: &Runner, program: &Program) -> Result<String, String> {
+    let prefix = work_prefix(cfg, program);
+    std::str::from_utf8(bytes)
+        .map(|text| text.replace(&prefix, "$DIR/"))
+        .map_err(|_| String::from("the report is not valid UTF-8"))
+}
+
+fn normalise_lossy(bytes: &[u8], cfg: &Runner, program: &Program) -> String {
+    let prefix = work_prefix(cfg, program);
+    String::from_utf8_lossy(bytes).replace(&prefix, "$DIR/")
+}
+
+fn work_prefix(cfg: &Runner, program: &Program) -> String {
     let directory = cfg
         .work
         .join("programs")
         .join(&program.family)
         .join(&program.name);
-    let prefix = format!("{}/", fs::canonicalize(&directory).unwrap().display());
-    String::from_utf8_lossy(bytes).replace(&prefix, "$DIR/")
+    format!("{}/", fs::canonicalize(&directory).unwrap().display())
 }
 
-fn saved_report(cfg: &Runner, program: &Program) -> String {
+fn saved_report(cfg: &Runner, program: &Program) -> Result<String, String> {
     let path = cfg
         .tree
         .join(&program.family)
         .join(format!("{}.stderr", program.name));
-    fs::read_to_string(&path).unwrap_or_default()
+    Ok(read_saved_text(&path)?.unwrap_or_default())
+}
+
+fn read_saved(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+        Ok(_) => fs::read(path)
+            .map(Some)
+            .map_err(|error| format!("cannot read {}: {error}", path.display())),
+    }
+}
+
+fn read_saved_text(path: &Path) -> Result<Option<String>, String> {
+    match read_saved(path)? {
+        None => Ok(None),
+        Some(bytes) => String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| format!("{} is not valid UTF-8", path.display())),
+    }
 }
