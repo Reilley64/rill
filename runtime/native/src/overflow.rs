@@ -72,6 +72,7 @@ unsafe extern "C" fn on_fault(signal: c_int, info: *mut libc::siginfo_t, _: *mut
         let size = STACK_SIZE.load(Ordering::Relaxed) as u64;
 
         // SAFETY: `line` is a valid buffer of at least 80 bytes, and the prefix/suffix are
+        // static slices.
         unsafe {
             let mut pos = 0;
             for &byte in prefix {

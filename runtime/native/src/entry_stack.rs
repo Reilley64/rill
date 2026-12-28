@@ -41,11 +41,13 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
         return Err(b"cannot reserve the entry stack");
     }
     // SAFETY: the first `guard` bytes of the mapping just created are guard space, below the
+    // usable bytes.
     if unsafe { libc::mprotect(base, guard, libc::PROT_NONE) } != 0 {
         unmap(base, mapped);
         return Err(b"cannot protect the entry stack's guard page");
     }
     // SAFETY: `mapped` is the length of the mapping, so the result is its one-past-the-end
+    // address.
     let top = unsafe { base.cast::<u8>().add(mapped) };
     let low = top.addr() - usable;
 
@@ -55,6 +57,7 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     #[cfg(feature = "checking")]
     crate::stack_region::publish(low, top.addr());
     // SAFETY: `top` is the page-aligned end of the mapping, so it is 16-byte aligned, and
+    // the `usable` bytes below it are writable.
     unsafe { switch_and_call(top, entry) };
     #[cfg(feature = "checking")]
     crate::stack_region::publish(0, 0);
