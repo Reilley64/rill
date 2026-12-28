@@ -1,0 +1,7 @@
+//@ run-pass
+import std::{log, panic};
+import std::string::append;
+function f(s: string, n: i32): i32 { if (n == 0i32) { log(&s); return 0; } let mut t = "new"; append(&mut t, &"-t"); log(&s); return f(t, n - 1i32); }
+let mut a = "old";
+append(&mut a, &"-a");
+let r = f(a, 3);

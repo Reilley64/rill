@@ -93,6 +93,9 @@ const ELIGIBLE: &[&str] = &[
     "eligible_bool_and",
     "eligible_forward_let",
     "eligible_generic",
+    "eligible_if_else",
+    "eligible_if_expr",
+    "eligible_literal_arg",
     "eligible_many_params",
     "eligible_match",
     "eligible_mut_string",
@@ -102,6 +105,8 @@ const ELIGIBLE: &[&str] = &[
     "eligible_swap_args",
     "eligible_views",
     "eligible_void",
+    "eligible_void_return",
+    "eligible_while",
 ];
 
 const INELIGIBLE: &[&str] = &[
