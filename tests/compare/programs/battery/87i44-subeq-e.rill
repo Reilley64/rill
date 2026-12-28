@@ -1,0 +1,6 @@
+function f(): i32 {
+  let mut a: i32 = 7;
+  a -= 2;
+  return a;
+}
+expect f() == 5;

@@ -1,0 +1,7 @@
+function f(a: i32): i32 {
+  match (a) {
+    0 => { return 10; },
+    _ => { return 12; },
+  };
+}
+expect f(1) == 12;

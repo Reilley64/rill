@@ -1,0 +1,5 @@
+import std::log;
+type P = { x: i32 };
+function put(p: &P, slot: &mut &bool, input: &bool, enter: bool): void;
+implement put(p: &P, slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; }
+let a = true; let b = false; let mut slot = &a; let p = P { x: 1 }; put(&p, &mut slot, &b, false); log("ran");

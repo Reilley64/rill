@@ -1,0 +1,8 @@
+import std::log;
+let p: bool = true;
+let q: bool = false;
+let c: bool = p && q;
+if (c) { log("and"); } else { log("not-and"); }
+let d: bool = p && p;
+if (d) { log("d"); }
+log("done");

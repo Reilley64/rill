@@ -1,0 +1,7 @@
+import std::log;
+if (true) {
+  log("yes");
+} else {
+  log("no");
+}
+log("done");

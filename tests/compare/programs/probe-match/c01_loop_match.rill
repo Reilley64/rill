@@ -1,0 +1,4 @@
+// want: 0,1,o,done
+import std::log;
+let mut i: i32 = 0; while (i < 3) { match (i) { 0 => { log("0"); }, _ if i == 1 => { log("1"); }, _ => { log("o"); } }; i = i + 1; }
+log("done");

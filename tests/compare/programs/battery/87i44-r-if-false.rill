@@ -1,0 +1,5 @@
+import std::log;
+if (false) {
+  log("no");
+}
+log("done");

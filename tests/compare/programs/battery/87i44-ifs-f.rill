@@ -1,0 +1,12 @@
+import std::log;
+function f(a: i32): i32 {
+  if (a == 1) {
+    return 10;
+  } else if (a == 7) {
+    return 70;
+  } else {
+    return 0;
+  }
+}
+let c: i32 = f(7);
+log("done");

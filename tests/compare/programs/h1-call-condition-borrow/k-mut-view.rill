@@ -1,0 +1,4 @@
+import std::log;
+function gm(s: &mut string): bool { return true; }
+let mut s = "abc";
+if (gm(&mut s)) { log("k-mut-view yes"); }

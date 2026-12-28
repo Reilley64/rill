@@ -1,0 +1,3 @@
+import std::log;
+function u(slot: &mut &bool, input: &bool): void { *slot = input; }
+let a = true; let b = false; let mut slot = &a; u(&mut slot, &b); log("ran");

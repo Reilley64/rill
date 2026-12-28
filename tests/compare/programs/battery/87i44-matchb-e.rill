@@ -1,0 +1,4 @@
+function yes(p: bool): bool {
+  return p;
+}
+expect (match (yes(true)) { true => 1i32, false => 0i32 }) == 1i32;

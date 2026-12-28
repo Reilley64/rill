@@ -1,0 +1,5 @@
+import std::log;
+let flag: bool = true;
+let v = if (flag) 1i32 else 2i32;
+if (v == 1) { log("one"); } else { log("two"); }
+log("done");

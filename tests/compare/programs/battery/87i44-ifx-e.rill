@@ -1,0 +1,4 @@
+function id(x: i32): i32 {
+  return x;
+}
+expect (if (id(7) == 7) 1i32 else 2i32) == 1i32;

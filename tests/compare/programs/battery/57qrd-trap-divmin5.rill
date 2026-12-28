@@ -1,0 +1,7 @@
+import std::log;
+let h: i32 = 0i32 - 1073741824i32;
+let g: i32 = h;
+let m: i32 = h + g;
+let n: i32 = 0i32 - 1;
+let q: i32 = m / n;
+log("done");

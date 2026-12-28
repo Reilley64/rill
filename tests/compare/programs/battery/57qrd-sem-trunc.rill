@@ -1,0 +1,5 @@
+import std::log;
+function q(a: i32, b: i32): i32 { return a / b; }
+function r(a: i32, b: i32): i32 { return a % b; }
+expect q(0i32 - 7, 2) == 0i32 - 3;
+expect r(0i32 - 7, 2) == 0i32 - 1;

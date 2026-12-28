@@ -1,0 +1,2 @@
+function h(b: bool): i32 { return 2i32; }
+function f(a: u64): i32 { let mut x = 1i32; x += h(a == 2u64 && true); return x; }

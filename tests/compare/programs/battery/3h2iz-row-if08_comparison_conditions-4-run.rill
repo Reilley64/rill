@@ -1,0 +1,4 @@
+import std::log;
+function mark(a: i32): void { if (a == 7) { log("yes"); } }
+mark(7);
+log("done");

@@ -1,0 +1,5 @@
+import std::log;
+function gs(s: &string): bool { return true; }
+let s = "abc";
+let b = gs(&s);
+if (b) { log("k-view-control yes"); }

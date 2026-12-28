@@ -1,0 +1,7 @@
+import std::log;
+let mut p: bool = true;
+while (p) {
+  p = false;
+  continue;
+}
+log("done");

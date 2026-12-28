@@ -1,0 +1,7 @@
+function f(p: bool): i32 {
+  if (p) {
+    return 1;
+  }
+  return 0;
+}
+expect f(true) == 1;

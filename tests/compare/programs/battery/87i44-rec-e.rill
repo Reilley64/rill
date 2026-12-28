@@ -1,0 +1,7 @@
+function up(n: i32): i32 {
+  if (n == 3) {
+    return n;
+  }
+  return up(n + 1);
+}
+expect up(0) == 3;

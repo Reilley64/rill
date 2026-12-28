@@ -1,0 +1,4 @@
+function yes(p: bool): bool {
+  return p;
+}
+expect yes(false);

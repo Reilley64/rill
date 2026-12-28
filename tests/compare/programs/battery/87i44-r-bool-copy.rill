@@ -1,0 +1,4 @@
+import std::log;
+let p: bool = true;
+let q: bool = p;
+log("done");
