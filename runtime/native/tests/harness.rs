@@ -460,10 +460,8 @@ fn the_byte_below_the_region_cannot_be_read() {
     let signal = output.status.signal();
     assert_eq!(signal, Some(libc::SIGABRT), "{:?}", output.status);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("fatal: stack overflow:"),
-        "expected overflow line, got: {stderr}"
-    );
+    let expected_line = "fatal: stack overflow: the program's stack is 1048576 bytes\n";
+    assert_eq!(stderr, expected_line, "expected exact overflow line");
 }
 
 #[test]
@@ -887,10 +885,8 @@ fn expectations_run_on_the_one_mebibyte_entry_stack() {
     let signal = run.output.status.signal();
     assert_eq!(signal, Some(libc::SIGABRT), "{:?}", run.output.status);
     let stderr = String::from_utf8_lossy(&run.output.stderr);
-    assert!(
-        stderr.contains("fatal: stack overflow:"),
-        "expected overflow line, got: {stderr}"
-    );
+    let expected_line = "fatal: stack overflow: the program's stack is 1048576 bytes\n";
+    assert_eq!(stderr, expected_line, "expected exact overflow line");
 }
 
 #[test]
