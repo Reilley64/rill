@@ -472,9 +472,9 @@ fn a_run_that_leaves_a_file_fails() {
 #[test]
 fn check_fail_runs_build_and_run_with_the_same_report() {
     let stub = stub_router(&[
-        ("check", stub_report_body(REPORT, 1)),
-        ("build", stub_report_body(REPORT, 1)),
-        ("run", stub_report_body(REPORT, 1)),
+        ("check", &stub_report_body(REPORT, 1)),
+        ("build", &stub_report_body(REPORT, 1)),
+        ("run", &stub_report_body(REPORT, 1)),
     ]);
     let (code, text, root) = run_tree_kept_with(
         "check-fail-chain",
@@ -494,9 +494,9 @@ fn check_fail_runs_build_and_run_with_the_same_report() {
 #[test]
 fn check_fail_build_exiting_otherwise_fails() {
     let stub = stub_router(&[
-        ("check", stub_report_body(REPORT, 1)),
+        ("check", &stub_report_body(REPORT, 1)),
         ("build", "exit 0"),
-        ("run", stub_report_body(REPORT, 1)),
+        ("run", &stub_report_body(REPORT, 1)),
     ]);
     let (code, text, root) = run_tree_kept_with(
         "check-fail-build-exit",
@@ -520,7 +520,7 @@ fn test_pass_runs_check_build_and_test() {
     let stub = stub_router(&[
         ("check", "exit 0"),
         ("build", "printf 'bin\\n' > \"$4\""),
-        ("test", stub_report_body(report, 0)),
+        ("test", &stub_report_body(report, 0)),
     ]);
     let (code, text, root) = run_tree_kept_with(
         "test-pass",

@@ -74,6 +74,25 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
             return ExitCode::from(101);
         }
     };
+    let (programs, left_out) = if cfg.llvm {
+        (programs, 0)
+    } else {
+        let mut left_out = 0;
+        let programs = programs
+            .into_iter()
+            .filter(|program| {
+                let kept = !matches!(
+                    program.directive,
+                    Directive::RunPass | Directive::RunFail(_) | Directive::TestPass | Directive::TestFail
+                );
+                if !kept {
+                    left_out += 1;
+                }
+                kept
+            })
+            .collect::<Vec<_>>();
+        (programs, left_out)
+    };
     let next = AtomicUsize::new(0);
     let programs = std::sync::Arc::new(programs);
     let outcomes = std::sync::Mutex::new(Vec::new());
@@ -120,6 +139,12 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
         }
     }
     let failed = outcomes.len() - passed;
+    if left_out > 0 {
+        let _ = writeln!(
+            cfg.out,
+            "left out {left_out} files that need the llvm feature"
+        );
+    }
     let _ = writeln!(
         cfg.out,
         "test result: {}. {passed} passed; {failed} failed",
@@ -379,10 +404,277 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
         }
     }
     let entry = directory.join(program.entry.file_name().unwrap());
+    let out_directory = cfg
+        .work
+        .join("out")
+        .join(format!("{}_{}", program.family, program.name));
+    fs::create_dir_all(&out_directory).ok();
     match program.directive {
         Directive::CheckPass => check(cfg, program, &id, &entry, &temporary, 0),
+        Directive::CheckFail if cfg.llvm => {
+            let outcome = check(cfg, program, &id, &entry, &temporary, 1);
+            if outcome.ok {
+                let expected = outcome
+                    .saves
+                    .first()
+                    .map(|(_, content)| content.clone())
+                    .unwrap_or_default();
+                refused_chain(cfg, program, &id, &entry, &temporary, &out_directory, &expected)
+            } else {
+                outcome
+            }
+        }
         Directive::CheckFail => check(cfg, program, &id, &entry, &temporary, 1),
-        _ => fail("error: directive not run yet".to_owned()),
+        Directive::RunPass => chain(cfg, program, &id, &entry, &temporary, &out_directory, "run", 0),
+        Directive::RunFail(want) => {
+            chain(cfg, program, &id, &entry, &temporary, &out_directory, "run", want)
+        }
+        Directive::TestPass => {
+            chain(cfg, program, &id, &entry, &temporary, &out_directory, "test", 0)
+        }
+        Directive::TestFail => {
+            chain(cfg, program, &id, &entry, &temporary, &out_directory, "test", 1)
+        }
+    }
+}
+
+fn snapshot(directory: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut map = std::collections::BTreeMap::new();
+    if let Ok(entries) = fs::read_dir(directory) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                if let Ok(bytes) = fs::read(&path) {
+                    map.insert(path.file_name().unwrap().to_string_lossy().into_owned(), bytes);
+                }
+            }
+        }
+    }
+    map
+}
+
+fn changed(before: &std::collections::BTreeMap<String, Vec<u8>>, directory: &Path) -> Vec<String> {
+    let after = snapshot(directory);
+    let mut names: Vec<String> = after
+        .keys()
+        .filter(|name| before.get(*name).is_none_or(|bytes| bytes != after.get(*name).unwrap()))
+        .cloned()
+        .collect();
+    names.extend(
+        before
+            .keys()
+            .filter(|name| !after.contains_key(*name))
+            .cloned(),
+    );
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn refused_chain(
+    cfg: &Runner,
+    program: &Program,
+    id: &str,
+    entry: &Path,
+    temporary: &Path,
+    out_directory: &Path,
+    expected: &str,
+) -> Outcome {
+    let before = snapshot(entry.parent().unwrap());
+    let output_path = out_directory.join("out").to_string_lossy().into_owned();
+    for command in ["build", "run"] {
+        let mut args = vec![command, entry.to_str().unwrap()];
+        if command == "build" {
+            args.push("-o");
+            args.push(&output_path);
+        }
+        let output = rill(cfg, entry, temporary, &args);
+        if output.status.code() != Some(1) {
+            return Outcome {
+                id: id.to_owned(),
+                ok: false,
+                detail: format!("{command} exited {}", code(&output)),
+                saves: Vec::new(),
+            };
+        }
+        if !output.stdout.is_empty() {
+            return Outcome {
+                id: id.to_owned(),
+                ok: false,
+                detail: format!("{command} printed standard output"),
+                saves: Vec::new(),
+            };
+        }
+        let report = normalise(&output.stderr, cfg, program);
+        if report != expected {
+            return Outcome {
+                id: id.to_owned(),
+                ok: false,
+                detail: format!(
+                    "the {command} report differs from the check report\n{}",
+                    unified_diff(expected, &report)
+                ),
+                saves: Vec::new(),
+            };
+        }
+        let names = changed(&before, entry.parent().unwrap());
+        if !names.is_empty() || fs::read_dir(out_directory).map(|d| d.count()).unwrap_or(0) != 0 {
+            return Outcome {
+                id: id.to_owned(),
+                ok: false,
+                detail: format!("{command} left a file behind"),
+                saves: Vec::new(),
+            };
+        }
+    }
+    Outcome {
+        id: id.to_owned(),
+        ok: true,
+        detail: String::new(),
+        saves: vec![(
+            format!("{}/{}.stderr", program.family, program.name),
+            expected.to_owned(),
+        )],
+    }
+}
+
+fn chain(
+    cfg: &Runner,
+    program: &Program,
+    id: &str,
+    entry: &Path,
+    temporary: &Path,
+    out_directory: &Path,
+    command: &str,
+    want: i32,
+) -> Outcome {
+    let outcome = check(cfg, program, id, entry, temporary, 0);
+    if !outcome.ok {
+        return outcome;
+    }
+    let before = snapshot(entry.parent().unwrap());
+    let output_file = out_directory.join("out");
+    let built = rill(
+        cfg,
+        entry,
+        temporary,
+        &[
+            "build",
+            entry.to_str().unwrap(),
+            "-o",
+            &output_file.to_string_lossy(),
+        ],
+    );
+    if built.status.code() != Some(0) {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!("build exited {}", code(&built)),
+            saves: Vec::new(),
+        };
+    }
+    if !built.stdout.is_empty() || !built.stderr.is_empty() {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: "build printed something".to_owned(),
+            saves: Vec::new(),
+        };
+    }
+    let names = changed(&before, entry.parent().unwrap());
+    if !names.is_empty() {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!("build left a file behind: {}", names.join(", ")),
+            saves: Vec::new(),
+        };
+    }
+    let written: Vec<String> = fs::read_dir(out_directory)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    if written != vec!["out".to_owned()] {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!("build wrote {}", if written.is_empty() { "nothing" } else { "more than its output file" }),
+            saves: Vec::new(),
+        };
+    }
+    let output = rill(cfg, entry, temporary, &[command, entry.to_str().unwrap()]);
+    if output.status.code() != Some(want) {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!("{command} exited {}", code(&output)),
+            saves: Vec::new(),
+        };
+    }
+    let suffix = if command == "run" { "run" } else { "test" };
+    let saved_stdout = cfg
+        .tree
+        .join(&program.family)
+        .join(format!("{}.{}.stdout", program.name, suffix));
+    let saved_stderr = cfg
+        .tree
+        .join(&program.family)
+        .join(format!("{}.{}.stderr", program.name, suffix));
+    let expect_stdout = fs::read(&saved_stdout).unwrap_or_default();
+    if output.stdout != expect_stdout && !cfg.bless {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!(
+                "the {command} standard output differs\n{}",
+                unified_diff(
+                    &String::from_utf8_lossy(&expect_stdout),
+                    &String::from_utf8_lossy(&output.stdout)
+                )
+            ),
+            saves: Vec::new(),
+        };
+    }
+    let report = normalise(&output.stderr, cfg, program);
+    let expect_report = fs::read_to_string(&saved_stderr).unwrap_or_default();
+    if report != expect_report && !cfg.bless {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!(
+                "the {command} report differs\n{}",
+                unified_diff(&expect_report, &report)
+            ),
+            saves: Vec::new(),
+        };
+    }
+    let names = changed(&before, entry.parent().unwrap());
+    if !names.is_empty() {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!("{command} left a file behind: {}", names.join(", ")),
+            saves: Vec::new(),
+        };
+    }
+    let mut saves = outcome.saves;
+    saves.push((
+        format!("{}/{}.{}.stdout", program.family, program.name, suffix),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    ));
+    saves.push((
+        format!("{}/{}.{}.stderr", program.family, program.name, suffix),
+        report,
+    ));
+    Outcome {
+        id: id.to_owned(),
+        ok: true,
+        detail: String::new(),
+        saves,
     }
 }
 
@@ -395,8 +687,13 @@ fn check(
     want: i32,
 ) -> Outcome {
     let save_rel = format!("{}/{}.stderr", program.family, program.name);
-    let output = rill_command(cfg, program, id, entry, temporary, &["check"]);
-    let report = normalise(&output, cfg, program);
+    let output = rill(
+        cfg,
+        entry,
+        temporary,
+        &["check", entry.to_str().unwrap()],
+    );
+    let report = normalise(&output.stderr, cfg, program);
     if output.status.code() != Some(want) {
         return Outcome {
             id: id.to_owned(),
@@ -614,19 +911,10 @@ fn unified_diff(saved: &str, actual: &str) -> String {
     out
 }
 
-fn rill_command(
-    cfg: &Runner,
-    program: &Program,
-    id: &str,
-    entry: &Path,
-    temporary: &Path,
-    args: &[&str],
-) -> std::process::Output {
-    let _ = (program, id);
+fn rill(cfg: &Runner, entry: &Path, temporary: &Path, args: &[&str]) -> std::process::Output {
     run_staged(
         Command::new(cfg.rill)
             .args(args)
-            .arg(entry)
             .current_dir(entry.parent().unwrap())
             .env("TMPDIR", temporary),
     )
@@ -641,13 +929,13 @@ fn code(output: &std::process::Output) -> String {
         .unwrap_or_else(|| "a signal".to_owned())
 }
 
-fn normalise(output: &std::process::Output, cfg: &Runner, program: &Program) -> String {
+fn normalise(bytes: &[u8], cfg: &Runner, program: &Program) -> String {
     let directory = cfg
         .work
         .join("programs")
         .join(format!("{}_{}", program.family, program.name));
     let prefix = format!("{}/", fs::canonicalize(&directory).unwrap().display());
-    String::from_utf8_lossy(&output.stderr).replace(&prefix, "$DIR/")
+    String::from_utf8_lossy(bytes).replace(&prefix, "$DIR/")
 }
 
 fn saved_report(cfg: &Runner, program: &Program) -> String {
