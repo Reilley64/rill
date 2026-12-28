@@ -1,0 +1,4 @@
+//@ check-fail
+import std::result;
+type B = { x: result };
+//~^ ERROR R0408 this name is not a type

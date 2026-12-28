@@ -1,0 +1,4 @@
+//@ check-fail
+type R = { v: i32 };
+function f(x: R.A): void {}
+//~^ ERROR R0408 a variant must belong to an enum

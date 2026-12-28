@@ -1,0 +1,5 @@
+error[R0105]: a field is written twice
+ --> $DIR/duplicate_field.rill:3:22
+  |
+3 | let p = P { x: 1i32, x: 2i32, y: 3i32 };
+  |                      ^^^^^^^

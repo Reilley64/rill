@@ -1,0 +1,5 @@
+error[R0406]: this type contains itself, so no value of it has a finite layout
+ --> $DIR/self_recursive_type_beside.rill:2:12
+  |
+2 | type C = { x: C; };
+  |            ^^^^

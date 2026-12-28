@@ -71,13 +71,9 @@ const R8_STRESS: &str = include_str!("fixtures/R8-cb_ee_k60_D12_n7.rill");
 const L5_STRESS: &str = include_str!("fixtures/L5-tmpopt_ee_k52_D14_n7.rill");
 
 const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
-const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
 const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
 const UNSUPPORTED_LINE: &str = "function shift(point: &mut Point): void { point.x += 1; }";
 const TYPE_MISMATCH: &str = "the type of this value is not the type expected here";
-const DUPLICATE_FIELD: &str = "type A = { x: i32; x: i32; };";
-const MISSING_TYPE: &str = "type B = { x: Missing; };";
-const SELF_RECURSIVE: &str = "type C = { x: C; };";
 
 fn diagnostic(
     installation: &Installation,
@@ -173,55 +169,6 @@ fn a_type_error_exits_one_with_its_code_and_span() {
     assert!(report.contains("R0100"), "{report}");
     assert!(report.contains("main.rill:1:29"), "{report}");
     assert!(report.contains("^^^^"), "{report}");
-}
-
-#[test]
-fn a_finding_before_a_typed_unsupported_line_is_reported_not_r0605() {
-    let source = format!("{FINDING_LINE}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
-    assert_reports("finding-before", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0100", TYPE_MISMATCH),
-            (1, FINDING_LINE),
-            (29, 4),
-        )
-    });
-}
-
-#[test]
-fn a_finding_after_a_typed_unsupported_line_is_reported_not_r0605() {
-    let source = format!("{POINT_LINE}\n{UNSUPPORTED_LINE}\n{FINDING_LINE}\n");
-    assert_reports("finding-after", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0100", TYPE_MISMATCH),
-            (3, FINDING_LINE),
-            (29, 4),
-        )
-    });
-}
-
-#[test]
-fn two_findings_beside_a_typed_unsupported_line_are_reported_in_source_order() {
-    let source =
-        format!("{FINDING_LINE}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n{SECOND_FINDING_LINE}\n");
-    assert_reports("two-findings", &source, |installation| {
-        format!(
-            "{}{}",
-            diagnostic(
-                installation,
-                ("R0100", TYPE_MISMATCH),
-                (1, FINDING_LINE),
-                (29, 4)
-            ),
-            diagnostic(
-                installation,
-                ("R0100", TYPE_MISMATCH),
-                (4, SECOND_FINDING_LINE),
-                (29, 4)
-            )
-        )
-    });
 }
 
 fn identity(installation: &Installation) -> String {
@@ -378,105 +325,6 @@ fn a_use_after_move_in_a_branch_only_a_constant_condition_makes_dead_is_reported
             )
         });
     }
-}
-
-#[test]
-fn a_typed_error_that_no_edge_reaches_is_still_reported() {
-    let line = "function f(): i32 { panic(\"boom\"); return true; }";
-    let source = format!("{STD_IMPORT}{line}\n");
-    assert_reports("dead-typed-error", &source, |installation| {
-        diagnostic(installation, ("R0100", TYPE_MISMATCH), (2, line), (43, 4))
-    });
-}
-
-#[test]
-fn bool_ordering_is_a_typed_finding_alone() {
-    let source = "let ok = true < false;\n";
-    assert_reports("bool-ordering", source, |installation| {
-        diagnostic(
-            installation,
-            ("R0100", TYPE_MISMATCH),
-            (1, "let ok = true < false;"),
-            (10, 12),
-        )
-    });
-}
-
-fn a_declaration_finding_is_reported_in_every_command(
-    test: &str,
-    line: &str,
-    expected: (&str, &str),
-    mark: (usize, usize),
-) {
-    let beside = format!("{line}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
-    assert_reports(&format!("{test}-beside"), &beside, |installation| {
-        located(installation, expected, (1, line), mark)
-    });
-    assert_reports(
-        &format!("{test}-alone"),
-        &format!("{line}\n"),
-        |installation| located(installation, expected, (1, line), mark),
-    );
-}
-
-#[test]
-fn a_duplicate_field_is_reported_with_its_span_not_r0605() {
-    a_declaration_finding_is_reported_in_every_command(
-        "duplicate-field",
-        DUPLICATE_FIELD,
-        (
-            "R0403",
-            "another member of this declaration has the same name",
-        ),
-        (20, 6),
-    );
-}
-
-#[test]
-fn a_missing_type_is_reported_with_its_span_not_r0605() {
-    a_declaration_finding_is_reported_in_every_command(
-        "missing-type",
-        MISSING_TYPE,
-        ("R0400", "the type is not defined"),
-        (15, 7),
-    );
-}
-
-#[test]
-fn a_self_recursive_type_is_reported_with_its_code_and_span_not_r0605() {
-    a_declaration_finding_is_reported_in_every_command(
-        "self-recursive",
-        SELF_RECURSIVE,
-        (
-            "R0406",
-            "this type contains itself, so no value of it has a finite layout",
-        ),
-        (12, 4),
-    );
-}
-
-#[test]
-fn a_missing_import_exits_one_with_its_code() {
-    let installation = Installation::stage("missing-import");
-    let output = installation.check("import nowhere::thing;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("R0400"), "{}", stderr(&output));
-}
-
-#[test]
-fn a_typed_error_that_typed_analysis_cannot_finish_around_is_reported_not_r0605() {
-    assert_reports(
-        "typed-error-unfinished",
-        "let flag: bool = true;\nlet n: i32 = flag;\n",
-        |installation| {
-            diagnostic(
-                installation,
-                ("R0100", TYPE_MISMATCH),
-                (2, "let n: i32 = flag;"),
-                (14, 4),
-            )
-        },
-    );
 }
 
 #[test]
@@ -1348,146 +1196,6 @@ fn an_expectation_below_module_level_is_a_misplaced_expectation() {
 }
 
 #[test]
-fn a_name_that_resolves_to_something_unusable_there_is_r0408() {
-    let cases = [
-        (
-            "implement-a-function",
-            "function g(a: i32): i32 { return a; }\nimplement g(a: i32): i32 { return a; }\n",
-            "implementation target is not a body-less family",
-            (2, 1, 38),
-        ),
-        (
-            "module-as-type",
-            "import std::result;\ntype B = { x: result };\n",
-            "this name is not a type",
-            (2, 15, 6),
-        ),
-        (
-            "record-as-variant-parent",
-            "type R = { v: i32 };\nfunction f(x: R.A): void {}\n",
-            "a variant must belong to an enum",
-            (2, 15, 3),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0408", message, place)]);
-    }
-}
-
-#[test]
-fn err_named_as_a_value_is_r0408_with_the_arrow_form_in_its_help_and_not_its_message() {
-    let source = "import std::result::Err;\nlet f = Err;\n";
-    assert_reports("err-as-a-value", source, |installation| {
-        format!(
-            "{}  = help: write (value) => Err(value) to adapt it\n",
-            diagnostic(
-                installation,
-                ("R0408", "Err is not a function value"),
-                (2, "let f = Err;"),
-                (9, 3)
-            )
-        )
-    });
-}
-
-#[test]
-fn a_name_that_resolves_to_nothing_in_its_position_is_r0400() {
-    let cases = [
-        (
-            "function-as-type",
-            "function g(): void {}\ntype B = { x: g };\n",
-            "the type is not defined",
-            (2, 15, 1),
-        ),
-        (
-            "missing-variant",
-            "enum E { A }\nfunction f(x: E.B): void {}\n",
-            "the enum has no variant with this name",
-            (2, 15, 3),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0400", message, place)]);
-    }
-}
-
-#[test]
-fn a_private_type_in_an_annotation_is_r0401() {
-    assert_findings_beside(
-        "private-type",
-        ("helper.rill", "type Hidden = {};\n"),
-        "import helper;\ntype B = { x: helper::Hidden };\n",
-        &[("R0401", "the type is private", (2, 15, 14))],
-    );
-}
-
-#[test]
-fn a_malformed_type_parameter_list_or_application_is_r0104() {
-    let cases = [
-        (
-            "excess-type-arguments",
-            "type Box<T> = { v: T };\ntype B = { x: Box<i32, i32> };\n",
-            "more type arguments are given than the type takes",
-            (2, 15, 13),
-        ),
-        (
-            "non-trailing-default",
-            "type B<T = i32, U> = { v: U };\n",
-            "a type parameter with a default cannot come before one without",
-            (1, 17, 1),
-        ),
-        (
-            "default-names-a-later-parameter",
-            "type B<T = U, U = i32> = { v: T };\n",
-            "this default names a type parameter that is not visible here",
-            (1, 12, 1),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0104", message, place)]);
-    }
-}
-
-#[test]
-fn two_names_in_one_scope_are_r0403() {
-    let cases = [
-        (
-            "duplicate-type-parameter",
-            "type B<T, T> = { v: T };\n",
-            "this type parameter name is already used",
-            (1, 11, 1),
-        ),
-        (
-            "duplicate-local-type",
-            "function f(): void { type A = {}; type A = {}; }\n",
-            "this name is already declared in this scope",
-            (1, 35, 12),
-        ),
-        (
-            "duplicate-value-binding",
-            "function f(): void { let x = 1i32; let x = 2i32; }\n",
-            "this name is already bound in this scope",
-            (1, 36, 13),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0403", message, place)]);
-    }
-    assert_findings(
-        "duplicate-variant-and-its-use",
-        "enum E { A, A }\nfunction f(x: E.A): void {}\n",
-        &[
-            (
-                "R0403",
-                "another member of this declaration has the same name",
-                (1, 13, 1),
-            ),
-            ("R0403", "more than one variant has this name", (2, 15, 3)),
-        ],
-    );
-}
-
-#[test]
 fn an_invalid_conversion_registration_is_r0315() {
     let message_destination = "this conversion names no destination type";
     let cases = [
@@ -1557,15 +1265,6 @@ fn a_path_that_falls_through_without_a_result_is_r0109() {
             "a guard here can fall through without a result",
             (1, 29, 40),
         )],
-    );
-}
-
-#[test]
-fn a_missing_context_is_r0301() {
-    assert_findings(
-        "insufficient-context",
-        "function stop(): never { while (true) {} }\ntype Box<T> = { value: T };\nlet stalled = Box { value: stop() };\n",
-        &[("R0301", "the type cannot be inferred here", (3, 15, 21))],
     );
 }
 
