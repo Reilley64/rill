@@ -1,0 +1,5 @@
+error[R0100]: a ? needs an owned Result or Option, which this is not
+ --> $DIR/propagate_user_type.rill:4:53
+  |
+4 | function f(l: Local): Result<i32, string> { let x = l?; return Ok(1i32); }
+  |                                                     ^^

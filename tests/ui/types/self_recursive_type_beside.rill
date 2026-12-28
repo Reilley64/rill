@@ -1,0 +1,5 @@
+//@ check-fail
+type C = { x: C; };
+//~^ ERROR R0406 this type contains itself, so no value of it has a finite layout
+type Point = { x: i32; y: i32 };
+function shift(point: &mut Point): void { point.x += 1; }

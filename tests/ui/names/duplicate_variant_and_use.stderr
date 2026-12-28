@@ -1,0 +1,10 @@
+error[R0403]: another member of this declaration has the same name
+ --> $DIR/duplicate_variant_and_use.rill:2:13
+  |
+2 | enum E { A, A }
+  |             ^
+error[R0403]: more than one variant has this name
+ --> $DIR/duplicate_variant_and_use.rill:4:15
+  |
+4 | function f(x: E.A): void {}
+  |               ^^^

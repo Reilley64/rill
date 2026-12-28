@@ -1,0 +1,5 @@
+error[R0408]: this name is not a type
+ --> $DIR/module_as_type.rill:3:15
+  |
+3 | type B = { x: result };
+  |               ^^^^^^

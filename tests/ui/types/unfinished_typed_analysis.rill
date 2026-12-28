@@ -1,0 +1,4 @@
+//@ check-fail
+let flag: bool = true;
+let n: i32 = flag;
+//~^ ERROR R0100 the type of this value is not the type expected here

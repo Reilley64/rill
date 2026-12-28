@@ -1,0 +1,7 @@
+//@ check-fail
+import std::result::{Result, Err as Build};
+import std::error::display;
+type Local = {};
+implement display(e: &Local): string { return "local"; }
+implement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }
+//~^ ERROR R0503 a standard constructor that no implementation may replace has an implementation here

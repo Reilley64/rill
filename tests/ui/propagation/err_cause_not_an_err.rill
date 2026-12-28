@@ -1,0 +1,4 @@
+//@ check-fail
+import std::result::{Result, Err};
+function f(): Result<i32, string> { return Err("a", 1i32); }
+//~^ ERROR R0100 the cause of an Err must itself be an Err

@@ -1,0 +1,5 @@
+error[R0100]: a ? needs an owned Result or Option, which this is not
+ --> $DIR/propagate_i32.rill:3:45
+  |
+3 | function f(): Result<i32, string> { let x = 1i32?; return Ok(x); }
+  |                                             ^^^^^

@@ -1,0 +1,5 @@
+//@ check-fail
+import std::result::{Result, Ok};
+function ok(): Result<bool, string> { return Ok(true); }
+let x = ok()?;
+//~^ ERROR R0110 no enclosing function can receive the failure this ? passes on

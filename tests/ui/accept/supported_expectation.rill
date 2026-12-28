@@ -1,0 +1,3 @@
+//@ check-pass
+function one(): i32 { return 1i32; }
+expect one() == 1i32;

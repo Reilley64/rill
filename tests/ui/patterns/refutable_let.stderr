@@ -1,0 +1,5 @@
+error[R0106]: this pattern can fail to match
+ --> $DIR/refutable_let.rill:3:30
+  |
+3 | function f(v: E): void { let E.V(true, _) = v; }
+  |                              ^^^^^^^^^^^^

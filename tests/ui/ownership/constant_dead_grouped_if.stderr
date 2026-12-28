@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/constant_dead_grouped_if.rill:6:5
+  |
+6 | log(s);
+  |     ^

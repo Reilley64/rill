@@ -1,0 +1,3 @@
+//@ check-pass
+function k(): i64 { return 1i64 + 2i64; }
+//~^ WARN R0702 the function `k` was not fully checked

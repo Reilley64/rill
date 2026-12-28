@@ -1,0 +1,4 @@
+//@ check-fail
+import helper;
+type B = { x: helper::Hidden };
+//~^ ERROR R0401 the type is private

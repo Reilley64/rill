@@ -1,0 +1,5 @@
+error[R0107]: the call has the wrong number of arguments
+ --> $DIR/wrong_call_arity.rill:3:9
+  |
+3 | let x = g(1i32, 2i32);
+  |         ^^^^^^^^^^^^^

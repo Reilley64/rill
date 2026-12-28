@@ -1,0 +1,3 @@
+//@ check-fail
+import nowhere::thing;
+//~^ ERROR R0400 import has no public target

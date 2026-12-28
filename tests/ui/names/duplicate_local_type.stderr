@@ -1,0 +1,5 @@
+error[R0403]: this name is already declared in this scope
+ --> $DIR/duplicate_local_type.rill:2:35
+  |
+2 | function f(): void { type A = {}; type A = {}; }
+  |                                   ^^^^^^^^^^^^

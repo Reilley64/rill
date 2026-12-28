@@ -1,0 +1,5 @@
+//@ check-fail
+enum E { A, A }
+//~^ ERROR R0403 another member of this declaration has the same name
+function f(x: E.A): void {}
+//~^ ERROR R0403 more than one variant has this name

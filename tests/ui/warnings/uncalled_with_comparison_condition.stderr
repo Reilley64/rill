@@ -1,0 +1,7 @@
+warning[R0702]: the function `u` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/uncalled_with_comparison_condition.rill:4:10
+  |
+4 | function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (1i32 < 2i32) {} *slot = &flag; while (enter) { continue; } *slot = input; }
+  |          ^
+  = note: the ownership check could not decide whether this is safe if the function is cancelled
+  = note: neither the entry file's startup nor an expectation reaches it

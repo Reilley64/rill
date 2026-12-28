@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/dispose_double_move_refused.rill:3:62
+  |
+3 | implement dispose(value: R): void { let x = value.a; let y = value.a; }
+  |                                                              ^^^^^^^
