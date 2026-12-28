@@ -35,14 +35,12 @@ fn assert_overflow(output: &Output, shape: Shape) {
             let signal = status.signal().unwrap_or_else(|| {
                 panic!("a built executable dies by a signal, not a code: {output:?}")
             });
-            // With the overflow handler, a stack overflow dies by SIGABRT after printing the line.
             assert_eq!(
                 signal,
                 libc::SIGABRT,
                 "SIGABRT only, got {signal}: {output:?}"
             );
             assert!(status.code().is_none(), "{output:?}");
-            // The overflow line appears on stderr.
             let stderr_text = String::from_utf8_lossy(&output.stderr);
             assert!(
                 stderr_text.contains("fatal: stack overflow:"),
@@ -54,13 +52,11 @@ fn assert_overflow(output: &Output, shape: Shape) {
             let code = status
                 .code()
                 .unwrap_or_else(|| panic!("rill run exits with a code: {output:?}"));
-            // SIGABRT is signal 6, so the exit code is 128 + 6 = 134.
             assert_eq!(
                 code,
                 128 + libc::SIGABRT,
                 "an overflow exit only (134), got {code}: {output:?}"
             );
-            // The overflow line appears on stderr.
             let stderr_text = String::from_utf8_lossy(&output.stderr);
             assert!(
                 stderr_text.contains("fatal: stack overflow:"),
@@ -70,7 +66,6 @@ fn assert_overflow(output: &Output, shape: Shape) {
         Shape::Test => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
             let report = stderr(output);
-            // The overflow line appears above the "ended early" line.
             assert!(
                 report.contains("fatal: stack overflow:"),
                 "expected overflow line, got: {report}"
