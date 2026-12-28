@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function is_even(n: i32): bool { return match (n) { 0 => true, _ => is_odd(n - 1) }; }
+function is_odd(n: i32): bool { return match (n) { 0 => false, _ => is_even(n - 1) }; }
+if (is_even(4)) { log("mutual"); }
+if (is_odd(3)) { log("odd"); }
+log("done");

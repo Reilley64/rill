@@ -1,0 +1,3 @@
+//@ run-fail status=101
+function flip(): i32 { return -(-2147483648i32); }
+let r = flip();

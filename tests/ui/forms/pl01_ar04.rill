@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+function id(x: i32): i32 { return x; }
+let a = 7i32;
+if (a / id(2) == 3i32) { log("local-call"); }
+if (7i32 / 2i32 == 3i32) { log("literal"); }
+if (-7i32 / 2i32 == -3i32) { log("truncates-toward-zero"); }
+log("done");

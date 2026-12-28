@@ -1,0 +1,28 @@
+//@ run-pass
+import std::log;
+function id(x: i32): i32 { return x; }
+function checks(): void {
+    let imm_i32: i32 = 42i32;
+    let imm_bool: bool = true;
+    if (imm_i32 == 42i32) { log("imm-i32"); }
+    if (imm_bool) { log("imm-bool"); }
+    let mut var_i32: i32 = 10i32;
+    var_i32 = 20i32;
+    if (var_i32 == 20i32) { log("mut-i32"); }
+    let mut var_bool: bool = false;
+    var_bool = true;
+    if (var_bool) { log("mut-bool"); }
+    let mut acc: i32 = 0i32;
+    acc += 7i32;
+    if (acc == 7i32) { log("plus-assign"); }
+    acc -= id(1);
+    if (acc == 6i32) { log("minus-assign"); }
+    acc *= 3i32;
+    if (acc == 18i32) { log("times-assign"); }
+    acc /= 2i32;
+    if (acc == 9i32) { log("over-assign"); }
+    acc %= 7i32;
+    if (acc == 2i32) { log("remainder-assign"); }
+}
+checks();
+log("done");

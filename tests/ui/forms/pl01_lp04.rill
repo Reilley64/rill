@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+let mut i: i32 = 0i32;
+while (i < 5i32) { i += 1; if (i == 3i32) { continue; } log("tick"); }
+log("done");

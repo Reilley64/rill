@@ -1,0 +1,7 @@
+//@ test-pass
+function enabled(): bool { return true; }
+function pick(flag: bool): i32 { if (flag) { return 1; } if (5i32 < 10i32) { return 3; } return 4; }
+expect pick(true) == 1;
+expect pick(false) == 3;
+function go(): i32 { if (enabled()) { return 1; } return 2; }
+expect go() == 1;

@@ -1,0 +1,2 @@
+//@ test-pass
+expect 5i32 < 10i32;

@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+if (true == true) { log("beq-t"); } else { log("beq-f"); }
+if (true == false) { log("beq-t"); } else { log("beq-f"); }
+log("done");

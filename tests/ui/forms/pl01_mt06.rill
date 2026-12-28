@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let a = -1i32;
+let n = match (a) { -1 => 30i32, _ => 40i32 };
+if (n == 30i32) { log("negative"); }
+log("done");

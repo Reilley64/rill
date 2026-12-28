@@ -1,0 +1,3 @@
+$DIR/pl03_mt02.rill:3:8: pass
+$DIR/pl03_mt02.rill:4:8: pass
+rill: 2 discovered, 2 evaluated, 2 passed, 0 failed

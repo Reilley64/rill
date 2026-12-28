@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function pick(a: i32): i32 { return match (a) { 1 => 10i32, _ => 20i32 }; }
+let r = pick(9);
+if (r == 20i32) { log("wildcard"); }
+log("done");

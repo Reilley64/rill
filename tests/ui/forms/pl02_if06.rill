@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function pick(flag: bool): i32 { return if (flag) 1 else 2; }
+let v = pick(true);
+if (v == 1i32) { log("one"); } else { log("two"); }
+log("done");

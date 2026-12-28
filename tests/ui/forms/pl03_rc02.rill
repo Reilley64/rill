@@ -1,0 +1,5 @@
+//@ test-pass
+function is_even(n: i32): bool { return match (n) { 0 => true, _ => is_odd(n - 1) }; }
+function is_odd(n: i32): bool { return match (n) { 0 => false, _ => is_even(n - 1) }; }
+expect is_even(4) == true;
+expect is_odd(4) == false;
