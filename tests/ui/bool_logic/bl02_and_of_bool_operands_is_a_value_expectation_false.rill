@@ -1,0 +1,3 @@
+//@ test-fail
+import std::log;
+expect true && false;

@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function mark(): bool { log("right"); return true; }
+let p: bool = false;
+if (p || mark()) { log("taken"); }
+log("done");

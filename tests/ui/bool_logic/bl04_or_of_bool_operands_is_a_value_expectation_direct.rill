@@ -1,0 +1,6 @@
+//@ test-pass
+import std::log;
+expect true || true;
+expect (true || false) == true;
+expect (false || true) == true;
+expect (false || false) == false;

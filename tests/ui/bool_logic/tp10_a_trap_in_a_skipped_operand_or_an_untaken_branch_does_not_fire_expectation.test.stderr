@@ -1,0 +1,2 @@
+$DIR/tp10_a_trap_in_a_skipped_operand_or_an_untaken_branch_does_not_fire_expectation.rill:4:8: pass
+rill: 1 discovered, 1 evaluated, 1 passed, 0 failed
