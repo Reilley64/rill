@@ -1,0 +1,4 @@
+import std::log;
+let mut a: i32 = 7;
+a = a + 1;
+log("done");

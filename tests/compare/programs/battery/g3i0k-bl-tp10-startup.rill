@@ -1,0 +1,7 @@
+import std::log;
+function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function boom(): void { let v = 1i32 / 0i32; }
+let p: bool = false;
+if (p && trapped()) { log("taken"); }
+if (false) { boom(); }
+log("done");

@@ -1,0 +1,8 @@
+function yes(p: bool): bool {
+  return p;
+}
+import std::log;
+if (yes(true)) {
+  log("yes");
+}
+log("done");

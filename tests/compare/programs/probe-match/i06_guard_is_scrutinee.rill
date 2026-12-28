@@ -1,0 +1,4 @@
+// want: T,w
+import std::log;
+function f(b: bool): void { match (b) { _ if b => { log("T"); }, _ => { log("w"); } }; }
+f(true); f(false);

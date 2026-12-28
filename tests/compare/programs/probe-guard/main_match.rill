@@ -1,0 +1,4 @@
+import std::log;
+function t(): bool { return true; }
+function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; match (1i32) { 1 => {}, _ => {} }; *slot = &flag; while (enter) { continue; } *slot = input; }
+let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false);log("ran");

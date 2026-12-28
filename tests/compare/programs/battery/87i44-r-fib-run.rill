@@ -1,0 +1,10 @@
+function fib(n: i32): i32 {
+  return match (n) {
+    0 => 0,
+    1 => 1,
+    _ => fib(n - 1) + fib(n - 2),
+  };
+}
+import std::log;
+let c: i32 = fib(10);
+log("done");

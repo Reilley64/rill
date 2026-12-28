@@ -1,0 +1,2 @@
+import std::log;
+expect false || false;

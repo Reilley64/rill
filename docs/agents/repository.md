@@ -9,6 +9,7 @@ Use the [documentation index](../README.md) to find a document's owner before ch
 - Put their explanations and case inventories in `docs/prototypes/`.
 - Keep runnable backend/provider experiments, local runbooks and recorded artifacts in `experiments/`.
 - Keep the corpus programs the cost report measures in `tests/cost/`; they keep their measured bytes, and the directory's `.gitattributes` records the whitespace exemption.
+- Keep the base-vs-head comparison corpus in `tests/compare/`: the probe programs under `programs/` from earlier reviews and tasks and the fixed seed rows of `seeds.tsv`, which `tools/compare_gen.py` turns into programs.
 - Keep the file-based ui test programs and their saved reports in `tests/ui/`; `mise run test:ui` runs them through the real rill binary.
 - Put primary-source investigations and experiment summaries in `docs/research/`.
 - Keep contracts in `docs/`, decision rationale in `docs/adr/` and proposals in `docs/rfcs/`.

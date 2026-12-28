@@ -1,0 +1,4 @@
+import std::log;
+let flag: bool = false;
+if (flag) { log("yes"); }
+log("done");
