@@ -2,6 +2,7 @@ use crate::error::BackendError;
 use crate::facts::{Bridge, Facts, Signature};
 use crate::mono::{self, Instance};
 use crate::syntax;
+use crate::tail;
 use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
 use compiler::analysis::compilable::{CheckedBody, CompilableProgram, TestProgram};
 use compiler::analysis::ownership::{
@@ -46,7 +47,7 @@ const LEFT_SIDE: u64 = 0;
 const RIGHT_SIDE: u64 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Body {
+pub(crate) enum Body {
     Startup,
     Declaration(Declared),
 }
@@ -132,44 +133,6 @@ fn reachable<'r, 'g>(
         }
     }
     Ok(order)
-}
-
-fn owes_nothing(mir: &Mir<'_>, at: usize) -> bool {
-    let Operation::Call { into, .. } = &mir.blocks[at].operation else {
-        return false;
-    };
-    let mut holder = *into;
-    let mut terminator = mir.blocks[at].terminator;
-    let mut seen = BTreeSet::new();
-    loop {
-        let next = match terminator {
-            Terminator::Return => return true,
-            Terminator::Goto(next) => next,
-            _ => return false,
-        };
-        if !seen.insert(next) {
-            return false;
-        }
-        let block = &mir.blocks[next];
-        match &block.operation {
-            Operation::None => {}
-            Operation::Copy {
-                from,
-                into: Some(into),
-            }
-            | Operation::Move {
-                from,
-                into: Some(into),
-            } if Some(*from) == holder => holder = Some(*into),
-            Operation::Export(place) if Some(*place) == holder => {}
-            Operation::Cleanup(actions)
-                if actions
-                    .iter()
-                    .all(|action| matches!(action, Cleanup::EndStorage(_))) => {}
-            _ => return false,
-        }
-        terminator = block.terminator;
-    }
 }
 
 fn callees(
@@ -510,6 +473,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         let entry = self.context.append_basic_block(function, "entry");
         self.builder.position_at_end(entry);
         let order = reachable(body)?;
+        let eligible = self.tail_call_blocks(instance, body, &order)?;
         let expectation = matches!(&instance.body, Body::Declaration(id) if id.kind == DeclarationKind::Expectation);
         let mut frame = Frame {
             function,
@@ -530,10 +494,21 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         if signature.result.is_some() {
             frame.result = Some(next()?.into_pointer_value());
         }
+        let own_storage = !eligible.is_empty()
+            && signature
+                .parameters
+                .iter()
+                .any(|parameter| parameter.passing == Passing::Storage);
         for parameter in &signature.parameters {
             let layout = self.layout(&parameter.ty)?;
             let ptr = if parameter.passing == Passing::Storage {
-                next()?.into_pointer_value()
+                if own_storage {
+                    let own = self.alloca(&frame, &layout)?;
+                    self.copy_bytes(own, next()?.into_pointer_value(), layout.size)?;
+                    own
+                } else {
+                    next()?.into_pointer_value()
+                }
             } else {
                 let ptr = self.alloca(&frame, &layout)?;
                 match parameter.passing {
@@ -581,7 +556,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 return Err(BackendError::internal("a block without a label"));
             };
             self.builder.position_at_end(current);
-            if self.is_self_tail_call(instance, &frame, block)? && owes_nothing(body.mir(), *at) {
+            if eligible.contains(at) {
                 self.tail_transfer(&mut frame, block, &signature, first)?;
                 continue;
             }
@@ -665,39 +640,59 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         Ok(())
     }
 
-    fn is_self_tail_call(
-        &mut self,
+    fn tail_call_blocks(
+        &self,
         instance: &Instance<Body>,
-        frame: &Frame<'ctx>,
-        block: &Block<'_>,
-    ) -> Result<bool, BackendError> {
-        let Operation::Call {
-            callee: id,
-            arguments,
-            ..
-        } = &block.operation
-        else {
-            return Ok(false);
-        };
-        if Body::Declaration(Declared(DeclarationId::clone(id))) != instance.body {
-            return Ok(false);
+        body: &CheckedBody<'_, '_>,
+        order: &[(usize, &Block<'_>)],
+    ) -> Result<BTreeSet<usize>, BackendError> {
+        let mir = body.mir();
+        let mut eligible = BTreeSet::new();
+        for &(at, block) in order {
+            let Operation::Call { callee: id, .. } = &block.operation else {
+                continue;
+            };
+            if Body::Declaration(Declared(DeclarationId::clone(id))) != instance.body {
+                continue;
+            }
+            if self.facts.bridge(id).is_some() {
+                continue;
+            }
+            let target = self.tail_target(instance, body, id, block)?;
+            if tail::is_self_tail_call(mir, at, instance, Some(&target)) {
+                eligible.insert(at);
+            }
         }
-        let types = arguments
-            .iter()
-            .map(|argument| {
-                frame
-                    .slot_types
-                    .get(&argument.root.node)
-                    .cloned()
-                    .ok_or_else(|| BackendError::internal("an argument without a type"))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        Ok(eligible)
+    }
+
+    fn tail_target(
+        &self,
+        instance: &Instance<Body>,
+        body: &CheckedBody<'_, '_>,
+        callee: &DeclarationId,
+        block: &Block<'_>,
+    ) -> Result<Instance<Body>, BackendError> {
+        let Operation::Call { arguments, .. } = &block.operation else {
+            return Err(BackendError::internal("a block that is not a call"));
+        };
+        let slots = body.mir().slot_index();
         let module = syntax::module(self.graph, block.site.module)?;
-        let call = self.facts.call(module, block.site.node)?;
-        let substitution =
-            self.facts
-                .substitution(call, id, &frame.substitution, &types, block.site)?;
-        Ok(substitution == instance.substitution)
+        let argument_types = arguments
+            .iter()
+            .map(|argument| self.facts.place_type(&slots, argument, &instance.substitution))
+            .collect::<Result<Vec<_>, _>>()?;
+        let substitution = self.facts.substitution(
+            self.facts.call(module, block.site.node)?,
+            callee,
+            &instance.substitution,
+            &argument_types,
+            block.site,
+        )?;
+        Ok(Instance {
+            body: Body::Declaration(Declared(callee.clone())),
+            substitution,
+        })
     }
 
     fn tail_transfer(

@@ -9,6 +9,7 @@ mod facts;
 mod lower;
 mod mono;
 mod syntax;
+mod tail;
 mod types;
 
 pub use error::BackendError;
