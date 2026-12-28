@@ -438,7 +438,11 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
         .join("programs")
         .join(&program.family)
         .join(&program.name);
-    let temporary = cfg.work.join("tmp").join(&program.family).join(&program.name);
+    let temporary = cfg
+        .work
+        .join("tmp")
+        .join(&program.family)
+        .join(&program.name);
     if let Err(error) = fs::create_dir_all(&directory).and_then(|()| fs::create_dir_all(&temporary))
     {
         return fail(format!("error: {error}"));
@@ -488,25 +492,10 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
             rest
         }
         Directive::CheckFail => check(cfg, program, &entry, &temporary, 1, &before),
-        Directive::RunPass => {
-            chain(cfg, program, &entry, &temporary, &out_directory, "run", 0, &before)
-        }
-        Directive::RunFail(want) => chain(
-            cfg,
-            program,
-            &entry,
-            &temporary,
-            &out_directory,
-            "run",
-            want,
-            &before,
-        ),
-        Directive::TestPass => {
-            chain(cfg, program, &entry, &temporary, &out_directory, "test", 0, &before)
-        }
-        Directive::TestFail => {
-            chain(cfg, program, &entry, &temporary, &out_directory, "test", 1, &before)
-        }
+        Directive::RunPass => chain(cfg, program, &entry, &temporary, "run", 0, &before),
+        Directive::RunFail(want) => chain(cfg, program, &entry, &temporary, "run", want, &before),
+        Directive::TestPass => chain(cfg, program, &entry, &temporary, "test", 0, &before),
+        Directive::TestFail => chain(cfg, program, &entry, &temporary, "test", 1, &before),
     }
 }
 
@@ -646,12 +635,16 @@ fn chain(
     program: &Program,
     entry: &Path,
     temporary: &Path,
-    out_directory: &Path,
     command: &str,
     want: i32,
     before: &std::collections::BTreeMap<String, Snap>,
 ) -> Outcome {
     let id = program.id();
+    let out_directory = cfg
+        .work
+        .join("out")
+        .join(&program.family)
+        .join(&program.name);
     let outcome = check(cfg, program, entry, temporary, 0, before);
     if !outcome.sound {
         return outcome;

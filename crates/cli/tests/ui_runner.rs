@@ -548,7 +548,12 @@ fn check_fail_stub(faulty: Option<(&str, &str)>) -> String {
             (*command, body)
         })
         .collect();
-    stub_router(&bodies.iter().map(|(c, b)| (*c, b.as_str())).collect::<Vec<_>>())
+    stub_router(
+        &bodies
+            .iter()
+            .map(|(c, b)| (*c, b.as_str()))
+            .collect::<Vec<_>>(),
+    )
 }
 
 #[test]
