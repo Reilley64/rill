@@ -711,7 +711,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             return Err(BackendError::internal("not a call"));
         };
         let site = block.site;
-        // Read every argument before any parameter slot is written: f(b, a).
         let mut staged: Vec<Vec<BasicMetadataValueEnum<'ctx>>> = Vec::new();
         for (argument, parameter) in arguments.iter().zip(&signature.parameters) {
             let slot = self.place(frame, argument, site)?;
@@ -741,7 +740,6 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             }
             staged.push(values);
         }
-        // Store the staged arguments into the parameter slots.
         for (values, parameter) in staged.iter().zip(&signature.parameters) {
             let target = frame
                 .slots

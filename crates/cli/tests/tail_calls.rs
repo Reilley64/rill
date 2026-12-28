@@ -159,11 +159,9 @@ fn keeps_running_without_base_case() {
 #[test]
 fn ineligible_form_overflows_at_depth() {
     let workspace = Workspace::new("overflow");
-    // A function with a live owned local is not a self tail call
     let source = "import std::log;\nfunction f(n: i32): i32 { let t = \"alive\"; if (n == 0i32) { return 0; } return f(n - 1i32); }\nlet r = f(1000000);\nif (r == 0i32) { log(&\"ok\"); } else { log(&\"wrong\"); }\n";
     let entry = workspace.entry("overflow.rill", source);
 
-    // Run with a small stack - should overflow
     let executable = workspace.work.join("overflow");
     let built = workspace.rill(&[
         "build",
@@ -184,7 +182,6 @@ fn ineligible_form_overflows_at_depth() {
         .output()
         .expect("run the built executable");
 
-    // Should die by signal (SIGSEGV or SIGBUS)
     use std::os::unix::process::ExitStatusExt;
     let signal = output.status.signal();
     assert!(
