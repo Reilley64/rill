@@ -204,6 +204,8 @@ class Prog:
             c = f"d{i}"
             self.flat_params.append((c, "bool"))
             return f"if ({b}) {{ total = total + 1i32; }} else if ({c}) {{ total = total + 2i32; }} else {{ total = total + 3i32; }}"
+        if kind not in ("if", "same"):
+            raise AssertionError(kind)
         return f"if ({b}) {{ total = total + 1i32; }}"
 
     def render(self, n):
@@ -251,6 +253,8 @@ class Prog:
         text += "function probe(" + ", ".join(f"{a}: {b}" for a, b in params) + "): i32 {\n    let mut total: i32 = 0i32;\n"
         text += "\n".join("    " + line for line in lines if line)
         text += "\n    return total;\n}\n"
+        if self.called and all(t in ("bool", "i32") for _, t in params):
+            raise Failure("a called program whose parameters are all bool or i32 has no call shape left; drop the row")
         return text
 
 

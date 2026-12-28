@@ -834,6 +834,9 @@ class CompareProgramsTest(unittest.TestCase):
         (status / "prototype-status.tsv").write_text("")
         (repo / "prototypes").mkdir()
         (repo / "tests" / "cost").mkdir(parents=True)
+        # A program that runs: with the old silent-skip guards the tool would measure it and
+        # exit 0, so a missing source can only pass by exiting 2 and naming the path.
+        (repo / "tests" / "cost" / "a.rill").write_text("x\n")
         if probes:
             (repo / "tests" / "compare" / "programs").mkdir(parents=True)
         if seeds:
@@ -991,43 +994,35 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertIn("the base side answered no program", summary)
 
     def test_an_allowlist_row_for_a_changed_output_covers_no_crash_refusal_or_timeout(self):
-        # N3: the head crashes check, changes the run output and refuses test on a.rill; b.rill
-        # is clean. A row decided for the changed output covers only that difference: the crash
-        # and the refusal fail the task until they are decided too, and a row whose verdict is
-        # not the one measured covers nothing.
-        head = ('case "$2" in */a.rill)\n'
-                '  if [ "$1" = check ]; then kill -SEGV $$; fi\n'
-                '  if [ "$1" = run ]; then echo different; exit 0; fi\n'
-                '  echo "error[R0605]: x" >&2; exit 1\n'
-                '  ;;\nesac\necho out\nexit 0\n')
-        result, out = self.run_tool(head_body=head)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        summary = self.read(out, "summary.txt")
-        self.assertIn("regressions: 3", summary)
-        allow = self.root / "allow-n3.tsv"
-        allow.write_text(
-            "# program\tcommand\tverdict\tbead\treason\n"
-            "a.rill\tcheck\tregression-crashed\tri-x.1\tdecided\n"
-            "a.rill\trun\tregression-changed\tri-x.1\tdecided\n"
-            "a.rill\ttest\tregression-refused\tri-x.1\tdecided\n")
-        result2, out2 = self.run_tool(head_body=head, extra=("--allow", str(allow)),
-                                      out=self.root / "out-n3-full")
-        self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr)
-        self.assertIn("allowed differences: 3", self.read(out2, "summary.txt"))
-        # One row for the changed output leaves the crash and the refusal uncovered.
-        partial = self.root / "allow-n3-partial.tsv"
-        partial.write_text("a.rill\trun\tregression-changed\tri-x.1\tdecided\n")
-        result3, out3 = self.run_tool(head_body=head, extra=("--allow", str(partial)),
-                                      out=self.root / "out-n3-partial")
-        self.assertEqual(result3.returncode, 1, result3.stdout + result3.stderr)
-        # A row naming a verdict the difference does not have covers nothing and is stale.
-        wrong = self.root / "allow-n3-wrong.tsv"
-        wrong.write_text("a.rill\trun\tregression-refused\tri-x.1\tdecided\n")
-        result4, out4 = self.run_tool(head_body=head, extra=("--allow", str(wrong)),
-                                      out=self.root / "out-n3-wrong")
-        self.assertEqual(result4.returncode, 1, result4.stdout + result4.stderr)
-        summary4 = self.read(out4, "summary.txt")
-        self.assertIn("stale allowlist rows: 1", summary4)
+        # N3/N4: the head does one behaviour on a.rill's run only — crash, refusal, limit or
+        # timeout — while check and test stay identical; b.rill answers, so the comparison
+        # measures. A row decided for a changed output covers none of them: each fails the
+        # task, and only a row naming the measured verdict covers it.
+        behaviors = {
+            "crashed": "kill -SEGV $$",
+            "refused": 'echo "error[R0605]: x" >&2; exit 1',
+            "limit": 'echo "rill: analysis is incomplete: z" >&2; exit 3',
+            "no-answer": "sleep 30",
+        }
+        for measured, body in behaviors.items():
+            with self.subTest(behaviour=measured):
+                head = ('case "$2" in */a.rill) if [ "$1" = run ]; then ' + body + '; fi;; esac\n'
+                        'echo out\nexit 0\n')
+                changed = self.root / f"allow-changed-{measured}.tsv"
+                changed.write_text(f"a.rill\trun\tregression-changed\tri-x.1\tdecided\n")
+                result, out = self.run_tool(head_body=head, timeout="1",
+                                            extra=("--allow", str(changed)),
+                                            out=self.root / f"out-n3-{measured}")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                summary = self.read(out, "summary.txt")
+                self.assertIn(f"a.rill run", summary)
+                self.assertNotIn("[allowed]", summary)
+                right = self.root / f"allow-right-{measured}.tsv"
+                right.write_text(f"a.rill\trun\tregression-{measured}\tri-x.1\tdecided\n")
+                result2, out2 = self.run_tool(head_body=head, timeout="1",
+                                              extra=("--allow", str(right)),
+                                              out=self.root / f"out-n3r-{measured}")
+                self.assertEqual(result2.returncode, 0, result2.stdout + result2.stderr)
 
     def test_output_over_the_cap_is_killed_not_collected_forever(self):
         result, out = self.run_tool(head_body="while :; do echo aaaa; done\n", timeout="3")

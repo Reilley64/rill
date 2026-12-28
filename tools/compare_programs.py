@@ -27,11 +27,12 @@ whole enumeration with one directory, which the tests use with stub prefixes.
 An installation prefix is a staged layout with bin/rill beside lib/rill. --base-prefix and
 --head-prefix take one as is; without them the tool builds the revision through that revision's
 own `mise run build:prototypes` in a temporary worktree and caches the prefix under <cache>/<sha>.
-Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). A side measures the
-comparison only when its answers are about programs: R0602, R0604 and R9000 are toolchain
-failures and answer nothing, so a side whose runs all carry such a code, or that timed out
-everywhere with nothing running, fails the task; a scoped corpus whose programs are refused by
-source errors at both sides is legitimate. --allow names an
+Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm). A side is measured
+when a check ran, hit a limit or was refused by a source error and some run ran a program;
+with no program run under run, any toolchain failure — R0602, R0604 or R9000 — any error or
+any no answer fails the side, so a scoped corpus whose programs are refused by source errors
+at both sides is legitimate while a broken cc, an R0602 installation or a base whose run times
+out everywhere fails the task. --allow names an
 allowlist of decided differences: a row is program, command, verdict, bead and reason and covers
 exactly that difference — a row decided for a changed output (regression-changed) covers no crash,
 refusal or timeout, and the verdict is the one the report prints. Decided rows belong to the
@@ -62,11 +63,7 @@ BUILD_TIMEOUT = 3600.0
 GIT_TIMEOUT = 120.0
 ERROR_RE = re.compile(r"error\[R\d+\]")
 INCOMPLETE = "rill: analysis is incomplete"
-DIFFERENCE_VERDICTS = ("newly-accepted", "changed-refused", "crashed")
-
-
-def _differs(verdict):
-    return verdict.startswith("regression") or verdict in DIFFERENCE_VERDICTS
+DIFFERENCE_VERDICTS = ("regression", "newly-accepted", "changed-refused", "crashed")
 
 
 Failure = cost.Failure
@@ -159,13 +156,11 @@ def _interrupt(signum, _frame):
         _SIGNALED = signum
 
 
-def _check_signalled(process=None):
-    """Consume a recorded signal: kill the group when one is named, then stop the run."""
+def _check_signalled():
+    """Consume a recorded signal and stop the run; _run's exception path kills the group."""
     global _SIGNALED
     if _SIGNALED is not None:
         signum, _SIGNALED = _SIGNALED, None
-        if process is not None:
-            kill_group(process)
         raise _Interrupted(signum)
 
 
@@ -179,7 +174,7 @@ def _run(argv, cwd, env, timeout, cap, out_path, err_path=None):
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
                                    cwd=str(cwd), env=env, start_new_session=True)
         try:
-            _check_signalled(process)
+            _check_signalled()
             deadline = time.monotonic() + timeout
             timed_out = killed_for_output = False
             while True:
@@ -188,7 +183,7 @@ def _run(argv, cwd, env, timeout, cap, out_path, err_path=None):
                     break
                 except subprocess.TimeoutExpired:
                     pass
-                _check_signalled(process)
+                _check_signalled()
                 if cap is not None and any(path.stat().st_size > cap for path in streams):
                     kill_group(process)
                     killed_for_output = True
@@ -245,8 +240,9 @@ def classify(command, run):
     Exit 0 is never a refusal: `run` passes the program's own status through and the streams are
     the program's own. ADR 0035 and the driver status table make 1, 2 and 3 the driver's statuses:
     a program ends with 0, 101 or 128 plus a signal. So under run and test a refusal is status 1,
-    2 or 3 carrying the error form, and a test that ran prints `rill: N discovered, ...`; under a
-    driver status the error form without that line is an error, never a program's own exit.
+    2 or 3 carrying the error form, and a test that ran prints `rill: N discovered, ...`; a
+    driver status carrying neither the error form nor that line is an error, never a program's
+    own exit.
     Check keeps its rule: 0 ran, 1 with the error form refused, 3 with INCOMPLETE a limit stop.
     A refusal whose code differs from another side's is a changed refusal, compared by code and
     not by message text.
@@ -485,12 +481,8 @@ def enumerate_programs(root, corpus_override=None):
         specs = cost.prototype_programs(root / cost.STATUS_TSV, root / "prototypes", workdir)
         specs += cost.corpus_programs(root / "tests" / "cost")
         probes = root / "tests" / "compare" / "programs"
-        if not probes.is_dir():
-            raise Failure(f"the committed probe corpus {probes} does not exist")
         specs += cost.corpus_programs(probes)
         seeds = root / "tests" / "compare" / "seeds.tsv"
-        if not seeds.is_file():
-            raise Failure(f"the seed list {seeds} does not exist")
         import compare_gen
         specs += compare_gen.programs(seeds, workdir / "generated")
     unique = {}
@@ -611,7 +603,7 @@ def judge_program(program_rows):
 def write_summary(judged, allowlist, base_label, head_label, out, started, answered):
     differences = {}
     for name, command, verdict, detail in judged:
-        if _differs(verdict):
+        if verdict.startswith(DIFFERENCE_VERDICTS):
             differences.setdefault(name, []).append((command, verdict, detail))
     diff_keys = {(name, command, verdict) for name, entries in differences.items() for command, verdict, _ in entries}
     allowed_rows = [row for row in allowlist if (row[0], row[1], row[2]) in diff_keys]
@@ -631,12 +623,12 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
         if not answered[side]:
             summary.append(f"the {side} side answered no program; nothing was measured on it")
             summary.append("")
-    for title, matches in (("regressions", lambda v: v.startswith("regression")),
-                           ("newly accepted", lambda v: v == "newly-accepted"),
-                           ("crashes at the head", lambda v: v == "crashed"),
-                           ("timeouts and no answers", lambda v: v == "no-answer"),
-                           ("changed refusals", lambda v: v == "changed-refused")):
-        section = [(name, command, v, detail) for name, command, v, detail in judged if matches(v)]
+    for title, prefix in (("regressions", "regression"),
+                          ("newly accepted", "newly-accepted"),
+                          ("crashes at the head", "crashed"),
+                          ("timeouts and no answers", "no-answer"),
+                          ("changed refusals", "changed-refused")):
+        section = [(name, command, v, detail) for name, command, v, detail in judged if v.startswith(prefix)]
         summary.append(f"{title}: {len(section)}")
         for name, command, verdict, detail in section:
             mark = " [allowed]" if (name, command, verdict) in covered else ""
@@ -664,6 +656,7 @@ def write_summary(judged, allowlist, base_label, head_label, out, started, answe
     summary.append(f"unchanged: {counts.get('same', 0)} same, {counts.get('same-refused', 0)} refused at both")
     text = "\n".join(summary) + "\n"
     print(text, end="")
+    print(f"compare:programs: report goes to {out} in {time.monotonic() - started:.1f} s")
     sys.stdout.flush()
     (out / "summary.txt").write_text(text)
     _check_signalled()
