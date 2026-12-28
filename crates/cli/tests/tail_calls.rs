@@ -93,6 +93,7 @@ const ELIGIBLE: &[&str] = &[
     "eligible_bool_and",
     "eligible_forward_let",
     "eligible_generic",
+    "eligible_many_params",
     "eligible_match",
     "eligible_mut_string",
     "eligible_nested",

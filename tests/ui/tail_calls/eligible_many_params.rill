@@ -1,0 +1,15 @@
+//@ run-pass
+import std::log;
+function f(a: string, b: string, c: string, d: string, e: i32, g: i32, h: i32, i: i32, j: i32, k: i32, l: i32, m: i32, n: i32): void {
+  if (n == 0i32) {
+    log(&a); log(&b); log(&c); log(&d);
+    if (e == 2i32 && g == 3i32 && h == 4i32 && i == 5i32 && j == 6i32 && k == 7i32 && l == 8i32 && m == 1i32) { log(&"ints ok"); }
+    return;
+  }
+  f(b, c, d, a, g, h, i, j, k, l, m, e, n - 1i32);
+}
+let mut a = "a";
+let mut b = "b";
+let mut c = "c";
+let mut d = "d";
+f(a, b, c, d, 1, 2, 3, 4, 5, 6, 7, 8, 10000001);
