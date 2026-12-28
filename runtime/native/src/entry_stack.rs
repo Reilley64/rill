@@ -4,6 +4,10 @@ unsafe extern "C" {
     static rill_stack_size: u64;
 }
 
+/// The guard size: 64 KiB rounded up to a page. A frame larger than one page can jump the guard
+/// without stack probes; 64 KiB catches every unprobed frame tried on mac-arm and linux-arm.
+const GUARD_BYTES: usize = 64 * 1024;
+
 pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     // SAFETY: `sysconf` only reads a system constant.
     let page = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) })
@@ -16,9 +20,19 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
         .ok()
         .and_then(|size| size.checked_next_multiple_of(page))
         .ok_or(&b"cannot reserve the entry stack"[..])?;
+    // The guard is 64 KiB rounded up to a page.
+    let guard = GUARD_BYTES.next_multiple_of(page);
     let mapped = usable
-        .checked_add(page)
+        .checked_add(guard)
         .ok_or(&b"cannot reserve the entry stack"[..])?;
+
+    // Install the overflow handler before mapping the entry stack, so a fault during setup is
+    // caught. The handler needs the guard bounds, which we publish after mapping.
+    // SAFETY: `install` maps a signal stack and installs SIGSEGV/SIGBUS handlers.
+    if let Err(message) = unsafe { crate::overflow::install(page) } {
+        return Err(message);
+    }
+
     // SAFETY: an anonymous private mapping of `mapped` bytes at a kernel-chosen address.
     let base = unsafe {
         libc::mmap(
@@ -33,21 +47,29 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     if base == libc::MAP_FAILED {
         return Err(b"cannot reserve the entry stack");
     }
-    // SAFETY: the first page of the mapping just created is guard space, below the usable bytes.
-    if unsafe { libc::mprotect(base, page, libc::PROT_NONE) } != 0 {
+    // SAFETY: the first `guard` bytes of the mapping just created are guard space, below the
+    // usable bytes.
+    if unsafe { libc::mprotect(base, guard, libc::PROT_NONE) } != 0 {
         unmap(base, mapped);
         return Err(b"cannot protect the entry stack's guard page");
     }
     // SAFETY: `mapped` is the length of the mapping, so the result is its one-past-the-end
     // address.
     let top = unsafe { base.cast::<u8>().add(mapped) };
+    let low = top.addr() - usable;
+
+    // Publish the guard bounds for the overflow handler. The guard is `low - guard .. low`.
+    // SAFETY: `low` and `top` are the usable bounds, page-aligned, and `guard` is the guard size.
+    unsafe { crate::overflow::publish(low - guard, low, usable) };
+
     #[cfg(feature = "checking")]
-    crate::stack_region::publish(top.addr() - usable, top.addr());
+    crate::stack_region::publish(low, top.addr());
     // SAFETY: `top` is the page-aligned end of the mapping, so it is 16-byte aligned, and
     // the `usable` bytes below it are writable.
     unsafe { switch_and_call(top, entry) };
     #[cfg(feature = "checking")]
     crate::stack_region::publish(0, 0);
+    crate::overflow::clear();
     unmap(base, mapped);
     Ok(())
 }

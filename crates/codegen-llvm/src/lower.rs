@@ -331,6 +331,18 @@ fn emit(
     constant.set_initializer(&int64.const_int(stack_size, false));
     constant.set_constant(true);
 
+    // Add inline stack probes to every function with a body. The probe checks the stack pointer
+    // against the guard before a large frame write, so a frame larger than one page faults inside
+    // the guard instead of jumping it. Startup, cleanup, drop glue and test functions included.
+    let probe_attr = emitter
+        .context
+        .create_string_attribute("probe-stack", "inline-asm");
+    for function in emitter.module.get_functions() {
+        if function.count_basic_blocks() > 0 {
+            function.add_attribute(AttributeLoc::Function, probe_attr);
+        }
+    }
+
     emitter
         .module
         .verify()

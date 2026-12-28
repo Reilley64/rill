@@ -457,11 +457,14 @@ fn every_archive_references_the_stack_size_constant_and_none_defines_it() {
 fn the_byte_below_the_region_cannot_be_read() {
     let output = run_checking(mode("below"));
     assert_eq!(output.stdout, b"lowest byte readable\n");
+    // With the overflow handler, a fault in the guard writes the line and aborts.
     let signal = output.status.signal();
+    assert_eq!(signal, Some(libc::SIGABRT), "{:?}", output.status);
+    // The overflow line appears on stderr.
+    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        signal == Some(libc::SIGSEGV) || signal == Some(libc::SIGBUS),
-        "{:?}",
-        output.status
+        stderr.contains("fatal: stack overflow:"),
+        "expected overflow line, got: {stderr}"
     );
 }
 
@@ -883,11 +886,14 @@ fn expectations_run_on_the_one_mebibyte_entry_stack() {
     assert_eq!(run.output.status.code(), Some(0));
     let run = run_with_results(&test_executable("OVERRUN"), |_| {});
     assert_eq!(run.records, b"rill-test 1\n");
+    // With the overflow handler, a fault in the guard writes the line and aborts.
     let signal = run.output.status.signal();
+    assert_eq!(signal, Some(libc::SIGABRT), "{:?}", run.output.status);
+    // The overflow line appears on stderr.
+    let stderr = String::from_utf8_lossy(&run.output.stderr);
     assert!(
-        signal == Some(libc::SIGSEGV) || signal == Some(libc::SIGBUS),
-        "{:?}",
-        run.output.status
+        stderr.contains("fatal: stack overflow:"),
+        "expected overflow line, got: {stderr}"
     );
 }
 

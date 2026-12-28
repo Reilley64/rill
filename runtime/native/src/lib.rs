@@ -14,6 +14,7 @@ compile_error!(
 #[cfg(feature = "checking")]
 mod counting;
 mod entry_stack;
+mod overflow;
 #[cfg(feature = "checking")]
 mod stack_region;
 #[cfg(feature = "test-entry")]
