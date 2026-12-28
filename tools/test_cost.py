@@ -1,12 +1,15 @@
 import collections
 import contextlib
+import io
 import os
+import threading
 import time
 from pathlib import Path
 import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import cost
 
@@ -54,8 +57,6 @@ for name in names:
     if name.startswith("silent-"):
         time.sleep(600)
     write("STARTED\\t" + name)
-    if name.startswith("slow-"):
-        time.sleep(1)
     if name.startswith("crash-"):
         os._exit(134)
     if name.startswith("hang-"):
@@ -98,6 +99,7 @@ const STRING_APPEND: &str = include_str!("../../../../tests/prototypes/string-ap
 class CostDriverTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="rill-cost-driver-")).resolve()
+        self.spawns = []
         self.worker = self.root / "fake-worker"
         self.worker.write_text(FAKE_WORKER.format(python=sys.executable))
         self.worker.chmod(self.worker.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -119,6 +121,9 @@ class CostDriverTests(unittest.TestCase):
         (embedded / "string-append-growth.rill").write_text("import std::log;\n")
 
     def tearDown(self):
+        for process in self.spawns:
+            if process.poll() is None:
+                cost.kill(process)
         import shutil
         shutil.rmtree(self.root, ignore_errors=True)
 
@@ -127,13 +132,52 @@ class CostDriverTests(unittest.TestCase):
         with quiet_stdout():
             return cost.main(argv, root=self.root)
 
+    # Failure-only bounds: the start-up waits below end when their condition holds or the
+    # worker finishes or exits, long before these; a limit is reached only in a failing run.
+    WAIT_LIMIT = 120.0
+    BARRIER_LIMIT = 60.0
+
+    def patched_monitor(self, ready):
+        """Patch cost.monitor so worker start-up happens before the driver's per-program
+        timeout: record every spawned worker, wait until ready(process, out, text) holds or
+        that worker ends on its own, then call the real monitor with the test's timeout."""
+        real_monitor = cost.monitor
+
+        def monitor(process, out, timeout):
+            self.spawns.append(process)
+            deadline = time.monotonic() + self.WAIT_LIMIT
+            while time.monotonic() < deadline:
+                text = out.read_text() if out.exists() else ""
+                if ready(process, out, text) or text.endswith("DONE\n") or process.poll() is not None:
+                    break
+                time.sleep(0.01)
+            return real_monitor(process, out, timeout)
+
+        return mock.patch.object(cost, "monitor", monitor)
+
+    def assertWorkersDead(self):
+        """Every worker the driver spawned has exited: a hung program was killed rather
+        than waited out or orphaned. Assert before tearDown cleans up leftovers."""
+        for process in self.spawns:
+            self.assertIsNotNone(process.poll(), f"worker pid {process.pid} survived the driver")
+
     def test_shards_run_concurrently(self):
         self.empty_status()
         for index in range(4):
-            self.corpus(f"slow-{index}.rill", "x")
-        started = time.monotonic()
-        self.assertEqual(self.run_driver("--jobs", "4"), 0)
-        self.assertLess(time.monotonic() - started, 3.0)
+            self.corpus(f"prog-{index}.rill", "x")
+        barrier = threading.Barrier(4)
+
+        def meet(process, out, text):
+            try:
+                barrier.wait(timeout=self.BARRIER_LIMIT)
+            except threading.BrokenBarrierError:
+                raise AssertionError(
+                    "fewer than 4 shards reached monitor: the shards ran one after another"
+                ) from None
+            return True
+
+        with self.patched_monitor(meet):
+            self.assertEqual(self.run_driver("--jobs", "4"), 0)
 
     def test_relative_paths_resolve_against_the_working_directory(self):
         sandbox = self.root / "sandbox"
@@ -190,9 +234,27 @@ class CostDriverTests(unittest.TestCase):
     def test_a_worker_that_hangs_before_measuring_anything_is_killed_and_fails(self):
         self.empty_status()
         self.corpus("silent-one.rill", "x")
-        started = time.monotonic()
-        self.assertEqual(self.run_driver("--jobs", "1", "--timeout", "1"), 2)
-        self.assertLess(time.monotonic() - started, 15.0)
+        invocations = self.root / "invocations.log"
+        os.environ["RILL_M5_COST_INVOCATIONS"] = str(invocations)
+        self.addCleanup(os.environ.pop, "RILL_M5_COST_INVOCATIONS", None)
+        noted = []
+
+        def reached_loop(process, out, text):
+            if not noted and invocations.exists() and "silent-one.rill" in invocations.read_text():
+                noted.append(time.monotonic())
+            return bool(noted)
+
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.patched_monitor(reached_loop):
+            status = self.run_driver("--jobs", "1", "--timeout", "1")
+        self.assertEqual(status, 2)
+        self.assertIn("ended (timeout) before measuring anything", errors.getvalue())
+        self.assertWorkersDead()
+        # The 15 s bound shows the driver's timeout ended the run rather than the worker's
+        # 600 s sleep; assertWorkersDead above proves the kill. The clock starts when the
+        # worker is proven running, so start-up time is not part of it.
+        self.assertTrue(noted, "the worker never reached its loop: start-up, not the hang, was killed")
+        self.assertLess(time.monotonic() - noted[0], 15.0)
 
     def test_a_crash_resumes_after_the_blamed_program_without_re_measuring_the_earlier_ones(self):
         self.empty_status()
@@ -273,12 +335,19 @@ class CostDriverTests(unittest.TestCase):
 
     def test_a_hung_program_is_killed_blamed_and_the_rest_still_run(self):
         self.corpus("hang-one.rill", "x")
-        self.corpus("after-hang.rill", "x")
-        self.assertEqual(self.run_driver("--jobs", "1", "--timeout", "1"), 1)
-        self.assertIn("after-hang.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
+        self.corpus("later.rill", "x")
+
+        def hung(process, out, text):
+            return "STARTED\thang-one.rill" in text
+
+        with self.patched_monitor(hung):
+            status = self.run_driver("--jobs", "1", "--timeout", "1")
+        self.assertEqual(status, 1)
+        self.assertIn("later.rill\trun\ttyped", self.read("target/cost/cost.tsv"))
         self.assertTrue(
             self.read("target/cost/unanswered.tsv").startswith("hang-one.rill\ttimeout")
         )
+        self.assertWorkersDead()
 
     def test_a_panic_is_listed_with_its_reason_and_fails_the_task(self):
         self.corpus("panic-one.rill", "x")
