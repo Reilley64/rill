@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function take(s: string): void { log(s); }
+function f(b: bool, x: i32): void { let a = "a"; let r = &a; match (b) { false => { log("f"); }, true => { log("t"); }, _ if (x == 0) => { take(a); } }; log(r); }
+f(true, 0);

@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/mt16_a_called_match_with_a_return_in_an_arm_is_still_r0605.rill:4:5
+  |
+4 |     match (x) { 0 => { return 99; }, _ => { return 1; } };
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

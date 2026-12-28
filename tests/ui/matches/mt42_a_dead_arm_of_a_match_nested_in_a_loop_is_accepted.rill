@@ -1,0 +1,4 @@
+//@ run-pass
+import std::log;
+function f(b: bool, x: i32): void { let mut i: i32 = 0; while (i < 3) { let s = "s"; match (b) { true => { match (b) { false => { log("no"); }, true => { log(s); }, _ if (x == 0) => { log("d1"); } }; }, false => { log("f"); }, _ if (x == 0) => { let u = s; log("d2"); } }; i = i + 1; } }
+f(true, 0); f(false, 0);

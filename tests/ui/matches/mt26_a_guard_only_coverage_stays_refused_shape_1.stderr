@@ -1,0 +1,5 @@
+error[R0106]: the match does not cover every case
+ --> $DIR/mt26_a_guard_only_coverage_stays_refused_shape_1.rill:3:28
+  |
+3 | function f(x: i32): void { match (x) { _ if (x == 0) => { log("g"); } }; }
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

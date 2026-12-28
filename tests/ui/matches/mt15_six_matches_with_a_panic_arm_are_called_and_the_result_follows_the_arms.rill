@@ -1,0 +1,13 @@
+//@ run-pass
+import std::{log, panic};
+function probe(x0: i32, x1: i32, x2: i32, x3: i32, x4: i32, x5: i32): i32 {
+    let mut total: i32 = 0;
+match (x0) { 0 => { panic("p"); }, 1 => { total = total + 1i32; }, _ => { total = total + 10i32; } };
+match (x1) { 0 => { panic("p"); }, 1 => { total = total + 1i32; }, _ => { total = total + 10i32; } };
+match (x2) { 0 => { panic("p"); }, 1 => { total = total + 1i32; }, _ => { total = total + 10i32; } };
+match (x3) { 0 => { panic("p"); }, 1 => { total = total + 1i32; }, _ => { total = total + 10i32; } };
+match (x4) { 0 => { panic("p"); }, 1 => { total = total + 1i32; }, _ => { total = total + 10i32; } };
+match (x5) { 0 => { panic("p"); }, 1 => { total = total + 1i32; }, _ => { total = total + 10i32; } };
+    return total;
+}
+if (probe(1i32, 2i32, 1i32, 2i32, 1i32, 5i32) == 33i32) { log("ok"); } else { log("bad"); }

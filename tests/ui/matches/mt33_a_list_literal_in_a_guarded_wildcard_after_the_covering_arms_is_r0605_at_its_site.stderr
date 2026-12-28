@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/mt33_a_list_literal_in_a_guarded_wildcard_after_the_covering_arms_is_r0605_at_its_site.rill:3:123
+  |
+3 | function f(b: bool, x: i32): void { match (b) { true => { log("t"); }, false => { log("f"); }, _ if (x == 0) => { let l = [1i32]; log("g"); } }; }
+  |                                                                                                                           ^^^^^^

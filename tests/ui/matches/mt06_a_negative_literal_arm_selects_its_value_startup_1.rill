@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function pick(a: i32): void { match (a) { -1 => { log("neg"); }, _ => { log("other"); } }; }
+pick(-1);
+log("done");

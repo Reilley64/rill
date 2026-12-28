@@ -1,0 +1,5 @@
+//@ check-fail
+import std::log;
+function pick(a: &string, c: &string, b: bool, x: i32): &string { let l = "L"; return match (b) { true => a, _ if (x == 0) => &l, false => c }; }
+//~^ ERROR R0202 reference escapes the value it borrows
+log("m");

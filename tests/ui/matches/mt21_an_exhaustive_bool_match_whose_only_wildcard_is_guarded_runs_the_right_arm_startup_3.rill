@@ -1,0 +1,4 @@
+//@ run-pass
+import std::log;
+function pick(b: bool, x: i32): void { match (b) { _ if (x == 0) => { log("g"); }, true => { log("t"); }, false => { log("f"); } }; }
+pick(true, 0);
