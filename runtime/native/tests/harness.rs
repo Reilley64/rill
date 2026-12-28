@@ -12,6 +12,9 @@ const STARTUP: &str = r#"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/mman.h>
 
 #ifndef RILL_STACK_SIZE_BYTES
 #define RILL_STACK_SIZE_BYTES (1024 * 1024)
@@ -42,6 +45,17 @@ void rill_rt_list_w24_dispose(void *list, void (*drop)(uint8_t *slot));
 static volatile uint8_t sink;
 
 #ifdef CHECKING
+__attribute__((noinline))
+static void recurse_near_end(uintptr_t low, uintptr_t distance) {
+    volatile uint8_t local = 0;
+    uintptr_t current = (uintptr_t)&local;
+    if (current - low <= distance) {
+        LINE("near the end");
+    } else {
+        recurse_near_end(low, distance);
+    }
+}
+
 static void describe_stack(const char *label) {
     volatile uint8_t local = 0;
     uintptr_t low, high;
@@ -154,7 +168,24 @@ void rill_startup(void) {
         uint8_t *aligned = rill_rt_allocate(64, 64);
         LINE(((uintptr_t)aligned % 64) == 0 ? "aligned" : "misaligned");
         rill_rt_release(aligned, 64, 64);
+    } else if (mode_is("outside")) {
+        void *page = mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        sink = *(volatile uint8_t *)page;
+        LINE("should not reach");
+    } else if (mode_is("wait")) {
+        LINE("ready");
+        sleep(600);
     }
+#ifdef CHECKING
+    else if (mode_is("near-end")) {
+        size_t len;
+        const uint8_t *arg = rill_rt_arg(1, &len);
+        uintptr_t low, high;
+        rill_rt_entry_stack_region(&low, &high);
+        size_t distance = strtoul((const char *)arg, NULL, 10);
+        recurse_near_end(low, distance);
+    }
+#endif
 }
 
 void rill_startup_cleanup(void) {
@@ -937,4 +968,97 @@ fn a_result_channel_with_no_reader_is_a_panic_with_status_101() {
         b"panic: test result channel is not writable\n"
     );
     assert_eq!(output.status.code(), Some(101));
+}
+
+#[test]
+fn the_outside_mode_faults_on_a_prot_none_page() {
+    let output = run(mode("outside"));
+    // The program should fault on the PROT_NONE page read
+    assert!(output.status.signal().is_some());
+    let signal = output.status.signal().unwrap();
+    assert!(signal == libc::SIGSEGV || signal == libc::SIGBUS);
+    // stderr should be empty (no overflow line)
+    assert_eq!(output.stderr, b"");
+}
+
+#[test]
+fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
+    // Sweep from 256 to 8192 in steps of 256
+    // Each run should either exit 0 or give the exact overflow line with SIGABRT
+    let mut saw_success = false;
+    let mut saw_overflow = false;
+    
+    for distance in (256..=8192).step_by(256) {
+        let output = run_checking(vec![
+            "near-end".into(),
+            distance.to_string().into(),
+        ]);
+        
+        if output.status.code() == Some(0) {
+            // Success: completed without overflow
+            saw_success = true;
+        } else if output.status.signal() == Some(libc::SIGABRT) {
+            // Overflow: should have the exact line
+            let expected = format!("fatal: stack overflow: the program's stack is {} bytes\n", 1048576);
+            assert_eq!(output.stderr, expected.as_bytes());
+            saw_overflow = true;
+        } else {
+            panic!("unexpected outcome at distance {}: {:?}", distance, output.status);
+        }
+        
+        // Once we've seen both, we can stop
+        if saw_success && saw_overflow {
+            break;
+        }
+    }
+    
+    // We should have seen both outcomes in the sweep
+    assert!(saw_success, "never saw a successful run");
+    assert!(saw_overflow, "never saw an overflow");
+}
+
+#[test]
+fn the_wait_mode_keeps_its_signal_when_killed() {
+    use std::process::Stdio;
+    use std::io::{BufRead, BufReader};
+    
+    // Test SIGSEGV
+    let mut child = Command::new(checking_executable())
+        .args(mode("wait"))
+        .env_clear()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    
+    // Read the "ready" line
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    assert_eq!(line, "ready\n");
+    
+    // Kill with SIGSEGV
+    unsafe { libc::kill(child.id() as i32, libc::SIGSEGV) };
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.signal(), Some(libc::SIGSEGV));
+    assert_eq!(output.stderr, b"");
+    
+    // Test SIGBUS
+    let mut child = Command::new(checking_executable())
+        .args(mode("wait"))
+        .env_clear()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    assert_eq!(line, "ready\n");
+    
+    unsafe { libc::kill(child.id() as i32, libc::SIGBUS) };
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.signal(), Some(libc::SIGBUS));
+    assert_eq!(output.stderr, b"");
 }
