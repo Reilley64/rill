@@ -110,7 +110,7 @@ def has_directive(path):
     if status == line or not INT.fullmatch(status):
         return False
     number = int(status)
-    return -(2**31) <= number < 2**31
+    return number != 0 and -(2**31) <= number < 2**31
 
 
 def ui_programs(ui_dir):
