@@ -46,9 +46,17 @@ fn main() {
             || gap(libc::SIGTERM, 143, true),
         ),
     ];
+    let mut failed = 0;
     for (name, test) in tests {
-        test();
-        println!("test {name} ... ok");
+        if std::panic::catch_unwind(test).is_ok() {
+            println!("test {name} ... ok");
+        } else {
+            failed += 1;
+            println!("test {name} ... FAILED");
+        }
+    }
+    if failed > 0 {
+        std::process::exit(1);
     }
 }
 
@@ -106,8 +114,6 @@ fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
             break;
         }
     }
-    index -= 1;
-    digits[index] = b'\n';
     // SAFETY: `write` to a descriptor number is async-signal-safe.
     unsafe {
         libc::write(
@@ -116,6 +122,8 @@ fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
             digits.len() - index,
         )
     };
+    // SAFETY: `write` to a descriptor number is async-signal-safe.
+    unsafe { libc::write(descriptor, b"\n".as_ptr().cast(), 1) };
     let parent = unsafe { libc::getppid() };
     // SAFETY: `kill` takes a process id and a signal number and touches no memory.
     unsafe { libc::kill(parent, signal) };
@@ -138,6 +146,21 @@ fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
         libc::pthread_sigmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
     }
     Ok(())
+}
+
+fn wait_until_gone(pid: i32) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        // SAFETY: signal 0 only checks that the process id exists.
+        let alive = unsafe { libc::kill(pid, 0) } == 0;
+        if !alive {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::park_timeout(Duration::from_millis(10));
+    }
 }
 
 fn gap(signal: i32, status: i32, piped: bool) {
@@ -170,10 +193,8 @@ fn gap(signal: i32, status: i32, piped: bool) {
         .trim()
         .parse()
         .unwrap();
-    // SAFETY: signal 0 only checks that the process id exists.
-    let alive = unsafe { libc::kill(program, 0) } == 0;
     assert!(
-        !alive,
+        wait_until_gone(program),
         "the program survived the interrupted run as pid {program}"
     );
     assert_eq!(
