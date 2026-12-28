@@ -141,13 +141,17 @@ fn ineligible_form_overflows_at_depth() {
         let source = deep_tree().join(format!("{name}.rill"));
         let executable = workspace.build(name, &source);
         let output = workspace.run(&executable);
-        let signal = output.status.signal();
-        assert!(
-            signal == Some(libc::SIGSEGV as i32)
-                || signal == Some(libc::SIGBUS as i32)
-                || signal == Some(libc::SIGABRT as i32),
-            "{name}: expected a stack-overflow signal, got {signal:?} status {:?}",
+        assert_eq!(
+            output.status.signal(),
+            Some(libc::SIGABRT as i32),
+            "{name}: expected SIGABRT, got {:?} status {:?}",
+            output.status.signal(),
             output.status
+        );
+        assert_eq!(
+            stderr(&output),
+            "fatal: stack overflow: the program's stack is 65536 bytes\n",
+            "{name}: {output:?}"
         );
         assert!(
             output.stdout.is_empty(),
@@ -155,4 +159,37 @@ fn ineligible_form_overflows_at_depth() {
             stdout(&output)
         );
     }
+}
+
+fn rill_stems(directory: &Path, prefix: Option<&str>) -> Vec<String> {
+    let mut stems: Vec<String> = fs::read_dir(directory)
+        .unwrap_or_else(|error| panic!("reading {}: {error}", directory.display()))
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "rill")
+        })
+        .filter_map(|path| {
+            let stem = path.file_stem()?.to_str()?.to_owned();
+            match prefix {
+                Some(prefix) if stem.starts_with(prefix) => Some(stem),
+                None => Some(stem),
+                _ => None,
+            }
+        })
+        .collect();
+    stems.sort_unstable();
+    stems
+}
+
+#[test]
+fn the_lists_match_their_directories() {
+    let mut eligible: Vec<&str> = ELIGIBLE.to_vec();
+    eligible.sort_unstable();
+    assert_eq!(eligible, rill_stems(&ui_tree(), Some("eligible_")));
+
+    let mut ineligible: Vec<&str> = INELIGIBLE.to_vec();
+    ineligible.sort_unstable();
+    assert_eq!(ineligible, rill_stems(&deep_tree(), None));
 }

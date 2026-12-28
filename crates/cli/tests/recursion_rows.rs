@@ -59,29 +59,6 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
-    let entry = workspace.entry(&format!("{name}.rill"), source);
-    let checked = workspace.rill(&["check", &entry]);
-    assert_eq!(
-        checked.status.code(),
-        Some(0),
-        "{source}{}",
-        stderr(&checked)
-    );
-    assert!(checked.stdout.is_empty(), "{source}{checked:?}");
-    let ran = workspace.rill(&["run", &entry]);
-    assert!(!ran.status.success(), "{source}{ran:?}");
-    assert!(ran.stdout.is_empty(), "{source}{ran:?}");
-    let executable = workspace.work.join(name);
-    let built = workspace.rill(&["build", &entry, "-o", executable.to_str().unwrap()]);
-    assert_eq!(built.status.code(), Some(0), "{source}{}", stderr(&built));
-    let exited = Command::new(&executable)
-        .current_dir(&workspace.work)
-        .output()
-        .expect("run the built executable");
-    assert!(exited.status.signal().is_some(), "{source}{exited:?}");
-}
-
 fn assert_overflow_runaway(workspace: &Workspace, name: &str, source: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let checked = workspace.rill(&["check", &entry]);
