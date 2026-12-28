@@ -147,6 +147,11 @@ void rill_startup(void) {
         LINE("lowest byte readable");
         sink = *(volatile uint8_t *)(low - 1);
         LINE("guard readable");
+    } else if (mode_is("deep")) {
+        uintptr_t low, high;
+        rill_rt_entry_stack_region(&low, &high);
+        sink = *(volatile uint8_t *)(low - 32768);
+        LINE("deep guard readable");
 #endif
     } else if (mode_is("leak")) {
         uint8_t *block = rill_rt_allocate(16, 8);
@@ -175,7 +180,10 @@ void rill_startup(void) {
         LINE("should not reach");
     } else if (mode_is("wait")) {
         LINE("ready");
-        sleep(600);
+        unsigned left = 600;
+        while (left != 0) {
+            left = sleep(left);
+        }
     }
 #ifdef CHECKING
     else if (mode_is("near-end")) {
@@ -497,6 +505,26 @@ fn the_byte_below_the_region_cannot_be_read() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let expected_line = "fatal: stack overflow: the program's stack is 1048576 bytes\n";
     assert_eq!(stderr, expected_line, "expected exact overflow line");
+}
+
+#[test]
+fn a_fault_deep_inside_the_guard_reports_the_overflow() {
+    let output = run_checking(mode("deep"));
+    assert_eq!(output.stdout, b"");
+    let signal = output.status.signal();
+    assert_eq!(signal, Some(libc::SIGABRT), "{:?}", output.status);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let expected_line = "fatal: stack overflow: the program's stack is 1048576 bytes\n";
+    assert_eq!(stderr, expected_line, "expected exact overflow line");
+}
+
+#[test]
+fn a_stack_size_no_machine_can_reserve_is_a_panic_with_status_101() {
+    let program = build_executable("unreservable", false, Some(1u64 << 62));
+    let output = Command::new(&program).env_clear().output().unwrap();
+    assert_eq!(output.stdout, b"");
+    assert_eq!(output.stderr, b"panic: cannot reserve the entry stack\n");
+    assert_eq!(output.status.code(), Some(101));
 }
 
 #[test]
@@ -1014,44 +1042,68 @@ fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
     assert!(saw_overflow, "never saw an overflow");
 }
 
+struct Reaped(Option<std::process::Child>);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn signal_ends_the_child(
+    child: &mut std::process::Child,
+    signal: i32,
+) -> std::process::ExitStatus {
+    use std::time::{Duration, Instant};
+
+    // SAFETY: the pid names this test's own child process.
+    let sent = unsafe { libc::kill(child.id() as i32, signal) };
+    assert_eq!(sent, 0, "killing with signal {signal} failed");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        if let Some(status) = child.try_wait().expect("try_wait on the program") {
+            return status;
+        }
+        if Instant::now() >= deadline {
+            panic!("signal {signal} did not end the program");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[test]
 fn the_wait_mode_keeps_its_signal_when_killed() {
-    use std::io::{BufRead, BufReader};
+    use std::io::{BufRead, BufReader, Read};
     use std::process::Stdio;
 
-    let mut child = Command::new(checking_executable())
-        .args(mode("wait"))
-        .env_clear()
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-
-    let mut stdout = BufReader::new(child.stdout.take().unwrap());
-    let mut line = String::new();
-    stdout.read_line(&mut line).unwrap();
-    assert_eq!(line, "ready\n");
-
-    unsafe { libc::kill(child.id() as i32, libc::SIGSEGV) };
-    let output = child.wait_with_output().unwrap();
-    assert_eq!(output.status.signal(), Some(libc::SIGSEGV));
-    assert_eq!(output.stderr, b"");
-
-    let mut child = Command::new(checking_executable())
-        .args(mode("wait"))
-        .env_clear()
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-
-    let mut stdout = BufReader::new(child.stdout.take().unwrap());
-    let mut line = String::new();
-    stdout.read_line(&mut line).unwrap();
-    assert_eq!(line, "ready\n");
-
-    unsafe { libc::kill(child.id() as i32, libc::SIGBUS) };
-    let output = child.wait_with_output().unwrap();
-    assert_eq!(output.status.signal(), Some(libc::SIGBUS));
-    assert_eq!(output.stderr, b"");
+    for signal in [libc::SIGSEGV, libc::SIGBUS] {
+        let mut command = Command::new(checking_executable());
+        command
+            .args(mode("wait"))
+            .env_clear()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        let stdout = child.stdout.take().expect("piped standard output");
+        let mut stderr = child.stderr.take().expect("piped standard error");
+        let mut holder = Reaped(Some(child));
+        let mut line = String::new();
+        BufReader::new(stdout)
+            .read_line(&mut line)
+            .expect("read the ready line");
+        assert_eq!(line, "ready\n");
+        let status = signal_ends_the_child(
+            holder.0.as_mut().expect("the program is still alive"),
+            signal,
+        );
+        assert_eq!(status.signal(), Some(signal));
+        let mut report = String::new();
+        stderr
+            .read_to_string(&mut report)
+            .expect("read the program's standard error");
+        assert!(report.is_empty(), "{report}");
+    }
 }
