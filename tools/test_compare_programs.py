@@ -1,7 +1,9 @@
 """Tests for the base-vs-head program comparison tool.
 
-Every test drives the public command line with stub installation prefixes
+Most tests drive the public command line with stub installation prefixes
 whose bin/rill is a small script, so no LLVM and no compiler build is needed.
+A few tests import the module in process instead, to patch it or call one of
+its functions.
 """
 import os
 from pathlib import Path
@@ -708,6 +710,20 @@ class CompareProgramsTest(unittest.TestCase):
         summary = self.read(out, "summary.txt")
         self.assertIn("newly accepted: 6", summary)
 
+    def test_a_head_that_only_stops_at_a_limit_fails(self):
+        # ri-qlh.182 F1: a lone regression-limit must decide the exit status through
+        # write_summary's own call to exit_status, which no other test drives one kind at a
+        # time. The head stops at the limit on every program; base ran everywhere.
+        result, out = self.run_tool(head_body=LIMITS)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        summary = self.read(out, "summary.txt")
+        self.assertIn("a.rill check: base ran(0) -> head limit(3)", summary)
+        self.assertIn("regressions: 6", summary)
+        # The 1 comes from the regression rows alone: neither side went unanswered and no
+        # toolchain failure was recorded.
+        self.assertNotIn("answered no program", summary)
+        self.assertNotIn("R0602 toolchain failures", summary)
+
     def test_a_crash_at_head_after_a_refusal_at_base_is_listed_apart(self):
         head = 'if [ "$1" = check ]; then exit 0; fi\nkill -SEGV $$\n'
         result, out = self.run_tool(base_body=REFUSES, head_body=head)
@@ -1313,7 +1329,8 @@ class CompareProgramsTest(unittest.TestCase):
         # The table-driven test: every pair (base ending, head ending) of the module
         # docstring's table gives the verdict and the failure the table states. One run over
         # all pairs checks the verdicts, one run over the non-failing pairs must give rc 0,
-        # and each failing pair gets its own rc 1 run beside a healthy control program.
+        # and phase 3 below decides every pair's pass or fail again from those rows, in
+        # process: no further run is started.
         commands = ("check", "run", "test")
         pairs = [(command, base, head)
                  for command in commands
@@ -1415,13 +1432,6 @@ class CompareProgramsTest(unittest.TestCase):
             self.assertEqual(status, want,
                              f"pair {index} ({command} {base} -> {head}) exit status {status}, expected {want}")
 
-
-def _alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
 
 def _alive(pid):
     try:
