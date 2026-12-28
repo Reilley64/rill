@@ -1,0 +1,313 @@
+use super::super::CallArguments;
+use super::*;
+use crate::analysis::scalars::Site;
+use crate::loader::{ModuleKey, Origin};
+use crate::source::Snapshot;
+
+struct Fixture {
+    module: ModuleKey,
+    span: crate::source::Span,
+    callee: crate::loader::DeclarationId,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let snapshot = Snapshot::capture("tail-calls", b"x").unwrap();
+        let span = snapshot.eof();
+        Self {
+            module: ModuleKey {
+                origin: Origin::Application,
+                path: "tail-calls.rill".to_owned(),
+            },
+            span,
+            callee: loaded_declaration_id(),
+        }
+    }
+
+    fn place(&self, node: usize) -> Place<'_> {
+        Place {
+            root: Site {
+                module: &self.module,
+                node,
+                span: &self.span,
+            },
+            projection: None,
+        }
+    }
+
+    fn block<'a>(&'a self, operation: Operation<'a>, terminator: Terminator<'a>) -> Block<'a> {
+        Block {
+            site: self.place(0).root,
+            operation,
+            terminator,
+            fresh_result_storage: None,
+        }
+    }
+
+    fn mir<'a>(&'a self, blocks: Vec<Block<'a>>) -> Mir<'a> {
+        Mir {
+            entry: 0,
+            blocks,
+            slot_types: Vec::new(),
+            disposer_bodies: crate::loader::keyed::PathMap::new(),
+            cancellation: None,
+            replacement: None,
+            active_leaf: None,
+        }
+    }
+
+    fn call<'a>(&'a self, arguments: Vec<Place<'a>>, into: Option<Place<'a>>) -> Operation<'a> {
+        Operation::Call {
+            callee: &self.callee,
+            arguments: CallArguments::Spilled(arguments),
+            into,
+        }
+    }
+}
+
+fn loaded_declaration_id() -> crate::loader::DeclarationId {
+    use crate::loader::{Limits, Request, Selector, load};
+    static CALLEE: std::sync::OnceLock<crate::loader::DeclarationId> = std::sync::OnceLock::new();
+    CALLEE
+        .get_or_init(|| {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let request = Request {
+                entry: root.join("prototypes/00-hello.rill"),
+                standard_root: root.join("stdlib"),
+                prelude: crate::loader::Prelude {
+                    copy: Selector {
+                        module: "core.rill".into(),
+                        name: "copy".into(),
+                    },
+                    dispose: Selector {
+                        module: "core.rill".into(),
+                        name: "dispose".into(),
+                    },
+                },
+                target: "tail-call-tests".into(),
+                options: Default::default(),
+                test_mode: false,
+                limits: Limits::default(),
+            };
+            let graph = load(request).expect("the test program loads");
+            for module in graph.modules() {
+                if let Some(declaration) = module.declarations.first() {
+                    return declaration.id.clone();
+                }
+            }
+            panic!("the loaded program carries no declaration");
+        })
+        .clone()
+}
+
+#[test]
+fn the_whole_rule_refuses_a_borrow_whose_cleanup_only_ends_storage() {
+    let fixture = Fixture::new();
+    let local = fixture.place(1);
+    let holder = fixture.place(2);
+    let result = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Borrow {
+                source: local,
+                holder,
+                exclusive: false,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            fixture.call(vec![holder], Some(result)),
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::Export(result), Terminator::Goto(3)),
+        fixture.block(
+            Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(tail_owes_nothing(mir.blocks.as_slice(), 1));
+    assert!(!is_self_tail_call(&mir, 1, true, &[holder], &[]));
+    assert!(!is_self_tail_call(&mir, 1, false, &[], &[]));
+}
+
+#[test]
+fn the_whole_rule_accepts_a_forwarded_parameter_with_a_clean_tail() {
+    let fixture = Fixture::new();
+    let parameter = fixture.place(1);
+    let argument = fixture.place(2);
+    let result = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Copy {
+                from: parameter,
+                into: Some(argument),
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            fixture.call(vec![argument], Some(result)),
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::Export(result), Terminator::Goto(3)),
+        fixture.block(
+            Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(is_self_tail_call(&mir, 1, true, &[argument], &[1]));
+}
+
+#[test]
+fn a_parameter_root_written_by_an_unlisted_producer_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let parameter = fixture.place(1);
+    let input = fixture.place(2);
+    let blocks = vec![fixture.block(
+        Operation::CallRetaining {
+            callee: &fixture.callee,
+            destination: super::super::RetainedPlace::Local(parameter),
+            input,
+        },
+        Terminator::Return,
+    )];
+    assert!(tail_arguments_borrow(&blocks, &[parameter], &[1]));
+}
+
+#[test]
+fn a_borrow_of_a_value_with_no_cleanup_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let local = fixture.place(1);
+    let holder = fixture.place(2);
+    let argument = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Borrow {
+                source: local,
+                holder,
+                exclusive: false,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::Copy {
+                from: holder,
+                into: Some(argument),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
+}
+
+#[test]
+fn a_borrow_passed_through_a_reborrow_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let local = fixture.place(1);
+    let holder = fixture.place(2);
+    let reborrowed = fixture.place(3);
+    let argument = fixture.place(4);
+    let blocks = vec![
+        fixture.block(
+            Operation::Borrow {
+                source: local,
+                holder,
+                exclusive: false,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::Reborrow {
+                parent: holder,
+                holder: reborrowed,
+                exclusive: false,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::Copy {
+                from: reborrowed,
+                into: Some(argument),
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
+}
+
+#[test]
+fn a_producer_that_is_not_a_borrow_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let descriptor = fixture.place(1);
+    let argument = fixture.place(2);
+    let blocks = vec![fixture.block(
+        Operation::CopyReferent {
+            from: descriptor,
+            into: argument,
+        },
+        Terminator::Return,
+    )];
+    assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
+}
+
+#[test]
+fn a_static_literal_borrow_is_eligible() {
+    let fixture = Fixture::new();
+    let argument = fixture.place(1);
+    let blocks = vec![fixture.block(
+        Operation::BorrowStatic {
+            holder: argument,
+            literal: argument.root,
+        },
+        Terminator::Return,
+    )];
+    assert!(!tail_arguments_borrow(&blocks, &[argument], &[]));
+}
+
+#[test]
+fn a_forwarded_reference_parameter_is_eligible() {
+    let fixture = Fixture::new();
+    let parameter = fixture.place(1);
+    let argument = fixture.place(2);
+    let blocks = vec![
+        fixture.block(
+            Operation::Copy {
+                from: parameter,
+                into: Some(argument),
+            },
+            Terminator::Return,
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
+}
+
+#[test]
+fn an_exclusive_reborrow_of_a_reference_parameter_is_eligible() {
+    let fixture = Fixture::new();
+    let parameter = fixture.place(1);
+    let holder = fixture.place(2);
+    let argument = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Reborrow {
+                parent: parameter,
+                holder,
+                exclusive: true,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::Copy {
+                from: holder,
+                into: Some(argument),
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
+}
