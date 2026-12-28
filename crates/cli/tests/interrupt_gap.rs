@@ -75,7 +75,10 @@ fn helper() -> ! {
     unsafe { command.pre_exec(move || gap_pre_exec(descriptor, signal)) };
     let mut child = interrupt::spawn(&mut command).unwrap();
     let status = if piped {
-        child.wait_with_output().map(|output| output.status).unwrap()
+        child
+            .wait_with_output()
+            .map(|output| output.status)
+            .unwrap()
     } else {
         child.wait().unwrap()
     };
@@ -106,7 +109,13 @@ fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
     index -= 1;
     digits[index] = b'\n';
     // SAFETY: `write` to a descriptor number is async-signal-safe.
-    unsafe { libc::write(descriptor, digits[index..].as_ptr().cast(), digits.len() - index) };
+    unsafe {
+        libc::write(
+            descriptor,
+            digits[index..].as_ptr().cast(),
+            digits.len() - index,
+        )
+    };
     let parent = unsafe { libc::getppid() };
     // SAFETY: `kill` takes a process id and a signal number and touches no memory.
     unsafe { libc::kill(parent, signal) };
@@ -114,12 +123,12 @@ fn gap_pre_exec(descriptor: RawFd, signal: i32) -> io::Result<()> {
         if unsafe { libc::getppid() } != parent {
             break;
         }
-        let mut request = libc::timespec {
+        let request = libc::timespec {
             tv_sec: 0,
             tv_nsec: 1_000_000,
         };
         // SAFETY: `nanosleep` takes two pointers and touches no shared memory.
-        unsafe { libc::nanosleep(&mut request, std::ptr::null_mut()) };
+        unsafe { libc::nanosleep(&request, std::ptr::null_mut()) };
     }
     let mut none: libc::sigset_t = unsafe { mem::zeroed() };
     // SAFETY: `sigemptyset` and `pthread_sigmask` initialise and read `none`, an all-zero
@@ -163,7 +172,10 @@ fn gap(signal: i32, status: i32, piped: bool) {
         .unwrap();
     // SAFETY: signal 0 only checks that the process id exists.
     let alive = unsafe { libc::kill(program, 0) } == 0;
-    assert!(!alive, "the program survived the interrupted run as pid {program}");
+    assert!(
+        !alive,
+        "the program survived the interrupted run as pid {program}"
+    );
     assert_eq!(
         fs::read_dir(&temporary).unwrap().count(),
         0,

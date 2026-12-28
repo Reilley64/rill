@@ -71,8 +71,14 @@ pub fn exit_on_signals() -> io::Result<()> {
 
 pub fn spawn(command: &mut Command) -> io::Result<Child> {
     unblock_signals(command);
+    let mut state = state();
     let child = command.spawn()?;
-    set_child(Some(child.id()));
+    let pid = child.id();
+    state.child = Some(pid);
+    if let (Some(recorded), Some(signal)) = (i32::try_from(pid).ok(), state.received) {
+        // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+        unsafe { libc::kill(recorded, signal) };
+    }
     Ok(child)
 }
 
@@ -95,18 +101,17 @@ fn unblock_signals(command: &mut Command) -> &mut Command {
     }
 }
 
-pub fn set_scratch(path: Option<PathBuf>) {
-    state().scratch = path;
+pub fn create_scratch(mut create: impl FnMut() -> io::Result<PathBuf>) -> io::Result<PathBuf> {
+    let mut state = state();
+    let path = create()?;
+    state.scratch = Some(path.clone());
+    Ok(path)
 }
 
-fn set_child(pid: Option<u32>) {
+pub fn remove_scratch(remove: impl FnOnce()) {
     let mut state = state();
-    state.child = pid;
-    if let (Some(pid), Some(signal)) = (pid.and_then(|pid| i32::try_from(pid).ok()), state.received)
-    {
-        // SAFETY: `kill` takes a process id and a signal number and touches no memory.
-        unsafe { libc::kill(pid, signal) };
-    }
+    remove();
+    state.scratch = None;
 }
 
 pub fn report_signals() {

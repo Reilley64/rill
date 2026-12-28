@@ -1068,6 +1068,112 @@ fn an_interrupted_run_stops_the_program_removes_its_directory_and_exits_130() {
     assert_eq!(workspace.files(), before);
 }
 
+fn wait_for_recorded_pid(path: &Path, deadline: Instant, what: &str) -> i32 {
+    loop {
+        if let Ok(text) = fs::read_to_string(path)
+            && let Some(pid) = text.strip_suffix('\n').and_then(|text| text.parse().ok())
+        {
+            return pid;
+        }
+        assert!(Instant::now() < deadline, "the {what} never started");
+        std::thread::park_timeout(Duration::from_millis(10));
+    }
+}
+
+fn signalling_program_cc(workspace: &Workspace, signal: &str) -> String {
+    let directory = workspace.work.join("fake-bin");
+    fs::create_dir_all(&directory).unwrap();
+    let started = workspace.work.join("started");
+    let cc = directory.join("cc");
+    fs::write(
+        &cc,
+        format!(
+            "#!/bin/sh\nprintf '#!/bin/sh\\necho $$ > {}\\nkill -{signal} $PPID\\nexec /bin/sleep 30\\n' > \"$2\"\n/bin/chmod +x \"$2\"\n",
+            started.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    directory.into_os_string().into_string().unwrap()
+}
+
+#[test]
+fn a_run_whose_program_interrupts_it_stops_the_program_and_exits_130() {
+    let workspace = Workspace::new("interrupt-self-signalling");
+    let entry = workspace.entry("hello-world.rill", HELLO);
+    let before = workspace.files();
+    let path = signalling_program_cc(&workspace, "INT");
+    let started = workspace.work.join("started");
+    let mut command = Command::new(&workspace.rill);
+    command
+        .args(["run", &entry])
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary)
+        .env("PATH", &path);
+    let child = rill_test_support::spawn_staged(&mut command).expect("start rill run");
+    let interrupted = Instant::now();
+    let program =
+        wait_for_recorded_pid(&started, interrupted + Duration::from_secs(120), "program");
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        interrupted.elapsed() < Duration::from_secs(20),
+        "the waiting program was not stopped"
+    );
+    assert_eq!(output.status.code(), Some(130), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    // SAFETY: signal 0 only checks that the process id exists.
+    let alive = unsafe { libc::kill(program, 0) } == 0;
+    assert!(!alive, "the program survived as pid {program}");
+    workspace.assert_no_scratch();
+    fs::remove_file(&started).unwrap();
+    fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
+    assert_eq!(workspace.files(), before);
+}
+
+#[test]
+fn a_run_whose_link_is_interrupted_stops_cc_and_exits_130() {
+    let workspace = Workspace::new("interrupt-self-signalling-link");
+    let entry = workspace.entry("hello-world.rill", HELLO);
+    let before = workspace.files();
+    let directory = workspace.work.join("fake-bin");
+    fs::create_dir_all(&directory).unwrap();
+    let started = workspace.work.join("cc-started");
+    let cc = directory.join("cc");
+    fs::write(
+        &cc,
+        format!(
+            "#!/bin/sh\necho $$ > {}\nkill -INT $PPID\nexec /bin/sleep 30\n",
+            started.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = directory.into_os_string().into_string().unwrap();
+    let mut command = Command::new(&workspace.rill);
+    command
+        .args(["run", &entry])
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary)
+        .env("PATH", &path);
+    let child = rill_test_support::spawn_staged(&mut command).expect("start rill run");
+    let interrupted = Instant::now();
+    let linker = wait_for_recorded_pid(&started, interrupted + Duration::from_secs(120), "linker");
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        interrupted.elapsed() < Duration::from_secs(20),
+        "the waiting program was not stopped"
+    );
+    assert_eq!(output.status.code(), Some(130), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    // SAFETY: signal 0 only checks that the process id exists.
+    let alive = unsafe { libc::kill(linker, 0) } == 0;
+    assert!(!alive, "cc survived as pid {linker}");
+    workspace.assert_no_scratch();
+    fs::remove_file(&started).unwrap();
+    fs::remove_dir_all(workspace.work.join("fake-bin")).unwrap();
+    assert_eq!(workspace.files(), before);
+}
+
 fn dynamic_libraries(program: &Path) -> BTreeSet<String> {
     if cfg!(target_os = "macos") {
         let output = Command::new("otool")
