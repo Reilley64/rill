@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function sum(n: i32): i32 { return match (n) { 0 => 0, _ => n + sum(n - 1) }; }
+function outer(): i32 { return sum(4) * 2i32; }
+let r = outer();
+let ok = r == 20i32;
+if (ok) { log("computed"); }
