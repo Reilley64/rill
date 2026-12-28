@@ -122,6 +122,19 @@ fn a_missing_comment_fails() {
 }
 
 #[test]
+fn a_check_fail_file_with_no_comment_fails() {
+    let (code, text) = run_case(
+        "no-comment-no-finding",
+        "//@ check-fail\nlet x = 1i32;\n",
+        None,
+        &stub_check("", 1),
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("FAILED"), "{text}");
+    assert!(text.contains("no comment"), "{text}");
+}
+
+#[test]
 fn an_extra_comment_fails() {
     let (code, text) = run_case(
         "extra-comment",
