@@ -23,7 +23,10 @@ pub(crate) unsafe fn publish(low: usize, high: usize, size: usize) {
     // Format the overflow line once, before startup runs.
     let mut line = [0u8; 80];
     let mut free: &mut [u8] = &mut line[..];
-    let _ = std::io::Write::write_fmt(&mut free, format_args!("fatal: stack overflow: the program's stack is {size} bytes\n"));
+    let _ = std::io::Write::write_fmt(
+        &mut free,
+        format_args!("fatal: stack overflow: the program's stack is {size} bytes\n"),
+    );
     let len = 80 - free.len();
 
     // SAFETY: `LINE_BUF` is a static buffer of at least 80 bytes.

@@ -29,7 +29,8 @@ enum Shape {
 
 fn assert_overflow(output: &Output, shape: Shape, expected_size: usize) {
     let status = output.status;
-    let expected_line = format!("fatal: stack overflow: the program's stack is {expected_size} bytes\n");
+    let expected_line =
+        format!("fatal: stack overflow: the program's stack is {expected_size} bytes\n");
     match shape {
         Shape::Executable => {
             assert!(output.stdout.is_empty(), "no finished output: {output:?}");
@@ -139,10 +140,18 @@ fn depth_1000000_overflows_the_default_and_fits_a_large_stack() {
     let entry = workspace.entry("deep1m.rill", &run_source(1_000_000));
     let test_entry = workspace.entry("deep1m_test.rill", &test_source(1_000_000));
 
-    assert_overflow(&workspace.rill(&["run", &entry]), Shape::Run, 8 * 1024 * 1024);
+    assert_overflow(
+        &workspace.rill(&["run", &entry]),
+        Shape::Run,
+        8 * 1024 * 1024,
+    );
     assert_finished(&workspace.rill(&["run", "--stack-size", "256MiB", &entry]));
 
-    assert_overflow(&workspace.rill(&["test", &test_entry]), Shape::Test, 8 * 1024 * 1024);
+    assert_overflow(
+        &workspace.rill(&["test", &test_entry]),
+        Shape::Test,
+        8 * 1024 * 1024,
+    );
     let big = workspace.rill(&["test", "--stack-size", "256MiB", &test_entry]);
     assert_eq!(big.status.code(), Some(0), "{}", stderr(&big));
     assert!(stderr(&big).contains("1 passed"), "{}", stderr(&big));
