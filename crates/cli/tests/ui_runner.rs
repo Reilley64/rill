@@ -321,6 +321,17 @@ fn run_tree_kept(
     bless: bool,
     ci: bool,
 ) -> (ExitCode, String, std::path::PathBuf) {
+    run_tree_kept_with(name, files, stub, bless, ci, false)
+}
+
+fn run_tree_kept_with(
+    name: &str,
+    files: &[(&str, &str)],
+    stub: &str,
+    bless: bool,
+    ci: bool,
+    llvm: bool,
+) -> (ExitCode, String, std::path::PathBuf) {
     let root = scratch(name);
     let tree = root.join("tree");
     fs::create_dir_all(&tree).unwrap();
@@ -337,7 +348,7 @@ fn run_tree_kept(
         tree: &tree,
         rill: &rill,
         work: &work,
-        llvm: false,
+        llvm,
         filter: None,
         bless,
         ci,
@@ -345,6 +356,206 @@ fn run_tree_kept(
     });
     let text = String::from_utf8(out).unwrap();
     (code, text, root)
+}
+
+fn stub_router(bodies: &[(&str, &str)]) -> String {
+    let mut script = String::from("#!/bin/sh\ncase \"$1\" in\n");
+    for (command, body) in bodies {
+        script.push_str(&format!("{command})\n{body}\n;;\n"));
+    }
+    script.push_str("esac\n");
+    script
+}
+
+const RUN_BODY: &str = "//@ run-pass\nimport std::log;\nlog(\"computed\");\n";
+
+#[test]
+fn run_pass_runs_check_build_and_run() {
+    let stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "printf 'bin\\n' > \"$4\""),
+        ("run", "printf 'computed\\n'"),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "run-pass",
+        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_run_whose_stdout_differs_fails_with_a_diff() {
+    let stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "printf 'bin\\n' > \"$4\""),
+        ("run", "printf 'other\\n'"),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "run-stdout",
+        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("-computed"), "{text}");
+    assert!(text.contains("+other"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_build_that_reports_something_else_fails() {
+    let stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "printf 'noise\\n' >&2; printf 'bin\\n' > \"$4\""),
+        ("run", "printf 'computed\\n'"),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "build-reports",
+        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("build"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_build_that_exits_otherwise_fails() {
+    let stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "exit 2"),
+        ("run", "printf 'computed\\n'"),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "build-exit",
+        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("build exited 2"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_run_that_leaves_a_file_fails() {
+    let stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "printf 'bin\\n' > \"$4\""),
+        ("run", "touch stray; printf 'computed\\n'"),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "run-leaves-file",
+        &[("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "computed\n")],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("stray"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn check_fail_runs_build_and_run_with_the_same_report() {
+    let stub = stub_router(&[
+        ("check", stub_report_body(REPORT, 1)),
+        ("build", stub_report_body(REPORT, 1)),
+        ("run", stub_report_body(REPORT, 1)),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "check-fail-chain",
+        &[
+            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn check_fail_build_exiting_otherwise_fails() {
+    let stub = stub_router(&[
+        ("check", stub_report_body(REPORT, 1)),
+        ("build", "exit 0"),
+        ("run", stub_report_body(REPORT, 1)),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "check-fail-build-exit",
+        &[
+            ("demo/x.rill", "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n"),
+            ("demo/x.stderr", REPORT),
+        ],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("build"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_pass_runs_check_build_and_test() {
+    let report = "$DIR/x.rill:3:8: pass\nrill: 1 discovered, 1 evaluated, 1 passed, 0 failed\n";
+    let stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "printf 'bin\\n' > \"$4\""),
+        ("test", stub_report_body(report, 0)),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "test-pass",
+        &[
+            ("demo/x.rill", "//@ test-pass\nexpect 1i32 == 1i32;\n"),
+            ("demo/x.test.stderr", report),
+        ],
+        &stub,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn run_files_are_left_out_without_llvm() {
+    let stub = stub_router(&[("check", "exit 9")]);
+    let (code, text, root) = run_tree_kept_with(
+        "left-out",
+        &[("demo/x.rill", RUN_BODY)],
+        &stub,
+        false,
+        false,
+        false,
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert!(text.contains("left out 1 file"), "{text}");
+    assert!(text.contains("llvm"), "{text}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+fn stub_report_body(report: &str, status: i32) -> String {
+    format!("cat <<'RILL_EOF' >&2\n{report}RILL_EOF\nexit {status}")
 }
 
 #[test]

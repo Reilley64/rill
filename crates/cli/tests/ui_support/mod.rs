@@ -48,7 +48,18 @@ impl Program {
     }
 }
 
+struct Outcome {
+    id: String,
+    ok: bool,
+    detail: String,
+    saves: Vec<(String, String)>,
+}
+
 pub fn run(cfg: Config<'_>) -> ExitCode {
+    if cfg.bless && cfg.ci {
+        let _ = writeln!(cfg.out, "error: refusing to bless when CI is set");
+        return ExitCode::from(101);
+    }
     let runner = Runner {
         tree: cfg.tree,
         rill: cfg.rill,
@@ -65,29 +76,50 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
     };
     let next = AtomicUsize::new(0);
     let programs = std::sync::Arc::new(programs);
-    let results = std::sync::Mutex::new(Vec::new());
+    let outcomes = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..programs.len().min(8) {
             scope.spawn(|| loop {
                 let index = next.fetch_add(1, Ordering::Relaxed);
                 let Some(program) = programs.get(index) else { break };
-                let line = run_program(&runner, program);
-                results.lock().unwrap().push((program.id(), line));
+                outcomes.lock().unwrap().push(run_program(&runner, program));
             });
         }
     });
-    let mut results = results.into_inner().unwrap();
-    results.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut outcomes = outcomes.into_inner().unwrap();
+    outcomes.sort_by(|a, b| a.id.cmp(&b.id));
     let mut passed = 0;
-    let mut failed = 0;
-    for (_, line) in &results {
-        let _ = writeln!(cfg.out, "{line}");
-        if line.ends_with("... ok") {
+    for outcome in &outcomes {
+        if outcome.ok {
             passed += 1;
-        } else {
-            failed += 1;
+        }
+        let _ = writeln!(
+            cfg.out,
+            "test {} ... {}",
+            outcome.id,
+            if outcome.ok { "ok" } else { "FAILED" }
+        );
+        if !outcome.ok && !outcome.detail.is_empty() {
+            let _ = writeln!(cfg.out, "{}", outcome.detail);
         }
     }
+    if cfg.bless {
+        for outcome in outcomes.iter().filter(|outcome| outcome.ok) {
+            for (rel, content) in &outcome.saves {
+                let path = cfg.tree.join(rel);
+                if content.is_empty() {
+                    if path.exists() {
+                        let _ = fs::remove_file(&path);
+                        let _ = writeln!(cfg.out, "deleted {rel}");
+                    }
+                } else if fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
+                    let _ = fs::write(&path, content);
+                    let _ = writeln!(cfg.out, "wrote {rel}");
+                }
+            }
+        }
+    }
+    let failed = outcomes.len() - passed;
     let _ = writeln!(
         cfg.out,
         "test result: {}. {passed} passed; {failed} failed",
@@ -326,25 +358,31 @@ fn parse_directive(line: &str) -> Option<Directive> {
     }
 }
 
-fn run_program(cfg: &Runner, program: &Program) -> String {
+fn run_program(cfg: &Runner, program: &Program) -> Outcome {
     let id = program.id();
+    let fail = |detail: String| Outcome {
+        id: id.clone(),
+        ok: false,
+        detail,
+        saves: Vec::new(),
+    };
     let directory = cfg.work.join("programs").join(format!("{}_{}", program.family, program.name));
     let temporary = cfg.work.join("tmp").join(format!("{}_{}", program.family, program.name));
     if let Err(error) = fs::create_dir_all(&directory).and_then(|()| fs::create_dir_all(&temporary))
     {
-        return format!("test {id} ... FAILED\nerror: {error}");
+        return fail(format!("error: {error}"));
     }
     for source in &program.sources {
         let target = directory.join(source.file_name().unwrap());
         if let Err(error) = fs::copy(source, &target) {
-            return format!("test {id} ... FAILED\nerror: {error}");
+            return fail(format!("error: {error}"));
         }
     }
     let entry = directory.join(program.entry.file_name().unwrap());
     match program.directive {
         Directive::CheckPass => check(cfg, program, &id, &entry, &temporary, 0),
         Directive::CheckFail => check(cfg, program, &id, &entry, &temporary, 1),
-        _ => format!("test {id} ... FAILED\nerror: directive not run yet"),
+        _ => fail("error: directive not run yet".to_owned()),
     }
 }
 
@@ -355,18 +393,29 @@ fn check(
     entry: &Path,
     temporary: &Path,
     want: i32,
-) -> String {
+) -> Outcome {
+    let save_rel = format!("{}/{}.stderr", program.family, program.name);
     let output = rill_command(cfg, program, id, entry, temporary, &["check"]);
     let report = normalise(&output, cfg, program);
-    let saved = saved_report(cfg, program);
     if output.status.code() != Some(want) {
-        return format!("test {id} ... FAILED\ncheck exited {}", code(&output));
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: format!("check exited {}", code(&output)),
+            saves: Vec::new(),
+        };
     }
     if !output.stdout.is_empty() {
-        return format!("test {id} ... FAILED\ncheck printed standard output");
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            detail: "check printed standard output".to_owned(),
+            saves: Vec::new(),
+        };
     }
+    let saved = saved_report(cfg, program);
     let mut problems = Vec::new();
-    if report != saved {
+    if report != saved && !cfg.bless {
         problems.push(format!(
             "the check report differs from the saved file\n{}",
             unified_diff(&saved, &report)
@@ -376,10 +425,11 @@ fn check(
         Ok(()) => {}
         Err(problem) => problems.push(problem),
     }
-    if problems.is_empty() {
-        format!("test {id} ... ok")
-    } else {
-        format!("test {id} ... FAILED\n{}", problems.join("\n"))
+    Outcome {
+        id: id.to_owned(),
+        ok: problems.is_empty(),
+        detail: problems.join("\n"),
+        saves: vec![(save_rel, report)],
     }
 }
 
