@@ -1,2 +1,0 @@
-//@ test-fail
-expect 1i32 == 2i32;

@@ -48,11 +48,17 @@ impl Program {
     }
 }
 
+enum Save {
+    Text(String),
+    Bytes(Vec<u8>),
+}
+
 struct Outcome {
     id: String,
     ok: bool,
+    sound: bool,
     detail: String,
-    saves: Vec<(String, String)>,
+    saves: Vec<(String, Save)>,
 }
 
 pub fn run(cfg: Config<'_>) -> ExitCode {
@@ -130,19 +136,41 @@ pub fn run(cfg: Config<'_>) -> ExitCode {
         }
     }
     if cfg.bless {
-        for outcome in outcomes.iter().filter(|outcome| outcome.ok) {
+        let mut save_errors = false;
+        for outcome in outcomes.iter().filter(|outcome| outcome.sound) {
             for (rel, content) in &outcome.saves {
                 let path = cfg.tree.join(rel);
-                if content.is_empty() {
+                let bytes: &[u8] = match content {
+                    Save::Text(text) => text.as_bytes(),
+                    Save::Bytes(bytes) => bytes,
+                };
+                if bytes.is_empty() {
                     if path.exists() {
-                        let _ = fs::remove_file(&path);
-                        let _ = writeln!(cfg.out, "deleted {rel}");
+                        match fs::remove_file(&path) {
+                            Ok(()) => {
+                                let _ = writeln!(cfg.out, "deleted {rel}");
+                            }
+                            Err(error) => {
+                                let _ = writeln!(cfg.out, "error: cannot delete {rel}: {error}");
+                                save_errors = true;
+                            }
+                        }
                     }
-                } else if fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
-                    let _ = fs::write(&path, content);
-                    let _ = writeln!(cfg.out, "wrote {rel}");
+                } else if fs::read(&path).ok().as_deref() != Some(bytes) {
+                    match fs::write(&path, bytes) {
+                        Ok(()) => {
+                            let _ = writeln!(cfg.out, "wrote {rel}");
+                        }
+                        Err(error) => {
+                            let _ = writeln!(cfg.out, "error: cannot write {rel}: {error}");
+                            save_errors = true;
+                        }
+                    }
                 }
             }
+        }
+        if save_errors {
+            return ExitCode::from(101);
         }
     }
     let failed = outcomes.len() - passed;
@@ -231,6 +259,10 @@ fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
         if family_name.starts_with('.') {
             continue;
         }
+        if !valid_name(&family_name) {
+            problems.push(format!("{family_name}: an invalid name"));
+            continue;
+        }
         if !family.is_dir() {
             problems.push(format!("{family_name}: a stray file in the test tree"));
             continue;
@@ -247,6 +279,10 @@ fn discover(tree: &Path, filter: Option<&str>) -> Result<Vec<Program>, String> {
                 continue;
             }
             if entry.is_dir() {
+                if !valid_name(&file_name) {
+                    problems.push(format!("{family_name}/{file_name}: an invalid name"));
+                    continue;
+                }
                 let main = entry.join("main.rill");
                 if !main.is_file() {
                     problems.push(format!(
@@ -393,17 +429,16 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
     let fail = |detail: String| Outcome {
         id: id.clone(),
         ok: false,
+        sound: false,
         detail,
         saves: Vec::new(),
     };
     let directory = cfg
         .work
         .join("programs")
-        .join(format!("{}_{}", program.family, program.name));
-    let temporary = cfg
-        .work
-        .join("tmp")
-        .join(format!("{}_{}", program.family, program.name));
+        .join(&program.family)
+        .join(&program.name);
+    let temporary = cfg.work.join("tmp").join(&program.family).join(&program.name);
     if let Err(error) = fs::create_dir_all(&directory).and_then(|()| fs::create_dir_all(&temporary))
     {
         return fail(format!("error: {error}"));
@@ -418,25 +453,44 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
     let out_directory = cfg
         .work
         .join("out")
-        .join(format!("{}_{}", program.family, program.name));
+        .join(&program.family)
+        .join(&program.name);
     fs::create_dir_all(&out_directory).ok();
+    let before = snapshot(&directory);
     match program.directive {
-        Directive::CheckPass => check(cfg, program, &entry, &temporary, 0),
+        Directive::CheckPass => check(cfg, program, &entry, &temporary, 0, &before),
         Directive::CheckFail if cfg.llvm => {
-            let outcome = check(cfg, program, &entry, &temporary, 1);
-            if outcome.ok {
-                let expected = outcome
-                    .saves
-                    .first()
-                    .map(|(_, content)| content.clone())
-                    .unwrap_or_default();
-                refused_chain(cfg, program, &entry, &temporary, &out_directory, &expected)
-            } else {
-                outcome
+            let outcome = check(cfg, program, &entry, &temporary, 1, &before);
+            if !outcome.sound {
+                return outcome;
             }
+            let expected = match outcome.saves.first().map(|(_, content)| content) {
+                Some(Save::Text(text)) => text.clone(),
+                _ => String::new(),
+            };
+            let mut rest = refused_chain(
+                cfg,
+                program,
+                &entry,
+                &temporary,
+                &out_directory,
+                &expected,
+                &before,
+            );
+            if !outcome.ok {
+                rest.ok = false;
+                rest.detail = if rest.detail.is_empty() {
+                    outcome.detail
+                } else {
+                    format!("{}\n{}", outcome.detail, rest.detail)
+                };
+            }
+            rest
         }
-        Directive::CheckFail => check(cfg, program, &entry, &temporary, 1),
-        Directive::RunPass => chain(cfg, program, &entry, &temporary, &out_directory, "run", 0),
+        Directive::CheckFail => check(cfg, program, &entry, &temporary, 1, &before),
+        Directive::RunPass => {
+            chain(cfg, program, &entry, &temporary, &out_directory, "run", 0, &before)
+        }
         Directive::RunFail(want) => chain(
             cfg,
             program,
@@ -445,39 +499,55 @@ fn run_program(cfg: &Runner, program: &Program) -> Outcome {
             &out_directory,
             "run",
             want,
+            &before,
         ),
-        Directive::TestPass => chain(cfg, program, &entry, &temporary, &out_directory, "test", 0),
-        Directive::TestFail => chain(cfg, program, &entry, &temporary, &out_directory, "test", 1),
+        Directive::TestPass => {
+            chain(cfg, program, &entry, &temporary, &out_directory, "test", 0, &before)
+        }
+        Directive::TestFail => {
+            chain(cfg, program, &entry, &temporary, &out_directory, "test", 1, &before)
+        }
     }
 }
 
-fn snapshot(directory: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+#[derive(PartialEq)]
+enum Snap {
+    File(Vec<u8>),
+    Dir,
+}
+
+fn snapshot(directory: &Path) -> std::collections::BTreeMap<String, Snap> {
     let mut map = std::collections::BTreeMap::new();
-    if let Ok(entries) = fs::read_dir(directory) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file()
-                && let Ok(bytes) = fs::read(&path)
-            {
-                map.insert(
-                    path.file_name().unwrap().to_string_lossy().into_owned(),
-                    bytes,
-                );
-            }
-        }
-    }
+    walk(directory, "", &mut map);
     map
 }
 
-fn changed(before: &std::collections::BTreeMap<String, Vec<u8>>, directory: &Path) -> Vec<String> {
+fn walk(directory: &Path, prefix: &str, map: &mut std::collections::BTreeMap<String, Snap>) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let relative = if prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let path = entry.path();
+        if path.is_dir() {
+            map.insert(relative.clone(), Snap::Dir);
+            walk(&path, &relative, map);
+        } else if let Ok(bytes) = fs::read(&path) {
+            map.insert(relative, Snap::File(bytes));
+        }
+    }
+}
+
+fn changed(before: &std::collections::BTreeMap<String, Snap>, directory: &Path) -> Vec<String> {
     let after = snapshot(directory);
     let mut names: Vec<String> = after
         .keys()
-        .filter(|name| {
-            before
-                .get(*name)
-                .is_none_or(|bytes| bytes != after.get(*name).unwrap())
-        })
+        .filter(|name| before.get(*name) != after.get(*name))
         .cloned()
         .collect();
     names.extend(
@@ -498,9 +568,9 @@ fn refused_chain(
     temporary: &Path,
     out_directory: &Path,
     expected: &str,
+    before: &std::collections::BTreeMap<String, Snap>,
 ) -> Outcome {
     let id = program.id();
-    let before = snapshot(entry.parent().unwrap());
     let output_path = out_directory.join("out").to_string_lossy().into_owned();
     for command in ["build", "run"] {
         let mut args = vec![command, entry.to_str().unwrap()];
@@ -513,7 +583,12 @@ fn refused_chain(
             return Outcome {
                 id: id.to_owned(),
                 ok: false,
-                detail: format!("{command} exited {}", code(&output)),
+                sound: false,
+                detail: format!(
+                    "{command} exited {}\n{}",
+                    code(&output),
+                    normalise(&output.stderr, cfg, program)
+                ),
                 saves: Vec::new(),
             };
         }
@@ -521,6 +596,7 @@ fn refused_chain(
             return Outcome {
                 id: id.to_owned(),
                 ok: false,
+                sound: false,
                 detail: format!("{command} printed standard output"),
                 saves: Vec::new(),
             };
@@ -530,6 +606,7 @@ fn refused_chain(
             return Outcome {
                 id: id.to_owned(),
                 ok: false,
+                sound: false,
                 detail: format!(
                     "the {command} report differs from the check report\n{}",
                     unified_diff(expected, &report)
@@ -537,12 +614,17 @@ fn refused_chain(
                 saves: Vec::new(),
             };
         }
-        let names = changed(&before, entry.parent().unwrap());
+        let names = changed(before, entry.parent().unwrap());
         if !names.is_empty() || fs::read_dir(out_directory).map(|d| d.count()).unwrap_or(0) != 0 {
             return Outcome {
                 id: id.to_owned(),
                 ok: false,
-                detail: format!("{command} left a file behind"),
+                sound: false,
+                detail: if names.is_empty() {
+                    format!("{command} left a file behind")
+                } else {
+                    format!("{command} left a file behind: {}", names.join(", "))
+                },
                 saves: Vec::new(),
             };
         }
@@ -550,10 +632,11 @@ fn refused_chain(
     Outcome {
         id: id.to_owned(),
         ok: true,
+        sound: true,
         detail: String::new(),
         saves: vec![(
             format!("{}/{}.stderr", program.family, program.name),
-            expected.to_owned(),
+            Save::Text(expected.to_owned()),
         )],
     }
 }
@@ -566,13 +649,14 @@ fn chain(
     out_directory: &Path,
     command: &str,
     want: i32,
+    before: &std::collections::BTreeMap<String, Snap>,
 ) -> Outcome {
     let id = program.id();
-    let outcome = check(cfg, program, entry, temporary, 0);
-    if !outcome.ok {
+    let outcome = check(cfg, program, entry, temporary, 0, before);
+    if !outcome.sound {
         return outcome;
     }
-    let before = snapshot(entry.parent().unwrap());
+    let check_detail = outcome.detail.clone();
     let output_file = out_directory.join("out");
     let built = rill(
         cfg,
@@ -589,7 +673,12 @@ fn chain(
         return Outcome {
             id: id.to_owned(),
             ok: false,
-            detail: format!("build exited {}", code(&built)),
+            sound: false,
+            detail: format!(
+                "build exited {}\n{}",
+                code(&built),
+                normalise(&built.stderr, cfg, program)
+            ),
             saves: Vec::new(),
         };
     }
@@ -597,15 +686,21 @@ fn chain(
         return Outcome {
             id: id.to_owned(),
             ok: false,
-            detail: "build printed something".to_owned(),
+            sound: false,
+            detail: format!(
+                "build printed something\nstdout: {}\nstderr: {}",
+                String::from_utf8_lossy(&built.stdout),
+                String::from_utf8_lossy(&built.stderr)
+            ),
             saves: Vec::new(),
         };
     }
-    let names = changed(&before, entry.parent().unwrap());
+    let names = changed(before, entry.parent().unwrap());
     if !names.is_empty() {
         return Outcome {
             id: id.to_owned(),
             ok: false,
+            sound: false,
             detail: format!("build left a file behind: {}", names.join(", ")),
             saves: Vec::new(),
         };
@@ -622,6 +717,7 @@ fn chain(
         return Outcome {
             id: id.to_owned(),
             ok: false,
+            sound: false,
             detail: format!(
                 "build wrote {}",
                 if written.is_empty() {
@@ -638,7 +734,12 @@ fn chain(
         return Outcome {
             id: id.to_owned(),
             ok: false,
-            detail: format!("{command} exited {}", code(&output)),
+            sound: false,
+            detail: format!(
+                "{command} exited {}\n{}",
+                code(&output),
+                normalise(&output.stderr, cfg, program)
+            ),
             saves: Vec::new(),
         };
     }
@@ -656,6 +757,7 @@ fn chain(
         return Outcome {
             id: id.to_owned(),
             ok: false,
+            sound: true,
             detail: format!(
                 "the {command} standard output differs\n{}",
                 unified_diff(
@@ -672,6 +774,7 @@ fn chain(
         return Outcome {
             id: id.to_owned(),
             ok: false,
+            sound: true,
             detail: format!(
                 "the {command} report differs\n{}",
                 unified_diff(&expect_report, &report)
@@ -679,11 +782,12 @@ fn chain(
             saves: Vec::new(),
         };
     }
-    let names = changed(&before, entry.parent().unwrap());
+    let names = changed(before, entry.parent().unwrap());
     if !names.is_empty() {
         return Outcome {
             id: id.to_owned(),
             ok: false,
+            sound: false,
             detail: format!("{command} left a file behind: {}", names.join(", ")),
             saves: Vec::new(),
         };
@@ -691,21 +795,29 @@ fn chain(
     let mut saves = outcome.saves;
     saves.push((
         format!("{}/{}.{}.stdout", program.family, program.name, suffix),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
+        Save::Bytes(output.stdout.clone()),
     ));
     saves.push((
         format!("{}/{}.{}.stderr", program.family, program.name, suffix),
-        report,
+        Save::Text(report),
     ));
     Outcome {
         id: id.to_owned(),
-        ok: true,
-        detail: String::new(),
+        ok: check_detail.is_empty(),
+        sound: true,
+        detail: check_detail,
         saves,
     }
 }
 
-fn check(cfg: &Runner, program: &Program, entry: &Path, temporary: &Path, want: i32) -> Outcome {
+fn check(
+    cfg: &Runner,
+    program: &Program,
+    entry: &Path,
+    temporary: &Path,
+    want: i32,
+    before: &std::collections::BTreeMap<String, Snap>,
+) -> Outcome {
     let id = program.id();
     let save_rel = format!("{}/{}.stderr", program.family, program.name);
     let output = rill(cfg, entry, temporary, &["check", entry.to_str().unwrap()]);
@@ -714,7 +826,8 @@ fn check(cfg: &Runner, program: &Program, entry: &Path, temporary: &Path, want: 
         return Outcome {
             id: id.to_owned(),
             ok: false,
-            detail: format!("check exited {}", code(&output)),
+            sound: false,
+            detail: format!("check exited {}\n{report}", code(&output)),
             saves: Vec::new(),
         };
     }
@@ -722,7 +835,18 @@ fn check(cfg: &Runner, program: &Program, entry: &Path, temporary: &Path, want: 
         return Outcome {
             id: id.to_owned(),
             ok: false,
+            sound: false,
             detail: "check printed standard output".to_owned(),
+            saves: Vec::new(),
+        };
+    }
+    let names = changed(before, entry.parent().unwrap());
+    if !names.is_empty() {
+        return Outcome {
+            id: id.to_owned(),
+            ok: false,
+            sound: false,
+            detail: format!("check left a file behind: {}", names.join(", ")),
             saves: Vec::new(),
         };
     }
@@ -741,8 +865,9 @@ fn check(cfg: &Runner, program: &Program, entry: &Path, temporary: &Path, want: 
     Outcome {
         id: id.to_owned(),
         ok: problems.is_empty(),
+        sound: true,
         detail: problems.join("\n"),
-        saves: vec![(save_rel, report)],
+        saves: vec![(save_rel, Save::Text(report))],
     }
 }
 
@@ -957,7 +1082,8 @@ fn normalise(bytes: &[u8], cfg: &Runner, program: &Program) -> String {
     let directory = cfg
         .work
         .join("programs")
-        .join(format!("{}_{}", program.family, program.name));
+        .join(&program.family)
+        .join(&program.name);
     let prefix = format!("{}/", fs::canonicalize(&directory).unwrap().display());
     String::from_utf8_lossy(bytes).replace(&prefix, "$DIR/")
 }

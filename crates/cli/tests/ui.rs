@@ -25,7 +25,7 @@ fn main() -> ExitCode {
             }
         }
     }
-    let tree = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ui");
+    let tree = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ui");
     let installation = support::Installation::stage("ui");
     if cfg!(feature = "llvm") {
         support::install_runtime_archive(&installation.root);

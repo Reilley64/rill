@@ -99,7 +99,7 @@ fn a_comment_matching_its_finding_passes() {
 fn a_wrong_code_fails() {
     let (code, text) = run_case(
         "wrong-code",
-        "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0105 a field is missing\n",
+        "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0105 the type of this value\n",
         Some(REPORT),
         &stub_check(REPORT, 1),
     );
@@ -528,144 +528,50 @@ fn check_fail_runs_build_and_run_with_the_same_report() {
     let _ = fs::remove_dir_all(&root);
 }
 
-#[test]
-fn check_fail_build_exiting_otherwise_fails() {
-    let stub = stub_router(&[
-        ("check", &stub_report_body(REPORT, 1)),
-        ("build", "exit 0"),
-        ("run", &stub_report_body(REPORT, 1)),
-    ]);
-    let (code, text, root) = run_tree_kept_with(
-        "check-fail-build-exit",
-        &[
-            (
-                "demo/x.rill",
-                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
-            ),
-            ("demo/x.stderr", REPORT),
-        ],
-        &stub,
-        false,
-        false,
-        true,
-    );
-    assert_eq!(code, ExitCode::from(101), "{text}");
-    assert!(text.contains("build"), "{text}");
-    let _ = fs::remove_dir_all(&root);
+const CHECK_FAIL_BODY: &str =
+    "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n";
+
+fn check_fail_stub(faulty: Option<(&str, &str)>) -> String {
+    let bodies: Vec<(&str, String)> = ["check", "build", "run"]
+        .iter()
+        .map(|command| {
+            let body = match faulty {
+                Some((fault_command, fault)) if *command == fault_command => match fault {
+                    "report" => stub_report_body("error[R9999]: a different report\n", 1),
+                    "status" => "exit 0".to_owned(),
+                    "stdout" => format!("echo noise; {}", stub_report_body(REPORT, 1)),
+                    "file" => format!("touch stray; {}", stub_report_body(REPORT, 1)),
+                    other => panic!("unknown fault {other}"),
+                },
+                _ => stub_report_body(REPORT, 1),
+            };
+            (*command, body)
+        })
+        .collect();
+    stub_router(&bodies.iter().map(|(c, b)| (*c, b.as_str())).collect::<Vec<_>>())
 }
 
 #[test]
-fn check_fail_build_reporting_something_else_fails() {
-    let other = "error[R9999]: a different report\n";
-    let stub = stub_router(&[
-        ("check", &stub_report_body(REPORT, 1)),
-        ("build", &stub_report_body(other, 1)),
-        ("run", &stub_report_body(REPORT, 1)),
-    ]);
-    let (code, text, root) = run_tree_kept_with(
-        "check-fail-build-report",
-        &[
-            (
-                "demo/x.rill",
-                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
-            ),
-            ("demo/x.stderr", REPORT),
-        ],
-        &stub,
-        false,
-        false,
-        true,
-    );
-    assert_eq!(code, ExitCode::from(101), "{text}");
-    assert!(text.contains("the build report differs"), "{text}");
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn check_fail_build_printing_on_standard_output_fails() {
-    let stub = stub_router(&[
-        ("check", &stub_report_body(REPORT, 1)),
-        (
-            "build",
-            &format!("echo noise; cat <<'RILL_EOF' >&2\n{REPORT}RILL_EOF\nexit 1"),
-        ),
-        ("run", &stub_report_body(REPORT, 1)),
-    ]);
-    let (code, text, root) = run_tree_kept_with(
-        "check-fail-build-stdout",
-        &[
-            (
-                "demo/x.rill",
-                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
-            ),
-            ("demo/x.stderr", REPORT),
-        ],
-        &stub,
-        false,
-        false,
-        true,
-    );
-    assert_eq!(code, ExitCode::from(101), "{text}");
-    assert!(text.contains("build printed standard output"), "{text}");
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn check_fail_build_leaving_a_file_in_the_program_directory_fails() {
-    let stub = stub_router(&[
-        ("check", &stub_report_body(REPORT, 1)),
-        (
-            "build",
-            &format!("cat <<'RILL_EOF' >&2\n{REPORT}RILL_EOF\ntouch stray\nexit 1"),
-        ),
-        ("run", &stub_report_body(REPORT, 1)),
-    ]);
-    let (code, text, root) = run_tree_kept_with(
-        "check-fail-build-file",
-        &[
-            (
-                "demo/x.rill",
-                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
-            ),
-            ("demo/x.stderr", REPORT),
-        ],
-        &stub,
-        false,
-        false,
-        true,
-    );
-    assert_eq!(code, ExitCode::from(101), "{text}");
-    assert!(text.contains("left a file behind"), "{text}");
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn check_fail_build_writing_its_output_file_fails() {
-    let stub = stub_router(&[
-        ("check", &stub_report_body(REPORT, 1)),
-        (
-            "build",
-            &format!("cat <<'RILL_EOF' >&2\n{REPORT}RILL_EOF\nprintf 'bin\\n' > \"$4\"\nexit 1"),
-        ),
-        ("run", &stub_report_body(REPORT, 1)),
-    ]);
-    let (code, text, root) = run_tree_kept_with(
-        "check-fail-build-output",
-        &[
-            (
-                "demo/x.rill",
-                "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
-            ),
-            ("demo/x.stderr", REPORT),
-        ],
-        &stub,
-        false,
-        false,
-        true,
-    );
-    assert_eq!(code, ExitCode::from(101), "{text}");
-    assert!(text.contains("left a file behind"), "{text}");
-    let _ = fs::remove_dir_all(&root);
+fn check_fail_fails_whenever_any_command_misbehaves() {
+    let mut failures = Vec::new();
+    for command in ["check", "build", "run"] {
+        for fault in ["report", "status", "stdout", "file"] {
+            let stub = check_fail_stub(Some((command, fault)));
+            let (code, text, root) = run_tree_kept_with(
+                &format!("check-fail-{command}-{fault}"),
+                &[("demo/x.rill", CHECK_FAIL_BODY), ("demo/x.stderr", REPORT)],
+                &stub,
+                false,
+                false,
+                true,
+            );
+            let _ = fs::remove_dir_all(&root);
+            if code != ExitCode::from(101) || !text.contains("test demo/x ... FAILED") {
+                failures.push(format!("{command}/{fault}: exit {code:?}\n{text}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 #[test]
@@ -782,7 +688,7 @@ fn bless_leaves_a_wrong_comment_failing() {
                 "demo/x.rill",
                 "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0105 a field is missing\n",
             ),
-            ("demo/x.stderr", REPORT),
+            ("demo/x.stderr", "an old report\n"),
         ],
         &stub_check(REPORT, 1),
         true,
@@ -790,6 +696,15 @@ fn bless_leaves_a_wrong_comment_failing() {
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
     assert!(text.contains("matches no finding"), "{text}");
+    assert!(text.contains("wrote demo/x.stderr"), "{text}");
+    assert_eq!(
+        fs::read_to_string(root.join("tree/demo/x.stderr")).unwrap(),
+        REPORT
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("tree/demo/x.rill")).unwrap(),
+        "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0105 a field is missing\n"
+    );
     let _ = fs::remove_dir_all(&root);
 }
 
