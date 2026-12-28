@@ -818,6 +818,13 @@ fn chain(
     };
     let stdout_saved = saved_stdout_bytes.is_some();
     let expect_stdout = saved_stdout_bytes.unwrap_or_default();
+    let mut saves = outcome.saves;
+    if !stdout_saved {
+        saves.push((
+            format!("{}/{}.{}.stdout", program.family, program.name, suffix),
+            Save::Bytes(output.stdout.clone()),
+        ));
+    }
     let mut problems: Vec<String> = Vec::new();
     if !check_detail.is_empty() {
         problems.push(check_detail);
@@ -838,6 +845,12 @@ fn chain(
     }
     let report_saved = saved_report_text.is_some();
     let expect_report = saved_report_text.unwrap_or_default();
+    if !report_saved {
+        saves.push((
+            format!("{}/{}.{}.stderr", program.family, program.name, suffix),
+            Save::Text(report.clone()),
+        ));
+    }
     if report != expect_report && (report_saved || !cfg.bless) {
         let rel = format!("{}/{}.{}.stderr", program.family, program.name, suffix);
         let mut detail = format!(
@@ -850,17 +863,8 @@ fn chain(
         problems.push(detail);
     }
     if !problems.is_empty() {
-        return Outcome::differs(id.to_owned(), problems.join("\n"), outcome.saves);
+        return Outcome::differs(id.to_owned(), problems.join("\n"), saves);
     }
-    let mut saves = outcome.saves;
-    saves.push((
-        format!("{}/{}.{}.stdout", program.family, program.name, suffix),
-        Save::Bytes(output.stdout.clone()),
-    ));
-    saves.push((
-        format!("{}/{}.{}.stderr", program.family, program.name, suffix),
-        Save::Text(report),
-    ));
     Outcome {
         id: id.to_owned(),
         ok: true,

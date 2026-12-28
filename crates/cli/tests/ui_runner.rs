@@ -585,6 +585,10 @@ fn a_run_stdout_whose_program_prints_nothing_survives_a_bless() {
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
     assert!(text.contains("test demo/x ... FAILED"), "{text}");
+    assert!(
+        text.contains("delete demo/x.run.stdout and bless again"),
+        "{text}"
+    );
     assert_eq!(
         fs::read_to_string(root.join("tree/demo/x.run.stdout")).unwrap(),
         "computed\n"
@@ -985,6 +989,7 @@ fn run_case_faulted(
     faulted: (&str, SavedFault),
     stub: &str,
     llvm: bool,
+    bless: bool,
 ) -> (ExitCode, String, PathBuf) {
     let root = scratch(name);
     let tree = root.join("tree");
@@ -1015,13 +1020,55 @@ fn run_case_faulted(
         work: &work,
         llvm,
         filter: None,
-        bless: false,
+        bless,
         ci: false,
         threads: 8,
         out: &mut out,
     });
     let text = String::from_utf8(out).unwrap();
     (code, text, root)
+}
+
+#[test]
+fn a_bless_does_not_write_over_a_saved_file_it_cannot_read() {
+    let run_stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "printf 'bin\\n' > \"$4\""),
+        ("run", "exit 0"),
+    ]);
+    let cases: Vec<FaultCase<'_>> = vec![
+        (
+            "bless-check-mode-000",
+            false,
+            vec![
+                ("demo/x.rill", "//@ check-pass\nlet x = 1i32;\n"),
+                ("demo/x.stderr", "stale\n"),
+            ],
+            ("demo/x.stderr", SavedFault::Mode000),
+            "exit 0\n".to_owned(),
+        ),
+        (
+            "bless-run-stderr-dangling",
+            true,
+            vec![("demo/x.rill", RUN_BODY), ("demo/x.run.stderr", "stale\n")],
+            ("demo/x.run.stderr", SavedFault::Dangling),
+            run_stub,
+        ),
+    ];
+    for (name, llvm, files, fault, stub) in cases {
+        let saved_rel = fault.0;
+        let (code, text, root) = run_case_faulted(name, &files, fault, &stub, llvm, true);
+        assert_eq!(code, ExitCode::from(101), "{name}: {text}");
+        assert!(text.contains("FAILED"), "{name}: {text}");
+        assert!(text.contains(saved_rel), "{name}: {text}");
+        assert!(
+            !text.contains("wrote ") && !text.contains("deleted "),
+            "{name}: {text}"
+        );
+        let path = root.join("tree").join(saved_rel);
+        assert!(path.symlink_metadata().is_ok(), "{name}: gone");
+        let _ = fs::remove_dir_all(&root);
+    }
 }
 
 #[test]
@@ -1136,6 +1183,13 @@ fn a_saved_file_that_cannot_be_read_fails_and_names_it() {
             run_stub.clone(),
         ),
         (
+            "run-stderr-non-utf8",
+            true,
+            vec![("demo/x.rill", RUN_BODY), ("demo/x.run.stderr", "stale\n")],
+            ("demo/x.run.stderr", SavedFault::NonUtf8),
+            run_stub.clone(),
+        ),
+        (
             "run-stdout-dangling",
             true,
             vec![("demo/x.rill", RUN_BODY), ("demo/x.run.stdout", "stale\n")],
@@ -1145,7 +1199,7 @@ fn a_saved_file_that_cannot_be_read_fails_and_names_it() {
     ];
     for (name, llvm, files, fault, stub) in cases {
         let saved_rel = fault.0;
-        let (code, text, root) = run_case_faulted(name, &files, fault, &stub, llvm);
+        let (code, text, root) = run_case_faulted(name, &files, fault, &stub, llvm, false);
         let _ = fs::remove_dir_all(&root);
         assert_eq!(code, ExitCode::from(101), "{name}: {text}");
         assert!(text.contains("FAILED"), "{name}: {text}");
@@ -1207,4 +1261,71 @@ fn a_file_named_a_rill_rill_is_an_invalid_name() {
     assert_eq!(code, ExitCode::from(101), "{text}");
     assert!(text.contains("demo/a.rill.rill"), "{text}");
     assert!(text.contains("an invalid name"), "{text}");
+}
+
+#[test]
+fn a_bless_writes_a_missing_sibling_when_the_other_is_refused() {
+    let stub = stub_router(&[
+        ("check", "exit 0"),
+        ("build", "printf 'bin\\n' > \"$4\""),
+        ("run", "printf 'other\\n'; printf 'warned\\n' >&2"),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "bless-sibling-missing",
+        &[
+            ("demo/x.rill", RUN_BODY),
+            ("demo/x.run.stdout", "computed\n"),
+        ],
+        &stub,
+        true,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("test demo/x ... FAILED"), "{text}");
+    assert_eq!(
+        fs::read_to_string(root.join("tree/demo/x.run.stdout")).unwrap(),
+        "computed\n"
+    );
+    assert!(text.contains("wrote demo/x.run.stderr"), "{text}");
+    assert_eq!(
+        fs::read_to_string(root.join("tree/demo/x.run.stderr")).unwrap(),
+        "warned\n"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_bless_still_writes_a_missing_run_file_when_the_comment_is_wrong() {
+    let stub = stub_router(&[
+        (
+            "check",
+            &stub_report_body(
+                "warning[R0702]: a warning\n --> $DIR/x.rill:2:1\n  |\n2 | import std::log;\n  | ^^^\n",
+                0,
+            ),
+        ),
+        ("build", "printf 'bin\\n' > \"$4\""),
+        ("run", "printf 'computed\\n'"),
+    ]);
+    let (code, text, root) = run_tree_kept_with(
+        "bless-wrong-comment-missing-run",
+        &[(
+            "demo/x.rill",
+            "//@ run-pass\nimport std::log; //~ WARN R9999 a warning\n",
+        )],
+        &stub,
+        true,
+        false,
+        true,
+    );
+    assert_eq!(code, ExitCode::from(101), "{text}");
+    assert!(text.contains("test demo/x ... FAILED"), "{text}");
+    assert!(text.contains("matches no finding"), "{text}");
+    assert!(text.contains("wrote demo/x.run.stdout"), "{text}");
+    assert_eq!(
+        fs::read_to_string(root.join("tree/demo/x.run.stdout")).unwrap(),
+        "computed\n"
+    );
+    let _ = fs::remove_dir_all(&root);
 }
