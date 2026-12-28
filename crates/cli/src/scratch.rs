@@ -14,28 +14,29 @@ impl Scratch {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.subsec_nanos());
-        for _ in 0..16 {
-            let path = std::env::temp_dir().join(format!(
-                "rill-{}-{nanos}-{}",
-                std::process::id(),
-                COUNTER.fetch_add(1, Ordering::Relaxed)
-            ));
-            match fs::DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => {
-                    interrupt::set_scratch(Some(path.clone()));
-                    return Ok(Self(path));
+        let path = interrupt::create_scratch(|| {
+            for _ in 0..16 {
+                let path = std::env::temp_dir().join(format!(
+                    "rill-{}-{nanos}-{}",
+                    std::process::id(),
+                    COUNTER.fetch_add(1, Ordering::Relaxed)
+                ));
+                match fs::DirBuilder::new().mode(0o700).create(&path) {
+                    Ok(()) => return Ok(path),
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(error),
                 }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
             }
-        }
-        Err(io::ErrorKind::AlreadyExists.into())
+            Err(io::ErrorKind::AlreadyExists.into())
+        })?;
+        Ok(Self(path))
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        interrupt::set_scratch(None);
-        let _ = fs::remove_dir_all(&self.0);
+        interrupt::remove_scratch(|| {
+            let _ = fs::remove_dir_all(&self.0);
+        });
     }
 }

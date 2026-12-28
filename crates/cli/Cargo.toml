@@ -28,3 +28,7 @@ harness = false
 [[test]]
 name = "ui"
 harness = false
+
+[[test]]
+name = "interrupt_gap"
+harness = false
