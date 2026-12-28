@@ -1,0 +1,15 @@
+import std::log;
+function even(n: i32): bool {
+  if (n == 3) {
+    return false;
+  }
+  return odd(n + 1);
+}
+function odd(n: i32): bool {
+  if (n == 3) {
+    return true;
+  }
+  return even(n + 1);
+}
+let c: bool = even(0);
+log("done");

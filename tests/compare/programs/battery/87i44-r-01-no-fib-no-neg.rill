@@ -1,0 +1,8 @@
+function add(a: i32, b: i32): i32 {
+  return a + b;
+}
+import std::log;
+
+log("done");
+expect add(2, 3) == 5;
+expect add(0, 0) == 0;

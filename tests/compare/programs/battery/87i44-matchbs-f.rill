@@ -1,0 +1,9 @@
+import std::log;
+function f(p: bool): i32 {
+  match (p) {
+    true => { return 1; },
+    false => { return 0; },
+  };
+}
+let c: i32 = f(true);
+log("done");

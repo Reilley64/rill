@@ -1,0 +1,4 @@
+// want: PANIC q
+import std::{log, panic};
+function f(x: i32): void { match (x) { 1 => { panic("p"); }, _ if x == 2 => { panic("q"); }, _ => { log("o"); } }; log("e"); }
+f(2);

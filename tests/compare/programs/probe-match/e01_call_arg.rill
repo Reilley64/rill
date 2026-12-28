@@ -1,0 +1,5 @@
+// want: ok
+import std::log;
+function add(a: i32, b: i32): i32 { return a + b; }
+function f(x: i32): i32 { return add(match (x) { 1 => 10, _ if x == 2 => 20, _ => 30 }, match (x) { 1 => 1, _ => 2 }); }
+if (f(1) == 11) { if (f(2) == 22) { if (f(3) == 32) { log("ok"); } } }

@@ -1,0 +1,10 @@
+function pick(n: i32): i32 {
+  return match (n) {
+    0 => 0,
+    1 => 1,
+    _ => n,
+  };
+}
+import std::log;
+let c: i32 = pick(1);
+log("done");

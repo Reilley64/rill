@@ -1,0 +1,4 @@
+import std::log;
+let a = 8i32;
+if (a == 7) { log("yes"); } else { log("no"); }
+log("done");

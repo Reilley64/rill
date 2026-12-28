@@ -1,0 +1,10 @@
+import std::log;
+function truth(): bool { return true; }
+function negate(b: bool): bool { return !b; }
+let r1: bool = negate(true);
+let r2: bool = !truth();
+let r3: bool = !(1i32 == 1i32);
+if (r1) { log("r1"); }
+if (!r2) { log("r2"); }
+if (r3) { log("r3"); } else { log("r3f"); }
+log("done");

@@ -1,0 +1,4 @@
+import std::log;
+function f(): i32 { let h: i32 = 0i32 - 1073741824i32; let m: i32 = h + h; return m / (0i32 - 1); }
+let q: i32 = f();
+if (q == 0i32 - 2147483647i32 - 1i32) { log("wrapped-to-min"); } else { log("other"); }

@@ -1,0 +1,6 @@
+function f(): i32 {
+  let a: i32 = 7;
+  let p: bool = true;
+  return a;
+}
+expect f() == 7;

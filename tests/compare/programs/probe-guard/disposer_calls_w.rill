@@ -1,0 +1,7 @@
+import std::log;
+function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (true) {} *slot = &flag; while (enter) { continue; } *slot = input; }
+function w(): void { let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); }
+type P = { x: i32 };
+implement dispose(p: P): void { w(); }
+function h(): void { let p = P { x: 1 }; }
+h(); log("ran");

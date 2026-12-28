@@ -1,0 +1,6 @@
+function spin(n: i32): i32 {
+  return spin(n);
+}
+import std::log;
+let c: i32 = spin(0);
+log("done");

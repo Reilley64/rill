@@ -1,0 +1,9 @@
+function id2(n: i32): i32 {
+  if (n == 0) {
+    return 0;
+  }
+  return id2(n - 1);
+}
+import std::log;
+let c: i32 = id2(2);
+log("done");

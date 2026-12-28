@@ -1,0 +1,8 @@
+import std::log;
+function f(): bool {
+  let mut p: bool = false;
+  p = true;
+  return p;
+}
+let c: bool = f();
+log("done");

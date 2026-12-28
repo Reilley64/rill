@@ -1,0 +1,6 @@
+function f(a: i32, b: i32): bool {
+  return a == 1 && b == 2;
+}
+import std::log;
+let c: bool = f(1, 2);
+log("done");
