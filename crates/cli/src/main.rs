@@ -43,7 +43,7 @@ fn main() -> ExitCode {
             let rejected = matches!(&failure, bpaf::ParseFailure::Stderr(_));
             failure.print_message(100);
             if rejected {
-                ExitCode::from(2)
+                ExitCode::from(check::INVOCATION_ERROR)
             } else {
                 ExitCode::SUCCESS
             }

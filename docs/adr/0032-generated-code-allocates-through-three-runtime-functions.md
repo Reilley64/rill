@@ -43,4 +43,4 @@ The owner did not decide these. Nothing above decides them.
 
 ## Note (2026-12-28): the command line moves to bpaf
 
-The hand-written parser gave way to bpaf (ri-qlh.185.1). `--check-allocations` stays hidden on `rill build` and `rill run` and appears in no help, usage or error text; bpaf parses it before or after the entry for `build`, and for `run` anywhere before the first `--`, because every word after that separator belongs to the program. The Decision text's "written before the entry" states the old parser's form for `run`; it is superseded for that command.
+The hand-written parser gave way to bpaf (ri-qlh.185.1). `--check-allocations` stays hidden on `rill build` and `rill run` and appears in no help, usage or suggestion text (an error may echo the word the user typed); bpaf parses it before or after the entry for `build`, and for `run` anywhere before the first `--`, because every word after that separator belongs to the program. The Decision text's "written before the entry" states the old parser's form for `run`; it is superseded for that command.

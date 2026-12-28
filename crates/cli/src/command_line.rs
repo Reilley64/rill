@@ -52,6 +52,22 @@ impl FromStr for ReportFormat {
     }
 }
 
+#[cfg(feature = "llvm")]
+const BUILD_DESCR: &str = "Build an executable, ./<entry stem> by default";
+#[cfg(not(feature = "llvm"))]
+const BUILD_DESCR: &str =
+    "Build an executable, ./<entry stem> by default (not implemented in this build)";
+#[cfg(feature = "llvm")]
+const RUN_DESCR: &str = "Build and run a program, then delete the executable";
+#[cfg(not(feature = "llvm"))]
+const RUN_DESCR: &str =
+    "Build and run a program, then delete the executable (not implemented in this build)";
+#[cfg(feature = "llvm")]
+const TEST_DESCR: &str = "Build and run the expectations, then delete the executable";
+#[cfg(not(feature = "llvm"))]
+const TEST_DESCR: &str =
+    "Build and run the expectations, then delete the executable (not implemented in this build)";
+
 const FOOTER: &str = "\
 A command line that bpaf rejects prints bpaf's error on standard error and exits 2
 with no code. A driver message prints as error[R0603] (an invalid invocation found
@@ -76,58 +92,73 @@ pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
         .descr("Check without code generation or execution")
         .command("check");
     let build = construct!(Invocation::Build {
-        output(short('o').argument::<String>("path").optional()),
-        entry(positional::<String>("entry")),
         check_allocations(check_allocations()),
+        output(
+            short('o')
+                .argument::<String>("path")
+                .help("Write the built executable to this path")
+                .optional()
+        ),
+        entry(positional::<String>("entry")),
     })
     .to_options()
-    .descr("Build an executable, ./<entry stem> by default")
+    .descr(BUILD_DESCR)
     .command("build");
     let run = construct!(Invocation::Run {
+        check_allocations(check_allocations()),
         entry(positional::<String>("entry").non_strict()),
         arguments(positional::<OsString>("argument").strict().many()),
-        check_allocations(check_allocations()),
     })
     .to_options()
-    .descr("Build and run a program, then delete the executable")
+    .descr(RUN_DESCR)
     .command("run");
     let test = construct!(Invocation::Test {
-        report_format(long("report-format").argument::<ReportFormat>("format").optional()),
-        report_file(long("report-file").argument::<String>("path").optional()),
+        report_format(
+            long("report-format")
+                .argument::<ReportFormat>("format")
+                .help("human (the default) or jsonl; jsonl needs --report-file <path>")
+                .optional()
+        ),
+        report_file(
+            long("report-file")
+                .argument::<String>("path")
+                .help("Write the JSONL report to this file; jsonl requires it")
+                .optional()
+        ),
         entry(positional::<String>("entry")),
     })
     .to_options()
-    .descr("Build and run the expectations, then delete the executable")
+    .descr(TEST_DESCR)
     .command("test");
     let lsp = bpaf::pure(Invocation::Lsp)
         .to_options()
-        .descr("Start the language server")
+        .descr("Start the language server (not implemented)")
         .command("lsp");
-    let help = bpaf::pure(Invocation::Help).to_options().command("help");
+    let help = bpaf::pure(Invocation::Help)
+        .to_options()
+        .descr("Show this help")
+        .command("help");
     let version = bpaf::pure(Invocation::Version)
         .to_options()
+        .descr("Show version")
         .command("version");
-    let v_short = short('V').req_flag(()).map(|()| Invocation::Version);
-    let v_long = long("version").req_flag(()).map(|()| Invocation::Version);
-    construct!([check, build, run, test, lsp, help, version, v_short, v_long])
+    let flags = short('V')
+        .long("version")
+        .help("Show version")
+        .req_flag(())
+        .map(|()| Invocation::Version);
+    construct!([check, build, run, test, lsp, help, version, flags])
         .to_options()
         .descr("Rill compiler scaffold")
         .footer(FOOTER)
 }
 
 pub(crate) fn parse() -> Result<Invocation, bpaf::ParseFailure> {
-    root().run_inner(Args::current_args())
+    root().run_inner(Args::current_args().set_name("rill"))
 }
 
 pub(crate) fn root_help() -> bpaf::ParseFailure {
-    let mut args = Args::from(&["--help"]);
-    if let Some(name) = std::env::args_os().next().and_then(|arg0| {
-        let path = std::path::PathBuf::from(arg0);
-        path.file_name()?.to_str().map(str::to_owned)
-    }) {
-        args = args.set_name(&name);
-    }
-    match root().run_inner(args) {
+    match root().run_inner(Args::from(&["--help"]).set_name("rill")) {
         Err(failure) => failure,
         Ok(_) => unreachable!("the root parser always renders help for --help"),
     }

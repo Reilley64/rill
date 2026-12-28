@@ -58,6 +58,12 @@ fn help_is_real_and_describes_scaffold_status() {
         for command in ["build", "check", "run", "test", "lsp"] {
             assert!(help.contains(command), "{help}");
         }
+        let markers = help.matches("not implemented").count();
+        if cfg!(feature = "llvm") {
+            assert_eq!(markers, 1, "{help}");
+        } else {
+            assert_eq!(markers, 4, "{help}");
+        }
     }
 }
 
@@ -227,6 +233,116 @@ fn a_report_format_value_outside_human_and_jsonl_is_a_parse_error() {
         &rill(&["test", "--report-format", "xml", "entry.rill"]),
         "xml",
     );
+}
+
+#[test]
+fn the_equals_and_attached_forms_reach_the_post_parse_stage() {
+    let output = rill(&["build", "entry.rill", "-o=out"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("error["), "{stderr}");
+    if cfg!(feature = "llvm") {
+        assert!(stderr.contains("not a readable file"), "{stderr}");
+    } else {
+        assert!(
+            stderr.contains("is not implemented in this scaffold"),
+            "{stderr}"
+        );
+    }
+    let output = rill(&["build", "entry.rill", "-oout"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("error["), "{stderr}");
+    if cfg!(feature = "llvm") {
+        assert!(stderr.contains("not a readable file"), "{stderr}");
+    } else {
+        assert!(
+            stderr.contains("is not implemented in this scaffold"),
+            "{stderr}"
+        );
+    }
+    if cfg!(feature = "llvm") {
+        assert_failure(
+            &rill(&["test", "--report-format=jsonl", "entry.rill"]),
+            "not standard output",
+        );
+    } else {
+        assert_unavailable(
+            &rill(&["test", "--report-format=jsonl", "entry.rill"]),
+            "test",
+        );
+    }
+}
+
+#[test]
+fn a_repeated_option_and_a_missing_value_are_parse_errors() {
+    assert_parse_error(
+        &rill(&[
+            "test",
+            "--report-format",
+            "human",
+            "--report-format",
+            "jsonl",
+            "entry.rill",
+        ]),
+        "multiple times",
+    );
+    assert_parse_error(
+        &rill(&["build", "entry.rill", "-o", "a", "-o", "b"]),
+        "multiple times",
+    );
+    assert_parse_error(
+        &rill(&["build", "entry.rill", "-o"]),
+        "requires an argument",
+    );
+}
+
+#[test]
+fn report_file_combinations_found_after_parsing_keep_their_code() {
+    if cfg!(feature = "llvm") {
+        assert_failure(
+            &rill(&["test", "--report-file", "out.rill", "entry.rill"]),
+            "applies only to --report-format jsonl",
+        );
+        assert_failure(
+            &rill(&[
+                "test",
+                "--report-format",
+                "jsonl",
+                "--report-file",
+                "-",
+                "entry.rill",
+            ]),
+            "not standard output",
+        );
+    } else {
+        assert_unavailable(
+            &rill(&["test", "--report-file", "out.rill", "entry.rill"]),
+            "test",
+        );
+        assert_unavailable(
+            &rill(&[
+                "test",
+                "--report-format",
+                "jsonl",
+                "--report-file",
+                "-",
+                "entry.rill",
+            ]),
+            "test",
+        );
+    }
+}
+
+#[test]
+fn a_typo_of_the_hidden_option_does_not_reveal_it() {
+    let output = rill(&["build", "--check-allocation", "entry.rill"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(!stderr.contains("error["), "{stderr}");
+    assert!(stderr.contains("--check-allocation"), "{stderr}");
+    assert!(!stderr.contains("check-allocations"), "{stderr}");
 }
 
 #[test]
