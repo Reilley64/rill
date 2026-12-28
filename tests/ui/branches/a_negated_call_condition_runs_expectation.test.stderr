@@ -1,0 +1,2 @@
+$DIR/a_negated_call_condition_runs_expectation.rill:4:8: pass
+rill: 1 discovered, 1 evaluated, 1 passed, 0 failed

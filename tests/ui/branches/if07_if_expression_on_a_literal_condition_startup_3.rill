@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function pick(): i32 { return if (true) 7 else 8; }
+let v = pick();
+if (v == 7) { log("seven"); } else { log("eight"); }
+log("done");

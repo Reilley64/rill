@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function add_neg(y: i32): i32 { let mut x = 1i32; x += -y; return x; }
+if (add_neg(2) == -1) { log("neg"); }
+log("done");

@@ -1,0 +1,17 @@
+//@ run-pass
+import std::log;
+function probe(a0: bool, a1: bool, a2: bool, a3: bool, a4: bool, a5: bool, a6: bool, a7: bool, a8: bool): i32 {
+    let mut total: i32 = 0i32;
+if (a0) { total = total + 1i32; }
+if (a1) { total = total + 1i32; }
+if (a2) { total = total + 1i32; }
+if (a3) { total = total + 1i32; }
+if (a4) { total = total + 1i32; }
+if (a5) { total = total + 1i32; }
+if (a6) { total = total + 1i32; }
+if (a7) { total = total + 1i32; }
+if (a8) { total = total + 1i32; }
+    return total;
+}
+let r = probe(true, false, true, false, true, false, true, false, true);
+if (r == 5i32) { log("pass"); } else { log("wrong"); }

@@ -1,0 +1,4 @@
+//@ run-pass
+import std::log;
+while (true) { log("once"); break; }
+log("done");

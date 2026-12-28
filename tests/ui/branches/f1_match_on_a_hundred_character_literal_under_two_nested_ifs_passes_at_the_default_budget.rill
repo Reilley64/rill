@@ -1,0 +1,19 @@
+//@ run-pass
+function probe(s: &string, q0: bool, q1: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool): i32 {
+//~^ WARN R0702 the function `probe` was not fully checked, so ownership errors in it may not be reported
+    let mut total: i32 = 0i32;
+    match (s) { "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" => {
+    if (q0) {
+    if (q1) {
+    if (b0) { total = total + 1i32; }
+    if (b1) { total = total + 1i32; }
+    if (b2) { total = total + 1i32; }
+    if (b3) { total = total + 1i32; }
+    if (b4) { total = total + 1i32; }
+    if (b5) { total = total + 1i32; }
+    if (b6) { total = total + 1i32; }
+    }
+    }
+    }, _ => { total = 1i32; } };
+    return total;
+}

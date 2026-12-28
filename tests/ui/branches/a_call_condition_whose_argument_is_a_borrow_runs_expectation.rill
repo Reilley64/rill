@@ -1,0 +1,8 @@
+//@ test-pass
+function gs(s: &string): bool { return true; }
+function pick(): i32 {
+    let s = "abc";
+    if (gs(&s)) { return 1; }
+    return 2;
+}
+expect pick() == 1;

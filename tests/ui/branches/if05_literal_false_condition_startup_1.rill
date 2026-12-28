@@ -1,0 +1,4 @@
+//@ run-pass
+import std::log;
+if (false) { log("yes"); } else { log("no"); }
+log("done");
