@@ -44,9 +44,10 @@ ENDINGS = {
         "ck_ok": NEUTRAL["check"],
         "ck_src": 'echo "error[R0605]: valid source whose shape the compiler cannot compile yet" >&2\nexit 1\n',
         "ck_src2": 'echo "error[R0200]: value used after it was moved" >&2\nexit 1\n',
-        "ck_r0602": 'echo "error[R0602]: the installation cannot supply the load" >&2\nexit 1\n',
-        "ck_r0603": 'echo "error[R0603]: expected at most one entry path; use \'rill --help\'" >&2\nexit 2\n',
-        "ck_r0604": 'echo "error[R0604]: cannot read the entry" >&2\nexit 1\n',
+        "ck_r0602": 'echo "error[R0602]: installed source differs from toolchain pin: std/source.rill" >&2\nexit 1\n',
+        "ck_r0603": 'echo "error[R0603]: entry \'a.rill\' is not a readable file" >&2\nexit 2\n',
+        "ck_r0604": 'echo "error[R0604]: No such file or directory (os error 2): a.rill" >&2\nexit 1\n',
+        "ck_noanswer": "head -c 2000000 /dev/zero\nexit 0\n",
         "ck_r9000": 'echo "error[R9000]: the program is rejected for a finding this report does not locate" >&2\nexit 3\n',
         "ck_limit": LIMITS,
         "ck_rill_died": 'echo "thread \'main\' panicked at crates/cli/src/check.rs:1:1: boom" >&2\nexit 101\n',
@@ -80,6 +81,9 @@ ENDINGS = {
         "rt_impossible": 'echo "error[R9000]: the test program\'s records cannot be correct: a line is not a record; this is a tool failure, not a test result" >&2\nexit 3\n',
         "rt_src": 'echo "error[R0605]: valid source whose shape the compiler cannot compile yet" >&2\nexit 1\n',
         "rt_r0602": 'echo "error[R0602]: the installation has no runtime archive at lib/rill/runtime/t/librill_runtime_test.a" >&2\nexit 1\n',
+        "rt_r0603": 'echo "error[R0603]: command options are not supported besides --report-format and --report-file; use \'rill --help\'" >&2\nexit 2\n',
+        "rt_r0604": 'echo "error[R0604]: cannot run the test program: no such file or directory (os error 2)" >&2\nexit 1\n',
+        "rt_backend": 'echo "error[R9000]: the backend failed: z; this is a compiler failure, not a source error" >&2\nexit 3\n',
         "rt_limit": LIMITS,
         "rt_rill_died": 'echo "thread \'main\' panicked at crates/cli/src/driver.rs:1:1: boom" >&2\nexit 101\n',
         "rt_interrupted": ('echo "rill: 1 discovered, 0 evaluated, 0 passed, 0 failed" >&2\n'
@@ -97,14 +101,19 @@ CLASS_CRASHED = frozenset({"rn_sig", "rt_signal"})
 CLASS_RILL_DIED = frozenset({"ck_rill_died", "ck_sig", "rn_rill_died", "rt_rill_died", "rt_interrupted"})
 CLASS_REFUSED = frozenset({"ck_src", "ck_src2", "ck_r0602", "ck_r0603", "ck_r0604", "ck_r9000",
                            "rn_src", "rn_r0602", "rn_r0603", "rn_r0604", "rn_r9000",
-                           "rt_src", "rt_r0602", "rt_impossible"})
+                           "rt_src", "rt_r0602", "rt_impossible", "rt_r0603", "rt_r0604",
+                           "rt_backend"})
 CLASS_LIMIT = frozenset({"ck_limit", "rn_limit", "rt_limit"})
-CLASS_NO_ANSWER = frozenset({"rn_noanswer", "rt_noanswer"})
+CLASS_NO_ANSWER = frozenset({"ck_noanswer", "rn_noanswer", "rt_noanswer"})
 BASE_RAN_OR_CRASHED = CLASS_RAN | CLASS_CRASHED
 BASE_TOOLCHAIN_GROUP = CLASS_REFUSED | CLASS_LIMIT | CLASS_RILL_DIED
 
 
 R0602_ENDINGS = frozenset({"ck_r0602", "rn_r0602", "rt_r0602"})
+# An impossible record and a backend failure under test are both error[R9000] at status 3:
+# the codes and the status agree, so they are same-refused whatever the message text (the
+# table's RT5 and RT7). Written out, not derived.
+SAME_REFUSED_BY_CODE = frozenset({("rt_impossible", "rt_backend"), ("rt_backend", "rt_impossible")})
 
 
 def pair_expectations(command):
@@ -149,6 +158,8 @@ def pair_expectations(command):
     for (base, head), (verdict, fails) in expected.items():
         if base in R0602_ENDINGS or head in R0602_ENDINGS:
             expected[(base, head)] = (verdict, True)
+        elif (base, head) in SAME_REFUSED_BY_CODE:
+            expected[(base, head)] = ("same-refused", False)
     return expected
 
 
@@ -1122,7 +1133,7 @@ class CompareProgramsTest(unittest.TestCase):
                             + body + "; fi;; esac\n"
                             "echo out\nexit 0\n")
                     changed = self.root / f"allow-changed-{command}-{measured}.tsv"
-                    changed.write_text(f"a.rill\t{command}\tregr" + "ession-changed\tri-x.1\tdecided\n")
+                    changed.write_text(f"a.rill\t{command}\tregression-changed\tri-x.1\tdecided\n")
                     result, out = self.run_tool(head_body=head, timeout="1",
                                                 extra=("--allow", str(changed)),
                                                 out=self.root / f"out-n3-{command}-{measured}")
@@ -1131,7 +1142,7 @@ class CompareProgramsTest(unittest.TestCase):
                     self.assertIn(f"a.rill {command}", summary)
                     self.assertNotIn("[allowed]", summary)
                     right = self.root / f"allow-right-{command}-{measured}.tsv"
-                    right.write_text(f"a.rill\t{command}\tregr" + f"ession-{measured}\tri-x.1\tdecided\n")
+                    right.write_text(f"a.rill\t{command}\tregression-{measured}\tri-x.1\tdecided\n")
                     result2, out2 = self.run_tool(head_body=head, timeout="1",
                                                   extra=("--allow", str(right)),
                                                   out=self.root / f"out-n3r-{command}-{measured}")
@@ -1210,8 +1221,7 @@ class CompareProgramsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         summary = self.read(out, "summary.txt")
         self.assertIn("a.rill run: base rill-died(101) -> head ran(0)", summary)
-        self.assertNotIn("regression", summary.split("newly accepted")[0].split("regressions:")[1]
-                         if "regressions:" in summary else "")
+        self.assertIn("regressions: 0", summary)
 
     def test_a_base_whose_run_is_a_panic_of_rill_itself_everywhere_answers_nothing(self):
         # C2: a rill death is not "some run ran", so a base that panics everywhere measured
@@ -1254,6 +1264,18 @@ class CompareProgramsTest(unittest.TestCase):
         body = 'echo "error[R0602]: mine" >&2\necho out\nexit 0\n'
         result, out = self.run_tool(base_body=body, head_body=body)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_an_impossible_record_under_a_discovered_line_of_the_programs_own_is_not_ran(self):
+        # The driver's report for an impossible record carries no counts line, so a counts
+        # line in the stream is the program's own text and the R9000 below it decides: a
+        # toolchain refusal, never two runs whose output changed.
+        head = ('echo "rill: 1 discovered, 1 evaluated, 1 passed, 0 failed" >&2\n'
+                'echo "error[R9000]: the test program\'s records cannot be correct: z; this is a tool failure, not a test result" >&2\n'
+                "exit 3\n")
+        result, out = self.run_tool(head_body=head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        report = self.read(out, "report.tsv")
+        self.assertIn('a.rill\ttest\tregression-refused', report)
 
     def test_the_pair_table_of_every_ending(self):
         # The table-driven test: every pair (base ending, head ending) of the module

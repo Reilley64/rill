@@ -30,8 +30,7 @@ own `mise run build:prototypes` in a temporary worktree and caches the prefix un
 Builds run one at a time and need LLVM_SYS_231_PREFIX (mise run setup:llvm).
 
 The whole table of endings, read from crates/cli/src/check.rs, compile.rs, driver.rs, report.rs,
-main.rs and the runtime rather than from ADR 0035, which leaves out rill test (the full table
-with file and line is in the handoff):
+main.rs and the runtime rather than from ADR 0035, which leaves out rill test:
 
     check 0 silent                                     ran
     check 1 error[R0605] or a source code              refused
@@ -49,7 +48,7 @@ with file and line is in the handoff):
     test 0 every expectation passed                    ran
     test 1 the discovered line, an expectation failed  ran
     test 1 the discovered line, ended early: panicked  ran      the program's own panic
-    test 1 the discovered line, ended early: a signal  crashed  C1: the line sits directly below
+    test 1 the discovered line, ended early: a signal  crashed  the line sits directly below
     test 3 error[R9000] records cannot be correct      toolchain failure: impossible record
     test >=128 interrupted, the report first            rill died
     test source codes and R0605 refused at 1; R0602,   refused or toolchain failure
@@ -58,7 +57,9 @@ with file and line is in the handoff):
 
 A rill death is a crash at the head (regression-crashed, or crashed after a base refusal,
 limit or toolchain failure) and a toolchain failure at the base, where a head that runs is
-newly accepted and not a failure. A side is measured when a check ran, hit a limit or was
+newly accepted and not a failure; a head crash after a base refusal, limit, toolchain failure
+or rill death is listed under crashes at the head and likewise does not fail. A side is measured
+when a check ran, hit a limit or was
 refused by a source error and some run ran a program; a rill death never counts as a run
 that ran. With no program run under run, any toolchain failure — R0602, R0603, R0604 or
 R9000 — any error or any no answer fails the side, so a scoped corpus whose programs are
@@ -272,7 +273,7 @@ TEST_SIGNAL_END = "rill: ended early: a signal ended the test program ("
 def _test_signal_end(text):
     """True when the driver's ended-early signal line sits directly below its last counts
     line: the report is written after the program's own output, so a program cannot imitate
-    the pair from behind it (C1)."""
+    the pair from behind it."""
     last = None
     for match in re.finditer(r"^rill: \d+ discovered, [^\n]*", text, re.M):
         last = match
@@ -301,18 +302,22 @@ def classify(command, run):
         return "error"
     if command == "test":
         # The driver maps a panic and a signal of the test program to status 1 with its own
-        # ended-early line; a signal is the crash (C1), told from the program's own panic by
+        # ended-early line; a signal is the crash, told from the program's own panic by
         # the driver's text. 101 and >=128 under test are rill itself.
         if run.status == 1 and _test_signal_end(text):
             return "crashed"
         if run.status == 101 or run.status >= 128:
             return "rill-died"
-        if run.status in (1, 2, 3):
+        if run.status == 1:
+            # Only status 1 carries the driver's report of a test that ran; a counts line at
+            # another status is the program's own text over a driver outcome below.
             if DISCOVERED.search(text):
                 return "ran"
             if ERROR_RE.search(text):
                 return "refused"
-            return "error"
+        if run.status in (2, 3) and ERROR_RE.search(text):
+            return "refused"
+        return "error"
         return "ran"
     # run: the program's own statuses pass through (ADR 0035). A panic carries its "panic: "
     # line; 101 without it is rill panicking itself, and a signal death of the program or of
@@ -635,7 +640,7 @@ def main(argv=None):
 def judge_program(program_rows):
     """Normalise, classify and compare one program's rows. Returns (judged_rows, facts,
     r0602): per side, [check answered, some run ran, some run unanswered]; and the rows whose
-    toolchain failure carries R0602, which fails the task per program and command (C3). A
+    toolchain failure carries R0602, which fails the task per program and command. A
     check answers when it ran, hit a limit or was refused with a non-toolchain code; a run
     answers by running the program — toolchain failures, rill deaths and no-answers answer
     nothing about it."""
