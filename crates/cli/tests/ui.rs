@@ -1,5 +1,6 @@
 #[expect(
     dead_code,
+    unused_imports,
     reason = "shared by every cli test target, each of which uses a subset"
 )]
 mod support;

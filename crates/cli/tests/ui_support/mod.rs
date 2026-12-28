@@ -849,10 +849,10 @@ fn parse_annotations(program: &Program) -> Result<Vec<Annotation>, String> {
                 return Err(format!("{file}:{}: a malformed comment", index + 1));
             };
             let message = message.trim();
-            if (!matches!(severity, "ERROR" | "WARN")
+            if !matches!(severity, "ERROR" | "WARN")
                 || !code.starts_with('R')
                 || code.get(1..).map(|d| d.parse::<u32>().is_err()).unwrap_or(true)
-                || message.is_empty())
+                || message.is_empty()
             {
                 return Err(format!("{file}:{}: a malformed comment", index + 1));
             }
