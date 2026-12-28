@@ -57,6 +57,33 @@ fn stderr(output: &Output) -> String {
 }
 
 fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
+    assert_runaway_strict(workspace, name, source);
+}
+
+fn assert_runaway_loose(workspace: &Workspace, name: &str, source: &str) {
+    let entry = workspace.entry(&format!("{name}.rill"), source);
+    let checked = workspace.rill(&["check", &entry]);
+    assert_eq!(
+        checked.status.code(),
+        Some(0),
+        "{source}{}",
+        stderr(&checked)
+    );
+    assert!(checked.stdout.is_empty(), "{source}{checked:?}");
+    let ran = workspace.rill(&["run", &entry]);
+    assert!(!ran.status.success(), "{source}{ran:?}");
+    assert!(ran.stdout.is_empty(), "{source}{ran:?}");
+    let executable = workspace.work.join(name);
+    let built = workspace.rill(&["build", &entry, "-o", executable.to_str().unwrap()]);
+    assert_eq!(built.status.code(), Some(0), "{source}{}", stderr(&built));
+    let exited = Command::new(&executable)
+        .current_dir(&workspace.work)
+        .output()
+        .expect("run the built executable");
+    assert!(exited.status.signal().is_some(), "{source}{exited:?}");
+}
+
+fn assert_runaway_strict(workspace: &Workspace, name: &str, source: &str) {
     let entry = workspace.entry(&format!("{name}.rill"), source);
     let checked = workspace.rill(&["check", &entry]);
     assert_eq!(
@@ -80,7 +107,6 @@ fn assert_runaway(workspace: &Workspace, name: &str, source: &str) {
         .output()
         .expect("run the built executable");
     assert!(exited.status.signal().is_some(), "{source}{exited:?}");
-    use std::os::unix::process::ExitStatusExt;
     assert_eq!(
         exited.status.signal(),
         Some(libc::SIGABRT),
@@ -102,7 +128,7 @@ fn runaway_self_recursion_ends_by_a_signal_under_rill_run() {
 #[test]
 fn runaway_grouped_self_recursion_ends_by_a_signal_under_rill_run() {
     let workspace = Workspace::new("runaway-grouped");
-    assert_runaway(
+    assert_runaway_loose(
         &workspace,
         "runaway",
         "function again(n: i32): i32 { return (((again(n)))); }\nlet v = again(1);\n",

@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 static GUARD_LOW: AtomicUsize = AtomicUsize::new(0);
 static GUARD_HIGH: AtomicUsize = AtomicUsize::new(0);
 
+// SAFETY: `sigaction` is a POD type; zeroed() creates a valid all-bits-zero value.
 static mut PREVIOUS_SIGSEGV: libc::sigaction = unsafe { std::mem::zeroed() };
+// SAFETY: `sigaction` is a POD type; zeroed() creates a valid all-bits-zero value.
 static mut PREVIOUS_SIGBUS: libc::sigaction = unsafe { std::mem::zeroed() };
 
 static mut LINE_BUF: [u8; 80] = [0u8; 80];
@@ -97,6 +99,7 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
         return Err(b"cannot protect the signal stack's guard page");
     }
 
+    // SAFETY: `signal_base` is page-aligned and mapped; adding `page` stays within the mapping.
     let signal_low = unsafe { signal_base.cast::<u8>().add(page) };
     let stack = libc::stack_t {
         ss_sp: signal_low.cast(),
@@ -109,6 +112,7 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
         return Err(b"cannot install the signal stack");
     }
 
+    // SAFETY: `sigaction` is a POD type; zeroed() creates a valid all-bits-zero value.
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
     action.sa_sigaction = on_fault as *const () as usize;
     action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
