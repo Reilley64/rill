@@ -185,6 +185,8 @@ class RowTestsTests(unittest.TestCase):
         self.write("ui/fam/o01_unknown_directive.rill", "//@ bogus\n")
         self.write("ui/fam/o01_bad_status.rill", "//@ run-fail status=x\n")
         self.write("ui/fam/o01_status_too_large.rill", "//@ run-fail status=2147483648\n")
+        self.write("ui/fam/o01_underscore_status.rill", "//@ run-fail status=1_0\n")
+        self.write("ui/fam/o01_space_status.rill", "//@ run-fail status= 101\n")
         self.write("ui/fam/O01_upper.rill", "//@ check-pass\n")
         self.write("ui/fam/o01_X.rill", "//@ check-pass\n")
         self.write("ui/fam/o01-dash.rill", "//@ check-pass\n")

@@ -93,6 +93,8 @@ DIRECTIVES = frozenset(
     }
 )
 
+INT = re.compile(r"[+-]?[0-9]+")
+
 
 def has_directive(path):
     """True when the file's first line is a directive the runner accepts."""
@@ -105,12 +107,9 @@ def has_directive(path):
     if line in DIRECTIVES:
         return True
     status = line.removeprefix("//@ run-fail status=")
-    if status == line:
+    if status == line or not INT.fullmatch(status):
         return False
-    try:
-        number = int(status)
-    except ValueError:
-        return False
+    number = int(status)
     return -(2**31) <= number < 2**31
 
 
