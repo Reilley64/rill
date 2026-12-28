@@ -180,6 +180,7 @@ pub struct RootReport<'g> {
     owner: BodyOwner<'g>,
     ordinary_completion: Completion,
     blocked_at: Option<Site<'g>>,
+    own_blocked: bool,
     ordinary_mir: Option<Mir<'g>>,
     enabled_frame: Delivery<'g, Cancellation<'g>>,
     selected_call: Delivery<'g, Box<GraphRetainingCall<'g>>>,
@@ -247,6 +248,9 @@ impl<'g> RootReport<'g> {
     }
     pub fn blocked_at(&self) -> Option<Site<'g>> {
         self.blocked_at
+    }
+    pub(in crate::analysis) fn own_blocked(&self) -> bool {
+        self.own_blocked
     }
     /// Ordinary MIR if no recorded judgment rejects this root.
     pub fn mir(&self) -> Option<&Mir<'g>> {
@@ -858,6 +862,7 @@ fn analyze<'g>(
     budget.reserve(work.len())?;
     let mut roots = Vec::with_capacity(work.len());
     for (root, item) in std::mem::take(&mut report.bodies).into_iter().zip(work) {
+        let own_blocked = root.blocked_at.is_some();
         let RootDraft {
             site,
             owner,
@@ -886,6 +891,7 @@ fn analyze<'g>(
             ordinary_completion: item.ordinary_completion,
             unresolved: item.unresolved,
             blocked_at: item.blocked_at,
+            own_blocked,
             ordinary_mir: (item.ordinary_completion == Completion::Checked)
                 .then_some(item.ordinary)
                 .flatten(),

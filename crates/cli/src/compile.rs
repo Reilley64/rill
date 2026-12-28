@@ -233,22 +233,20 @@ fn run_built(
     link(&object, &executable, product_archive(check_allocations))?;
     let mut command = Command::new(&executable);
     command.arg0(entry);
-    interrupt::unblock_signals(&mut command);
     standard_streams::leave_closed_as_the_caller_left_them(&mut command);
-    let mut child = command.args(arguments).spawn().map_err(|error| {
+    let mut child = interrupt::spawn(command.args(arguments)).map_err(|error| {
         Failure::new(
             RUN_FAILURE,
             DriverError::io(format!("cannot run the built program: {error}")),
         )
     })?;
-    interrupt::set_child(Some(child.id()));
     let status = child.wait().map_err(|error| {
         Failure::new(
             RUN_FAILURE,
             DriverError::io(format!("cannot wait for the built program: {error}")),
         )
     });
-    interrupt::set_child(None);
+    interrupt::clear_child();
     let status = status?;
     drop(scratch);
     let code = match (status.code(), status.signal()) {
@@ -365,7 +363,8 @@ fn product_archive(check_allocations: bool) -> &'static str {
 
 fn link(object: &Path, executable: &Path, archive: &str) -> Result<(), Failure> {
     let archive = runtime_archive(archive)?;
-    let child = interrupt::unblock_signals(&mut Command::new("cc"))
+    let mut command = Command::new("cc");
+    command
         .arg("-o")
         .arg(executable)
         .arg(object)
@@ -373,17 +372,15 @@ fn link(object: &Path, executable: &Path, archive: &str) -> Result<(), Failure> 
         .args(NATIVE_LIBS)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| {
-            Failure::new(
-                CC_FAILURE,
-                DriverError::unavailable(format!("cannot run cc: {error}")),
-            )
-        })?;
-    interrupt::set_child(Some(child.id()));
+        .stderr(Stdio::piped());
+    let child = interrupt::spawn(&mut command).map_err(|error| {
+        Failure::new(
+            CC_FAILURE,
+            DriverError::unavailable(format!("cannot run cc: {error}")),
+        )
+    })?;
     let output = child.wait_with_output();
-    interrupt::set_child(None);
+    interrupt::clear_child();
     let output = output.map_err(|error| {
         Failure::new(
             CC_FAILURE,

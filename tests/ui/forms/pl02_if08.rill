@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function enabled(): bool { return true; }
+function mark(flag: bool): void { if (5i32 < 10i32) { log("comparison"); }
+ if (flag) { log("bool-local"); } if (enabled()) { log("call"); } }
+mark(true);
+log("done");

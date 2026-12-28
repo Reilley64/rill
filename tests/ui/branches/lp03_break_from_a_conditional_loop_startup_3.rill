@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let mut go: bool = true;
+let mut i: i32 = 0;
+while (go) { i += 1; if (i == 4) { break; } log("tick"); }
+log("done");

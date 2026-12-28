@@ -1,0 +1,5 @@
+error[R0203]: value released while it is borrowed
+ --> $DIR/mt52_the_twin_with_the_arm_made_reachable_is_refused_with_the_code_and_site_main_gives_shape_2.rill:4:121
+  |
+4 | function f(b: bool, x: i32): void { let a = "a"; let r = &a; match (b) { true => { log("t"); }, _ if (x == 0) => { take(a); }, false => { log("f"); } }; log(r); }
+  |                                                                                                                         ^

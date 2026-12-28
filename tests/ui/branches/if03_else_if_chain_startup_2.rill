@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+let first: bool = false;
+let second: bool = true;
+if (first) { log("one"); } else if (second) { log("two"); } else { log("both"); }
+log("done");

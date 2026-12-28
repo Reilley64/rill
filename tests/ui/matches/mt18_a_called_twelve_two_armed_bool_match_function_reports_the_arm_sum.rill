@@ -1,0 +1,19 @@
+//@ run-pass
+import std::log;
+function probe(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool, b8: bool, b9: bool, b10: bool, b11: bool): i32 {
+    let current = true; let mut output = false; let mut total = 0i32;
+match (b0) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b1) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b2) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b3) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b4) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b5) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b6) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b7) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b8) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b9) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b10) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+match (b11) { true => { output = match (current) { _ => current }; total = total + 1i32; }, false => { output = match (current) { _ => current }; } };
+    if (output) { return total; } return 99i32;
+}
+if (probe(false, true, true, false, true, true, false, true, true, false, true, true) == 8i32) { log("ok"); } else { log("bad"); }

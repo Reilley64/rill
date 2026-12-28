@@ -1,0 +1,4 @@
+panic: attempt to calculate the remainder with a divisor of zero
+rill: 1 discovered, 0 evaluated, 0 passed, 0 failed
+rill: ended early: the test program panicked
+rill: first expectation without a record: $DIR/pl03_tp05.rill:2:8: 1i32 % 0i32 == 0

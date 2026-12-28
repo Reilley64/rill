@@ -1,0 +1,5 @@
+error[R0400]: the type is not defined
+ --> $DIR/missing_type.rill:2:15
+  |
+2 | type B = { x: Missing; };
+  |               ^^^^^^^

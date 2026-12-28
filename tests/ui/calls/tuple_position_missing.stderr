@@ -1,0 +1,5 @@
+error[R0107]: the tuple has no such position
+ --> $DIR/tuple_position_missing.rill:2:44
+  |
+2 | function f(t: [i32, bool]): i32 { return t[2]; }
+  |                                            ^

@@ -1,0 +1,5 @@
+//@ check-pass
+function even(n: i32): i32 { return odd(n); }
+function odd(n: i32): i32 { return even(n); }
+let v = even(1);
+expect odd(1) == 1;

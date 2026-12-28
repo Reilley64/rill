@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function conj(a: bool, b: bool): bool { return a && b; }
+if (conj(true, true)) { log("tt"); }
+if (conj(true, false)) { log("tf"); } else { log("tff"); }
+log("done");

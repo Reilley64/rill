@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function pick(a: i32): i32 { return match (a) { 7 if a == 8 => 70i32, 7 => 80i32, _ => 90i32 }; }
+let n = pick(7);
+if (n == 80i32) { log("falls"); }
+log("done");

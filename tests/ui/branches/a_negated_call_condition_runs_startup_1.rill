@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function g(a: i32): bool { return true; }
+let x = 1i32;
+if (g(-x)) { log("yes"); }
+log("done");

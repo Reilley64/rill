@@ -1,0 +1,5 @@
+error[R0001]: expected pattern
+ --> $DIR/expected_pattern.rill:2:5
+  |
+2 | let = ;
+  |     ^

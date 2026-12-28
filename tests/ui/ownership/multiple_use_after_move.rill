@@ -1,0 +1,7 @@
+//@ check-fail
+function ready(text: &string): void {}
+function reuse(value: string): bool { let taken = value; let again = value; return true; }
+//~^ ERROR R0200 value used after it was moved
+function reuseAgain(item: string): bool { let taken = item; let again = item; return true; }
+//~^ ERROR R0200 value used after it was moved
+ready(&"x");

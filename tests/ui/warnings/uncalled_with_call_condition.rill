@@ -1,0 +1,6 @@
+//@ check-pass
+import std::log;
+function t(): bool { return true; }
+function u(slot: &mut &bool, input: &bool, enter: bool): void { let flag = true; if (t()) {} *slot = &flag; while (enter) { continue; } *slot = input; }
+//~^ WARN R0702 the function `u` was not fully checked
+log("x");

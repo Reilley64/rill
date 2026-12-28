@@ -1,0 +1,5 @@
+//@ check-fail
+import std::log;
+function f(x: i32): void { match (x) { _ if (x == 0) => { log("g"); } }; }
+//~^ ERROR R0106 the match does not cover every case
+f(5);

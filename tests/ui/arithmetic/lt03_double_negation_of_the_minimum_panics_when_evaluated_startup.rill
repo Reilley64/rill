@@ -1,0 +1,4 @@
+//@ run-fail status=101
+import std::log;
+let a = -(-2147483648i32);
+log("unreached");

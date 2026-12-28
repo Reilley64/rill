@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function yes(): bool { log("call"); return true; }
+function run(c: bool): void { match (c) { true => { log("yes"); }, false => { log("no"); } }; }
+run(yes());

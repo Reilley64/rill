@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+let t: bool = false || true;
+let f: bool = false || false;
+if (t) { log("or-t"); }
+if (f) { log("or-f"); } else { log("not-or-f"); }
+log("done");

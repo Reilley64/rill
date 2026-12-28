@@ -426,6 +426,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::check::Severity;
     use compiler::source::Snapshot;
 
     fn expectations() -> Vec<Expectation> {
@@ -772,13 +773,17 @@ mod tests {
                 code: "R0605",
                 message: "a \"quoted\" message".to_owned(),
                 help: None,
+                severity: Severity::Error,
                 span: Some(snapshot.span(7, 13).unwrap()),
+                notes: Vec::new(),
             },
             Diagnostic {
                 code: "R9000",
                 message: "no place".to_owned(),
                 help: None,
+                severity: Severity::Error,
                 span: None,
+                notes: Vec::new(),
             },
         ];
         let records = lines(&jsonl_refusal("r".to_owned(), &diagnostics));

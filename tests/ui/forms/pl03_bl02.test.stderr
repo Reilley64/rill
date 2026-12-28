@@ -1,0 +1,7 @@
+$DIR/pl03_bl02.rill:3:8: pass
+$DIR/pl03_bl02.rill:4:8: pass
+$DIR/pl03_bl02.rill:5:8: pass
+$DIR/pl03_bl02.rill:6:8: pass
+$DIR/pl03_bl02.rill:7:8: pass
+$DIR/pl03_bl02.rill:8:8: pass
+rill: 6 discovered, 6 evaluated, 6 passed, 0 failed

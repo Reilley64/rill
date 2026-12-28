@@ -70,23 +70,8 @@ const GUARD_EXPECT_COMMANDS: [&str; 1] = ["check"];
 const R8_STRESS: &str = include_str!("fixtures/R8-cb_ee_k60_D12_n7.rill");
 const L5_STRESS: &str = include_str!("fixtures/L5-tmpopt_ee_k52_D14_n7.rill");
 
-const FINDING_LINE: &str = "function f(): bool { return 1i32; }";
-const SECOND_FINDING_LINE: &str = "function g(): bool { return 2i32; }";
 const POINT_LINE: &str = "type Point = { x: i32; y: i32 };";
 const UNSUPPORTED_LINE: &str = "function shift(point: &mut Point): void { point.x += 1; }";
-const TYPE_MISMATCH: &str = "the type of this value is not the type expected here";
-const DUPLICATE_FIELD: &str = "type A = { x: i32; x: i32; };";
-const MISSING_TYPE: &str = "type B = { x: Missing; };";
-const SELF_RECURSIVE: &str = "type C = { x: C; };";
-
-fn diagnostic(
-    installation: &Installation,
-    (code, message): (&str, &str),
-    place: (usize, &str),
-    mark: (usize, usize),
-) -> String {
-    located(installation, (code, message), place, mark)
-}
 
 fn located(
     installation: &Installation,
@@ -103,115 +88,8 @@ fn located(
     )
 }
 
-fn assert_reports(test: &str, source: &str, expected: impl Fn(&Installation) -> String) {
-    let mut failures = Vec::new();
-    for command in COMMANDS {
-        let installation = Installation::stage(&format!("{test}-{command}"));
-        let output = installation.command(command, source);
-        let observed = (
-            output.status.code(),
-            output.stdout.is_empty(),
-            stderr(&output),
-            installation.files(),
-        );
-        let wanted = (
-            Some(1),
-            true,
-            expected(&installation),
-            vec!["main.rill".to_owned()],
-        );
-        if observed != wanted {
-            failures.push(format!(
-                "{command}:\n observed {observed:?}\n expected {wanted:?}"
-            ));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
 const READY: &str = "function ready(text: &string): void {}\n";
-const REUSE: &str =
-    "function reuse(value: string): bool { let taken = value; let again = value; return true; }\n";
-const REUSE_AGAIN: &str = "function reuseAgain(item: string): bool { let taken = item; let again = item; return true; }\n";
 const MASK: &str = "function mask(a: i32, b: i32): i32 { return a & b; }\n";
-
-#[test]
-fn a_clean_program_exits_zero_with_no_report() {
-    let installation = Installation::stage("clean");
-    let output = installation.check(&format!("{READY}ready(&\"x\");\n"));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(output.stderr.is_empty(), "{}", stderr(&output));
-}
-
-#[test]
-fn a_program_that_is_compilable_while_other_code_is_unsupported_exits_zero() {
-    let installation = Installation::stage("unreachable-unsupported");
-    let output = installation.check(&format!("{READY}{MASK}ready(&\"x\");\n"));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stderr.is_empty(), "{}", stderr(&output));
-}
-
-#[test]
-fn a_type_error_exits_one_with_its_code_and_span() {
-    let installation = Installation::stage("type-error");
-    let output = installation.check("function f(): bool { return 1i32; }\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let report = stderr(&output);
-    assert!(report.contains("R0100"), "{report}");
-    assert!(report.contains("main.rill:1:29"), "{report}");
-    assert!(report.contains("^^^^"), "{report}");
-}
-
-#[test]
-fn a_finding_before_a_typed_unsupported_line_is_reported_not_r0605() {
-    let source = format!("{FINDING_LINE}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
-    assert_reports("finding-before", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0100", TYPE_MISMATCH),
-            (1, FINDING_LINE),
-            (29, 4),
-        )
-    });
-}
-
-#[test]
-fn a_finding_after_a_typed_unsupported_line_is_reported_not_r0605() {
-    let source = format!("{POINT_LINE}\n{UNSUPPORTED_LINE}\n{FINDING_LINE}\n");
-    assert_reports("finding-after", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0100", TYPE_MISMATCH),
-            (3, FINDING_LINE),
-            (29, 4),
-        )
-    });
-}
-
-#[test]
-fn two_findings_beside_a_typed_unsupported_line_are_reported_in_source_order() {
-    let source =
-        format!("{FINDING_LINE}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n{SECOND_FINDING_LINE}\n");
-    assert_reports("two-findings", &source, |installation| {
-        format!(
-            "{}{}",
-            diagnostic(
-                installation,
-                ("R0100", TYPE_MISMATCH),
-                (1, FINDING_LINE),
-                (29, 4)
-            ),
-            diagnostic(
-                installation,
-                ("R0100", TYPE_MISMATCH),
-                (4, SECOND_FINDING_LINE),
-                (29, 4)
-            )
-        )
-    });
-}
 
 fn identity(installation: &Installation) -> String {
     let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
@@ -267,225 +145,6 @@ fn a_u64_local_reassignment_is_r0605_at_its_site() {
         );
         assert_eq!(installation.files(), ["main.rill"]);
     }
-}
-
-const STD_IMPORT: &str = "import std::{log, panic};\n";
-const USE_AFTER_MOVE: &str = "let s = \"a\";\nlog(s);\nlog(s);\n";
-const USED_AGAIN: &str = "log(s);";
-
-#[test]
-fn a_use_after_move_that_no_edge_reaches_is_accepted() {
-    let installation = Installation::stage("dead-use-after-move");
-    let output = installation.check(&format!("{STD_IMPORT}panic(\"boom\");\n{USE_AFTER_MOVE}"));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(output.stderr.is_empty(), "{}", stderr(&output));
-}
-
-#[test]
-fn the_same_use_after_move_on_a_path_that_runs_is_reported_at_its_site() {
-    let source = format!("{STD_IMPORT}{USE_AFTER_MOVE}panic(\"boom\");\n");
-    assert_reports("feasible-use-after-move", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0200", "value used after it was moved"),
-            (4, USED_AGAIN),
-            (5, 1),
-        )
-    });
-}
-
-const R0103_MESSAGE: &str = "a Result is discarded when its scope ends";
-const R0103_IMPORT: &str = "import std::result::Result;\n";
-const MAKE_RESULT: &str = "function make(): Result<i32, i32> { return Result.Ok(1); }\n";
-
-#[test]
-fn a_result_unhandled_on_one_path_of_an_if_is_reported_at_scope_exit() {
-    let source = format!(
-        "{R0103_IMPORT}{MAKE_RESULT}function f(b: bool): void {{\n    let r = make();\n    if (b) {{\n        let _q = 0i32;\n    }} else {{\n        match (r) {{ Result.Ok(v) => {{ let _ = v; }}, Result.Err(_) => {{}} }};\n    }}\n}}\nf(true);\n"
-    );
-    assert_reports("if-unhandled-result", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0103", R0103_MESSAGE),
-            (3, "function f(b: bool): void {"),
-            (27, 1),
-        )
-    });
-}
-
-#[test]
-fn a_result_unhandled_in_one_arm_of_a_match_is_reported_at_scope_exit() {
-    let source = format!(
-        "{R0103_IMPORT}{MAKE_RESULT}function f(n: i32): void {{\n    let r = make();\n    match (n) {{ 0 => {{ match (r) {{ Result.Ok(v) => {{ let _ = v; }}, Result.Err(_) => {{}} }}; }}, _ => {{}} }};\n}}\nf(1);\n"
-    );
-    assert_reports("match-unhandled-result", &source, |installation| {
-        diagnostic(
-            installation,
-            ("R0103", R0103_MESSAGE),
-            (3, "function f(n: i32): void {"),
-            (26, 1),
-        )
-    });
-}
-
-const CONSTANT_DEAD_SHAPES: [(&str, &str); 5] = [
-    (
-        "if-false",
-        "let s = \"a\";\nif (false) {\nlog(s);\nlog(s);\n}\n",
-    ),
-    (
-        "if-grouped-false",
-        "let s = \"a\";\nif ((false)) {\nlog(s);\nlog(s);\n}\n",
-    ),
-    (
-        "dead-else",
-        "let s = \"a\";\nif (true) {\nlog(\"a\");\n} else {\nlog(s);\nlog(s);\n}\n",
-    ),
-    (
-        "after-if-true-return",
-        "function f(): void {\nlet s = \"a\";\nif (true) {\nreturn;\n}\nlog(s);\nlog(s);\n}\nf();\n",
-    ),
-    (
-        "move-in-dead-then-live-use",
-        "let s = \"a\";\nif (false) {\nlog(s);\n}\nlog(s);\n",
-    ),
-];
-
-#[test]
-fn a_use_after_move_in_a_branch_only_a_constant_condition_makes_dead_is_reported_at_its_site() {
-    for (name, body) in CONSTANT_DEAD_SHAPES {
-        let source = format!("{STD_IMPORT}{body}");
-        let lines: Vec<&str> = source.lines().collect();
-        let line = lines.iter().rposition(|line| *line == USED_AGAIN).unwrap() + 1;
-        assert_reports(&format!("constant-dead-{name}"), &source, |installation| {
-            diagnostic(
-                installation,
-                ("R0200", "value used after it was moved"),
-                (line, USED_AGAIN),
-                (5, 1),
-            )
-        });
-    }
-}
-
-#[test]
-fn a_typed_error_that_no_edge_reaches_is_still_reported() {
-    let line = "function f(): i32 { panic(\"boom\"); return true; }";
-    let source = format!("{STD_IMPORT}{line}\n");
-    assert_reports("dead-typed-error", &source, |installation| {
-        diagnostic(installation, ("R0100", TYPE_MISMATCH), (2, line), (43, 4))
-    });
-}
-
-#[test]
-fn bool_ordering_is_a_typed_finding_alone() {
-    let source = "let ok = true < false;\n";
-    assert_reports("bool-ordering", source, |installation| {
-        diagnostic(
-            installation,
-            ("R0100", TYPE_MISMATCH),
-            (1, "let ok = true < false;"),
-            (10, 12),
-        )
-    });
-}
-
-fn a_declaration_finding_is_reported_in_every_command(
-    test: &str,
-    line: &str,
-    expected: (&str, &str),
-    mark: (usize, usize),
-) {
-    let beside = format!("{line}\n{POINT_LINE}\n{UNSUPPORTED_LINE}\n");
-    assert_reports(&format!("{test}-beside"), &beside, |installation| {
-        located(installation, expected, (1, line), mark)
-    });
-    assert_reports(
-        &format!("{test}-alone"),
-        &format!("{line}\n"),
-        |installation| located(installation, expected, (1, line), mark),
-    );
-}
-
-#[test]
-fn a_duplicate_field_is_reported_with_its_span_not_r0605() {
-    a_declaration_finding_is_reported_in_every_command(
-        "duplicate-field",
-        DUPLICATE_FIELD,
-        (
-            "R0403",
-            "another member of this declaration has the same name",
-        ),
-        (20, 6),
-    );
-}
-
-#[test]
-fn a_missing_type_is_reported_with_its_span_not_r0605() {
-    a_declaration_finding_is_reported_in_every_command(
-        "missing-type",
-        MISSING_TYPE,
-        ("R0400", "the type is not defined"),
-        (15, 7),
-    );
-}
-
-#[test]
-fn a_self_recursive_type_is_reported_with_its_code_and_span_not_r0605() {
-    a_declaration_finding_is_reported_in_every_command(
-        "self-recursive",
-        SELF_RECURSIVE,
-        (
-            "R0406",
-            "this type contains itself, so no value of it has a finite layout",
-        ),
-        (12, 4),
-    );
-}
-
-#[test]
-fn a_missing_import_exits_one_with_its_code() {
-    let installation = Installation::stage("missing-import");
-    let output = installation.check("import nowhere::thing;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("R0400"), "{}", stderr(&output));
-}
-
-#[test]
-fn a_lexical_error_exits_one_with_its_code() {
-    let installation = Installation::stage("lexical-error");
-    let output = installation.check("let s = \"abc;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("R0001"), "{}", stderr(&output));
-}
-
-#[test]
-fn a_syntax_error_exits_one() {
-    let installation = Installation::stage("syntax-error");
-    let output = installation.check("let = ;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("main.rill:1:5"),
-        "{}",
-        stderr(&output)
-    );
-}
-
-#[test]
-fn a_typed_error_that_typed_analysis_cannot_finish_around_is_reported_not_r0605() {
-    assert_reports(
-        "typed-error-unfinished",
-        "let flag: bool = true;\nlet n: i32 = flag;\n",
-        |installation| {
-            diagnostic(
-                installation,
-                ("R0100", TYPE_MISMATCH),
-                (2, "let n: i32 = flag;"),
-                (14, 4),
-            )
-        },
-    );
 }
 
 #[test]
@@ -618,16 +277,6 @@ fn a_propagate_operand_of_boolean_not_exits_one_with_r0605_and_its_span() {
 }
 
 #[test]
-fn a_supported_expectation_exits_zero_with_no_report() {
-    let installation = Installation::stage("supported-expectation");
-    let output =
-        installation.check("function one(): i32 { return 1i32; }\nexpect one() == 1i32;\n");
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(output.stderr.is_empty(), "{}", stderr(&output));
-}
-
-#[test]
 fn a_site_both_modes_refuse_is_reported_once() {
     let installation = Installation::stage("site-of-both-modes");
     let output = installation.check(&format!(
@@ -670,36 +319,6 @@ fn the_sites_of_either_mode_are_reported_once_each_in_source_order() {
     assert_eq!(stderr(&output), wanted);
 }
 
-#[test]
-fn mutual_recursion_from_startup_and_an_expectation_reports_nothing() {
-    const EVEN: &str = "function even(n: i32): i32 { return odd(n); }";
-    const ODD: &str = "function odd(n: i32): i32 { return even(n); }";
-    let installation = Installation::stage("mutual-recursion-entered-from-two-bodies");
-    let output = installation.check(&format!(
-        "{EVEN}\n{ODD}\nlet v = even(1);\nexpect odd(1) == 1;\n"
-    ));
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(output.stderr.is_empty(), "{output:?}");
-}
-
-#[test]
-fn a_source_finding_beside_an_unsupported_expectation_is_reported_as_itself() {
-    let installation = Installation::stage("finding-beside-expectation");
-    let output = installation.check(&format!("{FINDING_LINE}\nexpect true == true;\n"));
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(
-        stderr(&output),
-        diagnostic(
-            &installation,
-            ("R0100", TYPE_MISMATCH),
-            (1, FINDING_LINE),
-            (FINDING_LINE.find("1i32").unwrap() + 1, 4)
-        )
-    );
-}
-
 const PROTOTYPES_WITH_UNSUPPORTED_EXPECTATIONS: [(&str, &str); 2] = [
     ("21-diagnostics/expect-failures.rill", "15:8"),
     ("21-diagnostics/locations.rill", "3:9"),
@@ -725,31 +344,6 @@ fn the_prototypes_whose_expectations_are_unsupported_exit_one_with_r0605() {
             "{name}: {report}"
         );
     }
-}
-
-#[test]
-fn every_ownership_finding_is_reported_in_source_order() {
-    let installation = Installation::stage("every-finding");
-    let output = installation.check(&format!("{READY}{REUSE}{REUSE_AGAIN}ready(&\"x\");\n"));
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
-    let entry = entry.display();
-    let report = |line: usize, source: &str, column: usize, name: &str| {
-        format!(
-            "error[R0200]: value used after it was moved\n --> {entry}:{line}:{column}\n  |\n{line} | {source}\n  | {}{}\n",
-            " ".repeat(column - 1),
-            "^".repeat(name.len())
-        )
-    };
-    assert_eq!(
-        stderr(&output),
-        format!(
-            "{}{}",
-            report(2, REUSE.trim_end(), 70, "value"),
-            report(3, REUSE_AGAIN.trim_end(), 73, "item")
-        )
-    );
 }
 
 #[test]
@@ -923,7 +517,19 @@ fn a_nested_option_match_stress_program_checks_at_the_default_work_limit() {
     let output = installation.check(L5_STRESS);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(stderr(&output), "");
+    let report = stderr(&output);
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        2,
+        "exactly the two unreached blocked functions warn: {report}"
+    );
+    assert!(report.contains("the function `opt` "), "{report}");
+    assert!(report.contains("the function `probe` "), "{report}");
+    assert!(
+        !report.contains("omitted"),
+        "the limit is not reached: {report}"
+    );
+    assert!(!report.contains("error["), "{report}");
 }
 
 #[test]
@@ -948,31 +554,6 @@ fn assert_analysis_stopped(installation: &Installation, analysis: &str) {
     assert!(
         stopped.starts_with(&format!("stop {analysis} ")),
         "the {analysis} analysis did not stop first: {stopped}"
-    );
-}
-
-#[test]
-fn a_result_dropped_through_a_swapping_back_call_exits_one_with_r0103_and_its_exact_report() {
-    let installation = Installation::stage("swap-back-call");
-    let output = installation.check(
-        "import std::result::Result;
-function make(): Result<bool, bool> { return Result.Ok(true); }
-function f<T, U>(x: T, y: U, again: bool): void { k(x, y, again); }
-function k<A, B>(a: A, b: B, again: bool): void { if (again) { f(b, a, false); } else { let _ = a; } }
-function start(): void { f(make(), 1i32, true); }
-",
-    );
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    let entry = fs::canonicalize(installation.root.join("app/main.rill")).unwrap();
-    let body = "{ if (again) { f(b, a, false); } else { let _ = a; } }";
-    assert_eq!(
-        stderr(&output),
-        format!(
-            "error[R0103]: a Result is discarded when its scope ends\n --> {}:4:49\n  |\n4 | function k<A, B>(a: A, b: B, again: bool): void {body}\n  |                                                 {}\n",
-            entry.display(),
-            "^".repeat(body.len())
-        )
     );
 }
 
@@ -1127,428 +708,7 @@ fn the_unsupported_shape_assertion_reads_a_clean_program_as_checked() {
     );
 }
 
-const RESULT_IMPORT: &str = "import std::result::{Result, Ok};\n";
-const OK_FUNCTION: &str = "function ok(): Result<bool, string> { return Ok(true); }\n";
-
-fn assert_one_finding(
-    test: &str,
-    source: &str,
-    (code, message): (&str, &str),
-    (line, column, width): (usize, usize, usize),
-) {
-    let text = source.lines().nth(line - 1).unwrap().to_owned();
-    assert_reports(test, source, |installation| {
-        diagnostic(
-            installation,
-            (code, message),
-            (line, &text),
-            (column, width),
-        )
-    });
-}
-
-#[test]
-fn a_break_or_continue_outside_a_loop_is_a_transfer_without_a_target() {
-    let message = "a break or continue must be inside a loop of the same function";
-    assert_one_finding(
-        "break-outside-loop",
-        "function f(): void { break; }\n",
-        ("R0110", message),
-        (1, 22, 6),
-    );
-    assert_one_finding(
-        "continue-outside-loop",
-        "function f(): void { continue; }\n",
-        ("R0110", message),
-        (1, 22, 9),
-    );
-}
-
-#[test]
-fn a_return_at_startup_is_a_transfer_without_a_target() {
-    assert_one_finding(
-        "return-at-startup",
-        "return;\n",
-        ("R0110", "a return must be inside a function"),
-        (1, 1, 7),
-    );
-}
-
-#[test]
-fn a_propagation_no_enclosing_function_can_receive_is_a_transfer_without_a_target() {
-    let message = "no enclosing function can receive the failure this ? passes on";
-    let option =
-        "import std::option::Option;\nfunction o(): Option<i32> { return Option.Some(1i32); }\n";
-    let cases = [
-        (
-            "propagate-at-startup",
-            format!("{RESULT_IMPORT}{OK_FUNCTION}let x = ok()?;\n"),
-            (3, 9, 5),
-        ),
-        (
-            "propagate-in-expectation",
-            format!("{RESULT_IMPORT}{OK_FUNCTION}expect ok()?;\n"),
-            (3, 8, 5),
-        ),
-        (
-            "propagate-in-non-result-function",
-            format!(
-                "{RESULT_IMPORT}{OK_FUNCTION}function f(): i32 {{ let x = ok()?; return 1i32; }}\n"
-            ),
-            (3, 29, 5),
-        ),
-        (
-            "propagate-option-in-result-function",
-            format!(
-                "{RESULT_IMPORT}{option}function f(): Result<i32, string> {{ let x = o()?; return Ok(x); }}\n"
-            ),
-            (4, 45, 4),
-        ),
-        (
-            "infix-in-non-result-function",
-            format!(
-                "{RESULT_IMPORT}{OK_FUNCTION}function f(): i32 {{ let x = ok() ? \"e\"; return 1i32; }}\n"
-            ),
-            (3, 29, 10),
-        ),
-    ];
-    for (name, source, place) in cases {
-        assert_one_finding(name, &source, ("R0110", message), place);
-    }
-}
-
-#[test]
-fn a_propagation_on_something_that_is_not_an_owned_result_or_option_is_a_type_mismatch() {
-    let message = "a ? needs an owned Result or Option, which this is not";
-    let cases = [
-        (
-            "propagate-i32",
-            format!(
-                "{RESULT_IMPORT}function f(): Result<i32, string> {{ let x = 1i32?; return Ok(x); }}\n"
-            ),
-            (2, 45, 5),
-        ),
-        (
-            "propagate-user-type",
-            format!(
-                "{RESULT_IMPORT}type Local = {{}};\nfunction f(l: Local): Result<i32, string> {{ let x = l?; return Ok(1i32); }}\n"
-            ),
-            (3, 53, 2),
-        ),
-        (
-            "propagate-borrowed-result",
-            format!(
-                "{RESULT_IMPORT}function f(r: &Result<i32, string>): Result<i32, string> {{ let x = r?; return Ok(1i32); }}\n"
-            ),
-            (2, 68, 2),
-        ),
-        (
-            "infix-left-not-result",
-            format!(
-                "{RESULT_IMPORT}function f(): Result<i32, string> {{ let x = 1i32 ? \"e\"; return Ok(x); }}\n"
-            ),
-            (2, 45, 10),
-        ),
-    ];
-    for (name, source, place) in cases {
-        assert_one_finding(name, &source, ("R0100", message), place);
-    }
-}
-
-#[test]
-fn a_guard_that_binds_an_error_on_an_option_is_a_type_mismatch() {
-    assert_one_finding(
-        "guard-error-on-option",
-        "import std::option::Option;\nfunction o(): Option<i32> { return Option.Some(1i32); }\nfunction f(): void { guard let x = o() else (e) { return; } }\n",
-        (
-            "R0100",
-            "an error binding needs a Result; an Option has no error",
-        ),
-        (3, 46, 1),
-    );
-}
-
-#[test]
-fn an_err_whose_cause_is_not_an_err_is_a_type_mismatch() {
-    assert_one_finding(
-        "err-cause-not-err",
-        "import std::result::{Result, Err};\nfunction f(): Result<i32, string> { return Err(\"a\", 1i32); }\n",
-        ("R0100", "the cause of an Err must itself be an Err"),
-        (2, 53, 4),
-    );
-}
-
-type Place = (usize, usize, usize);
-
-fn assert_findings(test: &str, source: &str, findings: &[(&str, &str, Place)]) {
-    assert_reports(test, source, |installation| {
-        findings
-            .iter()
-            .map(|&(code, message, (line, column, width))| {
-                let text = source.lines().nth(line - 1).unwrap();
-                diagnostic(installation, (code, message), (line, text), (column, width))
-            })
-            .collect()
-    });
-}
-
-fn assert_findings_beside(
-    test: &str,
-    (name, beside): (&str, &str),
-    source: &str,
-    findings: &[(&str, &str, Place)],
-) {
-    let installation = Installation::stage(test);
-    fs::write(installation.root.join("app").join(name), beside).unwrap();
-    let output = installation.check(source);
-    let expected: String = findings
-        .iter()
-        .map(|&(code, message, (line, column, width))| {
-            let text = source.lines().nth(line - 1).unwrap();
-            diagnostic(
-                &installation,
-                (code, message),
-                (line, text),
-                (column, width),
-            )
-        })
-        .collect();
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(stderr(&output), expected);
-}
-
-#[test]
-fn a_syntax_error_is_r0001_with_a_readable_message() {
-    assert_findings(
-        "syntax-error-message",
-        "let = ;\n",
-        &[("R0001", "expected pattern", (1, 5, 1))],
-    );
-}
-
-#[test]
-fn a_lexical_error_names_its_problem_in_words() {
-    assert_findings(
-        "lexical-unclosed-literal",
-        "let s = \"abc;\n",
-        &[("R0001", "this literal is not closed", (1, 9, 5))],
-    );
-    assert_findings(
-        "lexical-invalid-number",
-        "let n = 1__2;\n",
-        &[("R0002", "this number is not valid", (1, 9, 4))],
-    );
-}
-
-#[test]
-fn an_expectation_below_module_level_is_a_misplaced_expectation() {
-    let message = "an expect declaration must be at the top level of a module";
-    let cases = [
-        (
-            "expect-in-function",
-            "function f(): void {\n  expect true;\n}\n",
-            (2, 3, 6),
-        ),
-        ("expect-in-block", "{\n  expect true;\n}\n", (2, 3, 6)),
-        (
-            "expect-in-closure",
-            "let f = () => { expect true; };\n",
-            (1, 17, 6),
-        ),
-        (
-            "expect-in-loop",
-            "while (true) { expect true; }\n",
-            (1, 16, 6),
-        ),
-    ];
-    for (name, source, place) in cases {
-        assert_findings(name, source, &[("R0102", message, place)]);
-    }
-}
-
-#[test]
-fn a_name_that_resolves_to_something_unusable_there_is_r0408() {
-    let cases = [
-        (
-            "implement-a-function",
-            "function g(a: i32): i32 { return a; }\nimplement g(a: i32): i32 { return a; }\n",
-            "implementation target is not a body-less family",
-            (2, 1, 38),
-        ),
-        (
-            "module-as-type",
-            "import std::result;\ntype B = { x: result };\n",
-            "this name is not a type",
-            (2, 15, 6),
-        ),
-        (
-            "record-as-variant-parent",
-            "type R = { v: i32 };\nfunction f(x: R.A): void {}\n",
-            "a variant must belong to an enum",
-            (2, 15, 3),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0408", message, place)]);
-    }
-}
-
-#[test]
-fn err_named_as_a_value_is_r0408_with_the_arrow_form_in_its_help_and_not_its_message() {
-    let source = "import std::result::Err;\nlet f = Err;\n";
-    assert_reports("err-as-a-value", source, |installation| {
-        format!(
-            "{}  = help: write (value) => Err(value) to adapt it\n",
-            diagnostic(
-                installation,
-                ("R0408", "Err is not a function value"),
-                (2, "let f = Err;"),
-                (9, 3)
-            )
-        )
-    });
-}
-
-#[test]
-fn a_name_that_resolves_to_nothing_in_its_position_is_r0400() {
-    let cases = [
-        (
-            "function-as-type",
-            "function g(): void {}\ntype B = { x: g };\n",
-            "the type is not defined",
-            (2, 15, 1),
-        ),
-        (
-            "missing-variant",
-            "enum E { A }\nfunction f(x: E.B): void {}\n",
-            "the enum has no variant with this name",
-            (2, 15, 3),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0400", message, place)]);
-    }
-}
-
-#[test]
-fn a_private_type_in_an_annotation_is_r0401() {
-    assert_findings_beside(
-        "private-type",
-        ("helper.rill", "type Hidden = {};\n"),
-        "import helper;\ntype B = { x: helper::Hidden };\n",
-        &[("R0401", "the type is private", (2, 15, 14))],
-    );
-}
-
-#[test]
-fn a_malformed_type_parameter_list_or_application_is_r0104() {
-    let cases = [
-        (
-            "excess-type-arguments",
-            "type Box<T> = { v: T };\ntype B = { x: Box<i32, i32> };\n",
-            "more type arguments are given than the type takes",
-            (2, 15, 13),
-        ),
-        (
-            "non-trailing-default",
-            "type B<T = i32, U> = { v: U };\n",
-            "a type parameter with a default cannot come before one without",
-            (1, 17, 1),
-        ),
-        (
-            "default-names-a-later-parameter",
-            "type B<T = U, U = i32> = { v: T };\n",
-            "this default names a type parameter that is not visible here",
-            (1, 12, 1),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0104", message, place)]);
-    }
-}
-
-#[test]
-fn two_names_in_one_scope_are_r0403() {
-    let cases = [
-        (
-            "duplicate-type-parameter",
-            "type B<T, T> = { v: T };\n",
-            "this type parameter name is already used",
-            (1, 11, 1),
-        ),
-        (
-            "duplicate-local-type",
-            "function f(): void { type A = {}; type A = {}; }\n",
-            "this name is already declared in this scope",
-            (1, 35, 12),
-        ),
-        (
-            "duplicate-value-binding",
-            "function f(): void { let x = 1i32; let x = 2i32; }\n",
-            "this name is already bound in this scope",
-            (1, 36, 13),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0403", message, place)]);
-    }
-    assert_findings(
-        "duplicate-variant-and-its-use",
-        "enum E { A, A }\nfunction f(x: E.A): void {}\n",
-        &[
-            (
-                "R0403",
-                "another member of this declaration has the same name",
-                (1, 13, 1),
-            ),
-            ("R0403", "more than one variant has this name", (2, 15, 3)),
-        ],
-    );
-}
-
-#[test]
-fn an_invalid_conversion_registration_is_r0315() {
-    let message_destination = "this conversion names no destination type";
-    let cases = [
-        (
-            "conversion-without-destination",
-            "import std::convert::into;\ntype Local = {};\nimplement into(value: bool): Local { return Local {}; }\n",
-            message_destination,
-            (3, 1, 34),
-        ),
-        (
-            "conversion-signature-does-not-fit",
-            "import std::convert::into;\ntype Local = {};\nimplement into<Local>(value: bool): bool { return true; }\n",
-            "this conversion's signature does not fit its family",
-            (3, 1, 40),
-        ),
-        (
-            "conversion-error-underdetermined",
-            "import std::convert::tryInto;\nimport std::result::Result;\ntype NoRoute = {};\nimplement<E> tryInto<NoRoute>(text: string): Result<NoRoute, E> where noBorrow(E) { while (true) {} }\n",
-            "this fallible conversion does not determine its error type",
-            (4, 1, 81),
-        ),
-    ];
-    for (name, source, message, place) in cases {
-        assert_findings(name, source, &[("R0315", message, place)]);
-    }
-}
-
 const CLOSED_ERR_IMPLEMENTATION: &str = "import std::result::{Result, Err as Build};\nimport std::error::display;\ntype Local = {};\nimplement display(e: &Local): string { return \"local\"; }\nimplement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }\n";
-
-#[test]
-fn an_implementation_of_the_closed_err_constructor_prints_one_report_r0503() {
-    assert_findings(
-        "closed-err-implementation",
-        CLOSED_ERR_IMPLEMENTATION,
-        &[(
-            "R0503",
-            "a standard constructor that no implementation may replace has an implementation here",
-            (5, 1, 56),
-        )],
-    );
-}
 
 #[test]
 fn the_closed_err_implementation_grants_no_typed_receipt() {
@@ -1560,135 +720,6 @@ fn the_closed_err_implementation_grants_no_typed_receipt() {
         assert!(!line.contains("completion=Checked"), "{line}");
         assert!(line.contains("R0503"), "{line}");
     }
-}
-
-#[test]
-fn a_path_that_falls_through_without_a_result_is_r0109() {
-    assert_findings(
-        "return-coverage",
-        "function choose(b: bool): i32 { if (b) { return 1i32; } if (!b) { return 2i32; } }\n",
-        &[("R0109", "not every path returns a value", (1, 31, 52))],
-    );
-    assert_findings(
-        "guard-fallthrough",
-        "function f(b: bool): void { guard b else { while (true) { break; } } }\n",
-        &[(
-            "R0109",
-            "a guard here can fall through without a result",
-            (1, 29, 40),
-        )],
-    );
-}
-
-#[test]
-fn a_missing_context_is_r0301() {
-    assert_findings(
-        "insufficient-context",
-        "function stop(): never { while (true) {} }\ntype Box<T> = { value: T };\nlet stalled = Box { value: stop() };\n",
-        &[("R0301", "the type cannot be inferred here", (3, 15, 21))],
-    );
-}
-
-#[test]
-fn an_implementation_outside_its_permitted_module_is_r0305() {
-    assert_findings_beside(
-        "unauthorized-implementation",
-        (
-            "helper.rill",
-            "export function describe<T>(value: &T): string;\n",
-        ),
-        "import helper::describe;\nimplement describe(value: &i32): string { return \"i32\"; }\n",
-        &[(
-            "R0305",
-            "this implementation is not allowed in this module",
-            (2, 1, 39),
-        )],
-    );
-}
-
-#[test]
-fn the_wrong_number_of_components_is_r0107() {
-    assert_findings(
-        "call-arity",
-        "function g(a: i32): i32 { return a; }\nlet x = g(1i32, 2i32);\n",
-        &[(
-            "R0107",
-            "the call has the wrong number of arguments",
-            (2, 9, 13),
-        )],
-    );
-    assert_findings(
-        "tuple-index",
-        "function f(t: [i32, bool]): i32 { return t[2]; }\n",
-        &[("R0107", "the tuple has no such position", (1, 44, 1))],
-    );
-}
-
-#[test]
-fn a_write_to_a_read_only_place_is_r0108() {
-    assert_findings(
-        "read-only",
-        "function f(x: i32): void { x = 2i32; }\n",
-        &[("R0108", "this place is read-only", (1, 28, 9))],
-    );
-}
-
-#[test]
-fn a_write_to_an_immutable_local_is_r0108() {
-    assert_findings(
-        "immutable-local",
-        "let x = 1i32;\nx = 2i32;\n",
-        &[("R0108", "this place is read-only", (2, 1, 9))],
-    );
-    assert_findings(
-        "immutable-local-compound",
-        "let x = 1i32;\nx += 2i32;\n",
-        &[("R0108", "this place is read-only", (2, 1, 10))],
-    );
-}
-
-#[test]
-fn a_record_written_with_missing_or_repeated_fields_is_r0105() {
-    assert_findings(
-        "missing-field",
-        "type P = { x: i32; y: i32; };\nlet p = P { x: 1i32 };\n",
-        &[("R0105", "a field is missing", (2, 9, 13))],
-    );
-    assert_findings(
-        "duplicate-field-literal",
-        "type P = { x: i32; y: i32; };\nlet p = P { x: 1i32, x: 2i32, y: 3i32 };\n",
-        &[("R0105", "a field is written twice", (2, 22, 7))],
-    );
-}
-
-#[test]
-fn an_incomplete_or_refutable_pattern_is_r0106() {
-    assert_findings(
-        "non-exhaustive",
-        "function f(): i32 { return match (true) { true => 1i32 }; }\n",
-        &[("R0106", "the match does not cover every case", (1, 28, 29))],
-    );
-    assert_findings(
-        "refutable-binding",
-        "enum E { V(bool, bool) }\nfunction f(v: E): void { let E.V(true, _) = v; }\n",
-        &[("R0106", "this pattern can fail to match", (2, 30, 12))],
-    );
-}
-
-#[test]
-fn a_variant_written_through_a_variant_typed_place_is_r0100() {
-    assert_findings(
-        "tag-change",
-        "enum E { A { x: i32 }, B }\ntype R = { e: E };\nfunction f(r: &mut R): void { match (r.e) { E.A {} => { r.e = E.B; }, E.B => {} }; }\n",
-        &[
-            ("R0100", "a variant cannot be changed here", (3, 57, 10)),
-            (
-                "R0100",
-                "the type of this value is not the type expected here",
-                (3, 63, 3),
-            ),
-        ],
-    );
 }
 
 const STOP_TEST: &str = "the_analysis_that_stops_on_the_entry_is_printed";
@@ -1773,13 +804,6 @@ fn guard_viacaller_source(condition: &str) -> String {
 fn guard_expect_source(condition: &str) -> String {
     format!(
         "import std::log;\n{GUARD_RELAY}\n{}\nfunction w(): bool {{ let a = true; let b = false; let mut slot = &a; u(&mut slot, &b, false); return true; }}\nexpect w() == true;\nlog(\"x\");\n",
-        marked_guard(condition)
-    )
-}
-
-fn guard_uncalled_source(condition: &str) -> String {
-    format!(
-        "import std::log;\n{GUARD_RELAY}\n{}\nlog(\"x\");\n",
         marked_guard(condition)
     )
 }
@@ -1894,27 +918,94 @@ fn both_branch_orders_keep_r0605_at_the_first_unsupported_call() {
 }
 
 #[test]
-fn an_uncalled_function_without_a_delivery_judgment_still_passes_check() {
-    let mut sources: Vec<String> = GUARD_CONDITIONS
-        .iter()
-        .map(|condition| guard_uncalled_source(condition))
-        .collect();
-    sources.push(
-        "import std::log;\nfunction u(first: &mut &bool, second: &mut &bool, input: &bool): void { let flag = true; *first = &flag; *second = &flag; *first = input; *second = input; }\nlog(\"x\");\n"
-            .to_string(),
-    );
-    for source in &sources {
-        let installation = Installation::stage("guard-uncalled-check");
-        let output = installation.check(source);
-        let report = stderr(&output);
-        assert_eq!(output.status.code(), Some(0), "{report}");
-        assert!(report.is_empty(), "{report}");
-    }
-}
-
-#[test]
 fn a_call_to_a_marked_delivery_point_reports_r0605_at_the_call() {
     let source = "import std::log;\nfunction u(slot: &mut &bool, input: &bool): void { let flag = true; *slot = &flag; log(\"owned\"); *slot = input; }\nlet a = true; let b = false; let mut slot = &a; u(&mut slot, &b); log(\"x\");\n"
         .to_string();
     assert_guarded_call_reported("guard-delivery-point", &source, (3, 49), "u(&mut slot, &b)");
+}
+
+const NOT_FULLY_CHECKED: &str =
+    "was not fully checked, so ownership errors in it may not be reported";
+const CONSTRUCT_NOTE: &str = "the ownership check does not support this yet";
+const DECLARATION_NOTE: &str =
+    "the ownership check does not support a declaration of this form yet";
+const CANCELLATION_NOTE: &str =
+    "the ownership check could not decide whether this is safe if the function is cancelled";
+const NOT_REACHED_NOTE: &str = "neither the entry file's startup nor an expectation reaches it";
+
+#[test]
+fn an_unnamed_implement_body_and_a_cancelled_function_warn_r0702_without_an_inner_site() {
+    let installation = Installation::stage("r0702-implement-mark");
+    let source = include_str!("../../../tests/cost/list-contents/looped.rill");
+    let output = installation.check(source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        2,
+        "the implement body and the cancelled function: {report}"
+    );
+    assert!(
+        report.contains(&format!(
+            "this implementation of `retain` {NOT_FULLY_CHECKED}"
+        )),
+        "the implement body names its family: {report}"
+    );
+    assert!(
+        report.contains(&format!("the function `looped` {NOT_FULLY_CHECKED}")),
+        "the cancellation mark names the function: {report}"
+    );
+    assert!(
+        report
+            .matches(&format!("  = note: {DECLARATION_NOTE}\n"))
+            .count()
+            == 1
+            && report
+                .matches(&format!("  = note: {CANCELLATION_NOTE}\n"))
+                .count()
+                == 1,
+        "each warning carries its own reason note: {report}"
+    );
+    assert!(
+        report
+            .matches(&format!("  = note: {NOT_REACHED_NOTE}\n"))
+            .count()
+            == 2,
+        "every warning ends with the unreached note: {report}"
+    );
+    assert!(
+        !report.contains(CONSTRUCT_NOTE),
+        "neither warning has an inner construct: {report}"
+    );
+}
+
+#[test]
+fn more_than_twenty_unchecked_functions_print_twenty_and_the_omission_line() {
+    let installation = Installation::stage("r0702-limit");
+    let mut source = String::new();
+    for index in 1..=21 {
+        source.push_str(&format!(
+            "function f{index:02}(): void {{ let l = [1i32]; }}\n"
+        ));
+    }
+    let output = installation.check(&source);
+    let report = stderr(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert_eq!(
+        report.matches("warning[R0702]:").count(),
+        20,
+        "the limit prints twenty warnings: {report}"
+    );
+    assert!(
+        report.contains("the function `f01` "),
+        "the first twenty print, f01 among them: {report}"
+    );
+    assert!(
+        !report.contains("`f21`"),
+        "the last function is the one omitted: {report}"
+    );
+    assert!(
+        report.ends_with("rill: 1 more reports omitted; the limit is 20\n"),
+        "the omission line follows the warnings: {report}"
+    );
 }

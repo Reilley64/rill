@@ -1,0 +1,5 @@
+//@ check-fail
+function stop(): never { while (true) {} }
+type Box<T> = { value: T };
+let stalled = Box { value: stop() };
+//~^ ERROR R0301 the type cannot be inferred here

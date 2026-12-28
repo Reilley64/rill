@@ -1,0 +1,5 @@
+//@ test-pass
+function trapped(): bool { return 1i32 / 0i32 == 0i32; }
+function mark(): bool { return true; }
+expect true || trapped();
+expect (false || mark());

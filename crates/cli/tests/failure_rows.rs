@@ -43,13 +43,6 @@ impl Workspace {
         relative
     }
 
-    fn identity(&self, entry: &str) -> String {
-        fs::canonicalize(self.work.join(entry))
-            .unwrap()
-            .display()
-            .to_string()
-    }
-
     fn rill(&self, args: &[&str]) -> Output {
         let mut command = Command::new(&self.rill);
         command.args(args).current_dir(&self.work);
@@ -60,118 +53,6 @@ impl Workspace {
 
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
-}
-
-impl Workspace {
-    fn assert_failed(&self, name: &str, source: &str, operands: Option<&str>) {
-        let entry = self.entry(&format!("{name}.rill"), source);
-        let identity = self.identity(&entry);
-        let expression = source
-            .strip_prefix("expect ")
-            .and_then(|rest| rest.strip_suffix(";\n"))
-            .unwrap();
-        let suffix = operands
-            .map(|operands| format!("  {operands}\n"))
-            .unwrap_or_default();
-        let output = self.rill(&["test", &entry]);
-        assert_eq!(output.status.code(), Some(1), "{source}{}", stderr(&output));
-        assert!(output.stdout.is_empty(), "{source}{output:?}");
-        assert_eq!(
-            stderr(&output),
-            format!(
-                "{identity}:1:8: fail: {expression}\n{suffix}rill: 1 discovered, 1 evaluated, 0 passed, 1 failed\n"
-            ),
-            "{source}"
-        );
-    }
-}
-
-#[test]
-fn fd01_i32_equal_reports_its_operands() {
-    let workspace = Workspace::new("fd01");
-    workspace.assert_failed(
-        "equal",
-        "expect 1i32 + 1i32 == 3i32;\n",
-        Some("left 2, right 3"),
-    );
-}
-
-#[test]
-fn fd02_i32_not_equal_reports_its_operands() {
-    let workspace = Workspace::new("fd02");
-    workspace.assert_failed(
-        "not_equal",
-        "expect 2i32 != 2i32;\n",
-        Some("left 2, right 2"),
-    );
-}
-
-#[test]
-fn fd03_i32_less_reports_its_operands() {
-    let workspace = Workspace::new("fd03");
-    workspace.assert_failed("less", "expect 2i32 < 1i32;\n", Some("left 2, right 1"));
-}
-
-#[test]
-fn fd04_i32_less_equal_reports_its_operands() {
-    let workspace = Workspace::new("fd04");
-    workspace.assert_failed(
-        "less_equal",
-        "expect 2i32 <= 1i32;\n",
-        Some("left 2, right 1"),
-    );
-}
-
-#[test]
-fn fd05_i32_greater_reports_its_operands() {
-    let workspace = Workspace::new("fd05");
-    workspace.assert_failed("greater", "expect 1i32 > 2i32;\n", Some("left 1, right 2"));
-}
-
-#[test]
-fn fd06_i32_greater_equal_reports_its_operands() {
-    let workspace = Workspace::new("fd06");
-    workspace.assert_failed(
-        "greater_equal",
-        "expect 1i32 >= 2i32;\n",
-        Some("left 1, right 2"),
-    );
-}
-
-#[test]
-fn fd07_bool_equal_reports_its_operands() {
-    let workspace = Workspace::new("fd07");
-    workspace.assert_failed(
-        "bool_equal",
-        "expect true == false;\n",
-        Some("left true, right false"),
-    );
-}
-
-#[test]
-fn fd08_bool_not_equal_reports_its_operands() {
-    let workspace = Workspace::new("fd08");
-    workspace.assert_failed(
-        "bool_not_equal",
-        "expect true != true;\n",
-        Some("left true, right true"),
-    );
-}
-
-#[test]
-fn fd09_a_grouped_comparison_reports_its_operands() {
-    let workspace = Workspace::new("fd09");
-    workspace.assert_failed(
-        "grouped",
-        "expect (1i32 + 1i32 == 3i32);\n",
-        Some("left 2, right 3"),
-    );
-}
-
-#[test]
-fn fd10_a_non_comparison_reports_no_operands() {
-    let workspace = Workspace::new("fd10");
-    workspace.assert_failed("literal", "expect false;\n", None);
 }
 
 #[test]

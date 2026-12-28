@@ -1,0 +1,5 @@
+//@ check-fail
+import std::convert::into;
+type Local = {};
+implement into(value: bool): Local { return Local {}; }
+//~^ ERROR R0315 this conversion names no destination type

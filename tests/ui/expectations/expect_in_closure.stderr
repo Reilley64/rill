@@ -1,0 +1,5 @@
+error[R0102]: an expect declaration must be at the top level of a module
+ --> $DIR/expect_in_closure.rill:2:17
+  |
+2 | let f = () => { expect true; };
+  |                 ^^^^^^

@@ -1,0 +1,10 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/two_findings_around_unsupported.rill:2:29
+  |
+2 | function f(): bool { return 1i32; }
+  |                             ^^^^
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/two_findings_around_unsupported.rill:6:29
+  |
+6 | function g(): bool { return 2i32; }
+  |                             ^^^^

@@ -1,0 +1,4 @@
+//@ test-pass
+function id(x: i32): i32 { return x; }
+expect -2147483648i32 + 1i32 == -2147483647i32;
+expect -2_147_483_648i32 + 1i32 == -2147483647i32;

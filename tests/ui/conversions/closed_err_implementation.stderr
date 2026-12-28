@@ -1,0 +1,5 @@
+error[R0503]: a standard constructor that no implementation may replace has an implementation here
+ --> $DIR/closed_err_implementation.rill:6:1
+  |
+6 | implement<T> Build<T, Local>(e: Local): Result<T, Local> { return Build(e); }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

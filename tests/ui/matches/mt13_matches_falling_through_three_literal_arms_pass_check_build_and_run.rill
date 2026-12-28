@@ -1,0 +1,12 @@
+//@ run-pass
+import std::log;
+function probe(x0: i32, x1: i32, x2: i32, x3: i32): i32 {
+    let mut total: i32 = 0;
+match (x0) { 0 => { total = 10; }, 1 => { total = 11; }, 2 => { total = 12; }, _ => { total = 13; } };
+match (x1) { 0 => { total = 10; }, 1 => { total = 11; }, 2 => { total = 12; }, _ => { total = 13; } };
+match (x2) { 0 => { total = 10; }, 1 => { total = 11; }, 2 => { total = 12; }, _ => { total = 13; } };
+match (x3) { 0 => { total = 10; }, 1 => { total = 11; }, 2 => { total = 12; }, _ => { total = 13; } };
+    return total;
+}
+let t = probe(3, 3, 3, 3);
+if (t == 13) { log("M"); } else { log("O"); }

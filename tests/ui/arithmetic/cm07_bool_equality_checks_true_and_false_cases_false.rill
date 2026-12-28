@@ -1,0 +1,2 @@
+//@ test-fail
+expect true == false;

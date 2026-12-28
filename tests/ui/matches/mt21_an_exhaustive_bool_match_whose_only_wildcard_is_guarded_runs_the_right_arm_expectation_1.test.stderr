@@ -1,0 +1,5 @@
+$DIR/mt21_an_exhaustive_bool_match_whose_only_wildcard_is_guarded_runs_the_right_arm_expectation_1.rill:3:8: pass
+$DIR/mt21_an_exhaustive_bool_match_whose_only_wildcard_is_guarded_runs_the_right_arm_expectation_1.rill:4:8: pass
+$DIR/mt21_an_exhaustive_bool_match_whose_only_wildcard_is_guarded_runs_the_right_arm_expectation_1.rill:5:8: pass
+$DIR/mt21_an_exhaustive_bool_match_whose_only_wildcard_is_guarded_runs_the_right_arm_expectation_1.rill:6:8: pass
+rill: 4 discovered, 4 evaluated, 4 passed, 0 failed

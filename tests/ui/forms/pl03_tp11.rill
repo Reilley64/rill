@@ -1,0 +1,3 @@
+//@ test-fail
+expect true;
+expect -2147483648i32 - 1i32 == 0;

@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function yes(): bool { log("call"); return true; }
+let n = match (yes()) { true => 1i32, false => 2i32 };
+if (n == 1) { log("matched"); } else { log("other"); }
+log("done");

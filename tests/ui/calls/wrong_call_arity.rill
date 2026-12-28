@@ -1,0 +1,4 @@
+//@ check-fail
+function g(a: i32): i32 { return a; }
+let x = g(1i32, 2i32);
+//~^ ERROR R0107 the call has the wrong number of arguments

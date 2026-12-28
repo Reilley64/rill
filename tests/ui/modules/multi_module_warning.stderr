@@ -1,0 +1,33 @@
+warning[R0702]: the function `fa` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/alpha.rill:1:17
+  |
+1 | export function fa(): void { let l = [1i32]; }
+  |                 ^^
+  = note: the ownership check does not support this yet
+ --> $DIR/alpha.rill:1:38
+  |
+1 | export function fa(): void { let l = [1i32]; }
+  |                                      ^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `fm` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/main.rill:4:10
+  |
+4 | function fm(): void { let l = [1i32]; }
+  |          ^^
+  = note: the ownership check does not support this yet
+ --> $DIR/main.rill:4:31
+  |
+4 | function fm(): void { let l = [1i32]; }
+  |                               ^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `fz` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/zeta.rill:1:17
+  |
+1 | export function fz(): void { let l = [1i32]; }
+  |                 ^^
+  = note: the ownership check does not support this yet
+ --> $DIR/zeta.rill:1:38
+  |
+1 | export function fz(): void { let l = [1i32]; }
+  |                                      ^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

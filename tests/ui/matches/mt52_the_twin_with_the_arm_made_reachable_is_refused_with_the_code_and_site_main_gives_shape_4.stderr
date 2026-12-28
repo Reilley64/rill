@@ -1,0 +1,5 @@
+error[R0202]: reference escapes the value it borrows
+ --> $DIR/mt52_the_twin_with_the_arm_made_reachable_is_refused_with_the_code_and_site_main_gives_shape_4.rill:3:144
+  |
+3 | function keep(first: &mut &bool, input: &bool, b: bool, x: i32): void { let flag = true; match (b) { true => { log("t"); }, _ if (x == 0) => { *first = &flag; }, false => { log("f"); } }; }
+  |                                                                                                                                                ^^^^^^^^^^^^^^^

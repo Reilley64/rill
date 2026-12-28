@@ -1,0 +1,5 @@
+error[R0110]: no enclosing function can receive the failure this ? passes on
+ --> $DIR/propagate_in_non_result_function.rill:4:29
+  |
+4 | function f(): i32 { let x = ok()?; return 1i32; }
+  |                             ^^^^^

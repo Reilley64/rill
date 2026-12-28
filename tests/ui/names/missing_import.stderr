@@ -1,0 +1,5 @@
+error[R0400]: import has no public target
+ --> $DIR/missing_import.rill:2:1
+  |
+2 | import nowhere::thing;
+  | ^^^^^^^^^^^^^^^^^^^^^^

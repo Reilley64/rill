@@ -1,0 +1,5 @@
+//@ check-fail
+type A = { x: i32; x: i32; };
+//~^ ERROR R0403 another member of this declaration has the same name
+type Point = { x: i32; y: i32 };
+function shift(point: &mut Point): void { point.x += 1; }

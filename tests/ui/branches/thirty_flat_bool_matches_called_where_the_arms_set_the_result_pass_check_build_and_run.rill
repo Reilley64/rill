@@ -1,0 +1,38 @@
+//@ run-pass
+import std::log;
+function probe(b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool, b8: bool, b9: bool, b10: bool, b11: bool, b12: bool, b13: bool, b14: bool, b15: bool, b16: bool, b17: bool, b18: bool, b19: bool, b20: bool, b21: bool, b22: bool, b23: bool, b24: bool, b25: bool, b26: bool, b27: bool, b28: bool, b29: bool): i32 {
+    let mut total: i32 = 0i32;
+    match (b0) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b1) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b2) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b3) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b4) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b5) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b6) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b7) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b8) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b9) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b10) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b11) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b12) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b13) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b14) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b15) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b16) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b17) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b18) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b19) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b20) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b21) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b22) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b23) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b24) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b25) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b26) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b27) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b28) { true => { total = 1i32; }, false => { total = 2i32; } };
+    match (b29) { true => { total = 1i32; }, false => { total = 2i32; } };
+    return total;
+}
+let r = probe(true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false);
+if (r == 2i32) { log("pass"); } else { log("wrong"); }

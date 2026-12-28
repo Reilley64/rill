@@ -1,0 +1,5 @@
+//@ check-fail
+import std::log;
+function keep(first: &mut &bool, input: &bool, b: bool, x: i32): void { let flag = true; match (b) { true => { log("t"); }, _ if (x == 0) => { *first = &flag; }, false => { log("f"); } }; }
+//~^ ERROR R0202 reference escapes the value it borrows
+log("m");

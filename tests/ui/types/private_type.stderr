@@ -1,0 +1,5 @@
+error[R0401]: the type is private
+ --> $DIR/main.rill:3:15
+  |
+3 | type B = { x: helper::Hidden };
+  |               ^^^^^^^^^^^^^^

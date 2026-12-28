@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/move_in_dead_then_live_use.rill:7:5
+  |
+7 | log(s);
+  |     ^

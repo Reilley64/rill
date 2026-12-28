@@ -1,0 +1,6 @@
+//@ check-fail
+import std::convert::tryInto;
+import std::result::Result;
+type NoRoute = {};
+implement<E> tryInto<NoRoute>(text: string): Result<NoRoute, E> where noBorrow(E) { while (true) {} }
+//~^ ERROR R0315 this fallible conversion does not determine its error type

@@ -1,0 +1,7 @@
+//@ test-pass
+function fixed(): i32 { let v = 42i32; return v; }
+expect fixed() == 42i32;
+function flipped(): bool { let mut b: bool = false; b = true; return b; }
+expect flipped();
+function bump(): i32 { let mut x: i32 = 0i32; x += 7i32; x -= 1i32; x *= 3i32; x /= 2i32; x %= 7i32; return x; }
+expect bump() == 2i32;

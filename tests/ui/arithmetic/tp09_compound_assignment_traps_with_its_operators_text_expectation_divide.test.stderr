@@ -1,0 +1,4 @@
+panic: attempt to divide by zero
+rill: 1 discovered, 0 evaluated, 0 passed, 0 failed
+rill: ended early: the test program panicked
+rill: first expectation without a record: $DIR/tp09_compound_assignment_traps_with_its_operators_text_expectation_divide.rill:3:8: over() == 0

@@ -1,0 +1,4 @@
+//@ check-fail
+type P = { x: i32; y: i32; };
+let p = P { x: 1i32, x: 2i32, y: 3i32 };
+//~^ ERROR R0105 a field is written twice

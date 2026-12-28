@@ -1,0 +1,6 @@
+//@ test-pass
+function flag(): bool { let b: bool = false; return !b; }
+expect flag();
+function falsey(): bool { return false; }
+expect !falsey();
+expect !(1i32 == 2i32);

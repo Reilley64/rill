@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+function id(x: i32): i32 { return x; }
+let a = 7i32;
+if (-a == -7i32) { log("local"); }
+if (-7i32 == -7i32) { log("literal"); }
+if (-id(7) == -7i32) { log("call"); }
+log("done");

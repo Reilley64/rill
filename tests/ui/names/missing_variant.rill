@@ -1,0 +1,4 @@
+//@ check-fail
+enum E { A }
+function f(x: E.B): void {}
+//~^ ERROR R0400 the enum has no variant with this name

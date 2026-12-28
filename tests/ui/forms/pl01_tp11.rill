@@ -1,0 +1,5 @@
+//@ run-fail status=101
+import std::log;
+log("before");
+let unused = -2147483648i32 - 1i32;
+log("unreached");

@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function pick(a: i32): i32 { return match (a) { -1 => 30i32, _ => 40i32 }; }
+let n = pick(-1);
+if (n == 30i32) { log("negative"); }
+log("done");

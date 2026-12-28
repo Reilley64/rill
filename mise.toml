@@ -161,6 +161,15 @@ run = [
   "targets=$(cargo metadata --no-deps --format-version 1 | python -c \"import json,sys; print(*[a for p in json.load(sys.stdin)['packages'] if p['name']=='cli' for t in sorted(p['targets'], key=lambda t: t['name']) if t['kind']==['test'] and t['name']!='prototypes' for a in ('--test', t['name'])])\") && test -n \"$targets\" && cargo test --locked -p cli $targets",
 ]
 
+[tasks."test:ui"]
+description = "Run the file-based ui tests of tests/ui through the real rill binary (mise run test:ui -- [--bless] [<filter>])"
+depends = ["doctor"]
+env = { LLVM_SYS_231_STRICT_VERSIONING = "1", TMPDIR = "{{ config_root }}/target/tmp/ui" }
+run = [
+  "mkdir -p target/tmp/ui",
+  "cargo test --locked $(test -n \"$LLVM_SYS_231_PREFIX\" || echo --no-default-features) -p cli --test ui --",
+]
+
 [tasks."test:codegen-llvm"]
 description = "Run the codegen-llvm tests, with a TMPDIR under target/; needs LLVM_SYS_231_PREFIX (mise run setup:llvm)"
 depends = ["doctor"]

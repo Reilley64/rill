@@ -1,0 +1,4 @@
+//@ check-fail
+import std::{log, panic};
+function f(): i32 { panic("boom"); return true; }
+//~^ ERROR R0100 the type of this value is not the type expected here

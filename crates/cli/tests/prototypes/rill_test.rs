@@ -1639,3 +1639,78 @@ fn an_interrupt_or_a_termination_of_rill_test_ends_the_program_reports_what_was_
         assert_eq!(workspace.files(), before, "{name}");
     }
 }
+
+fn rill_test_signalled_with_both_together(name: &str, order: &str, first: i32, second: i32) {
+    let workspace = Workspace::new(name);
+    let source = never_finishing_suite();
+    let entry = workspace.entry("main.rill", &source);
+    let before = workspace.files();
+    let mut command = Command::new(&workspace.rill);
+    command
+        .args(["test", &entry])
+        .current_dir(&workspace.work)
+        .env("TMPDIR", &workspace.temporary)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut running =
+        RunningRillTest(rill_test_support::spawn_staged(&mut command).expect("start rill test"));
+    let program = running.test_program(&workspace.temporary);
+    let interrupted = Instant::now();
+    // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+    let sent = unsafe { libc::kill(i32::try_from(running.0.id()).unwrap(), first) };
+    assert_eq!(sent, 0, "{order}");
+    // SAFETY: `kill` takes a process id and a signal number and touches no memory.
+    let sent = unsafe { libc::kill(i32::try_from(running.0.id()).unwrap(), second) };
+    assert_eq!(sent, 0, "{order}");
+    let mut stderr = running.0.stderr.take().unwrap();
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut report = String::new();
+        let _ = stderr.read_to_string(&mut report);
+        let _ = sender.send(report);
+    });
+    let report = receiver
+        .recv_timeout(Duration::from_secs(20))
+        .unwrap_or_else(|_| {
+            panic!(
+                "{order}: rill test did not end within 20 s of the signal; \
+                 is the signal ignored by the process that started this test?"
+            )
+        });
+    let exited = running.0.wait().unwrap();
+    assert!(
+        interrupted.elapsed() < Duration::from_secs(20),
+        "{order}: the waiting program was not stopped"
+    );
+    let code = exited.code();
+    assert!(
+        code == Some(130) || code == Some(143),
+        "{order}: expected exit 130 or 143, got {exited:?}: {report}"
+    );
+    assert!(report.contains("ended early"), "{order}: {report}");
+    // SAFETY: signal 0 only checks that the process id exists.
+    let alive = unsafe { libc::kill(program, 0) } == 0;
+    assert!(!alive, "{order}: the test program is still running");
+    workspace.assert_no_scratch();
+    assert_eq!(workspace.files(), before, "{order}");
+}
+
+#[test]
+fn an_interrupt_and_a_termination_together_of_rill_test_end_the_program_and_exit_130_or_143() {
+    rill_test_signalled_with_both_together(
+        "test-interrupt-together-int-term",
+        "interrupt then termination",
+        libc::SIGINT,
+        libc::SIGTERM,
+    );
+}
+
+#[test]
+fn a_termination_and_an_interrupt_together_of_rill_test_end_the_program_and_exit_130_or_143() {
+    rill_test_signalled_with_both_together(
+        "test-interrupt-together-term-int",
+        "termination then interrupt",
+        libc::SIGTERM,
+        libc::SIGINT,
+    );
+}

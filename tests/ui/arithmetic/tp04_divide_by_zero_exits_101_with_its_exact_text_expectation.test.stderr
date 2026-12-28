@@ -1,0 +1,4 @@
+panic: attempt to divide by zero
+rill: 1 discovered, 0 evaluated, 0 passed, 0 failed
+rill: ended early: the test program panicked
+rill: first expectation without a record: $DIR/tp04_divide_by_zero_exits_101_with_its_exact_text_expectation.rill:2:8: 1i32 / 0i32 == 0

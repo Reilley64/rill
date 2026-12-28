@@ -1,0 +1,3 @@
+//@ test-pass
+function f(): bool { let mut b = false; b = true; return b; }
+expect f();

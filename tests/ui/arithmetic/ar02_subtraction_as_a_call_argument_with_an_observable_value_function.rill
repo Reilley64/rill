@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+function f(x: i32): i32 { return x * 3i32; }
+function g(a: i32, b: i32): i32 { return f(a - b); }
+let r = g(10, 1);
+let ok = r == 27i32;
+if (ok) { log("computed"); }

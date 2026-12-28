@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+if (true != false) { log("bne-t"); } else { log("bne-f"); }
+if (true != true) { log("bne-t"); } else { log("bne-f"); }
+log("done");

@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+function eat(s: string): bool { return false; }
+function f(b: bool, x: i32): void { let s = "a"; let t = s; match (b) { true => { log("t"); }, false => { log("f"); }, _ if (eat(s)) => { log("g"); } }; log(t); }
+//~^ ERROR R0200 value used after it was moved
+f(true, 5);

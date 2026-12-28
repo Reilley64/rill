@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+if (5i32 != 10i32) { log("ne-t"); } else { log("ne-f"); }
+if (5i32 != 5i32) { log("ne-t"); } else { log("ne-f"); }
+log("done");

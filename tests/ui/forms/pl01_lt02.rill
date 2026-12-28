@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+let a = -2147483648i32;
+let b = -2_147_483_648i32;
+if (a + 1i32 == -2147483647i32) { log("plain"); }
+if (b + 1i32 == -2147483647i32) { log("grouped"); }
+log("done");

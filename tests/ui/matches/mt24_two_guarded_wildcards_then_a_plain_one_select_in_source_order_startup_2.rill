@@ -1,0 +1,4 @@
+//@ run-pass
+import std::log;
+function pick(a: i32): void { match (a) { _ if (a == 1) => { log("one"); }, _ if (a == 2) => { log("two"); }, _ => { log("other"); } }; }
+pick(2);

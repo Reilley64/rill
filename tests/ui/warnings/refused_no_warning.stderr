@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/refused_no_warning.rill:3:28
+  |
+3 | function m(): i64 { return 1i64 + 2i64; }
+  |                            ^^^^^^^^^^^

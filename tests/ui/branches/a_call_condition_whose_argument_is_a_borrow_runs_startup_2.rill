@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function gs(s: &string): bool { return true; }
+if (gs(&"abc")) { log("yes"); }
+log("done");

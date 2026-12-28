@@ -1,0 +1,6 @@
+error[R0408]: Err is not a function value
+ --> $DIR/err_named_as_a_value.rill:3:9
+  |
+3 | let f = Err;
+  |         ^^^
+  = help: write (value) => Err(value) to adapt it
