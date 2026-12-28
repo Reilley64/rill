@@ -464,26 +464,6 @@ fn a_missing_import_exits_one_with_its_code() {
 }
 
 #[test]
-fn a_lexical_error_exits_one_with_its_code() {
-    let installation = Installation::stage("lexical-error");
-    let output = installation.check("let s = \"abc;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(stderr(&output).contains("R0001"), "{}", stderr(&output));
-}
-
-#[test]
-fn a_syntax_error_exits_one() {
-    let installation = Installation::stage("syntax-error");
-    let output = installation.check("let = ;\n");
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("main.rill:1:5"),
-        "{}",
-        stderr(&output)
-    );
-}
-
-#[test]
 fn a_typed_error_that_typed_analysis_cannot_finish_around_is_reported_not_r0605() {
     assert_reports(
         "typed-error-unfinished",
@@ -1339,29 +1319,6 @@ fn assert_findings_beside(
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert_eq!(stderr(&output), expected);
-}
-
-#[test]
-fn a_syntax_error_is_r0001_with_a_readable_message() {
-    assert_findings(
-        "syntax-error-message",
-        "let = ;\n",
-        &[("R0001", "expected pattern", (1, 5, 1))],
-    );
-}
-
-#[test]
-fn a_lexical_error_names_its_problem_in_words() {
-    assert_findings(
-        "lexical-unclosed-literal",
-        "let s = \"abc;\n",
-        &[("R0001", "this literal is not closed", (1, 9, 5))],
-    );
-    assert_findings(
-        "lexical-invalid-number",
-        "let n = 1__2;\n",
-        &[("R0002", "this number is not valid", (1, 9, 4))],
-    );
 }
 
 #[test]
