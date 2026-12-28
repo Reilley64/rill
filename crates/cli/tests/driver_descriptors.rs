@@ -17,6 +17,7 @@ use std::fs::{self, File};
 use std::process::Command;
 
 const ERR_BYTES: &[u8] = b"err\n\x02\xfey";
+const OUT_BYTES: &[u8] = b"out\n\x01\xffx";
 
 fn main() {
     open_foreign_descriptors();
@@ -82,6 +83,7 @@ fn only_descriptor_3_carries_the_result_pipe_into_the_program() {
             status: 0,
         }
     );
+    assert_eq!(fs::read(path.join("stdout")).unwrap(), OUT_BYTES);
     assert_eq!(fs::read(path.join("stderr")).unwrap(), ERR_BYTES);
     drop(scratch);
     assert!(!path.exists(), "the scratch directory is left behind");
