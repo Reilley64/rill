@@ -2893,12 +2893,10 @@ fn nested_tuple_pattern_distinguishes_outer_index_from_inner_collision() {
             }
         "#,
         |request, module, receipt| {
-            let outer_route = |place: &Place<'_>| {
-                place.path.steps() == [Projection::TupleElement(1)]
-            };
+            let outer_route =
+                |place: &Place<'_>| place.path.steps() == [Projection::TupleElement(1)];
             let inner_second_route = |place: &Place<'_>| {
-                place.path.steps()
-                    == [Projection::TupleElement(0), Projection::TupleElement(1)]
+                place.path.steps() == [Projection::TupleElement(0), Projection::TupleElement(1)]
             };
             let stages = |name: &str, route: fn(&Place<'_>) -> bool| {
                 let declaration = module
@@ -2911,13 +2909,23 @@ fn nested_tuple_pattern_distinguishes_outer_index_from_inner_collision() {
                         .unwrap()
                         .expect_finished("the body lowering finishes");
                 let mir = report.mir().unwrap_or_else(|| {
-                    panic!("{name}: {:?} at {:?}", report.completion(), report.blocked_at())
+                    panic!(
+                        "{name}: {:?} at {:?}",
+                        report.completion(),
+                        report.blocked_at()
+                    )
                 });
                 let ops = linear(mir, mir.entry);
                 assert!(
                     ops.iter().any(|op| match op {
-                        Operation::Copy { from, into: Some(into) } => route(from) || route(into),
-                        Operation::Move { from, into: Some(into) } => route(from) || route(into),
+                        Operation::Copy {
+                            from,
+                            into: Some(into),
+                        } => route(from) || route(into),
+                        Operation::Move {
+                            from,
+                            into: Some(into),
+                        } => route(from) || route(into),
                         _ => false,
                     }),
                     "{name}: no transfer stages the addressed leaf"
@@ -2931,10 +2939,9 @@ fn nested_tuple_pattern_distinguishes_outer_index_from_inner_collision() {
                 .iter()
                 .find(|d| d.name.as_deref() == Some("literal_collision"))
                 .unwrap();
-            let report =
-                lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
-                    .unwrap()
-                    .expect_finished("the literal body lowering finishes");
+            let report = lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the literal body lowering finishes");
             assert!(
                 report.completion() == Completion::Checked,
                 "literal_collision: {:?} at {:?}",

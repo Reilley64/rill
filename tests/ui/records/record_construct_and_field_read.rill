@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; flag: bool; };
+let origin = Point { x: 7i32, flag: true };
+if (origin.x == 7i32) { log("x-read"); }
+log("done");

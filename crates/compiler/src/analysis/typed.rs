@@ -2,7 +2,7 @@ use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
 use super::ordinary::{OrdinaryAnalysis, analyze_typed_inventory};
-use super::{AnalysisLimits, Graph, Run, Stage, Statistics};
+use super::{AnalysisLimits, DeclarationShape, Graph, Run, Stage, Statistics, Type, TypeTerm};
 
 mod collections;
 mod completion;
@@ -755,5 +755,56 @@ impl<'g> TypedReport<'g> {
                 .filter(|role| !role.constructor_protected)
                 .and_then(|role| role.constructor),
         }
+    }
+}
+
+/// The single definition of the record layout this rule admits for values: a
+/// named, non-generic record whose every field is an i32, a bool, or such a
+/// record. Terms outside it (other integers, char, string, references, lists,
+/// enums, generics) keep their current refusal.
+pub(in crate::analysis) fn scalar_record(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    budget.step(1)?;
+    if depth > 16 {
+        return Ok(false);
+    }
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = ty.as_ref()
+    else {
+        return Ok(false);
+    };
+    if !arguments.is_empty() {
+        return Ok(false);
+    }
+    let Some(facts) = typed.inventory().type_facts().declarations.get(declaration) else {
+        return Ok(false);
+    };
+    let DeclarationShape::Record { fields } = &facts.shape else {
+        return Ok(false);
+    };
+    for field in fields {
+        budget.step(1)?;
+        if !scalar_field(typed, &field.ty, depth + 1, budget)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn scalar_field(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    match ty.as_ref() {
+        TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
+        _ => scalar_record(typed, ty, depth, budget),
     }
 }

@@ -508,6 +508,25 @@ impl<'a, 'g> Facts<'a, 'g> {
             }))
     }
 
+    /// The one definition of a record layout this rule admits: a named,
+    /// non-generic record whose every field is an i32, a bool, or such a
+    /// record. Other terms (other integers, char, string, references, lists,
+    /// enums, generics) fall outside and keep their current refusal.
+    fn scalar_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
+        super::super::typed::scalar_record(&self.typed, ty, depth, budget)
+    }
+
+    fn place_is_admitted_record(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        Ok(slots
+            .get(node, budget)?
+            .is_some_and(|ty| matches!(self.scalar_record(ty, 0, budget), Ok(true))))
+    }
+
     fn header(
         &self,
         id: &DeclarationId,
@@ -1038,6 +1057,12 @@ fn plain(place: &Place<'_>) -> bool {
     place.path.is_root()
 }
 
+/// A root place or a single named field of one: the reads and copies this
+/// rule admits for records whose layout `scalar_record` accepts.
+fn plain_or_field(place: &Place<'_>) -> bool {
+    matches!(place.path.steps(), [] | [Projection::Field(_)])
+}
+
 fn bool_primitive(ty: &Type<'_>) -> bool {
     matches!(ty.as_ref(), TypeTerm::Primitive(ty) if ty.name() == "bool")
 }
@@ -1055,12 +1080,28 @@ fn operation<'g>(
         Operation::None => Some(Shape::Nothing),
         Operation::Initialize(place) => {
             if !plain(place) {
-                None
+                if matches!(place.path.steps(), [Projection::Field(_)])
+                    && facts.place_is_admitted_record(slots, place.root.node, budget)?
+                {
+                    if facts.integer_literal(body, site)
+                        || facts.pattern_integer_literal(body, site)
+                    {
+                        Some(Shape::InitializeInteger)
+                    } else {
+                        facts
+                            .bool_literal(body, site)
+                            .then_some(Shape::InitializeBoolean)
+                    }
+                } else {
+                    None
+                }
             } else if facts.string_literal(body, site) {
                 Some(Shape::InitializeText)
             } else if facts.integer_literal(body, site) || facts.pattern_integer_literal(body, site)
             {
                 Some(Shape::InitializeInteger)
+            } else if facts.place_is_admitted_record(slots, place.root.node, budget)? {
+                Some(Shape::Nothing)
             } else {
                 facts
                     .bool_literal(body, site)
@@ -1103,8 +1144,8 @@ fn operation<'g>(
         Operation::Copy {
             from,
             into: Some(into),
-        } => (plain(from) && plain(into)).then_some(Shape::CopyInto),
-        Operation::Copy { from, into: None } => plain(from).then_some(Shape::Observe),
+        } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::CopyInto),
+        Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
         Operation::Move {
             from,
             into: Some(into),
@@ -1143,7 +1184,8 @@ fn operation<'g>(
         | Operation::LessEqI32 { left, right, into }
         | Operation::GreaterI32 { left, right, into }
         | Operation::GreaterEqI32 { left, right, into } => {
-            (plain(left) && plain(right) && plain(into)).then_some(Shape::EqualI32)
+            (plain_or_field(left) && plain_or_field(right) && plain(into))
+                .then_some(Shape::EqualI32)
         }
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
         Operation::WriteLine { text } => plain(text).then_some(Shape::WriteLine),

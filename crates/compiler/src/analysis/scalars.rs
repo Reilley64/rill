@@ -3001,10 +3001,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                             inference.slots.get(&operand).is_some_and(|slot| {
                                 slot.ty.as_ref().and_then(primitive_name) == Some("i32")
                                     && (module.syntax.nodes[operand].kind == NodeKind::Call
-                                        || !matches!(
-                                            slot.i32_operand,
-                                            I32Operand::Other | I32Operand::Field
-                                        )
+                                        || !matches!(slot.i32_operand, I32Operand::Other)
                                         || field_of_call(&module.syntax.nodes, operand))
                             })
                         })

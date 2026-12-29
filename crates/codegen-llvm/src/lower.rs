@@ -431,6 +431,23 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
     }
 
+    /// The layout dual of the compiler's admitted scalar-record predicate: an
+    /// i32 or bool, or a record of such. Anything else is not admitted.
+    fn admitted_scalar_layout(&self, ty: &Type) -> Result<bool, BackendError> {
+        match self.layout(ty)?.repr {
+            Repr::Int(_) => Ok(true),
+            Repr::Record(members) => {
+                for member in members {
+                    if !self.admitted_scalar_layout(&member.ty)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     fn layout(&self, ty: &Type) -> Result<Layout, BackendError> {
         self.facts
             .layout(ty)
@@ -967,6 +984,19 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             self.builder
                                 .build_store(slot.ptr, ty.const_int(value as u64, false)),
                         )?;
+                    }
+                    Repr::Record(members) => {
+                        // A whole-record initialization stores nothing: every member is
+                        // initialized on its own, and only admitted scalar layouts may
+                        // reach here.
+                        for member in members {
+                            if !self.admitted_scalar_layout(&member.ty)? {
+                                return Err(BackendError::unsupported(
+                                    site,
+                                    "an initialization of this type",
+                                ));
+                            }
+                        }
                     }
                     _ => {
                         return Err(BackendError::unsupported(

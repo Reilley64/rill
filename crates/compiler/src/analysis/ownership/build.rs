@@ -851,7 +851,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 break;
             }
         }
-        if !nested {
+        if !nested && !crate::analysis::typed::scalar_record(self.types.typed, ty, 0, self.budget)?
+        {
             return Ok(None);
         }
         let disposer = self.types.outer_disposer(node, ty, self.budget)?;
