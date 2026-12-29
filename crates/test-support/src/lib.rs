@@ -102,9 +102,10 @@ where
 }
 
 fn ended(pid: u32) -> io::Result<bool> {
-    // SAFETY: the kernel writes its report into `info`, a zeroed place, and `pid` names this
-    // crate's own child; `WNOWAIT` leaves the report for the reap below.
+    // SAFETY: `info` is a zeroed place, valid for the kernel to write its report into.
     let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    // SAFETY: `waitid` writes the report into `info` and reads only `pid`, this crate's own
+    // child; `WNOWAIT` leaves the report for the reap below.
     let result = unsafe {
         libc::waitid(
             libc::P_PID,

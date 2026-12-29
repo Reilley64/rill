@@ -141,7 +141,8 @@ pub unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
 
     // SAFETY: `action` is the initialized structure above and `on_fault` has the signature
     // `SA_SIGINFO` handlers take; one thread at startup calls this, so `PREVIOUS_SIGSEGV`
-    // is written here and read afterwards only by the handler this installs.
+    // is written here alone, and read only by the handler this installs or by the restore
+    // below when the SIGBUS call fails.
     if unsafe { libc::sigaction(libc::SIGSEGV, &action, &raw mut PREVIOUS_SIGSEGV) } != 0 {
         unmap_signal(signal_base, signal_mapped);
         return Err(b"cannot install the SIGSEGV handler");

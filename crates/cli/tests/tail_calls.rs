@@ -259,6 +259,7 @@ fn string_owning_eligible_programs_leave_no_live_allocation() {
         "eligible_mut_string",
         "eligible_generic",
         "eligible_many_params",
+        "eligible_aggregate",
     ] {
         let source = ui_tree().join(format!("{name}.rill"));
         let expected = fs::read_to_string(ui_tree().join(format!("{name}.run.stdout")))
