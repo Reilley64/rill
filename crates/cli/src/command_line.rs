@@ -228,9 +228,37 @@ pub(crate) fn root_help() -> bpaf::ParseFailure {
     }
 }
 
+fn lax_run() -> bpaf::OptionParser<(bool, StackSize, Vec<OsString>)> {
+    construct!(
+        flags(check_allocations()),
+        size(stack_size()),
+        words(positional::<OsString>("word").non_strict().many())
+    )
+    .to_options()
+    .descr(RUN_DESCR)
+}
+
+/// Re-judges the words of a `run` invocation that precede the first `--`, with the run
+/// options and no program arguments, so a mistyped or repeated option comes back with
+/// bpaf's own text. `None` when the words are not a `run` invocation, or every one of
+/// them is acceptable to the lax parser and the caller keeps its own error.
+pub(crate) fn run_option_failure(words: &[OsString]) -> Option<bpaf::ParseFailure> {
+    if words.first().and_then(|word| word.to_str()) != Some("run") {
+        return None;
+    }
+    let judged = match words[1..].iter().position(|word| word.to_str() == Some("--")) {
+        Some(at) => &words[1..1 + at],
+        None => &words[1..],
+    };
+    lax_run()
+        .run_inner(Args::from(judged).set_name("rill"))
+        .err()
+}
+
 #[cfg(test)]
 mod tests {
     use super::root;
+    use std::ffi::OsString;
 
     #[test]
     fn the_parser_satisfies_bpafs_invariants() {
@@ -243,5 +271,63 @@ mod tests {
         assert!(help.contains("Usage: rill"), "{help}");
         assert!(help.contains("error[R0603]"), "{help}");
         assert!(!help.contains("check-allocations"), "{help}");
+    }
+
+    fn failure_of(words: &[&str]) -> Option<String> {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        super::run_option_failure(&words).map(|failure| failure.unwrap_stderr())
+    }
+
+    #[test]
+    fn a_mistyped_option_of_run_is_reported_with_bpafs_own_text() {
+        for words in [
+            vec!["run", "--stacksize", "64KiB", "h.rill"],
+            vec!["run", "h.rill", "--stacksize", "64KiB"],
+        ] {
+            let text = failure_of(&words).unwrap_or_else(|| panic!("{words:?} kept its error"));
+            assert!(text.contains("--stacksize"), "{words:?}: {text}");
+            assert!(text.contains("did you mean"), "{words:?}: {text}");
+        }
+    }
+
+    #[test]
+    fn an_option_run_does_not_have_is_reported_by_name() {
+        let text = failure_of(&["run", "-o", "x", "h.rill"]).expect("the error is named");
+        assert!(text.contains("-o"), "{text}");
+    }
+
+    #[test]
+    fn a_repeated_option_of_run_is_reported_as_bpaf_reports_it() {
+        let text = failure_of(&[
+            "run",
+            "--stack-size",
+            "64KiB",
+            "--stack-size",
+            "1MiB",
+            "h.rill",
+        ])
+        .expect("the error is named");
+        assert!(text.contains("cannot be used multiple times"), "{text}");
+    }
+
+    #[test]
+    fn words_that_are_not_option_mistakes_keep_the_original_error() {
+        for words in [
+            vec!["run", "h.rill", "Ada"],
+            vec!["run"],
+            vec!["run", "--", "h.rill"],
+            vec!["check", "--stacksize", "x"],
+        ] {
+            assert!(
+                failure_of(&words).is_none(),
+                "{words:?} changed its error"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_option_value_is_reported_with_bpafs_own_text() {
+        let text = failure_of(&["run", "--stack-size"]).expect("the error is named");
+        assert!(text.contains("--stack-size"), "{text}");
     }
 }
