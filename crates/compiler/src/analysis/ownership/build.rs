@@ -4031,12 +4031,26 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Err(Stop::Pending(node));
         }
-        let (input, path) = self
-            .whole_named_owned_place(base)?
-            .ok_or(Stop::Pending(node))?;
-        let from = match self.nested_record_root(path)? {
-            Some(root) => root,
-            None => self.resolve_place(base, path)?,
+        let base_node = self.ungroup(base)?;
+        let call_base = self.module.syntax.nodes[base_node].kind == NodeKind::Call;
+        let (input, from, base_path) = if call_base {
+            let facts = self.value(base_node)?;
+            if facts.ty != data.ty {
+                return Err(Stop::Pending(node));
+            }
+            let temp = self
+                .nested_record_region(base_node, &data.ty)?
+                .ok_or(Stop::Pending(node))?;
+            (facts, temp, None)
+        } else {
+            let (facts, path) = self
+                .whole_named_owned_place(base)?
+                .ok_or(Stop::Pending(node))?;
+            let from = match self.nested_record_root(path)? {
+                Some(root) => root,
+                None => self.resolve_place(base, path)?,
+            };
+            (facts, from, Some(path))
         };
         if input.ty != data.ty
             || (!self.program.slots[from].moves && !admitted)
@@ -4066,6 +4080,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let unlowered_read = match self.module.syntax.nodes[value].kind {
                 NodeKind::Literal | NodeKind::ValueReference | NodeKind::Call => None,
                 NodeKind::Field => {
+                    let Some(path) = base_path else {
+                        return Err(Stop::Pending(value));
+                    };
                     let Some(source) = &facts.path else {
                         return Err(Stop::Pending(value));
                     };
@@ -4094,13 +4111,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             });
         }
 
+        let entry = if call_base {
+            self.cleanup(node, &[from], next)?
+        } else {
+            next
+        };
         let mut tail = self.emit(
             node,
             Action::Move {
                 from,
                 into: Some(into),
             },
-            Edges::Next(next),
+            Edges::Next(entry),
         )?;
         for &Replacement {
             target, incoming, ..
@@ -4137,14 +4159,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 proof,
             )?;
         }
-        self.emit(
+        let end = self.emit(
             base,
             Action::CheckRebuild {
                 base: from,
                 staged: None,
             },
             Edges::Next(tail),
-        )
+        )?;
+        if call_base {
+            return self.expression(base_node, Some(from), end, depth);
+        }
+        Ok(end)
     }
 
     fn check_nested_record_fields(

@@ -5,6 +5,7 @@ type Marker = {};
 type L2 = { x: i32; };
 type L1 = { y: bool; top: L2; };
 function helper(): Point { return Point { x: 4i32, flag: true }; }
+function show(p: &Point): i32 { return p.x; }
 function pair_fn(seed: Point): i32 {
   let mut cp = seed;
   cp.x = 3i32;
@@ -15,6 +16,9 @@ function pair_fn(seed: Point): i32 {
   let n1 = L1 { y: true, top: n2 };
   let em = Marker {};
   if (cp.x != 3i32 || seed.x != 7i32 || wr.x != 9i32 || n1.top.x != 5i32) { return 0i32; }
+  let cb = Point { ...helper(), x: 1i32 };
+  let sv = show(&wr);
+  if (cb.x != 1i32 || !cb.flag || sv != 9i32) { return 0i32; }
   let rb = Point { ...wr, x: wr.x };
   if (rb.x != 9i32 || !rb.flag || !made.flag) { return 0i32; }
   return seed.x;
