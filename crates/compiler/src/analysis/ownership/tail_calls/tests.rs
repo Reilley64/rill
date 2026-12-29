@@ -311,3 +311,91 @@ fn an_exclusive_reborrow_of_a_reference_parameter_is_eligible() {
     ];
     assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
 }
+
+#[test]
+fn the_call_s_own_result_copied_or_moved_along_the_tail_is_owed() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let held = fixture.place(2);
+    let moved = fixture.place(3);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            Operation::Copy {
+                from: result,
+                into: Some(held),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(
+            Operation::Move {
+                from: held,
+                into: Some(moved),
+            },
+            Terminator::Goto(3),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(is_self_tail_call(&mir, 0, true, &[], &[]));
+}
+
+#[test]
+fn a_copy_of_a_place_outside_the_call_s_result_is_not_owed() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let other = fixture.place(2);
+    let destination = fixture.place(3);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            Operation::Copy {
+                from: other,
+                into: Some(destination),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(!is_self_tail_call(&mir, 0, true, &[], &[]));
+}
+
+#[test]
+fn a_move_of_a_place_outside_the_call_s_result_is_not_owed() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let other = fixture.place(2);
+    let destination = fixture.place(3);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            Operation::Move {
+                from: other,
+                into: Some(destination),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(!is_self_tail_call(&mir, 0, true, &[], &[]));
+}
+
+#[test]
+fn an_export_of_a_place_outside_the_call_s_result_is_not_owed() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let other = fixture.place(2);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(Operation::Export(other), Terminator::Goto(2)),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(!is_self_tail_call(&mir, 0, true, &[], &[]));
+}

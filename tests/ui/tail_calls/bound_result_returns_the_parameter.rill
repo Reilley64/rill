@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function f(n: i32): i32 { if (n == 0i32) { return 0; } let d = f(n - 1i32); return n; }
+let r = f(6);
+if (r == 6i32) { log(&"6"); } else { log(&"wrong"); }
