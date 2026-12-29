@@ -48,11 +48,9 @@ fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
 /// and no argument borrows storage of this activation. `parameter_nodes` are
 /// the nodes of the function's own parameters: a place with no recorded
 /// definition is an incoming parameter only when its root is one of them.
-///
-/// The clauses run in order from the cheapest: `tail_owes_nothing` first (a
-/// walk over the blocks after the call), then `same_instance`, then the
-/// borrow walk over the arguments. Each lazy input runs only if every earlier
-/// clause held.
+/// `traced_arguments` must yield every argument whose type can hold a
+/// reference, because the rule relies on it: one left out escapes the borrow
+/// walk. Both inputs are asked only when every earlier clause held.
 pub fn is_self_tail_call<'g, E>(
     mir: &Mir<'g>,
     at: usize,
