@@ -1,0 +1,129 @@
+=== refown-seq-4
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e2) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e3) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  return a;
+}
+let x = f(C.V0, C.V0, C.V0, C.V0);
+=== refown-seq-6
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e2) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e3) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e4) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e5) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  return a;
+}
+let x = f(C.V0, C.V0, C.V0, C.V0, C.V0, C.V0);
+=== refown-seq-8
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e2) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e3) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e4) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e5) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e6) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e7) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  return a;
+}
+let x = f(C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0);
+=== refown-seq-12
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C, e8: C, e9: C, e10: C, e11: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e2) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e3) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e4) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e5) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e6) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e7) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e8) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e9) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e10) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e11) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  return a;
+}
+let x = f(C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0);
+=== refown-seq-16
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C, e8: C, e9: C, e10: C, e11: C, e12: C, e13: C, e14: C, e15: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e2) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e3) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e4) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e5) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e6) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e7) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e8) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e9) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e10) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e11) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e12) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e13) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e14) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  match (&e15) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; } };
+  return a;
+}
+let x = f(C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0);
+=== refown-nest-4
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C): i32 {
+  return match (&e0) { C.V0 => match (&e1) { C.V0 => match (&e2) { C.V0 => match (&e3) { C.V0 => 0, C.V1 => 3 }, C.V1 => 2 }, C.V1 => 1 }, C.V1 => 0 };
+}
+let x = f(C.V0, C.V0, C.V0, C.V0);
+=== refown-nest-8
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C): i32 {
+  return match (&e0) { C.V0 => match (&e1) { C.V0 => match (&e2) { C.V0 => match (&e3) { C.V0 => match (&e4) { C.V0 => match (&e5) { C.V0 => match (&e6) { C.V0 => match (&e7) { C.V0 => 0, C.V1 => 7 }, C.V1 => 6 }, C.V1 => 5 }, C.V1 => 4 }, C.V1 => 3 }, C.V1 => 2 }, C.V1 => 1 }, C.V1 => 0 };
+}
+let x = f(C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0);
+=== refown-nest-12
+enum C { V0, V1 }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C, e8: C, e9: C, e10: C, e11: C): i32 {
+  return match (&e0) { C.V0 => match (&e1) { C.V0 => match (&e2) { C.V0 => match (&e3) { C.V0 => match (&e4) { C.V0 => match (&e5) { C.V0 => match (&e6) { C.V0 => match (&e7) { C.V0 => match (&e8) { C.V0 => match (&e9) { C.V0 => match (&e10) { C.V0 => match (&e11) { C.V0 => 0, C.V1 => 11 }, C.V1 => 10 }, C.V1 => 9 }, C.V1 => 8 }, C.V1 => 7 }, C.V1 => 6 }, C.V1 => 5 }, C.V1 => 4 }, C.V1 => 3 }, C.V1 => 2 }, C.V1 => 1 }, C.V1 => 0 };
+}
+let x = f(C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0, C.V0);
+=== refown10-seq-2
+enum C { V0, V1, V2, V3, V4, V5, V6, V7, V8, V9 }
+function f(e0: C, e1: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  return a;
+}
+let x = f(C.V0, C.V0);
+=== refown10-seq-3
+enum C { V0, V1, V2, V3, V4, V5, V6, V7, V8, V9 }
+function f(e0: C, e1: C, e2: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  match (&e2) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  return a;
+}
+let x = f(C.V0, C.V0, C.V0);
+=== refown10-seq-4
+enum C { V0, V1, V2, V3, V4, V5, V6, V7, V8, V9 }
+function f(e0: C, e1: C, e2: C, e3: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  match (&e1) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  match (&e2) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  match (&e3) { C.V0 => { a = a + 0; }, C.V1 => { a = a + 1; }, C.V2 => { a = a + 2; }, C.V3 => { a = a + 3; }, C.V4 => { a = a + 4; }, C.V5 => { a = a + 5; }, C.V6 => { a = a + 6; }, C.V7 => { a = a + 7; }, C.V8 => { a = a + 8; }, C.V9 => { a = a + 9; } };
+  return a;
+}
+let x = f(C.V0, C.V0, C.V0, C.V0);

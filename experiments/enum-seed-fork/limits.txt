@@ -1,0 +1,366 @@
+=== early-return2-4
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { return a; }, C.Green => { }, };
+  match (&e1) { C.Red => { return a; }, C.Green => { }, };
+  match (&e2) { C.Red => { return a; }, C.Green => { }, };
+  match (&e3) { C.Red => { return a; }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red);
+=== early-return3-4
+enum T { A, B, Z }
+function f(e0: T, e1: T, e2: T, e3: T): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e1) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e2) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e3) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  return a;
+}
+let x = f(T.A, T.A, T.A, T.A);
+=== wild3-4
+enum T { A, B, Z }
+function f(e0: T, e1: T, e2: T, e3: T): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e1) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e2) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e3) { T.A => { a = a + 1; }, _ => { }, };
+  return a;
+}
+let x = f(T.A, T.A, T.A, T.A);
+=== guard-4
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red if a == 0 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e1) { C.Red if a == 1 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e2) { C.Red if a == 2 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e3) { C.Red if a == 3 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red);
+=== nested-pattern-4
+enum C { Red, Green }
+enum W { In(C), Out }
+function f(e0: W, e1: W, e2: W, e3: W): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e1) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e2) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e3) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  return a;
+}
+let x = f(W.Out, W.Out, W.Out, W.Out);
+=== field-4
+enum C { Red, Green }
+type P = { c: C; };
+function f(e0: P, e1: P, e2: P, e3: P): i32 {
+  let mut a: i32 = 0;
+  match (&e0.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e1.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e2.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e3.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  return a;
+}
+let x = f(P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red });
+=== twice-each-4
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e0) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e1) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e1) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e2) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e2) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e3) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e3) { C.Red => { a = a + 1; }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red);
+=== body-reads-4
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e1) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e2) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e3) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red);
+=== early-return2-8
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { return a; }, C.Green => { }, };
+  match (&e1) { C.Red => { return a; }, C.Green => { }, };
+  match (&e2) { C.Red => { return a; }, C.Green => { }, };
+  match (&e3) { C.Red => { return a; }, C.Green => { }, };
+  match (&e4) { C.Red => { return a; }, C.Green => { }, };
+  match (&e5) { C.Red => { return a; }, C.Green => { }, };
+  match (&e6) { C.Red => { return a; }, C.Green => { }, };
+  match (&e7) { C.Red => { return a; }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
+=== early-return3-8
+enum T { A, B, Z }
+function f(e0: T, e1: T, e2: T, e3: T, e4: T, e5: T, e6: T, e7: T): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e1) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e2) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e3) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e4) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e5) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e6) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e7) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  return a;
+}
+let x = f(T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A);
+=== wild3-8
+enum T { A, B, Z }
+function f(e0: T, e1: T, e2: T, e3: T, e4: T, e5: T, e6: T, e7: T): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e1) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e2) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e3) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e4) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e5) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e6) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e7) { T.A => { a = a + 1; }, _ => { }, };
+  return a;
+}
+let x = f(T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A);
+=== guard-8
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red if a == 0 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e1) { C.Red if a == 1 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e2) { C.Red if a == 2 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e3) { C.Red if a == 3 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e4) { C.Red if a == 4 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e5) { C.Red if a == 5 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e6) { C.Red if a == 6 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e7) { C.Red if a == 7 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
+=== nested-pattern-8
+enum C { Red, Green }
+enum W { In(C), Out }
+function f(e0: W, e1: W, e2: W, e3: W, e4: W, e5: W, e6: W, e7: W): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e1) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e2) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e3) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e4) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e5) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e6) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e7) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  return a;
+}
+let x = f(W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out);
+=== field-8
+enum C { Red, Green }
+type P = { c: C; };
+function f(e0: P, e1: P, e2: P, e3: P, e4: P, e5: P, e6: P, e7: P): i32 {
+  let mut a: i32 = 0;
+  match (&e0.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e1.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e2.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e3.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e4.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e5.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e6.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e7.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  return a;
+}
+let x = f(P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red });
+=== twice-each-8
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e0) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e1) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e1) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e2) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e2) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e3) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e3) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e4) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e4) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e5) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e5) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e6) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e6) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e7) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e7) { C.Red => { a = a + 1; }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
+=== body-reads-8
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e1) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e2) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e3) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e4) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e5) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e6) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e7) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
+=== early-return2-12
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C, e8: C, e9: C, e10: C, e11: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { return a; }, C.Green => { }, };
+  match (&e1) { C.Red => { return a; }, C.Green => { }, };
+  match (&e2) { C.Red => { return a; }, C.Green => { }, };
+  match (&e3) { C.Red => { return a; }, C.Green => { }, };
+  match (&e4) { C.Red => { return a; }, C.Green => { }, };
+  match (&e5) { C.Red => { return a; }, C.Green => { }, };
+  match (&e6) { C.Red => { return a; }, C.Green => { }, };
+  match (&e7) { C.Red => { return a; }, C.Green => { }, };
+  match (&e8) { C.Red => { return a; }, C.Green => { }, };
+  match (&e9) { C.Red => { return a; }, C.Green => { }, };
+  match (&e10) { C.Red => { return a; }, C.Green => { }, };
+  match (&e11) { C.Red => { return a; }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
+=== early-return3-12
+enum T { A, B, Z }
+function f(e0: T, e1: T, e2: T, e3: T, e4: T, e5: T, e6: T, e7: T, e8: T, e9: T, e10: T, e11: T): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e1) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e2) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e3) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e4) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e5) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e6) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e7) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e8) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e9) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e10) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  match (&e11) { T.A => { return a; }, T.B => { a = a + 1; }, T.Z => { }, };
+  return a;
+}
+let x = f(T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A);
+=== wild3-12
+enum T { A, B, Z }
+function f(e0: T, e1: T, e2: T, e3: T, e4: T, e5: T, e6: T, e7: T, e8: T, e9: T, e10: T, e11: T): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e1) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e2) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e3) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e4) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e5) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e6) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e7) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e8) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e9) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e10) { T.A => { a = a + 1; }, _ => { }, };
+  match (&e11) { T.A => { a = a + 1; }, _ => { }, };
+  return a;
+}
+let x = f(T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A, T.A);
+=== guard-12
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C, e8: C, e9: C, e10: C, e11: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red if a == 0 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e1) { C.Red if a == 1 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e2) { C.Red if a == 2 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e3) { C.Red if a == 3 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e4) { C.Red if a == 4 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e5) { C.Red if a == 5 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e6) { C.Red if a == 6 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e7) { C.Red if a == 7 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e8) { C.Red if a == 8 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e9) { C.Red if a == 9 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e10) { C.Red if a == 10 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  match (&e11) { C.Red if a == 11 => { a = a + 1; }, C.Red => { }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
+=== nested-pattern-12
+enum C { Red, Green }
+enum W { In(C), Out }
+function f(e0: W, e1: W, e2: W, e3: W, e4: W, e5: W, e6: W, e7: W, e8: W, e9: W, e10: W, e11: W): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e1) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e2) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e3) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e4) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e5) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e6) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e7) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e8) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e9) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e10) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  match (&e11) { W.In(C.Red) => { a = a + 1; }, W.In(C.Green) => { }, W.Out => { }, };
+  return a;
+}
+let x = f(W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out, W.Out);
+=== field-12
+enum C { Red, Green }
+type P = { c: C; };
+function f(e0: P, e1: P, e2: P, e3: P, e4: P, e5: P, e6: P, e7: P, e8: P, e9: P, e10: P, e11: P): i32 {
+  let mut a: i32 = 0;
+  match (&e0.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e1.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e2.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e3.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e4.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e5.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e6.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e7.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e8.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e9.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e10.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e11.c) { C.Red => { a = a + 1; }, C.Green => { }, };
+  return a;
+}
+let x = f(P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red }, P { c: C.Red });
+=== twice-each-12
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C, e8: C, e9: C, e10: C, e11: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e0) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e1) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e1) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e2) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e2) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e3) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e3) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e4) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e4) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e5) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e5) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e6) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e6) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e7) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e7) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e8) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e8) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e9) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e9) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e10) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e10) { C.Red => { a = a + 1; }, C.Green => { }, };
+  match (&e11) { C.Red => { a = a + 1; }, C.Green => { }, }; match (&e11) { C.Red => { a = a + 1; }, C.Green => { }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
+=== body-reads-12
+enum C { Red, Green }
+function f(e0: C, e1: C, e2: C, e3: C, e4: C, e5: C, e6: C, e7: C, e8: C, e9: C, e10: C, e11: C): i32 {
+  let mut a: i32 = 0;
+  match (&e0) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e1) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e2) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e3) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e4) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e5) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e6) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e7) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e8) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e9) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e10) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  match (&e11) { C.Red => { a = a + 1; }, C.Green => { a = a + 2; }, };
+  return a;
+}
+let x = f(C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red, C.Red);
