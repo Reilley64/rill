@@ -248,7 +248,16 @@ fn lax_run() -> bpaf::OptionParser<((bool, StackSize), Vec<OsString>)> {
     .descr(RUN_DESCR)
 }
 
-pub(crate) fn run_option_failure(words: &[OsString]) -> Option<bpaf::ParseFailure> {
+fn parse_lax_run(
+    words: &[OsString],
+) -> Result<((bool, StackSize), Vec<OsString>), bpaf::ParseFailure> {
+    lax_run().run_inner(Args::from(words).set_name("rill"))
+}
+
+fn judge_run_option_failure(
+    words: &[OsString],
+    mut parse: impl FnMut(&[OsString]) -> Result<((bool, StackSize), Vec<OsString>), bpaf::ParseFailure>,
+) -> Option<bpaf::ParseFailure> {
     if words.first().and_then(|word| word.to_str()) != Some("run") {
         return None;
     }
@@ -259,14 +268,33 @@ pub(crate) fn run_option_failure(words: &[OsString]) -> Option<bpaf::ParseFailur
         Some(at) => &words[1..1 + at],
         None => &words[1..],
     };
-    lax_run()
-        .run_inner(Args::from(judged).set_name("rill"))
-        .err()
+    let mut mistakes = 0;
+    for end in 1..=judged.len() {
+        match parse(&judged[..end]) {
+            Ok((_, found)) => {
+                if found.len() > 1 {
+                    return None;
+                }
+                mistakes = 0;
+            }
+            Err(_) => {
+                mistakes += 1;
+                if mistakes == 2 {
+                    break;
+                }
+            }
+        }
+    }
+    parse(judged).err()
+}
+
+pub(crate) fn run_option_failure(words: &[OsString]) -> Option<bpaf::ParseFailure> {
+    judge_run_option_failure(words, parse_lax_run)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::root;
+    use super::{judge_run_option_failure, parse_lax_run, root};
     use std::ffi::OsString;
 
     #[test]
@@ -335,5 +363,93 @@ mod tests {
     fn a_missing_option_value_is_reported_with_bpafs_own_text() {
         let text = failure_of(&["run", "--stack-size"]).expect("the error is named");
         assert!(text.contains("--stack-size"), "{text}");
+    }
+
+    fn counted_parses(prefix: &[&str], extra: usize) -> (Option<String>, usize) {
+        let words: Vec<OsString> = prefix
+            .iter()
+            .map(|word| OsString::from(*word))
+            .chain((0..extra).map(|index| OsString::from(format!("w{index}"))))
+            .collect();
+        let mut count = 0;
+        let failure = judge_run_option_failure(&words, |prefix| {
+            count += 1;
+            parse_lax_run(prefix)
+        })
+        .map(|failure| failure.unwrap_stderr());
+        (failure, count)
+    }
+
+    #[test]
+    fn the_number_of_parses_does_not_grow_with_the_words_after_a_mistake() {
+        for prefix in [
+            vec!["run", "--stacksize", "64KiB", "h.rill"],
+            vec!["run", "h.rill", "--nope"],
+        ] {
+            let (short_failure, short_count) = counted_parses(&prefix, 10);
+            let (long_failure, long_count) = counted_parses(&prefix, 100);
+            assert!(short_failure.is_some(), "{prefix:?} kept its error");
+            assert_eq!(short_failure, long_failure, "{prefix:?} changed its text");
+            assert_eq!(
+                short_count, long_count,
+                "{prefix:?}: {short_count} parses at 10 words then {long_count} at 100"
+            );
+            assert!(long_count <= 4, "{prefix:?} was parsed {long_count} times");
+        }
+    }
+
+    #[test]
+    fn a_mistake_inside_a_prefix_is_not_repaired_by_later_words() {
+        const WORDS: [&str; 10] = [
+            "--stack-size",
+            "64KiB",
+            "--stack-size=64KiB",
+            "x",
+            "h.rill",
+            "--check-allocations",
+            "--nope",
+            "-o",
+            "--help",
+            "--",
+        ];
+        let mut tails: Vec<Vec<OsString>> = vec![vec![]];
+        for _ in 0..4 {
+            let previous = tails.clone();
+            for word in WORDS {
+                for mut tail in previous.clone() {
+                    tail.push(OsString::from(word));
+                    tails.push(tail);
+                }
+            }
+        }
+        for tail in &tails {
+            let words: Vec<OsString> = std::iter::once(OsString::from("run"))
+                .chain(tail.iter().cloned())
+                .collect();
+            let judged = match words[1..]
+                .iter()
+                .position(|word| word.to_str() == Some("--"))
+            {
+                Some(at) => &words[1..1 + at],
+                None => &words[1..],
+            };
+            let mut refusing = 0;
+            let mut sealed = false;
+            for end in 1..=judged.len() {
+                let ok = parse_lax_run(&judged[..end]).is_ok();
+                assert!(
+                    !sealed || !ok,
+                    "{words:?}: a prefix parses after two refusals"
+                );
+                if ok {
+                    refusing = 0;
+                } else {
+                    refusing += 1;
+                    if refusing == 2 {
+                        sealed = true;
+                    }
+                }
+            }
+        }
     }
 }
