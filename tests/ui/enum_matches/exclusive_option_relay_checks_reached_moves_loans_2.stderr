@@ -1,0 +1,5 @@
+error[R0201]: conflicting access
+ --> $DIR/exclusive_option_relay_checks_reached_moves_loans_2.rill:29:13
+   |
+29 |     let _ = &flag;
+   |             ^^^^^

@@ -1,0 +1,7 @@
+warning[R0702]: the function `generic` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/exclusive_option_relay_checks_reached_moves_loans_5.rill:23:10
+   |
+23 | function generic<T>(input: Option<T>): Option<T> { return input; }
+   |          ^^^^^^^
+   = note: the ownership check does not support a declaration of this form yet
+   = note: neither the entry file's startup nor an expectation reaches it

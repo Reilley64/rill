@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/plain_enum_passed_as_mut_from_startup.rill:10:61
+   |
+10 | function f(c: C, r: Result<i32, E>): i32 { let mut d = c; g(&mut d); return eat(r); }
+   |                                                             ^^^^^^

@@ -1,0 +1,11 @@
+//@ check-pass
+import std::log;
+import std::result::Result;
+import std::option::Option;
+type E = { code: i32 };
+enum C { Red, Green }
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+function show(n: i32): void { if (n == 7) { log("seven"); } else { log("other"); } }
+function g(c: &mut C): void {}
+function f(c: C, r: Result<i32, E>): i32 { let mut d = c; g(&mut d); return eat(r); }
+log("hello");
