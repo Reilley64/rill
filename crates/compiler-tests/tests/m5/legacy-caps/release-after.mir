@@ -1435,7 +1435,7 @@ L1 (entry)
     EndStorage <joined(&first, &second)>.0
     EndStorage <joined(&first, &second)>
   Copy from=b into=retained
-  Dereference from=retained path= into=value
+  Dereference retained
   CallScalarDispose implementation=std/core.rill#Implementation:dispose(value: i32): void operand=first
   Initialize <dispose(first)>
   None
