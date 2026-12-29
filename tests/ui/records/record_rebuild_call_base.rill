@@ -3,6 +3,7 @@ import std::log;
 type Multi = { a: i32; b: bool; };
 function make(): Multi { log("make"); return Multi { a: 1i32, b: true }; }
 function first(): i32 { log("first"); return 9i32; }
-let r = Multi { ...make(), a: first() };
-if (r.a == 9i32 && r.b) { log("rebuilt"); }
+function second(): bool { log("second"); return false; }
+let r = Multi { ...make(), a: first(), b: second() };
+if (r.a == 9i32 && !r.b) { log("rebuilt"); }
 log("done");
