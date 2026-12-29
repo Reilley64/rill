@@ -12,9 +12,6 @@ static mut PREVIOUS_SIGBUS: libc::sigaction = unsafe { std::mem::zeroed() };
 static mut LINE_BUF: [u8; 80] = [0u8; 80];
 static LINE_LEN: AtomicUsize = AtomicUsize::new(0);
 
-/// Publishes the guard range and the overflow line for the handler to print. The caller calls
-/// this at most once, from one thread, before any code runs on the entry stack, so that no
-/// handler can read `LINE_BUF` while this writes it.
 pub(crate) unsafe fn publish(low: usize, high: usize, size: usize) {
     GUARD_LOW.store(low, Ordering::Relaxed);
     GUARD_HIGH.store(high, Ordering::Relaxed);
@@ -80,8 +77,6 @@ unsafe extern "C" fn on_fault(signal: c_int, info: *mut libc::siginfo_t, _: *mut
     }
 }
 
-/// Maps the signal stack and installs the SIGSEGV/SIGBUS handlers. The caller calls this at
-/// most once, from one thread, before the program's own code runs.
 pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
     let signal_stack_size = (64 * 1024).max(libc::SIGSTKSZ).next_multiple_of(page);
     let signal_mapped = signal_stack_size + page;

@@ -238,10 +238,6 @@ fn lax_run() -> bpaf::OptionParser<(bool, StackSize, Vec<OsString>)> {
     .descr(RUN_DESCR)
 }
 
-/// Re-judges the words of a `run` invocation that precede the first `--`, with the run
-/// options and no program arguments, so a mistyped or repeated option comes back with
-/// bpaf's own text. `None` when the words are not a `run` invocation, or every one of
-/// them is acceptable to the lax parser and the caller keeps its own error.
 pub(crate) fn run_option_failure(words: &[OsString]) -> Option<bpaf::ParseFailure> {
     if words.first().and_then(|word| word.to_str()) != Some("run") {
         return None;

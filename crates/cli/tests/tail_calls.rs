@@ -164,7 +164,7 @@ fn ineligible_form_overflows_at_depth() {
         let output = workspace.run(&executable);
         assert_eq!(
             output.status.signal(),
-            Some(libc::SIGABRT as i32),
+            Some(libc::SIGABRT),
             "{name}: expected SIGABRT, got {:?} status {:?}",
             output.status.signal(),
             output.status

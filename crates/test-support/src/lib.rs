@@ -93,11 +93,9 @@ fn spawn_in_own_group(command: &mut Command) -> io::Result<Child> {
     }
 }
 
-fn spawn_reader<R>(
-    mut pipe: R,
-    buffer: Arc<(Mutex<Vec<u8>>, Mutex<Vec<u8>>)>,
-    index: usize,
-) -> thread::JoinHandle<()>
+type Buffers = Arc<(Mutex<Vec<u8>>, Mutex<Vec<u8>>)>;
+
+fn spawn_reader<R>(mut pipe: R, buffer: Buffers, index: usize) -> thread::JoinHandle<()>
 where
     R: std::io::Read + Send + 'static,
 {
@@ -118,7 +116,6 @@ fn kill_group(pid: u32) {
     };
 }
 
-/// Kills the group when dropped, so a panic between spawn and reap leaves no process behind.
 struct ProcessGroup(Option<u32>);
 
 impl Drop for ProcessGroup {
