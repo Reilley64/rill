@@ -55,6 +55,16 @@ fn programs() -> Vec<Program> {
             ],
         },
         Program {
+            test: "a_record_field_is_read_through_a_shared_reference",
+            source: format!(
+                "{LOG}type Point = {{ x: i32; }};\nfunction get_x(p: &Point): i32 {{ return p.x; }}\nlet p = Point {{ x: 7i32 }};\nif (get_x(&p) == 7i32) {{ log(\"ref\"); }}\n"
+            ),
+            status: 0,
+            stdout: "ref\n",
+            stderr: "",
+            covers: &[Shape::DerefScalarField],
+        },
+        Program {
             test: "a_named_string_is_moved_into_log",
             source: format!("{LOG}let s = \"moved\";\nlog(s);\n"),
             status: 0,

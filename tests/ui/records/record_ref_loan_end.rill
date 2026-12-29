@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; flag: bool; };
+function get_x(p: &Point): i32 { return p.x; }
+let mut p = Point { x: 1i32, flag: true };
+if (get_x(&p) == 1i32) { log("first"); }
+p.x = 2i32;
+if (get_x(&p) == 2i32) { log("loan-ended"); }
+log("done");

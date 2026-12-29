@@ -1,0 +1,8 @@
+//@ test-pass
+type Point = { x: i32; flag: bool; };
+function get_x(p: &Point): i32 { return p.x; }
+function ref_expect(): bool {
+  let p = Point { x: 7i32, flag: true };
+  return get_x(&p) == 7i32;
+}
+expect ref_expect();

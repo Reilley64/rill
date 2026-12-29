@@ -1018,6 +1018,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         )
     }
 
+    fn admitted_shared_record_argument(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = ty.as_ref()
+        else {
+            return Ok(false);
+        };
+        Ok(crate::analysis::typed::scalar_record(
+            self.types.typed,
+            referent,
+            0,
+            self.budget,
+        )?)
+    }
+
     pub(super) fn call(
         &mut self,
         node: NodeId,
@@ -1334,6 +1350,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !symbolic(&ty)
                 && !tuple_or_leaf_admitted
                 && !((record_destination || result_call) && shared_record_reference(&ty))
+                && !self.admitted_shared_record_argument(&ty)?
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {
                     return Err(Stop::Pending(arg));

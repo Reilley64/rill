@@ -186,6 +186,9 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         | Operation::CopyThrough {
             into: Some(into), ..
         }
+        | Operation::Dereference {
+            into: Some(into), ..
+        }
         | Operation::TakeResultSuccess {
             into: Some(into), ..
         } if names(into) => Some(Definition::Other),
@@ -220,7 +223,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         } if retained_names(destination, place) || names(into) => Some(Definition::Other),
         Operation::None
         | Operation::Initialize(_)
-        | Operation::Dereference(_)
+        | Operation::Dereference { .. }
         | Operation::EndEmptyOption(_)
         | Operation::Drop(_)
         | Operation::Export(_)

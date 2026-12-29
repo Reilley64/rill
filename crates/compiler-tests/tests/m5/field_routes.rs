@@ -787,7 +787,7 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                     assert_eq!(into.root.span.bytes(), b"result");
                     let remaining = if target == "project" {
                         assert!(
-                            matches!(&blocks[index + 1].operation, Operation::Dereference(from) if from.root.node == into.root.node)
+                            matches!(&blocks[index + 1].operation, Operation::Dereference { from, .. } if from.root.node == into.root.node)
                         );
                         ended.as_slice()
                     } else {
@@ -1510,7 +1510,7 @@ fn carried_field_and_slot_borrow_differ() {
             let last_use = ops
                 .iter()
                 .position(|op| {
-                    matches!(op, Operation::Dereference(place)
+                    matches!(op, Operation::Dereference { from: place, .. }
                 if place.root.span.bytes() == b"copied")
                 })
                 .expect("use the copied view");

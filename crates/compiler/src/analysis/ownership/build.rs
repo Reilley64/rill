@@ -1539,26 +1539,59 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         &mut self,
         node: NodeId,
         facts: &ExpressionFacts<'g>,
-    ) -> ResultOf<Option<Slot>> {
+    ) -> ResultOf<Option<(Slot, PlaceSteps<'g>)>> {
         let Some(path) = &facts.path else {
             return Ok(None);
         };
-        if !matches!(
-            path.projections.as_slice(),
-            [PathProjection::Dereference, PathProjection::Field(_)]
-        ) || !matches!(facts.ty.as_ref(), TypeTerm::Primitive(p) if !matches!(p.name(), "string" | "void"))
+        let [PathProjection::Dereference, fields @ ..] = path.projections.as_slice() else {
+            return Ok(None);
+        };
+        if fields.is_empty()
+            || !fields
+                .iter()
+                .all(|projection| matches!(projection, PathProjection::Field(_)))
+            || !matches!(
+                facts.ty.as_ref(),
+                TypeTerm::Primitive(p) if !matches!(p.name(), "string" | "void")
+            )
             || facts.access != Access::ReadOnly
         {
             return Ok(None);
         }
         self.budget.step(1)?;
-        Ok(Some(
-            *self
-                .bindings
-                .named
-                .get(path.root)
-                .ok_or(Stop::Pending(node))?,
-        ))
+        let root = *self
+            .bindings
+            .named
+            .get(path.root)
+            .ok_or(Stop::Pending(node))?;
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = self.program.slots.ty(root).as_ref()
+        else {
+            return Ok(None);
+        };
+        let mut current = referent.clone();
+        let mut steps = Vec::new();
+        for projection in fields {
+            self.budget.step(1)?;
+            let PathProjection::Field(id) = projection else {
+                return Ok(None);
+            };
+            let members = self
+                .types
+                .record_fields(current.as_ref())
+                .ok_or(Stop::Pending(node))?;
+            self.budget.reserve(members.len())?;
+            let member = members
+                .iter()
+                .find(|member| member.declaration.id == **id)
+                .ok_or(Stop::Pending(node))?;
+            steps.push(Projection::Field(member.declaration));
+            current = member.ty.clone();
+        }
+        let steps = self.place_steps(steps)?;
+        Ok(Some((root, steps)))
     }
 
     fn read_value_place(&mut self, node: NodeId, facts: &ExpressionFacts<'g>) -> ResultOf<Slot> {
@@ -2886,6 +2919,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 read,
                 Action::Dereference {
                     from: holder,
+                    path: PlaceSteps::root(),
                     into: Some(into),
                     explicit_copy: true,
                 },
@@ -3600,9 +3634,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         .get(path.root)
                         .ok_or(Stop::Pending(node))?;
                     Action::ForbiddenBorrowedMove(root)
-                } else if let Some(from) = self.scalar_field_through_reference(node, facts)? {
+                } else if let Some((from, path)) =
+                    self.scalar_field_through_reference(node, facts)?
+                {
                     Action::Dereference {
                         from,
+                        path,
                         into,
                         explicit_copy: false,
                     }
@@ -3812,6 +3849,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 Action::Dereference {
                     from,
+                    path: PlaceSteps::root(),
                     into,
                     explicit_copy: self.scalar_copy_read == Some(node),
                 }
@@ -3929,12 +3967,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let Ok(base_facts) = self.value(base) else {
             return Ok(false);
         };
-        Ok(crate::analysis::typed::scalar_record(
-            self.types.typed,
-            &base_facts.ty,
-            0,
-            self.budget,
-        )?)
+        if crate::analysis::typed::scalar_record(self.types.typed, &base_facts.ty, 0, self.budget)?
+        {
+            return Ok(true);
+        }
+        if let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = base_facts.ty.as_ref()
+            && crate::analysis::typed::scalar_record(self.types.typed, referent, 0, self.budget)?
+        {
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     fn static_string_view(

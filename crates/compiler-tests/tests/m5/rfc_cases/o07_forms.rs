@@ -76,7 +76,7 @@ fn sequence(module: &loader::Module, mir: &Mir<'_>) -> Vec<String> {
                 place(source),
                 place(holder)
             ),
-            Operation::Dereference(at) => format!("deref {}", place(at)),
+            Operation::Dereference { from: at, .. } => format!("deref {}", place(at)),
             Operation::CheckedI32Add { left, right, into } => {
                 format!("add {} {} -> {}", place(left), place(right), place(into))
             }

@@ -3372,7 +3372,7 @@ fn repeated_descriptor_pairs_keep_backing_through_last_use() {
             let last_use = |mir: &Mir<'_>, entry, result: Place<'_>, position| {
                 let path = straight_blocks(mir, entry);
                 let read = path.iter().position(|step| matches!(&step.operation,
-                    Operation::Dereference(from) if from.root.node == result.root.node && from.tuple_element() == Some(position)
+                    Operation::Dereference { from, .. } if from.root.node == result.root.node && from.tuple_element() == Some(position)
                 )).expect("dereference the written result position");
                 let write = path
                     .iter()
@@ -3608,7 +3608,7 @@ function after(bit: bool): bool {
             let ops = linear(mir, mir.entry);
             assert!(ops.iter().any(|op| matches!(op, Operation::Copy { from, into: Some(binding) } if from.root.node == scalar.root.node && from.tuple_element() == Some(1) && binding.root.span.bytes() == b"saved")));
             assert!(ops.iter().any(|op| matches!(op, Operation::Copy { from, into: Some(binding) } if from.root.node == descriptor.root.node && from.tuple_element() == Some(0) && binding.root.span.bytes() == b"view")));
-            let read = ops.iter().position(|op| matches!(op, Operation::Dereference(from) if from.root.span.bytes() == b"view")).unwrap();
+            let read = ops.iter().position(|op| matches!(op, Operation::Dereference { from, .. } if from.root.span.bytes() == b"view")).unwrap();
             let write = ops.iter().position(|op| matches!(op, Operation::Install { target, .. } if target.root.span.bytes() == b"flag")).unwrap();
             let returned = ops.iter().position(|op| matches!(op, Operation::Copy { from, into: Some(_) } if from.root.span.bytes() == b"saved")).unwrap();
             assert!(read < write && write < returned);

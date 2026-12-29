@@ -2016,7 +2016,7 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
                 .into_iter()
                 .filter(|op| match op {
                     Operation::BindBorrowedMember { .. }
-                    | Operation::Dereference(_)
+                    | Operation::Dereference { .. }
                     | Operation::Export(_) => true,
                     Operation::Move {
                         into: Some(into), ..
@@ -2027,7 +2027,7 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
             assert!(matches!(route.as_slice(), [
                 Operation::BindBorrowedMember { into: view, binding: CopyReference, .. },
                 Operation::Move { from, into: Some(owner) },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
                 Operation::Export(_),
             ] if view.root.node == read.root.node && from.root.span.bytes() == b"pair" && owner.root.span.bytes() == b"moved"));
             for (name, code, site, related) in [

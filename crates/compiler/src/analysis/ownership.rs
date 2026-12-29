@@ -704,7 +704,14 @@ pub enum Operation<'g> {
         holder: Place<'g>,
         exclusive: bool,
     },
-    Dereference(Place<'g>),
+    /// Read through a shared reference: `from` is the plain reference place,
+    /// `path` the member steps into the referent and `into` the destination
+    /// place when the read initialises one.
+    Dereference {
+        from: Place<'g>,
+        path: PlaceSteps<'g>,
+        into: Option<Place<'g>>,
+    },
     /// Read an i32 through the checked view using the linked `List::index` action.
     /// An exclusive view here belongs to a transferred child environment;
     /// reading does not copy the descriptor or create another loan.
@@ -2806,6 +2813,7 @@ enum Action<'g> {
     },
     Dereference {
         from: Slot,
+        path: PlaceSteps<'g>,
         into: Option<Slot>,
         explicit_copy: bool,
     },

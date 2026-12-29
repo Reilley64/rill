@@ -503,7 +503,7 @@ fn exclusive_option_postfix_checks_reached_moves_and_loans() {
             let (yes, _) = branch_targets(mir);
             let success = linear(mir, yes);
             assert!(matches!(success.as_slice(),
-                [Operation::TakeOptionPayload { operand, into }, Operation::Dereference(descriptor),
+                [Operation::TakeOptionPayload { operand, into }, Operation::Dereference { from: descriptor, .. },
                  Operation::CallScalarDispose { operand: released, .. }, ..]
                 if operand.root.node == stage.root.node && into.root.node == descriptor.root.node
                     && released.root.node == source.root.node));
@@ -607,7 +607,7 @@ fn reborrowing_an_extracted_exclusive_descriptor_preserves_its_restriction() {
                 })
                 .unwrap();
             assert!(path[at + 1..].iter().any(
-                |op| matches!(op,Operation::Dereference(view) if view.root.span.bytes()==b"view")
+                |op| matches!(op,Operation::Dereference { from: view, .. } if view.root.span.bytes()==b"view")
             ));
         },
     );

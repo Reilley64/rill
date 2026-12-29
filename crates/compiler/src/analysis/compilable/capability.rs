@@ -8,7 +8,8 @@
 use super::{CheckedBody, Mode, Node};
 use crate::analysis::declarations::Budget;
 use crate::analysis::ownership::{
-    Block, Cleanup, ElementDisposal, Mir, Operation, Place, Projection, SlotIndex, Terminator,
+    Block, Cleanup, ElementDisposal, Mir, Operation, Place, PlaceSteps, Projection, SlotIndex,
+    Terminator,
 };
 use crate::analysis::scalars::{BodyOwner, LiteralValue, NodeFactKind, NodeFacts, Site};
 use crate::analysis::typed::TypedReport;
@@ -53,6 +54,7 @@ declare_shapes! {
     InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
     MoveInto,
     Observe = "A read of a place with no destination.",
+    DerefScalarField = "Read an i32 or bool field of an admitted record through a shared reference to it.",
     Call,
     GenericCall = "A call whose callee has type parameters: the backend lowers one instance of the callee per list of type arguments.",
     WriteLine,
@@ -506,14 +508,29 @@ impl<'a, 'g> Facts<'a, 'g> {
         let Some(root) = slots.get(place.root.node, budget)? else {
             return Ok(false);
         };
-        let mut current = root.clone();
-        for step in place.path.steps() {
+        let Some(leaf) = self.field_leaf_type(root, place.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        Ok(matches!(
+            leaf.as_ref(),
+            TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
+        ))
+    }
+
+    fn field_leaf_type(
+        &self,
+        start: &Type<'g>,
+        steps: &[Projection<'g>],
+        budget: &mut Budget,
+    ) -> Work<Option<Type<'g>>> {
+        let mut current = start.clone();
+        for step in steps {
             budget.step(1)?;
             let Projection::Field(field) = step else {
-                return Ok(false);
+                return Ok(None);
             };
             let TypeTerm::Nominal { declaration, .. } = current.as_ref() else {
-                return Ok(false);
+                return Ok(None);
             };
             let Some(facts) = self
                 .typed
@@ -522,21 +539,47 @@ impl<'a, 'g> Facts<'a, 'g> {
                 .declarations
                 .get(declaration)
             else {
-                return Ok(false);
+                return Ok(None);
             };
             let DeclarationShape::Record { fields } = &facts.shape else {
-                return Ok(false);
+                return Ok(None);
             };
             let Some(member) = fields
                 .iter()
                 .find(|member| member.declaration.id == field.id)
             else {
-                return Ok(false);
+                return Ok(None);
             };
             current = member.ty.clone();
         }
+        Ok(Some(current))
+    }
+
+    fn deref_admitted_scalar_field(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        from: &Place<'_>,
+        path: &PlaceSteps<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(from.root.node, budget)? else {
+            return Ok(false);
+        };
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = root.as_ref()
+        else {
+            return Ok(false);
+        };
+        if !self.scalar_record(referent, 0, budget)? {
+            return Ok(false);
+        }
+        let Some(leaf) = self.field_leaf_type(referent, path.steps(), budget)? else {
+            return Ok(false);
+        };
         Ok(matches!(
-            current.as_ref(),
+            leaf.as_ref(),
             TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
         ))
     }
@@ -1177,6 +1220,17 @@ fn operation<'g>(
             into: Some(into),
         } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::CopyInto),
         Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
+        Operation::Dereference { from, path, into } => {
+            if plain(from)
+                && into.as_ref().is_none_or(plain)
+                && !path.steps().is_empty()
+                && facts.deref_admitted_scalar_field(slots, from, path, budget)?
+            {
+                Some(Shape::DerefScalarField)
+            } else {
+                None
+            }
+        }
         Operation::Move {
             from,
             into: Some(into),
@@ -1251,7 +1305,6 @@ fn operation<'g>(
         | Operation::AdvanceOwnedListOptionText { .. }
         | Operation::OpenOwnedListRecordText { .. }
         | Operation::AdvanceOwnedListRecordText { .. }
-        | Operation::Dereference(_)
         | Operation::ReadListI32 { .. }
         | Operation::LookupListElement { .. }
         | Operation::EqualI32Literal { .. }

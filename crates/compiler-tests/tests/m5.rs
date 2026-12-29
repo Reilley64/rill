@@ -976,14 +976,17 @@ fn path_drops<'g>(mir: &Mir<'g>, mut block: usize) -> Vec<Obligation<'g>> {
                 closure: *closure,
                 field: *field,
             }),
-            Operation::Cleanup(obligations) => {
-                drops.extend(obligations.iter().filter(|&op| {
-                    !matches!(
-                        op,
-                        Obligation::EndStorage(_) | Obligation::DeferDisposerFields { .. }
-                    )
-                }).cloned())
-            }
+            Operation::Cleanup(obligations) => drops.extend(
+                obligations
+                    .iter()
+                    .filter(|&op| {
+                        !matches!(
+                            op,
+                            Obligation::EndStorage(_) | Obligation::DeferDisposerFields { .. }
+                        )
+                    })
+                    .cloned(),
+            ),
             _ => {}
         }
         match step.terminator.clone() {

@@ -171,7 +171,7 @@ fn descriptor_access_ends_before_its_results_backing() {
                                 && into.root.span.bytes() == binding)));
                     }
                     let release = ops.iter().position(|op| matches!(op, Operation::Move { from, .. } if from.root.node == receiver.root.node)).unwrap();
-                    let read = ops.iter().position(|op| matches!(op, Operation::Dereference(from) if from.root.span.bytes() == b"view")).unwrap();
+                    let read = ops.iter().position(|op| matches!(op, Operation::Dereference { from, .. } if from.root.span.bytes() == b"view")).unwrap();
                     let write = ops.iter().position(|op| matches!(op, Operation::Install { target, .. } if target.root.span.bytes() == b"flag")).unwrap();
                     let returned = ops.iter().position(|op| matches!(op, Operation::Copy { from, .. } if from.root.span.bytes() == b"bit")).unwrap();
                     assert!(release < read && read < write && write < returned);

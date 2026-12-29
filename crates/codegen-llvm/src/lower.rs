@@ -905,8 +905,17 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         site: Site<'_>,
     ) -> Result<Slot<'ctx>, BackendError> {
         let root = self.slot(frame, place.root.node)?;
-        let mut current = root;
-        for step in place.path.steps() {
+        self.walk_members(root, place.path.steps(), site)
+    }
+
+    fn walk_members(
+        &self,
+        start: Slot<'ctx>,
+        steps: &[Projection<'_>],
+        site: Site<'_>,
+    ) -> Result<Slot<'ctx>, BackendError> {
+        let mut current = start;
+        for step in steps {
             match step {
                 Projection::Field(field) => {
                     let Repr::Record(members) = &current.layout.repr else {
@@ -1041,6 +1050,40 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         built(self.builder.build_store(holder.ptr, source.ptr))?;
                     }
                     _ => return Err(BackendError::unsupported(site, "a borrow of this type")),
+                }
+            }
+            Operation::Dereference { from, path, into } => {
+                let from = self.place(frame, from, site)?;
+                let Type::Reference {
+                    mutable: false,
+                    referent,
+                } = &from.ty
+                else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a dereference of something but a shared reference",
+                    ));
+                };
+                let pointer = self.load_pointer(from.ptr)?;
+                let layout = self.layout(referent)?;
+                let walked = self.walk_members(
+                    Slot {
+                        ptr: pointer,
+                        layout,
+                        ty: (**referent).clone(),
+                    },
+                    path.steps(),
+                    site,
+                )?;
+                if let Some(into) = into {
+                    let into = self.place(frame, into, site)?;
+                    if walked.ty != into.ty {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "a dereference between places of different types",
+                        ));
+                    }
+                    self.copy_bytes(into.ptr, walked.ptr, into.layout.size)?;
                 }
             }
             Operation::Reborrow {

@@ -2815,21 +2815,32 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         Local
                     }
-                    _ if slot.access == data::Access::Owned
-                        && matches!(
-                            inference.data.get(&node).map(|prepared| &prepared.fact),
-                            Some(data::DataExpression::Projection(_))
-                        )
-                        && slot.path.as_ref().is_some_and(|path| {
-                            !path.projections.is_empty()
-                                && path.projections.iter().all(|projection| {
-                                    matches!(projection, data::PathProjection::Field(_))
-                                })
-                                && matches!(
-                                    path.root.kind,
-                                    DeclarationKind::Parameter | DeclarationKind::Binding
-                                )
-                        }) =>
+                    _ if matches!(
+                        inference.data.get(&node).map(|prepared| &prepared.fact),
+                        Some(data::DataExpression::Projection(_))
+                    ) && slot.path.as_ref().is_some_and(|path| {
+                        matches!(
+                            path.root.kind,
+                            DeclarationKind::Parameter | DeclarationKind::Binding
+                        ) && match (slot.access, path.projections.as_slice()) {
+                            (data::Access::Owned, projections) => {
+                                !projections.is_empty()
+                                    && projections.iter().all(|projection| {
+                                        matches!(projection, data::PathProjection::Field(_))
+                                    })
+                            }
+                            (
+                                data::Access::ReadOnly,
+                                [data::PathProjection::Dereference, members @ ..],
+                            ) => {
+                                !members.is_empty()
+                                    && members.iter().all(|projection| {
+                                        matches!(projection, data::PathProjection::Field(_))
+                                    })
+                            }
+                            _ => false,
+                        }
+                    }) =>
                     {
                         Field
                     }

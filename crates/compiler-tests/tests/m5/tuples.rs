@@ -1154,7 +1154,7 @@ fn fixed_tuple_loans_track_exact_members_without_proving_disjointness() {
                     matches!(
                         op,
                         Operation::Borrow { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                             | Operation::Install { .. }
                             | Operation::Export(_)
                     )
@@ -1162,7 +1162,7 @@ fn fixed_tuple_loans_track_exact_members_without_proving_disjointness() {
                 .collect();
             assert!(matches!(route.as_slice(), [
                 Operation::Borrow { source, holder, exclusive: true },
-                Operation::Dereference(used),
+                Operation::Dereference { from: used, .. },
                 Operation::Install { target, .. },
                 Operation::Export(_),
             ] if holder.root.node == used.root.node && source.root.node == target.root.node

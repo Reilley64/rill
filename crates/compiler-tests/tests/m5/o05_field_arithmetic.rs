@@ -167,14 +167,19 @@ fn unsupported_field_arithmetic_stays_incomplete_at_the_addition_sites() {
                 &[
                     ("wide", "pair.left + pair.right"),
                     ("wideGrouped", "((pair.left)) + ((pair.right))"),
-                    ("lent", "pair.left + pair.right"),
-                    ("lentGrouped", "((pair.left)) + ((pair.right))"),
                 ],
             );
             checked_rows(
                 module,
                 receipt,
-                &["nested", "nestedGrouped", "product", "literal"],
+                &[
+                    "nested",
+                    "nestedGrouped",
+                    "product",
+                    "literal",
+                    "lent",
+                    "lentGrouped",
+                ],
             );
         },
     );
@@ -258,7 +263,7 @@ fn separate_borrows_both_fields_then_writes_through_each_descriptor() {
                     } => source
                         .field()
                         .map(|f| format!("borrow {}", f.name.as_deref().unwrap_or("?"))),
-                    Operation::Dereference(_) => Some("read".to_string()),
+                    Operation::Dereference { .. } => Some("read".to_string()),
                     Operation::CheckedI32Add { .. } => Some("add".to_string()),
                     Operation::InstallThrough { descriptor, .. } => {
                         installs.push(descriptor.root.node);

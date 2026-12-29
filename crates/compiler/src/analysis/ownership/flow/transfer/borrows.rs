@@ -173,6 +173,7 @@ pub(super) fn dereference<'a, 'g>(
     let empty = Held::default();
     let Action::Dereference {
         from,
+        path,
         into,
         explicit_copy,
     } = action
@@ -198,7 +199,16 @@ pub(super) fn dereference<'a, 'g>(
             into: place_of(slots, module, into, budget)?,
         }
     } else {
-        Operation::Dereference(place_of(slots, module, from, budget)?)
+        budget.reserve(path.steps().len())?;
+        let into = match into {
+            Some(slot) => Some(place_of(slots, module, slot, budget)?),
+            None => None,
+        };
+        Operation::Dereference {
+            from: place_of(slots, module, from, budget)?,
+            path,
+            into,
+        }
     })
 }
 
