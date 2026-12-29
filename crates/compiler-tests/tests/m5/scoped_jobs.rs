@@ -148,7 +148,7 @@ fn installed_two_list_arrow_frames() {
                         .iter()
                         .enumerate()
                         .find(|(_, block)| {
-                            matches!(block.operation, Operation::CallListArrows { .. })
+                            matches!(&block.operation, Operation::CallListArrows { .. })
                         })
                         .unwrap();
                     let Operation::CallListArrows {
@@ -214,9 +214,9 @@ fn installed_two_list_arrow_frames() {
                         );
                         assert_eq!(slot.result.tuple_element(), Some(i));
                         let before_call = &path[..call_pc];
-                        let borrow = before_call.iter().position(|block| matches!(block.operation, Operation::Borrow { source, holder, exclusive: false }
+                        let borrow = before_call.iter().position(|block| matches!(&block.operation, Operation::Borrow { source, holder, exclusive: false }
                             if source.root.node == slot.backing.root.node && holder.root.node == slot.capture.root.node)).unwrap();
-                        let formation = before_call.iter().position(|block| matches!(block.operation, Operation::FormClosure { closure, capture, .. }
+                        let formation = before_call.iter().position(|block| matches!(&block.operation, Operation::FormClosure { closure, capture, .. }
                             if closure.node == slot.environment.root.node && capture.node == slot.capture.root.node)).unwrap();
                         assert!(borrow < formation);
                         acquisition_pc.push((borrow, formation));
@@ -230,13 +230,13 @@ fn installed_two_list_arrow_frames() {
                             index,
                             into: Some(output),
                             ..
-                        } = read.operation
+                        } = &read.operation
                         else {
                             panic!("checked child read")
                         };
                         assert_eq!(view.root.node, slot.capture.root.node);
                         assert_eq!(backing.root.node, slot.incoming_backing.root.node);
-                        assert_eq!(index, expected_selectors[i]);
+                        assert_eq!(*index, expected_selectors[i]);
                         let Operation::Cleanup(items) = &cleanup.operation else {
                             panic!("one child cleanup")
                         };
@@ -244,7 +244,7 @@ fn installed_two_list_arrow_frames() {
                             matches!(items.as_slice(), [Obligation::EndStorage(place)] if place.root.node == slot.capture.root.node)
                         );
                         assert!(
-                            matches!(export.operation, Operation::Export(place) if place.root.node == output.root.node)
+                            matches!(&export.operation, Operation::Export(place) if place.root.node == output.root.node)
                         );
                         assert!(matches!(end.terminator, Terminator::Return));
                         assert!(slot.body.cancellation().is_none());
@@ -571,7 +571,7 @@ fn list_backing_cleanup_follows_the_owner_not_the_parameter_slot() {
                 let Operation::Move {
                     from,
                     into: Some(owned),
-                } = blocks[0].operation
+                } = &blocks[0].operation
                 else {
                     panic!("one transfer from the input")
                 };
@@ -744,7 +744,7 @@ fn installed_shared_list_literal_reads() {
                         .iter()
                         .enumerate()
                         .filter_map(|(at, block)| {
-                            matches!(block.operation, Operation::ReadListI32 { .. }).then_some(at)
+                            matches!(&block.operation, Operation::ReadListI32 { .. }).then_some(at)
                         })
                         .collect::<Vec<_>>()[..]
                     else {
@@ -759,15 +759,15 @@ fn installed_shared_list_literal_reads() {
                         owner,
                         representation: repr,
                         provider: linked,
-                    } = path[read_at].operation
+                    } = &path[read_at].operation
                     else {
                         panic!("the read must produce an i32")
                     };
                     assert_eq!(path[read_at].site.span.bytes(), site.as_bytes());
-                    assert_eq!(read_index, index);
-                    assert!(std::ptr::eq(owner, &list.declaration.id));
-                    assert_eq!((repr, linked), (representation, provider));
-                    assert!(matches!(path[read_at - 1].operation,
+                    assert_eq!(*read_index, index);
+                    assert!(std::ptr::eq(*owner, &list.declaration.id));
+                    assert_eq!((*repr, *linked), (representation, provider));
+                    assert!(matches!(&path[read_at - 1].operation,
                         Operation::Borrow { source, holder, exclusive: false }
                             if source.root.node == backing.root.node && holder.root.node == view.root.node));
                     if temporary {
@@ -777,8 +777,8 @@ fn installed_shared_list_literal_reads() {
                                 if ended.root.node == view.root.node))
                         );
                     }
-                    let [Obligation::DisposeListI32 { operand, .. }] =
-                        path_drops(mir, mir.entry)[..]
+                    let entry_drops = path_drops(mir, mir.entry);
+                    let [Obligation::DisposeListI32 { operand, .. }] = entry_drops.as_slice()
                     else {
                         panic!("exactly one backing cleanup")
                     };
@@ -788,13 +788,13 @@ fn installed_shared_list_literal_reads() {
                             matches!(item, Obligation::DisposeListI32 { operand, .. } if operand.root.node == backing.root.node)))));
                     let exported = path
                         .iter()
-                        .find_map(|block| match block.operation {
+                        .find_map(|block| match &block.operation {
                             Operation::Export(place) => Some(place),
                             _ => None,
                         })
                         .unwrap();
                     assert!(exported.root.node == result.root.node || path[read_at + 1..].iter().any(|block|
-                        matches!(block.operation, Operation::Copy { from, into: Some(into) }
+                        matches!(&block.operation, Operation::Copy { from, into: Some(into) }
                             if from.root.node == result.root.node && into.root.node == exported.root.node)));
                     assert!(mir.cancellation().is_none());
                 }
@@ -902,13 +902,13 @@ fn grouped_list_index_and_unadmitted_selectors() {
             for (name, index) in [("bare", 1), ("grouped", 1), ("named", 0)] {
                 let report = run(name, default);
                 let mir = report.mir().expect("shared local index read");
-                let mut reads = mir.blocks.iter().filter_map(|b| match b.operation {
+                let mut reads = mir.blocks.iter().filter_map(|b| match &b.operation {
                     Operation::ReadListI32 { index, backing, .. } => {
                         Some((index, backing.root.span.bytes()))
                     }
                     _ => None,
                 });
-                assert_eq!(reads.next(), Some((index, b"xs: List<i32>".as_slice())));
+                assert_eq!(reads.next(), Some((&index, b"xs: List<i32>".as_slice())));
                 assert!(reads.next().is_none());
             }
             let depth = run("grouped", default).statistics().max_depth;

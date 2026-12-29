@@ -81,8 +81,8 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                 assert!(
                     matches!(path_drops(mir, entry).as_slice(), [Obligation::Drop(sibling), Obligation::Drop(text)]
                     if sibling.root.span.bytes() == b"value: Outer" && text.root.node == sibling.root.node
-                        && matches!(sibling.projection, Some(Projection::Field(decl)) if &decl.id == field("Outer", "sibling"))
-                        && matches!(text.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
+                        && matches!(sibling.path.steps(), [Projection::Field(decl)] if &decl.id == field("Outer", "sibling"))
+                        && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
                 );
             };
             let cleanup = lower("cleanup", default);
@@ -113,7 +113,7 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                 let drops = path_drops(mir, entry);
                 if local {
                     assert!(matches!(drops.first(), Some(Obligation::Drop(arm))
-                        if arm.root.span.bytes() == b"arm" && arm.projection.is_none()));
+                        if arm.root.span.bytes() == b"arm" && arm.path.is_root()));
                 }
                 let fields = &drops[usize::from(local)..];
                 assert_eq!(fields.len(), expected.len());
@@ -122,17 +122,11 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                         panic!("expected a string leaf drop")
                     };
                     assert_eq!(place.root.span.bytes(), b"value: Stacked");
-                    match (place.projection, inner) {
-                        (Some(Projection::Field(member)), None) => {
+                    match (place.path.steps(), inner) {
+                        ([Projection::Field(member)], None) => {
                             assert_eq!(&member.id, field("Stacked", outer))
                         }
-                        (
-                            Some(Projection::NestedField {
-                                outer: parent,
-                                inner: member,
-                            }),
-                            Some(inner),
-                        ) => {
+                        ([Projection::Field(parent), Projection::Field(member)], Some(inner)) => {
                             assert_eq!(&parent.id, field("Stacked", outer));
                             assert_eq!(&member.id, field("Pair", inner));
                         }
@@ -150,7 +144,7 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                 .collect();
             assert!(
                 matches!(route.as_slice(), [Operation::Move { from, into: Some(staged) }, Operation::Export(output)]
-                if from.root.span.bytes() == b"value: Outer" && from.projection.is_none() && staged.projection.is_none()
+                if from.root.span.bytes() == b"value: Outer" && from.path.is_root() && staged.path.is_root()
                     && staged.root.node == output.root.node && output.root.span.bytes() == b"value")
             );
             assert!(path_drops(mir, mir.entry).is_empty());
@@ -162,7 +156,7 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                 matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(sibling), Obligation::Drop(text)]
                 if sibling.root.span.bytes() == b"value" && sibling.root.node == text.root.node
                     && sibling.field().is_some_and(|member| &member.id == field("Outer", "sibling"))
-                    && matches!(text.projection, Some(Projection::NestedField { outer, inner })
+                    && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
             );
             for (name, at) in [
@@ -184,12 +178,13 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
             let custom_root = lower("customRoot", default);
             assert_eq!(custom_root.completion(), Completion::Checked);
             let mir = custom_root.mir().unwrap();
+            let outer_drops = path_drops(mir, mir.entry);
             let [
                 Obligation::InvokeDisposer {
                     operand,
                     implementation,
                 },
-            ] = path_drops(mir, mir.entry)[..]
+            ] = outer_drops.as_slice()
             else {
                 panic!("expected one outer disposer invocation");
             };
@@ -199,7 +194,7 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                 matches!(path_drops(body, body.entry).as_slice(), [Obligation::Drop(sibling), Obligation::Drop(text)]
                 if sibling.root.node == text.root.node
                     && sibling.field().is_some_and(|member| &member.id == field("CustomRoot", "sibling"))
-                    && matches!(text.projection, Some(Projection::NestedField { outer, inner })
+                    && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == field("CustomRoot", "child") && &inner.id == field("Inner", "text")))
             );
         },
@@ -303,7 +298,7 @@ fn moving_a_nested_record_field_leaves_its_sibling_initialized() {
                 } else {
                     assert_eq!(text.root.node, sibling.root.node);
                     assert!(
-                        matches!(text.projection, Some(Projection::NestedField { outer, inner })
+                        matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text"))
                     );
                 }
@@ -336,17 +331,17 @@ fn moving_a_nested_record_field_leaves_its_sibling_initialized() {
             assert_eq!(source.root.span.bytes(), b"value: Stacked");
             assert_eq!(&source.field().unwrap().id, field("Stacked", "last"));
             assert_eq!(taken.root.span.bytes(), b"taken");
-            assert!(taken.projection.is_none());
+            assert!(taken.path.is_root());
             assert!(
                 matches!(taken_cleanup.as_slice(), [Obligation::Drop(_), Obligation::EndStorage(marker), Obligation::Drop(_), Obligation::EndStorage(header)]
                 if marker.root.node == taken.root.node && marker.field().is_some_and(|member| &member.id == field("Pair", "marker"))
-                    && header.root.node == taken.root.node && header.projection.is_none())
+                    && header.root.node == taken.root.node && header.path.is_root())
             );
             assert!(
                 matches!(source_cleanup.as_slice(), [Obligation::Drop(_), Obligation::Drop(_), Obligation::EndStorage(marker), Obligation::Drop(_), Obligation::EndStorage(child), Obligation::EndStorage(root)]
                 if [marker, child, root].iter().all(|place| place.root.node == source.root.node)
-                    && matches!(marker.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Stacked", "first") && &inner.id == field("Pair", "marker"))
-                    && child.field().is_some_and(|member| &member.id == field("Stacked", "first")) && root.projection.is_none())
+                    && matches!(marker.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Stacked", "first") && &inner.id == field("Pair", "marker"))
+                    && child.field().is_some_and(|member| &member.id == field("Stacked", "first")) && root.path.is_root())
             );
             let drops = path_drops(mir, mir.entry);
             let expected = [
@@ -372,17 +367,11 @@ fn moving_a_nested_record_field_leaves_its_sibling_initialized() {
                     panic!("expected an owned leaf drop")
                 };
                 assert_eq!(place.root.span.bytes(), root);
-                match (place.projection, inner) {
-                    (Some(Projection::Field(member)), None) => {
+                match (place.path.steps(), inner) {
+                    ([Projection::Field(member)], None) => {
                         assert_eq!(&member.id, field(record, outer))
                     }
-                    (
-                        Some(Projection::NestedField {
-                            outer: parent,
-                            inner: member,
-                        }),
-                        Some(inner),
-                    ) => {
+                    ([Projection::Field(parent), Projection::Field(member)], Some(inner)) => {
                         assert_eq!(&parent.id, field(record, outer));
                         assert_eq!(&member.id, field("Pair", inner));
                     }
@@ -457,12 +446,12 @@ fn moving_a_nested_record_field_leaves_its_sibling_initialized() {
             let ops = linear(mir, mir.entry);
             assert!(ops.windows(2).any(|pair| matches!(pair,
                 [Operation::Move { from, into: Some(staged) }, Operation::Export(output)]
-                if matches!(from.projection, Some(Projection::NestedField { outer, inner })
+                if matches!(from.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                     if &outer.id == field("Stacked", "last") && &inner.id == field("Pair", "front"))
                     && staged.root.node == output.root.node)));
             assert!(path_drops(mir, mir.entry).iter().any(|drop| matches!(drop,
-                Obligation::Drop(place) if matches!(place.projection,
-                    Some(Projection::NestedField { outer, inner })
+                Obligation::Drop(place) if matches!(place.path.steps(),
+                    [Projection::Field(outer), Projection::Field(inner)]
                     if &outer.id == field("Stacked", "first") && &inner.id == field("Pair", "front")))));
 
             let unsupported = lower("borrowField", default);
@@ -558,12 +547,12 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
             };
             assert_eq!(from.root.span.bytes(), b"value: Outer");
             assert_eq!(saved.root.span.bytes(), b"saved");
-            assert!(from.projection.is_none() && saved.projection.is_none());
+            assert!(from.path.is_root() && saved.path.is_root());
             assert!(
                 matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(sibling), Obligation::Drop(text)]
                 if sibling.root.node == saved.root.node && text.root.node == saved.root.node
                     && sibling.field().is_some_and(|member| &member.id == field("Outer", "sibling"))
-                    && matches!(text.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
+                    && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
             );
             let exported = lower("give", default);
             let mir = exported
@@ -579,7 +568,7 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                 Operation::Move { from: stored, into: Some(staged) }, Operation::Export(output),
             ] if input.root.span.bytes() == b"value: Outer" && saved.root.span.bytes() == b"saved"
                 && saved.root.node == stored.root.node && staged.root.node == output.root.node && output.root.span.bytes() == b"(saved)"
-                && [input, saved, stored, staged, output].iter().all(|place| place.projection.is_none())));
+                && [input, saved, stored, staged, output].iter().all(|place| place.path.is_root())));
             let partial_transfer = lower("afterWhole", default);
             let mir = partial_transfer
                 .mir()
@@ -643,7 +632,7 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
             ] if input.root.span.bytes() == b"value: Flags" && input.root.node == same.root.node
                 && first.root.span.bytes() == b"first" && second.root.span.bytes() == b"second"
                 && second.root.node == stored.root.node && staged.root.node == output.root.node
-                && [input, first, same, second, stored, staged, output].iter().all(|place| place.projection.is_none())));
+                && [input, first, same, second, stored, staged, output].iter().all(|place| place.path.is_root())));
             assert!(path_drops(mir, mir.entry).is_empty());
             for (name, site, related) in [
                 ("partial", b"value".as_slice(), b"value.child".as_slice()),
@@ -669,12 +658,12 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                 Operation::Cleanup(old),
                 Operation::Install { target, incoming },
             ] if from.root.span.bytes() == b"replacement: Outer" && target.root.span.bytes() == b"saved"
-                && [from, staged, target, incoming].iter().all(|place| place.projection.is_none())
+                && [from, staged, target, incoming].iter().all(|place| place.path.is_root())
                 && staged.root.node == incoming.root.node
                 && matches!(old.as_slice(), [Obligation::Drop(sibling), Obligation::Drop(text), ..]
                     if sibling.root.node == target.root.node && text.root.node == target.root.node
                         && sibling.field().is_some_and(|member| &member.id == field("Outer", "sibling"))
-                        && matches!(text.projection, Some(Projection::NestedField { outer, inner })
+                        && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                             if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text"))))));
             let drops = path_drops(mir, mir.entry);
             assert_eq!(drops.len(), 4);
@@ -683,7 +672,7 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                     matches!(pair, [Obligation::Drop(sibling), Obligation::Drop(text)]
                     if sibling.root.span.bytes() == b"saved" && text.root.node == sibling.root.node
                         && sibling.field().is_some_and(|member| &member.id == field("Outer", "sibling"))
-                        && matches!(text.projection, Some(Projection::NestedField { outer, inner })
+                        && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                             if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
                 );
             }
@@ -804,11 +793,7 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
                     panic!("expected staging, displacement, install, then whole export")
                 };
                 assert_eq!(fresh.root.span.bytes(), b"fresh: Inner");
-                assert!(
-                    fresh.projection.is_none()
-                        && incoming.projection.is_none()
-                        && whole.projection.is_none()
-                );
+                assert!(fresh.path.is_root() && incoming.path.is_root() && whole.path.is_root());
                 assert_eq!(staged.root.node, incoming.root.node);
                 assert_eq!(target.root.span.bytes(), b"saved");
                 assert_eq!(target.root.node, whole.root.node);
@@ -830,12 +815,12 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
                     assert!(
                         matches!(displaced.as_slice(), [Obligation::Drop(_), Obligation::EndStorage(marker), Obligation::Drop(_), Obligation::EndStorage(header)]
                         if header.root.node == target.root.node && header.field().is_some_and(|member| &member.id == field("Outer", "child"))
-                            && marker.root.node == target.root.node && matches!(marker.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "flag")))
+                            && marker.root.node == target.root.node && matches!(marker.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "flag")))
                     );
                     for (drop, name) in drops.iter().zip(["last", "first"]) {
                         assert!(
                             matches!(drop, Obligation::Drop(place) if place.root.node == target.root.node
-                            && matches!(place.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", "child") && &inner.id == field("Inner", name)))
+                            && matches!(place.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", "child") && &inner.id == field("Inner", name)))
                         );
                     }
                 }
@@ -862,13 +847,13 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
             assert_eq!(taken.root.node, source.root.node);
             let install = path
                 .iter()
-                .position(|block| matches!(block.operation, Operation::Install { .. }))
+                .position(|block| matches!(&block.operation, Operation::Install { .. }))
                 .unwrap();
             assert!(
                 matches!(&path[install - 1].operation, Operation::Cleanup(actions) if actions.is_empty())
             );
             assert!(
-                matches!(path[install].operation, Operation::Install { target, incoming }
+                matches!(&path[install].operation, Operation::Install { target, incoming }
                 if target.root.node == child.root.node && target.field().is_some_and(|member| &member.id == field("Outer", "child")) && incoming.root.node == staged.root.node)
             );
             let loop_test = straight_blocks(mir, mir.entry);
@@ -893,7 +878,7 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
             assert!(
                 matches!(route.as_slice(), [Operation::Move { from, into: Some(staged) }, Operation::Export(output)]
                 if from.root.node == child.root.node && staged.root.node == output.root.node
-                    && [from, staged, output].iter().all(|place| place.projection.is_none()))
+                    && [from, staged, output].iter().all(|place| place.path.is_root()))
             );
 
             let skipped = lower("skipRestore", default);
@@ -1068,7 +1053,7 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                 let ops = linear(mir, mir.entry);
                 let from_fresh = |op: &&Operation<'_>| {
                     matches!(op, Operation::Move { from, .. }
-                    if from.root.span.bytes() == b"fresh: string" && from.projection.is_none())
+                    if from.root.span.bytes() == b"fresh: string" && from.path.is_root())
                 };
                 assert_eq!(ops.iter().filter(|op| from_fresh(op)).count(), 1);
                 let stage = ops.iter().position(from_fresh).unwrap();
@@ -1084,11 +1069,11 @@ fn replacing_an_initialized_nested_string_leaf_preserves_its_neighbors() {
                     panic!("expected staging, one old leaf drop, then install: {ops:?}");
                 };
                 assert_eq!(staged.root.node, incoming.root.node);
-                assert!(staged.projection.is_none() && incoming.projection.is_none());
+                assert!(staged.path.is_root() && incoming.path.is_root());
                 assert_eq!(target.root.span.bytes(), b"saved");
                 let nested = |place: &Place<'_>, member| {
                     place.root.node == target.root.node
-                        && matches!(place.projection, Some(Projection::NestedField { outer, inner })
+                        && matches!(place.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == child && &inner.id == member)
                 };
                 assert!(nested(target, first) && nested(old, first));
@@ -1220,7 +1205,7 @@ fn direct_owned_nested_record_leaf_reads_and_repair() {
                 let mir = report.mir().unwrap();
                 let leaf = |place: &Place<'_>, root: &[u8], name| {
                     place.root.span.bytes() == root
-                        && matches!(place.projection, Some(Projection::NestedField { outer, inner })
+                        && matches!(place.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                             if &outer.id == child && &inner.id == field("Inner", name))
                 };
                 match name {
@@ -1255,7 +1240,7 @@ fn direct_owned_nested_record_leaf_reads_and_repair() {
                         assert!(ops.windows(3).any(|group| matches!(group,
                             [Operation::Install { target, .. }, Operation::Move { from, into: Some(into) }, Operation::Export(result)]
                             if leaf(target, b"saved", "first") && target.root.node == from.root.node
-                                && from.projection.is_none() && into.root.node == result.root.node)));
+                                && from.path.is_root() && into.root.node == result.root.node)));
                         let drops = path_drops(mir, mir.entry);
                         assert_eq!(
                             drops.len(),
@@ -1424,7 +1409,7 @@ fn direct_owned_nested_record_leaf_loans_respect_overlap_and_last_use() {
             let child = field("Outer", "child");
             let leaf = |place: &Place<'_>, name| {
                 place.root.span.bytes() == b"saved"
-                    && matches!(place.projection, Some(Projection::NestedField { outer, inner })
+                    && matches!(place.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == child && &inner.id == field("Inner", name))
             };
             for (name, borrow, _, rejected) in cases {
@@ -1511,7 +1496,7 @@ fn direct_owned_nested_record_leaf_loans_respect_overlap_and_last_use() {
                     }
                     "wholeAfterLastUse" => {
                         assert!(after_borrow[used + 1..].iter().any(|op| matches!(op,
-                            Operation::Install { target, .. } if target.root.span.bytes() == b"saved" && target.projection.is_none())));
+                            Operation::Install { target, .. } if target.root.span.bytes() == b"saved" && target.path.is_root())));
                     }
                     _ => unreachable!(),
                 }
@@ -1643,14 +1628,14 @@ fn owned_nested_record_pattern_transfers_exact_leaves_and_cleans_the_remainder()
             assert!(
                 [value, saved, original, scratch]
                     .iter()
-                    .all(|place| place.projection.is_none())
+                    .all(|place| place.path.is_root())
             );
             let nested = |place: &compiler::analysis::ownership::Place<'_>,
                           outer_name,
                           inner_name| {
                 place.root.node == scratch.root.node
-                    && matches!(place.projection,
-                    Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", outer_name) && &inner.id == field("Inner", inner_name))
+                    && matches!(place.path.steps(),
+                    [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", outer_name) && &inner.id == field("Inner", inner_name))
             };
             assert_eq!(suffix.root.node, scratch.root.node);
             assert_eq!(&suffix.field().unwrap().id, field("Outer", "suffix"));
@@ -1676,11 +1661,11 @@ fn owned_nested_record_pattern_transfers_exact_leaves_and_cleans_the_remainder()
                 && nested(first, "child", "first") && direct(child, "child") && nested(last, "earlier", "last")
                 && nested(earlier_marker, "earlier", "flag") && nested(earlier_keep, "earlier", "keep")
                 && nested(earlier_first, "earlier", "first") && direct(earlier, "earlier")
-                && root.root.node == scratch.root.node && root.projection.is_none()));
+                && root.root.node == scratch.root.node && root.path.is_root()));
             assert!(
                 matches!(lexical.as_slice(), [Obligation::EndStorage(marker), Obligation::Drop(name)]
                 if marker.root.node == flag.root.node && name.root.node == tail.root.node
-                    && marker.projection.is_none() && name.projection.is_none())
+                    && marker.path.is_root() && name.path.is_root())
             );
             assert!(parameters.is_empty());
 
@@ -1702,10 +1687,10 @@ fn owned_nested_record_pattern_transfers_exact_leaves_and_cleans_the_remainder()
                 panic!("expected one move into the wildcard temporary");
             };
             assert_eq!(from.root.span.bytes(), b"value: Outer");
-            assert!(from.projection.is_none() && discarded.projection.is_none());
+            assert!(from.path.is_root() && discarded.path.is_root());
             let dropped = path_drops(mir, mir.entry);
             assert_eq!(dropped.len(), 8);
-            assert!(dropped.iter().all(|drop| matches!(drop, Obligation::Drop(place) if place.root.node == discarded.root.node && place.projection.is_some())));
+            assert!(dropped.iter().all(|drop| matches!(drop, Obligation::Drop(place) if place.root.node == discarded.root.node && !place.path.is_root())));
             let copied = lower("copyable", default);
             let mir = copied
                 .mir()
@@ -1723,10 +1708,10 @@ fn owned_nested_record_pattern_transfers_exact_leaves_and_cleans_the_remainder()
                 .collect();
             assert!(
                 matches!(copies.as_slice(), [(value, scratch), (leaf, marked)]
-                if value.root.span.bytes() == b"value: Flags" && value.projection.is_none()
-                    && scratch.root.span.bytes() == b"value" && scratch.projection.is_none()
+                if value.root.span.bytes() == b"value: Flags" && value.path.is_root()
+                    && scratch.root.span.bytes() == b"value" && scratch.path.is_root()
                     && leaf.root.node == scratch.root.node && marked.root.span.bytes() == b"marked"
-                    && matches!(leaf.projection, Some(Projection::NestedField { outer, inner })
+                    && matches!(leaf.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == field("Flags", "child") && &inner.id == field("Bits", "marked")))
             );
             let (yes, _) = branch_targets(mir);
@@ -1882,10 +1867,8 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
             assert_eq!(early.root.span.bytes(), b"early: Inner");
             assert_eq!(owner.root.span.bytes(), b"saved");
             assert!(
-                owner.projection.is_none()
-                    && [late, text, early]
-                        .iter()
-                        .all(|place| place.projection.is_none())
+                owner.path.is_root()
+                    && [late, text, early].iter().all(|place| place.path.is_root())
             );
             for (place, name) in [(last, "last"), (sibling, "sibling"), (first, "first")] {
                 assert_eq!(place.root.node, owner.root.node);
@@ -1893,7 +1876,7 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
             }
             let child = |place: &compiler::analysis::ownership::Place<'_>, parent, leaf| {
                 place.root.node == owner.root.node
-                    && matches!(place.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", parent) && &inner.id == field("Inner", leaf))
+                    && matches!(place.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", parent) && &inner.id == field("Inner", leaf))
             };
             let direct = |place: &compiler::analysis::ownership::Place<'_>, name| {
                 place.root.node == owner.root.node
@@ -1905,7 +1888,7 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                 matches!(remaining.as_slice(), [Obligation::Drop(last), Obligation::EndStorage(last_bit), Obligation::Drop(last_first), Obligation::EndStorage(last_header), Obligation::Drop(sibling), Obligation::Drop(first_last), Obligation::EndStorage(first_bit), Obligation::Drop(first), Obligation::EndStorage(first_header), Obligation::EndStorage(root)]
                 if child(last, "last", "last") && child(last_bit, "last", "mark") && child(last_first, "last", "first") && direct(last_header, "last")
                     && direct(sibling, "sibling") && child(first_last, "first", "last") && child(first_bit, "first", "mark")
-                    && child(first, "first", "first") && direct(first_header, "first") && root.root.node == owner.root.node && root.projection.is_none())
+                    && child(first, "first", "first") && direct(first_header, "first") && root.root.node == owner.root.node && root.path.is_root())
             );
             assert!(
                 parameters.is_empty(),
@@ -1935,30 +1918,30 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
             else {
                 panic!("expected one temporary call and remainder cleanup in written field order")
             };
-            let Operation::Initialize(owner) = root.operation else {
+            let Operation::Initialize(owner) = &root.operation else {
                 panic!("expected the named record to initialize last")
             };
             assert!(
-                matches!(last_move.operation, Operation::Move { from, into: Some(to) }
+                matches!(&last_move.operation, Operation::Move { from, into: Some(to) }
                 if from.root.span.bytes() == b"late: Inner" && to.root.node == owner.root.node && to.field().is_some_and(|member| &member.id == field("Outer", "last")))
             );
             assert!(
-                matches!(argument.operation, Operation::Move { from, .. } if from.root.span.bytes() == b"parts: [string, string]")
+                matches!(&argument.operation, Operation::Move { from, .. } if from.root.span.bytes() == b"parts: [string, string]")
             );
             assert!(
-                matches!(call.operation, Operation::Call { callee, .. } if callee == &module.declarations.iter().find(|decl| decl.name.as_deref() == Some("passParts")).unwrap().id)
+                matches!(&call.operation, Operation::Call { callee, .. } if *callee == &module.declarations.iter().find(|decl| decl.name.as_deref() == Some("passParts")).unwrap().id)
             );
             assert!(
-                matches!(read.operation, Operation::Move { from, into: Some(to) }
+                matches!(&read.operation, Operation::Move { from, into: Some(to) }
                 if from.root.node == call.site.node && from.tuple_element() == Some(1) && to.root.node == owner.root.node
                     && to.field().is_some_and(|member| &member.id == field("Outer", "sibling")))
             );
             assert!(matches!(&end.operation, Operation::Cleanup(actions)
                 if matches!(actions.as_slice(), [Obligation::Drop(remaining), Obligation::EndStorage(root)]
                     if remaining.root.node == call.site.node && remaining.tuple_element() == Some(0)
-                        && root.root.node == call.site.node && root.projection.is_none())));
+                        && root.root.node == call.site.node && root.path.is_root())));
             assert!(
-                matches!(first_move.operation, Operation::Move { from, into: Some(to) }
+                matches!(&first_move.operation, Operation::Move { from, into: Some(to) }
                 if from.root.span.bytes() == b"early: Inner" && to.root.node == owner.root.node && to.field().is_some_and(|member| &member.id == field("Outer", "first")))
             );
 
@@ -1974,8 +1957,8 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                 matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(a), Obligation::Drop(b), Obligation::Drop(c), Obligation::Drop(d)]
                 if a.root.span.bytes() == b"taken" && b.root.node == a.root.node && c.root.span.bytes() == b"saved" && d.root.node == c.root.node
                     && a.field().is_some_and(|member| &member.id == field("Inner", "last")) && b.field().is_some_and(|member| &member.id == field("Inner", "first"))
-                    && matches!(c.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", "first") && &inner.id == field("Inner", "last"))
-                    && matches!(d.projection, Some(Projection::NestedField { outer, inner }) if &outer.id == field("Outer", "first") && &inner.id == field("Inner", "first")))
+                    && matches!(c.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", "first") && &inner.id == field("Inner", "last"))
+                    && matches!(d.path.steps(), [Projection::Field(outer), Projection::Field(inner)] if &outer.id == field("Outer", "first") && &inner.id == field("Inner", "first")))
             );
             for (name, site, related) in [
                 ("duplicate", b"seed".as_slice(), b"seed".as_slice()),
@@ -2070,7 +2053,7 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                 place.root.node == root.root.node && place.field().is_some_and(|f| &f.id == id)
             };
             let is_root = |place: &Place<'_>, root: &Place<'_>| {
-                place.root.node == root.root.node && place.projection.is_none()
+                place.root.node == root.root.node && place.path.is_root()
             };
             let prefix: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
@@ -2094,11 +2077,7 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
             assert_eq!(text.root.span.bytes(), b"text: string");
             assert_eq!(incoming.root.span.bytes(), b"incoming: Inner");
             assert_eq!(saved.root.span.bytes(), b"saved");
-            assert!(
-                [text, incoming, saved]
-                    .iter()
-                    .all(|p| p.projection.is_none())
-            );
+            assert!([text, incoming, saved].iter().all(|p| p.path.is_root()));
             assert!(is_field(sibling, saved, field("Outer", "sibling")));
             assert!(is_field(child, saved, field("Outer", "child")));
 
@@ -2107,7 +2086,7 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                 let path = straight_blocks(mir, entry);
                 assert_eq!(path.last().unwrap().terminator, Terminator::Return);
                 path.into_iter()
-                    .filter(|block| !matches!(block.operation, Operation::None))
+                    .filter(|block| !matches!(&block.operation, Operation::None))
                     .collect::<Vec<_>>()
             };
             let yes_path = effects(yes);
@@ -2117,13 +2096,13 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
             let Operation::Move {
                 from: child,
                 into: Some(taken),
-            } = transfer.operation
+            } = &transfer.operation
             else {
                 panic!("expected the child to move into the branch-local binding")
             };
             assert!(is_field(&child, saved, field("Outer", "child")));
             assert_eq!(taken.root.span.bytes(), b"taken");
-            assert!(taken.projection.is_none());
+            assert!(taken.path.is_root());
             assert_eq!(arm_exit.site.span.bytes(), b"{ let taken = saved.child; }");
             assert!(matches!(&arm_exit.operation, Operation::Cleanup(actions)
                 if matches!(actions.as_slice(), [Obligation::Drop(text), Obligation::EndStorage(root)]
@@ -2143,12 +2122,12 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
                 if matches!(actions.as_slice(), [Obligation::Drop(sibling), Obligation::Drop(text), Obligation::EndStorage(child), Obligation::EndStorage(root)]
                     if is_field(sibling, saved, field("Outer", "sibling")) && is_field(child, saved, field("Outer", "child"))
                         && is_root(root, saved) && text.root.node == saved.root.node
-                        && matches!(text.projection, Some(Projection::NestedField { outer, inner })
+                        && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                             if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))));
             for end in [yes_parameters, no_parameters] {
                 assert!(matches!(&end.operation, Operation::Cleanup(actions)
                     if matches!(actions.as_slice(), [Obligation::EndStorage(flag)]
-                        if flag.root.span.bytes() == b"flag: bool" && flag.projection.is_none())));
+                        if flag.root.span.bytes() == b"flag: bool" && flag.path.is_root())));
             }
 
             for (name, call_span, implementation_span) in [
@@ -2382,7 +2361,7 @@ fn owned_record_projections() {
             let fields: Vec<_> = mir
                 .blocks
                 .iter()
-                .filter_map(|b| match b.operation {
+                .filter_map(|b| match &b.operation {
                     Operation::Move {
                         into: Some(place), ..
                     } => place.field().and_then(|field| field.name.as_deref()),
@@ -2413,9 +2392,9 @@ fn owned_record_projections() {
                 .mir()
                 .unwrap_or_else(|| panic!("{:?}", replaced.completion()));
             assert_eq!(dropped_fields(mir), ["second", "third", "second", "first"]);
-            assert!(mir.blocks.iter().any(|block| matches!(( &block.operation, block.terminator), (Operation::Drop(place), Terminator::Goto(next))
+            assert!(mir.blocks.iter().any(|block| matches!(( &block.operation, &block.terminator), (Operation::Drop(place), Terminator::Goto(next))
             if place.field().is_some_and(|f| f.name.as_deref() == Some("second"))
-                && matches!(mir.blocks[next].operation, Operation::Install { target, .. } if target.field().is_some_and(|f| f.name.as_deref() == Some("second"))))));
+                && matches!(&mir.blocks[*next].operation, Operation::Install { target, .. } if target.field().is_some_and(|f| f.name.as_deref() == Some("second"))))));
             let disjoint = lower("disjointFields");
             let mir = disjoint
                 .mir()
@@ -2432,7 +2411,7 @@ fn owned_record_projections() {
                 .unwrap_or_else(|| panic!("{:?}", temporary.completion()));
             assert_eq!(dropped_fields(mir), ["third", "second"]);
             assert!(mir.blocks.iter().any(
-                |b| matches!(b.operation, Operation::Move { from, into: Some(_) }
+                |b| matches!(&b.operation, Operation::Move { from, into: Some(_) }
                 if from.field().is_some_and(|field| field.name.as_deref() == Some("first")))
             ));
             let copy = lower("copyRecord");
@@ -2440,8 +2419,8 @@ fn owned_record_projections() {
                 .mir()
                 .unwrap_or_else(|| panic!("{:?}", copy.completion()));
             assert!(mir.blocks.iter().any(
-                |b| matches!(b.operation, Operation::Copy { from, into: Some(into) }
-                if from.projection.is_none() && from.root.span.bytes() == b"pack: FlagPack"
+                |b| matches!(&b.operation, Operation::Copy { from, into: Some(into) }
+                if from.path.is_root() && from.root.span.bytes() == b"pack: FlagPack"
                     && into.root.span.bytes() == b"other")
             ));
             assert!(path_drops(mir, mir.entry).is_empty());
@@ -2567,7 +2546,7 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
             let root = |place: &Place<'_>, bytes: &[u8]| {
                 place.root.module == &module.key
                     && place.root.span.bytes() == bytes
-                    && place.projection.is_none()
+                    && place.path.is_root()
             };
             for (name, record) in [("interrupted", "Pack"), ("interruptedCustom", "Custom")] {
                 let report = lower(name, AnalysisLimits::default());
@@ -2590,31 +2569,31 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
                 let field = |place: &Place<'_>, name| member(place, b"packed", name);
                 let prefix: Vec<_> = straight_blocks(mir, mir.entry)
                     .into_iter()
-                    .filter(|block| !matches!(block.operation, Operation::None))
+                    .filter(|block| !matches!(&block.operation, Operation::None))
                     .collect();
                 let [kept, second, first, gate, split] = prefix.as_slice() else {
                     panic!("{name}: expected the written prefix and one carrier evaluation");
                 };
                 assert!(
-                    matches!(kept.operation, Operation::Move { from, into: Some(into) } if root(&from, b"spare: string") && root(&into, b"kept"))
+                    matches!(&kept.operation, Operation::Move { from, into: Some(into) } if root(&from, b"spare: string") && root(&into, b"kept"))
                 );
                 assert!(
-                    matches!(second.operation, Operation::Move { from, into: Some(into) } if root(&from, b"c: string") && field(&into, "second"))
+                    matches!(&second.operation, Operation::Move { from, into: Some(into) } if root(&from, b"c: string") && field(&into, "second"))
                 );
                 assert!(
-                    matches!(first.operation, Operation::Move { from, into: Some(into) } if root(&from, b"a: string") && field(&into, "first"))
+                    matches!(&first.operation, Operation::Move { from, into: Some(into) } if root(&from, b"a: string") && field(&into, "first"))
                 );
                 let Operation::Copy {
                     from,
                     into: Some(carrier),
-                } = gate.operation
+                } = &gate.operation
                 else {
                     panic!("{name}: expected a staged carrier");
                 };
                 assert!(root(&from, b"gate: Option<bool>") && root(&carrier, b"gate"));
                 assert!(
-                    matches!(split.operation, Operation::TestVariant { operand, success }
-                    if root(&operand, b"gate") && operand.root.node == carrier.root.node && success == &role.some.id)
+                    matches!(&split.operation, Operation::TestVariant { operand, success }
+                    if root(&operand, b"gate") && operand.root.node == carrier.root.node && *success == &role.some.id)
                 );
                 let Terminator::Branch { yes, no } = split.terminator else {
                     panic!("expected both variants")
@@ -2884,7 +2863,7 @@ fn interrupted_record_initialization_keeps_unreached_and_unsupported_shapes_sepa
                     );
                 }
                 assert!(path.iter().any(|op| matches!(op, Operation::ConstructVariant { variant: made, into, .. }
-                    if *made == variant && into.root.node == export.root.node && into.projection.is_none())));
+                    if *made == variant && into.root.node == export.root.node && into.path.is_root())));
                 assert_eq!(path.iter().any(|op| matches!(op, Operation::Initialize(place) if place.root.span.bytes() == b"packed")), name == "certainSome");
                 let drops = path_drops(mir, mir.entry);
                 let [Obligation::Drop(first), Obligation::Drop(second)] = drops.as_slice() else {
@@ -2893,7 +2872,7 @@ fn interrupted_record_initialization_keeps_unreached_and_unsupported_shapes_sepa
                 for (place, name) in [(first, drop_names[0]), (second, drop_names[1])] {
                     if name == "kept" {
                         assert_eq!(place.root.span.bytes(), b"kept");
-                        assert!(place.projection.is_none());
+                        assert!(place.path.is_root());
                     } else {
                         assert_eq!(place.root.span.bytes(), b"packed");
                         assert_eq!(
@@ -3012,7 +2991,7 @@ fn named_flat_rebuild_stages_before_displacement_and_transfers_cleanup() {
                 base,
                 saved,
             ] {
-                assert!(whole.projection.is_none());
+                assert!(whole.path.is_root());
             }
             assert_eq!(last_stage.root.node, new_last.root.node);
             assert_eq!(mark_stage.root.node, new_mark.root.node);
@@ -3025,7 +3004,7 @@ fn named_flat_rebuild_stages_before_displacement_and_transfers_cleanup() {
             assert_eq!(&displaced_last.field().unwrap().id, field("last"));
             assert!(
                 matches!(exit.as_slice(), [Obligation::Drop(last), Obligation::EndStorage(mark), Obligation::Drop(keep), Obligation::EndStorage(whole)]
-                if whole.root.node == saved.root.node && whole.projection.is_none() && [last, mark, keep].iter().zip(["last", "mark", "keep"]).all(|(place, name)| place.root.node == saved.root.node && &place.field().unwrap().id == field(name)))
+                if whole.root.node == saved.root.node && whole.path.is_root() && [last, mark, keep].iter().zip(["last", "mark", "keep"]).all(|(place, name)| place.root.node == saved.root.node && &place.field().unwrap().id == field(name)))
             );
         },
     );

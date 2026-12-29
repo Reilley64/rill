@@ -708,7 +708,7 @@ pub(super) fn first_unadmitted<'g>(
         if matches!(block.operation, Operation::Panic { .. }) {
             continue;
         }
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => {
                 shapes.note(Shape::Goto, budget)?;
                 budget.reserve(1)?;
@@ -1035,7 +1035,7 @@ impl<'m, 'g> Slots<'m, 'g> {
 }
 
 fn plain(place: &Place<'_>) -> bool {
-    place.projection.is_none()
+    place.path.is_root()
 }
 
 fn bool_primitive(ty: &Type<'_>) -> bool {
@@ -1247,8 +1247,8 @@ fn cleanup<'g>(
             element: ElementDisposal::Owner(owner),
             ..
         } => {
-            let direct = operand.projection.is_none()
-                || matches!(operand.projection, Some(Projection::Field(_)));
+            let direct =
+                operand.path.is_root() || matches!(operand.path.steps(), [Projection::Field(_)]);
             match facts.typed.bytes_role() {
                 Some(role) if direct && same_declaration(&role.id, owner, budget)? => {
                     Some(Shape::DisposeListBytes)

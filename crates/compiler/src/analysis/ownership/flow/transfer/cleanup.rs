@@ -67,7 +67,7 @@ pub(super) fn end<'a, 'g>(
         )?;
         let ended = std::mem::replace(&mut state[slot], State::Vacant);
         retire_loans(slots, state, &[slot], budget)?;
-        cleanup_operation(cleanup_context, slots[slot], ended, node, budget)?
+        cleanup_operation(cleanup_context, slots, slot, ended, node, budget)?
     } else {
         state[slot] = State::Vacant;
         Operation::None

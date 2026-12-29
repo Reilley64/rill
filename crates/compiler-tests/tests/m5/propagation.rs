@@ -57,10 +57,8 @@ fn owned_option_postfix_preserves_shared_text_backing() {
             };
             let lower = |name| check(name, AnalysisLimits::default());
             let option = typed.option_role().unwrap();
-            let same = |left: Place<'_>, right: Place<'_>| {
-                left.projection.is_none()
-                    && right.projection.is_none()
-                    && left.root.node == right.root.node
+            let same = |left: &Place<'_>, right: &Place<'_>| {
+                left.path.is_root() && right.path.is_root() && left.root.node == right.root.node
             };
             let forward = lower("forward");
             assert_eq!(
@@ -79,14 +77,14 @@ fn owned_option_postfix_preserves_shared_text_backing() {
             let Operation::Copy {
                 from,
                 into: Some(carrier),
-            } = moved.operation
+            } = &moved.operation
             else {
                 panic!("copy the eligible carrier; consume only the stage");
             };
             assert_eq!(from.root.span.bytes(), b"input: Option<&string>");
             assert!(!same(from, carrier));
             assert!(
-                matches!(test.operation, Operation::TestVariant { operand, .. }
+                matches!(&test.operation, Operation::TestVariant { operand, .. }
                 if same(operand, carrier))
             );
             let success = linear(mir, yes);
@@ -110,15 +108,15 @@ fn owned_option_postfix_preserves_shared_text_backing() {
             else {
                 panic!("take, copy and reconstruct the shared descriptor before export");
             };
-            assert!(same(*operand, carrier));
+            assert!(same(operand, carrier));
             assert_eq!(binding.root.span.bytes(), b"refValue");
-            assert!(same(*from, *binding) && same(*descriptor, *payload) && same(*into, *out));
+            assert!(same(from, binding) && same(descriptor, payload) && same(into, out));
             assert_eq!(*variant, &option.some.id);
             assert_return(&success, &option.some.id, true, &[b"tail: string"]);
             let failure = linear(mir, no);
             assert!(matches!(failure.as_slice(),
                 [Operation::EndEmptyOption(operand), Operation::ConstructVariant { payload: None, .. },
-                 Operation::Export(_), ..] if same(*operand, carrier)));
+                 Operation::Export(_), ..] if same(operand, carrier)));
             assert_return(&failure, &option.none.id, false, &[b"tail: string"]);
 
             let ended = lower("ended");
@@ -134,7 +132,7 @@ fn owned_option_postfix_preserves_shared_text_backing() {
                 source: backing,
                 holder,
                 exclusive: false,
-            } = borrow.operation
+            } = &borrow.operation
             else {
                 panic!("shared loan of the owned string");
             };
@@ -144,35 +142,35 @@ fn owned_option_postfix_preserves_shared_text_backing() {
                 variant,
                 payload: Some(payload),
                 into: input,
-            } = build.operation
+            } = &build.operation
             else {
                 panic!("store the view in canonical Some");
             };
-            assert_eq!(variant, &option.some.id);
+            assert_eq!(*variant, &option.some.id);
             assert!(same(holder, payload));
             let Operation::Copy {
                 from,
                 into: Some(carrier),
-            } = moved.operation
+            } = &moved.operation
             else {
                 panic!("stage an independent copy of the local carrier");
             };
             assert!(same(from, input));
             assert!(
-                matches!(test.operation, Operation::TestVariant { operand, .. }
+                matches!(&test.operation, Operation::TestVariant { operand, .. }
                 if same(operand, carrier))
             );
             let success = linear(mir, yes);
             assert!(matches!(success.as_slice(),
                 [Operation::TakeOptionPayload { operand, into }, Operation::Cleanup(cleanup),
                  Operation::Dispose { operand: released, .. }, ..]
-                if same(*operand, carrier) && same(*released, backing)
-                    && matches!(cleanup.as_slice(), [Obligation::EndStorage(view)] if same(*view, *into))));
+                if same(operand, carrier) && same(released, backing)
+                    && matches!(cleanup.as_slice(), [Obligation::EndStorage(view)] if same(view, into))));
             assert_return(&success, &option.some.id, true, &[]);
             let failure = linear(mir, no);
             assert!(matches!(failure.as_slice(),
                 [Operation::EndEmptyOption(operand), Operation::ConstructVariant { payload: None, .. },
-                 Operation::Export(_), ..] if same(*operand, carrier)));
+                 Operation::Export(_), ..] if same(operand, carrier)));
             assert!(
                 !failure
                     .iter()
@@ -250,20 +248,18 @@ fn exclusive_option_postfix_moves_the_carrier_and_descriptor() {
             let Operation::Move {
                 from,
                 into: Some(carrier),
-            } = moved.operation
+            } = &moved.operation
             else {
                 panic!("move the actual carrier")
             };
-            let same = |left: compiler::analysis::ownership::Place<'_>,
-                        right: compiler::analysis::ownership::Place<'_>| {
-                left.projection.is_none()
-                    && right.projection.is_none()
-                    && left.root.node == right.root.node
+            let same = |left: &compiler::analysis::ownership::Place<'_>,
+                        right: &compiler::analysis::ownership::Place<'_>| {
+                left.path.is_root() && right.path.is_root() && left.root.node == right.root.node
             };
             assert_eq!(from.root.span.bytes(), b"input: Option<&mut bool>");
             assert!(!same(from, carrier));
             assert!(
-                matches!(test.operation, Operation::TestVariant { operand, .. } if same(operand, carrier))
+                matches!(&test.operation, Operation::TestVariant { operand, .. } if same(operand, carrier))
             );
             let success = linear(mir, yes);
             let [
@@ -286,20 +282,20 @@ fn exclusive_option_postfix_moves_the_carrier_and_descriptor() {
             else {
                 panic!("take and move one descriptor into the exported Some")
             };
-            assert!(same(*operand, carrier));
+            assert!(same(operand, carrier));
             assert_eq!(binding.root.span.bytes(), b"refValue");
-            assert!(same(*from, *binding) && same(*descriptor, *payload) && same(*into, *out));
+            assert!(same(from, binding) && same(descriptor, payload) && same(into, out));
             assert_eq!(*variant, &option.some.id);
             assert_return(&success, &option.some.id, true, &[b"tail: string"]);
             let failure = linear(mir, no);
             assert!(matches!(failure.as_slice(),
                 [Operation::EndEmptyOption(operand), Operation::ConstructVariant { payload: None, .. },
-                 Operation::Export(_), ..] if same(*operand, carrier)));
+                 Operation::Export(_), ..] if same(operand, carrier)));
             assert_return(&failure, &option.none.id, false, &[b"tail: string"]);
             for op in success.iter().chain(&failure) {
                 if let Operation::Cleanup(cleanup) = op {
                     assert!(cleanup.iter().all(|entry| !matches!(entry,
-                        Obligation::EndStorage(p) if same(*p, carrier) || same(*p, *binding)
+                        Obligation::EndStorage(p) if same(p, carrier) || same(p, binding)
                             || p.root.span.bytes() == b"input: Option<&mut bool>")));
                 }
             }
@@ -478,7 +474,7 @@ fn exclusive_option_postfix_checks_reached_moves_and_loans() {
                 source,
                 holder,
                 exclusive: true,
-            } = borrow.operation
+            } = &borrow.operation
             else {
                 panic!("exclusive backing of the payload");
             };
@@ -488,7 +484,7 @@ fn exclusive_option_postfix_checks_reached_moves_and_loans() {
                 payload: Some(payload),
                 into: original,
                 ..
-            } = build.operation
+            } = &build.operation
             else {
                 panic!("install the borrowed descriptor in the carrier");
             };
@@ -496,13 +492,13 @@ fn exclusive_option_postfix_checks_reached_moves_and_loans() {
             let Operation::Move {
                 from,
                 into: Some(stage),
-            } = moved.operation
+            } = &moved.operation
             else {
                 panic!("move that carrier");
             };
             assert_eq!(from.root.node, original.root.node);
             assert!(
-                matches!(test.operation, Operation::TestVariant { operand, .. } if operand.root.node == stage.root.node)
+                matches!(&test.operation, Operation::TestVariant { operand, .. } if operand.root.node == stage.root.node)
             );
             let (yes, _) = branch_targets(mir);
             let success = linear(mir, yes);
@@ -1004,7 +1000,7 @@ fn option_postfix_returns_through_initialized_cleanup() {
             assert_eq!(
                 mir.blocks
                     .iter()
-                    .filter(|b| matches!(b.operation, Operation::Call { .. }))
+                    .filter(|b| matches!(&b.operation, Operation::Call { .. }))
                     .count(),
                 1
             );
@@ -1019,7 +1015,7 @@ fn option_postfix_returns_through_initialized_cleanup() {
             assert!(
                 !mir.blocks
                     .iter()
-                    .any(|b| matches!(b.operation, Operation::CopyOptionPayload { .. }))
+                    .any(|b| matches!(&b.operation, Operation::CopyOptionPayload { .. }))
             );
 
             let pending = lower("widerPayload");
@@ -1274,14 +1270,14 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
                     success,
                 },
                 Terminator::Branch { yes, no },
-            ) = (&test.operation, test.terminator)
+            ) = (&test.operation, test.terminator.clone())
             else {
                 panic!("expected to test the staged left Result");
             };
             assert_eq!(*success, &role.ok.id);
             let left = prefix
                 .iter()
-                .find(|b| matches!(b.operation, Operation::Call { .. }))
+                .find(|b| matches!(&b.operation, Operation::Call { .. }))
                 .unwrap();
             assert_eq!(left.site.span.bytes(), b"left(input)");
             assert_eq!(staged_left.root.node, left.site.node);
@@ -1346,7 +1342,7 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
                 if from.root.span.bytes() == b"message: string" && arg.root.span.bytes() == b"message"
                     && arg.root.span.start() > rhs.site.span.start() && arg.root.span.end() < rhs.site.span.end())
             );
-            assert!(matches!(export.operation, Operation::Export(_)));
+            assert!(matches!(&export.operation, Operation::Export(_)));
             let Operation::WrapResultFailure {
                 operand,
                 payload,
@@ -1678,8 +1674,8 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
             let pin = role.representation.unwrap().storage_source;
             let facts = |node| typed.bodies().node(module, node).unwrap().unwrap();
             let assert_wrap = |block: &Block<'_>,
-                               left: Place<'_>,
-                               right: Place<'_>,
+                               left: &Place<'_>,
+                               right: &Place<'_>,
                                export: &Block<'_>| {
                 let Operation::WrapResultFailure {
                     operand,
@@ -1689,15 +1685,15 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                     wrapper,
                     origin,
                     cause_display,
-                } = block.operation
+                } = &block.operation
                 else {
                     panic!("expected a new outer wrapper");
                 };
                 assert_eq!(operand.root.node, left.root.node);
                 assert_eq!(payload.root.node, right.root.node);
-                assert_eq!((variant, wrapper), (&role.err.id, &role.wrapper.id));
+                assert_eq!((*variant, *wrapper), (&role.err.id, &role.wrapper.id));
                 assert!(
-                    matches!(export.operation, Operation::Export(out) if out.root.node == into.root.node)
+                    matches!(&export.operation, Operation::Export(out) if out.root.node == into.root.node)
                 );
                 let NodeFactKind::Expression(value) = &facts(block.site.node).kind else {
                     panic!("expected typed infix expression");
@@ -1705,7 +1701,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 let Some(DataExpression::Wrapping(data)) = &value.data else {
                     panic!("expected typed wrapping evidence");
                 };
-                assert_eq!(origin, &data.construction.origin);
+                assert_eq!(*origin, &data.construction.origin);
                 assert_eq!(origin.snapshot(), &module.snapshot);
                 assert_eq!(origin.bytes(), b"?");
                 assert_eq!(
@@ -1717,7 +1713,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 assert_eq!(data.construction.value, payload.root.node);
                 let goal = typed.bodies().goal(&retained.display).unwrap();
                 assert_eq!(
-                    cause_display,
+                    *cause_display,
                     goal.selection.as_ref().unwrap().implementation
                 );
             };
@@ -1734,12 +1730,12 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 wrapper,
                 into: seed,
                 ..
-            } = construct.operation
+            } = &construct.operation
             else {
                 panic!("construct the marker's cause");
             };
-            assert_eq!(constructor, &role.providers.unwrap().constructor.id);
-            assert_eq!((variant, wrapper), (&role.err.id, &role.wrapper.id));
+            assert_eq!(*constructor, &role.providers.unwrap().constructor.id);
+            assert_eq!((*variant, *wrapper), (&role.err.id, &role.wrapper.id));
             let NodeFactKind::Expression(value) = &facts(construct.site.node).kind else {
                 panic!();
             };
@@ -1753,23 +1749,23 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
             let Operation::Move {
                 from,
                 into: Some(held),
-            } = stage.operation
+            } = &stage.operation
             else {
                 panic!();
             };
             assert_eq!(from.root.node, seed.root.node);
-            let Terminator::Branch { no, .. } = test.terminator else {
+            let Terminator::Branch { no, .. } = test.terminator.clone() else {
                 panic!();
             };
             assert!(
-                matches!(test.operation, Operation::TestVariant { operand, success }
-                if operand.root.node == held.root.node && success == &role.ok.id)
+                matches!(&test.operation, Operation::TestVariant { operand, success }
+                if operand.root.node == held.root.node && *success == &role.ok.id)
             );
             let failure = straight_blocks(mir, no);
             let [init, wrap, export, ..] = failure.as_slice() else {
                 panic!();
             };
-            let Operation::Initialize(payload) = init.operation else {
+            let Operation::Initialize(payload) = &init.operation else {
                 panic!();
             };
             assert_wrap(wrap, held, payload, export);
@@ -1787,7 +1783,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 let Operation::Move {
                     from,
                     into: Some(left),
-                } = prefix[0].operation
+                } = &prefix[0].operation
                 else {
                     panic!("stage the left input once");
                 };
@@ -1819,7 +1815,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 let call = match name {
                     "terminalRhs" => {
                         assert!(
-                            matches!(rhs[0].operation, Operation::Move { from, into: Some(stage) }
+                            matches!(&rhs[0].operation, Operation::Move { from, into: Some(stage) }
                             if from.root.span.bytes().starts_with(b"source:") && stage.root.span.bytes() == b"source")
                         );
                         assert!(
@@ -1839,11 +1835,11 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                         };
                         assert_eq!(call.site.span.bytes(), b"marker()");
                         assert!(
-                            matches!(call.operation, Operation::Call { callee, .. } if callee == id("marker"))
+                            matches!(&call.operation, Operation::Call { callee, .. } if *callee == id("marker"))
                         );
                         assert!(
-                            matches!(test.operation, Operation::TestVariant { operand, success }
-                            if operand.root.node == call.site.node && success == &role.ok.id)
+                            matches!(&test.operation, Operation::TestVariant { operand, success }
+                            if operand.root.node == call.site.node && *success == &role.ok.id)
                         );
                         call
                     }
@@ -1870,7 +1866,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                     let Operation::TakeResultSuccess {
                         operand,
                         into: Some(payload),
-                    } = take.operation
+                    } = &take.operation
                     else {
                         panic!();
                     };
@@ -1887,21 +1883,21 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                         into,
                         variant,
                         wrapper,
-                    } = forward.operation
+                    } = &forward.operation
                     else {
                         panic!();
                     };
                     assert_eq!(operand.root.node, call.site.node);
                     assert_eq!(into.root.node, forward.site.node);
-                    assert_eq!((variant, wrapper), (&role.err.id, &role.wrapper.id));
+                    assert_eq!((*variant, *wrapper), (&role.err.id, &role.wrapper.id));
                     assert_ne!(into.root.node, left.root.node);
                     assert!(
-                        matches!(export.operation, Operation::Export(out) if out.root.node == into.root.node)
+                        matches!(&export.operation, Operation::Export(out) if out.root.node == into.root.node)
                     );
                     assert!(
-                        matches!(drop.operation, Operation::DropResultFailure { operand, variant, wrapper, storage_source }
-                        if operand.root.node == left.root.node && variant == &role.err.id
-                            && wrapper == &role.wrapper.id && storage_source == pin)
+                        matches!(&drop.operation, Operation::DropResultFailure { operand, variant, wrapper, storage_source }
+                        if operand.root.node == left.root.node && *variant == &role.err.id
+                            && *wrapper == &role.wrapper.id && *storage_source == pin)
                     );
                     assert_wrap_tail_cleanup(cleanup);
                 }
@@ -1916,10 +1912,10 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
             let [init, wrap, export, cleanup @ ..] = path.as_slice() else {
                 panic!("ordinary wrap path");
             };
-            let Operation::Initialize(payload) = init.operation else {
+            let Operation::Initialize(payload) = &init.operation else {
                 panic!();
             };
-            let Operation::WrapResultFailure { operand, .. } = wrap.operation else {
+            let Operation::WrapResultFailure { operand, .. } = &wrap.operation else {
                 panic!();
             };
             assert_wrap(wrap, operand, payload, export);
@@ -2042,7 +2038,7 @@ fn fresh_scalar_error_keeps_constructor_origin_through_postfix() {
                     let (
                         Operation::TestVariant { operand, success },
                         Terminator::Branch { yes, no },
-                    ) = (&branch.operation, branch.terminator)
+                    ) = (&branch.operation, branch.terminator.clone())
                     else {
                         panic!("expected a Result variant test");
                     };
@@ -2600,7 +2596,7 @@ fn fresh_error_pipe_keeps_the_written_constructor_anchor() {
                 panic!("expected one call, construction and export: {route:?}")
             };
             assert!(
-                matches!(call.operation, Operation::Call { callee, .. } if callee == &declaration("payload").id)
+                matches!(&call.operation, Operation::Call { callee, .. } if *callee == &declaration("payload").id)
             );
             assert_eq!(call.site.span.bytes(), b"payload(taken)");
             assert!(
@@ -4470,7 +4466,7 @@ fn propagating_pipe_step_runs_only_after_all_arguments_continue() {
             assert!(
                 !mir.blocks
                     .iter()
-                    .any(|block| matches!(block.operation, Operation::TestVariant { .. }))
+                    .any(|block| matches!(&block.operation, Operation::TestVariant { .. }))
             );
             let written = lower("writtenOnly", default);
             let mir = written
@@ -5074,14 +5070,14 @@ fn discarded_string_result_is_distinct_from_the_staged_option_payload() {
             assert!(
                 [from, carrier, operand]
                     .iter()
-                    .all(|place| place.projection.is_none())
+                    .all(|place| place.path.is_root())
             );
             let staged = straight_blocks(mir, yes)
                 .into_iter()
                 .find_map(|block| match &block.operation {
                     Operation::TakeOptionPayload { operand, into }
                         if operand.root.node == carrier.root.node
-                            && operand.projection.is_none()
+                            && operand.path.is_root()
                             && into.root.span.bytes() == b"input?" =>
                     {
                         Some(into.root.node)
@@ -5122,7 +5118,7 @@ fn discarded_string_result_is_distinct_from_the_staged_option_payload() {
             assert_eq!(call.site.span.bytes(), b"text(input?, gate?)");
             assert!(matches!(&cleanup.operation, Operation::Cleanup(actions)
                 if matches!(actions.as_slice(), [Obligation::Drop(place)]
-                    if place.root.node == call.site.node && place.projection.is_none())));
+                    if place.root.node == call.site.node && place.path.is_root())));
             assert!(
                 matches!(&stage_keep.operation, Operation::Move { into: Some(into), .. }
                 if into.root.span.bytes() == b"keep")
@@ -5646,7 +5642,7 @@ fn fresh_option_text_propagation_stages_the_constructor_once() {
                     Operation::TakeOptionPayload { operand, into }
                         if into.root.span.bytes() == b"payload" =>
                     {
-                        Some((i, *operand))
+                        Some((i, operand.clone()))
                     }
                     _ => None,
                 })
@@ -6371,7 +6367,7 @@ fn owning_option_argument_propagation_cleans_only_reached_stages() {
             let prefix_calls: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
                 .filter_map(|block| {
-                    matches!(block.operation, Operation::Call { .. })
+                    matches!(&block.operation, Operation::Call { .. })
                         .then_some(block.site.span.bytes())
                 })
                 .collect();
@@ -7246,7 +7242,7 @@ fn composed_arguments_of_ordinary_pipes_keep_evaluation_order_and_cleanup() {
             let before_test: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
                 .filter_map(|block| {
-                    matches!(block.operation, Operation::Call { .. })
+                    matches!(&block.operation, Operation::Call { .. })
                         .then_some(block.site.span.bytes())
                 })
                 .collect();
@@ -8135,8 +8131,8 @@ fn discarded_compound_call_cleans_only_the_materialized_success_result() {
                 .collect();
             assert!(
                 matches!(extracted.as_slice(), [(i, operand, into)] if *i < called
-                && operand.root.node == carrier.root.node && operand.projection.is_none()
-                && into.root.span.bytes() == b"input?" && into.projection.is_none())
+                && operand.root.node == carrier.root.node && operand.path.is_root()
+                && into.root.span.bytes() == b"input?" && into.path.is_root())
             );
             let after = success
                 .iter()
@@ -8310,8 +8306,8 @@ fn named_compound_call_keeps_the_result_until_lexical_exit() {
                     })
                     .collect();
                 assert!(matches!(staged.as_slice(), [(operand, into)]
-                    if operand.root.node == carrier.root.node && operand.projection.is_none()
-                    && into.root.span.bytes() == b"input?" && into.projection.is_none()));
+                    if operand.root.node == carrier.root.node && operand.path.is_root()
+                    && into.root.span.bytes() == b"input?" && into.path.is_root()));
                 assert!(calls(&failure).is_empty());
                 assert!(!failure.iter().any(|op| matches!(
                     op,
@@ -8477,7 +8473,7 @@ fn named_compound_call_checks_only_reached_ownership() {
                 .collect();
             assert!(matches!(transfers.as_slice(), [(index, from, Some(into))]
                 if compound < *index && *index < after && into.root.span.bytes() == b"taken"
-                && from.projection.is_none() && into.projection.is_none()));
+                && from.path.is_root() && into.path.is_root()));
             assert_return(&ops, &option.some.id, true, &[b"taken", b"taken"]);
             let drops: Vec<_> = path_drops(mir, mir.entry)
                 .into_iter()
@@ -8614,7 +8610,7 @@ fn discarded_compound_call_checks_only_reached_ownership() {
             assert!(
                 matches!(&path[produced + 1..], [Operation::Cleanup(actions), Operation::Call { callee: after, .. }, ..]
                 if *after == id("after") && matches!(actions.as_slice(), [Obligation::Drop(right), Obligation::Drop(left), Obligation::EndStorage(root)]
-                    if root.root.span.bytes() == b"compound(input?)" && root.projection.is_none()
+                    if root.root.span.bytes() == b"compound(input?)" && root.path.is_root()
                     && right.root.node == root.root.node && left.root.node == root.root.node
                     && right.tuple_element() == Some(1) && left.tuple_element() == Some(0)))
             );
@@ -8754,7 +8750,7 @@ fn variant_edges(
 ) -> (usize, usize) {
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
-        match (&block.operation, block.terminator) {
+        match (&block.operation, block.terminator.clone()) {
             (Operation::TestVariant { operand, success }, Terminator::Branch { yes, no }) => {
                 assert_eq!(operand.root.span.bytes(), source);
                 assert_eq!(*success, expected);

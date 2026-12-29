@@ -5,7 +5,7 @@ pub(super) mod installed;
 #[cfg(test)]
 pub(in crate::analysis::ownership) mod tests;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct ResultSlot<'g> {
     slot: usize,
     from: Place<'g>,
@@ -13,13 +13,13 @@ struct ResultSlot<'g> {
     retirement: Cleanup<'g>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct ResultExport<'g> {
     stage: ResultSlot<'g>,
     into: Place<'g>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Child<'g> {
     backing: Option<Place<'g>>,
     export: ResultExport<'g>,
@@ -39,8 +39,8 @@ fn same_root(a: Site<'_>, b: Site<'_>) -> bool {
     std::ptr::eq(a.module, b.module) && a.node == b.node
 }
 
-fn at_root(place: Place<'_>, root: Site<'_>) -> bool {
-    place.projection.is_none() && same_root(place.root, root)
+fn at_root(place: &Place<'_>, root: Site<'_>) -> bool {
+    place.path.is_root() && same_root(place.root, root)
 }
 
 impl<'g> Child<'g> {
@@ -69,7 +69,7 @@ impl<'g> Child<'g> {
             .blocks
             .get(frame.body.entry)
             .ok_or(pending.clone())?;
-        let (view, output) = match (&entry.operation, frame.incoming_list_backing) {
+        let (view, output) = match (&entry.operation, &frame.incoming_list_backing) {
             (
                 Operation::ReadListI32 {
                     view,
@@ -79,8 +79,8 @@ impl<'g> Child<'g> {
                     ..
                 },
                 Some(incoming),
-            ) if *exclusive == frame.exclusive && at_root(*backing, incoming.root) => {
-                (*view, *output)
+            ) if *exclusive == frame.exclusive && at_root(backing, incoming.root) => {
+                (view.clone(), output.clone())
             }
             (
                 Operation::Copy {
@@ -88,22 +88,24 @@ impl<'g> Child<'g> {
                     into: Some(output),
                 },
                 None,
-            ) if !frame.exclusive && !same_root(from.root, output.root) => (*from, *output),
+            ) if !frame.exclusive && !same_root(from.root, output.root) => {
+                (from.clone(), output.clone())
+            }
             _ => return Err(pending),
         };
         let (output, export) = if compared {
             let comparison = successor(entry)?;
-            let Operation::EqualI32Literal { from, into, .. } = comparison.operation else {
+            let Operation::EqualI32Literal { from, into, .. } = &comparison.operation else {
                 return Err(pending);
             };
             if !at_root(from, output.root)
-                || output.projection.is_some()
+                || !output.path.is_root()
                 || same_root(from.root, into.root)
                 || same_root(view.root, into.root)
             {
                 return Err(pending);
             }
-            (into, successor(comparison)?)
+            (into.clone(), successor(comparison)?)
         } else {
             (output, successor(entry)?)
         };
@@ -118,7 +120,7 @@ impl<'g> Child<'g> {
             &export.operation,
             &end.operation,
             &returned.operation,
-            returned.terminator,
+            returned.terminator.clone(),
         )
         else {
             return Err(pending);
@@ -126,29 +128,29 @@ impl<'g> Child<'g> {
         let [end_view @ Cleanup::EndStorage(ended)] = cleanup.as_slice() else {
             return Err(pending);
         };
-        let capture = frame.capture.ok_or(pending.clone())?;
-        if !at_root(view, capture.root)
-            || output.projection.is_some()
-            || !at_root(*from, output.root)
-            || !at_root(*ended, capture.root)
+        let capture = frame.capture.clone().ok_or(pending.clone())?;
+        if !at_root(&view, capture.root)
+            || !output.path.is_root()
+            || !at_root(from, output.root)
+            || !at_root(ended, capture.root)
         {
             return Err(pending);
         }
         Ok(Self {
-            backing: frame.backing,
+            backing: frame.backing.clone(),
             value: false,
             reference: frame.incoming_list_backing.is_none(),
             exclusive: frame.exclusive,
             export: ResultExport {
                 stage: ResultSlot {
                     slot,
-                    from: *from,
+                    from: from.clone(),
                     origin: ValueOrigin::Untracked,
-                    retirement: Cleanup::EndStorage(*from),
+                    retirement: Cleanup::EndStorage(from.clone()),
                 },
-                into: frame.result,
+                into: frame.result.clone(),
             },
-            end_view: *end_view,
+            end_view: end_view.clone(),
             entry: frame.body_site,
             returned: returned.site,
         })
@@ -173,8 +175,8 @@ impl<'g> Child<'g> {
             _ => Err(Stop::Pending(node)),
         };
         let entry = blocks.get(frame.body.entry).ok_or(pending.clone())?;
-        let initial = match (&entry.operation, frame.capture) {
-            (Operation::Initialize(place), None) => *place,
+        let initial = match (&entry.operation, &frame.capture) {
+            (Operation::Initialize(place), None) => place.clone(),
             (
                 Operation::Copy {
                     from,
@@ -182,10 +184,10 @@ impl<'g> Child<'g> {
                 },
                 Some(capture),
             ) if fresh.is_none()
-                && at_root(*from, capture.root)
+                && at_root(from, capture.root)
                 && at_root(capture, frame.origin) =>
             {
-                *place
+                place.clone()
             }
             _ => return Err(pending),
         };
@@ -212,7 +214,7 @@ impl<'g> Child<'g> {
             &export.operation,
             &end.operation,
             &returned.operation,
-            returned.terminator,
+            returned.terminator.clone(),
         )
         else {
             return Err(pending);
@@ -220,12 +222,12 @@ impl<'g> Child<'g> {
         let [end_view @ Cleanup::EndStorage(environment)] = cleanup.as_slice() else {
             return Err(pending);
         };
-        if !at_root(*environment, frame.origin) || from.projection.is_some() {
+        if !at_root(environment, frame.origin) || !from.path.is_root() {
             return Err(pending);
         }
         let origin = match (construct.map(|b| &b.operation), retirement, destination) {
             (None, Cleanup::EndStorage(operand), StorageCleanup::End)
-                if at_root(*from, initial.root) && at_root(*operand, from.root) =>
+                if at_root(from, initial.root) && at_root(operand, from.root) =>
             {
                 ValueOrigin::Untracked
             }
@@ -238,9 +240,9 @@ impl<'g> Child<'g> {
                 Cleanup::EndStorage(operand),
                 StorageCleanup::FreshBoolResult(storage),
             ) if *variant != storage.err
-                && at_root(*payload, initial.root)
-                && at_root(*into, from.root)
-                && at_root(*operand, from.root) =>
+                && at_root(payload, initial.root)
+                && at_root(into, from.root)
+                && at_root(operand, from.root) =>
             {
                 ValueOrigin::FreshResultOk
             }
@@ -266,9 +268,9 @@ impl<'g> Child<'g> {
                 && *wrapper == storage.wrapper
                 && *drop_wrapper == storage.wrapper
                 && *storage_source == storage.storage_source
-                && at_root(*payload, initial.root)
-                && at_root(*into, from.root)
-                && at_root(*operand, from.root) =>
+                && at_root(payload, initial.root)
+                && at_root(into, from.root)
+                && at_root(operand, from.root) =>
             {
                 ValueOrigin::FreshResultErr(origin.node)
             }
@@ -279,16 +281,16 @@ impl<'g> Child<'g> {
             export: ResultExport {
                 stage: ResultSlot {
                     slot,
-                    from: *from,
+                    from: from.clone(),
                     origin,
-                    retirement: *retirement,
+                    retirement: retirement.clone(),
                 },
-                into: frame.result,
+                into: frame.result.clone(),
             },
             value: true,
             reference: false,
             exclusive: false,
-            end_view: *end_view,
+            end_view: end_view.clone(),
             entry: frame.body_site,
             returned: returned.site,
         })
@@ -322,9 +324,9 @@ fn check_receiver<'g>(
     budget: &mut Budget,
 ) -> ResultOf<()> {
     budget.step(1)?;
-    let environment = parent.slots[receiver].place(parent.module);
-    let backing = frame.backing.ok_or(Stop::Pending(node))?;
-    let capture = frame.capture.ok_or(Stop::Pending(node))?;
+    let environment = place_of(parent.slots, parent.module, receiver, budget)?;
+    let backing = frame.backing.clone().ok_or(Stop::Pending(node))?;
+    let capture = frame.capture.clone().ok_or(Stop::Pending(node))?;
     let held = initialized(&input[receiver], node)?;
     let [
         Loan {
@@ -339,14 +341,17 @@ fn check_receiver<'g>(
     };
     budget.step(membership_work(parent))?;
     if *exclusive != frame.exclusive
-        || !at_root(frame.environment, environment.root)
+        || !at_root(&frame.environment, environment.root)
         || !same_root(frame.origin, environment.root)
         || held.callable_owner != Some(CallableOwner::ListArrow(environment.root.node))
-        || !at_root(backing, parent.slots[*source].place(parent.module).root)
+        || !at_root(
+            &backing,
+            place_of(parent.slots, parent.module, *source, budget)?.root,
+        )
     {
         return Err(Stop::Pending(node));
     }
-    match (frame.incoming_list_backing, kind) {
+    match (&frame.incoming_list_backing, kind) {
         (Some(_), LoanKind::Backing)
             if same_root(capture.root, site_at(parent.module, *acquisition))
                 && matches!(
@@ -504,7 +509,7 @@ impl<'g> Staged<'g> {
         if receivers[0] == receivers[1]
             || same_root(frames[0].environment.root, frames[1].environment.root)
             || ((frames[0].exclusive || frames[1].exclusive)
-                && matches!((frames[0].backing, frames[1].backing), (Some(a), Some(b)) if same_root(a.root, b.root)))
+                && matches!((frames[0].backing.clone(), frames[1].backing.clone()), (Some(a), Some(b)) if same_root(a.root, b.root)))
             || !parent.retained.is_empty()
             || parent.slots[into].members != 2
             || parent.slots[into].custom_disposer.is_some()
@@ -525,8 +530,8 @@ impl<'g> Staged<'g> {
             }
             if frame.value {
                 budget.step(1)?;
-                let environment = parent.slots[receivers[i]].place(parent.module);
-                if !at_root(frame.environment, environment.root)
+                let environment = place_of(parent.slots, parent.module, receivers[i], budget)?;
+                if !at_root(&frame.environment, environment.root)
                     || !same_root(frame.origin, environment.root)
                     || frame.backing.is_some()
                     || frame.incoming_list_backing.is_some()
@@ -535,7 +540,7 @@ impl<'g> Staged<'g> {
                     return Err(pending);
                 }
             }
-            let result = parent.slots[into + 1 + i].place(parent.module);
+            let result = place_of(parent.slots, parent.module, into + 1 + i, budget)?;
             let destination = parent.slots[into + 1 + i];
             if destination.members != 0
                 || !match frame.result_origin {
@@ -725,13 +730,16 @@ impl ChildState<'_> {
 
 impl<'g> Waiting<'g> {
     fn backings(&self) -> [Option<Place<'g>>; 2] {
-        self.proof.children.each_ref().map(|child| child.backing)
+        self.proof
+            .children
+            .each_ref()
+            .map(|child| child.backing.clone())
     }
 
     fn environment_backings(&self) -> [Option<Place<'g>>; 2] {
         std::array::from_fn(|i| {
             self.children[i].environment()?;
-            self.proof.children[i].backing
+            self.proof.children[i].backing.clone()
         })
     }
 
@@ -739,7 +747,7 @@ impl<'g> Waiting<'g> {
         std::array::from_fn(|i| {
             let environment = self.children[i].environment()?;
             if matches!(environment.loans.as_ref(), [loan] if loan.exclusive) {
-                self.proof.children[i].backing
+                self.proof.children[i].backing.clone()
             } else {
                 None
             }
@@ -752,7 +760,7 @@ impl<'g> Waiting<'g> {
             if stage.loans.is_empty() {
                 None
             } else {
-                self.proof.children[stage.place.slot].backing
+                self.proof.children[stage.place.slot].backing.clone()
             }
         })
     }
@@ -781,7 +789,7 @@ impl<'g> Waiting<'g> {
                     {
                         ChildState::Cleaning {
                             environment,
-                            end_view: proof.end_view,
+                            end_view: proof.end_view.clone(),
                             entry_delivery: Some(proof.entry),
                         }
                     }
@@ -791,7 +799,7 @@ impl<'g> Waiting<'g> {
                     (ChildState::Running(environment), ChildEvent::Export) => {
                         budget.reserve(1)?;
                         self.results[i] = Some(StagedResult {
-                            place: proof.export.stage,
+                            place: proof.export.stage.clone(),
                             loans: if proof.reference {
                                 environment.loans.clone()
                             } else {
@@ -800,7 +808,7 @@ impl<'g> Waiting<'g> {
                         });
                         ChildState::Cleaning {
                             environment,
-                            end_view: proof.end_view,
+                            end_view: proof.end_view.clone(),
                             entry_delivery: None,
                         }
                     }
@@ -866,15 +874,15 @@ impl<'g> Waiting<'g> {
                 origin: stage.place.origin,
                 ..Held::default()
             });
-            self.proof.children[i].export
+            self.proof.children[i].export.clone()
         });
-        let mut retained_results = [None; 2];
+        let mut retained_results = [None, None];
         for (i, child) in self.proof.children.iter().enumerate() {
             if child.reference {
                 budget.step(1)?;
                 let value =
                     initialized(&self.proof.parent_state[into + 1 + i], self.proof.site.node)?;
-                let backing = child.backing.ok_or(pending.clone())?;
+                let backing = child.backing.clone().ok_or(pending.clone())?;
                 if !matches!(value.loans.as_ref(), [loan] if loan.site == backing.root.node) {
                     return Err(pending);
                 }
@@ -915,7 +923,6 @@ pub(super) fn scoped_join<'a, 'g>(
         edges,
         ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::ScopedJoin {
         pair,
         receivers,
@@ -990,13 +997,13 @@ pub(super) fn scoped_join<'a, 'g>(
         }
         let mut frame = |i: usize| -> ResultOf<_> {
             let child = &frames.children[i];
-            let environment = local(receivers[i]);
+            let environment = place_of(slots, module, receivers[i], budget)?;
             let (incoming_list_backing, exclusive, body) = match &child.body {
                 build::ArrowBody::List {
                     incoming_backing,
                     exclusive,
                     mir,
-                } => (Some(*incoming_backing), *exclusive, Arc::clone(mir)),
+                } => (Some(incoming_backing.clone()), *exclusive, Arc::clone(mir)),
                 build::ArrowBody::Reference(ty) => (
                     None,
                     false,
@@ -1015,11 +1022,11 @@ pub(super) fn scoped_join<'a, 'g>(
                 invocation: child.invocation,
                 body_site: child.body_site,
                 environment,
-                capture: Some(child.capture),
-                backing: Some(local(child.source)),
+                capture: Some(child.capture.clone()),
+                backing: Some(place_of(slots, module, child.source, budget)?),
                 incoming_list_backing,
                 exclusive,
-                result: local(into + 1 + i),
+                result: place_of(slots, module, into + 1 + i, budget)?,
                 body,
                 value: false,
                 result_origin: None,
@@ -1037,7 +1044,16 @@ pub(super) fn scoped_join<'a, 'g>(
             facts.nodes(),
             node,
             tuple_depth,
-            std::array::from_fn(|i| (local(receivers[i]), local(into + 1 + i))),
+            [
+                (
+                    place_of(slots, module, receivers[0], budget)?,
+                    place_of(slots, module, into + 1, budget)?,
+                ),
+                (
+                    place_of(slots, module, receivers[1], budget)?,
+                    place_of(slots, module, into + 2, budget)?,
+                ),
+            ],
             budget,
         )?;
         (frames, Some(before_commit))

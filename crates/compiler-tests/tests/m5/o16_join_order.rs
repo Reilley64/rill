@@ -760,7 +760,7 @@ fn blocks(mir: &Mir<'_>) -> Vec<(String, String)> {
     mir.blocks
         .iter()
         .map(|step| {
-            let next = match step.terminator {
+            let next = match step.terminator.clone() {
                 Terminator::Goto(next) => format!("goto {next}"),
                 Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                     format!("branch {yes} {no}")
@@ -784,7 +784,7 @@ fn walk<'a>(mir: &Mir<'a>, mut block: usize) -> (Vec<(String, String)>, Terminat
             kind(&step.operation),
             step.site.span.bytes().escape_ascii().to_string(),
         ));
-        match step.terminator {
+        match step.terminator.clone() {
             Terminator::Goto(next) => block = next,
             terminator => return (path, terminator),
         }

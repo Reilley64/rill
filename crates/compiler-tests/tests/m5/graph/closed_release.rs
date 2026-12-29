@@ -256,8 +256,8 @@ fn imported_text_disposal_closes_only_the_ordinary_caller_edges() {
             }
             for (caller, name) in [(startup, b"startup".as_slice()), (function, b"value")] {
                 assert!(caller.ordinary_mir().unwrap().blocks.iter().any(|block| matches!(
-                block.operation, Operation::Dispose { operand, .. }
-                    if operand.root.span.bytes().starts_with(name) && operand.projection.is_none()
+                &block.operation, Operation::Dispose { operand, .. }
+                    if operand.root.span.bytes().starts_with(name) && operand.path.is_root()
             )));
                 let [edge] = caller.dependencies() else {
                     panic!("{:?}", caller.dependencies())

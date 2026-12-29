@@ -448,39 +448,16 @@ pub struct Block<'g> {
     fresh_result_storage: Option<flow::transfer::FreshStorage<'g>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Place<'g> {
     pub root: Site<'g>,
-    pub projection: Option<Projection<'g>>,
+    pub path: PlaceSteps<'g>,
 }
 
-impl<'g> PartialEq for Projection<'g> {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Field(a), Self::Field(b)) => a.id == b.id,
-            (
-                Self::NestedField { outer: a, inner: c },
-                Self::NestedField { outer: b, inner: d },
-            ) => a.id == b.id && c.id == d.id,
-            (Self::TupleElement(a), Self::TupleElement(b)) => a == b,
-            (
-                Self::NestedTupleElement { outer: a, inner: c },
-                Self::NestedTupleElement { outer: b, inner: d },
-            ) => a == b && c == d,
-            (
-                Self::VariantPayload {
-                    variant: a,
-                    index: c,
-                },
-                Self::VariantPayload {
-                    variant: b,
-                    index: d,
-                },
-            ) => a == b && c == d,
-            _ => false,
-        }
-    }
-}
+/// The member steps of a place after its root, in written order. A root
+/// place carries an empty path and shares one allocation-free value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlaceSteps<'g>(Option<std::sync::Arc<[Projection<'g>]>>);
 
 pub const INLINE_ARGUMENTS: usize = 4;
 
@@ -495,26 +472,33 @@ pub enum CallArguments<'g> {
 
 impl<'g> CallArguments<'g> {
     fn new(
-        slots: &[Slot],
-        local: impl Fn(Slot) -> Place<'g>,
+        arguments: &[Slot],
+        locals: &[Local<'g>],
+        module: &'g Module,
         budget: &mut Budget,
     ) -> Result<Self, Stop> {
-        let Some(&first) = slots.first() else {
+        let Some(&first) = arguments.first() else {
             return Ok(Self::Spilled(Vec::new()));
         };
-        if slots.len() <= INLINE_ARGUMENTS {
-            let mut places = [local(first); INLINE_ARGUMENTS];
-            for (place, &slot) in places.iter_mut().zip(slots) {
-                *place = local(slot);
+        if arguments.len() <= INLINE_ARGUMENTS {
+            let first_place = place_of(locals, module, first, budget)?;
+            let mut places: [Place<'g>; INLINE_ARGUMENTS] =
+                std::array::from_fn(|_| first_place.clone());
+            for (place, &slot) in places.iter_mut().zip(arguments) {
+                *place = place_of(locals, module, slot, budget)?;
             }
             return Ok(Self::Inline {
-                len: slots.len(),
+                len: arguments.len(),
                 places,
             });
         }
-        budget.step(slots.len())?;
-        budget.reserve(slots.len())?;
-        Ok(Self::Spilled(slots.iter().copied().map(local).collect()))
+        budget.step(arguments.len())?;
+        budget.reserve(arguments.len())?;
+        let mut built = Vec::with_capacity(arguments.len());
+        for &slot in arguments {
+            built.push(place_of(locals, module, slot, budget)?);
+        }
+        Ok(Self::Spilled(built))
     }
 }
 
@@ -538,15 +522,7 @@ impl std::fmt::Debug for CallArguments<'_> {
 #[derive(Clone, Copy, Debug)]
 pub enum Projection<'g> {
     Field(&'g Declaration),
-    NestedField {
-        outer: &'g Declaration,
-        inner: &'g Declaration,
-    },
     TupleElement(usize),
-    NestedTupleElement {
-        outer: usize,
-        inner: usize,
-    },
     /// An owned position of the exact statically known variant, not a tag test.
     VariantPayload {
         variant: &'g DeclarationId,
@@ -554,17 +530,59 @@ pub enum Projection<'g> {
     },
 }
 
+impl<'g> PartialEq for Projection<'g> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Field(a), Self::Field(b)) => a.id == b.id,
+            (Self::TupleElement(a), Self::TupleElement(b)) => a == b,
+            (
+                Self::VariantPayload {
+                    variant: a,
+                    index: c,
+                },
+                Self::VariantPayload {
+                    variant: b,
+                    index: d,
+                },
+            ) => a == b && c == d,
+            _ => false,
+        }
+    }
+}
+
+impl<'g> PlaceSteps<'g> {
+    pub(super) fn root() -> Self {
+        Self(None)
+    }
+
+    pub(super) fn of(steps: Vec<Projection<'g>>) -> Self {
+        if steps.is_empty() {
+            Self(None)
+        } else {
+            Self(Some(steps.into()))
+        }
+    }
+
+    pub fn steps(&self) -> &[Projection<'g>] {
+        self.0.as_deref().unwrap_or_default()
+    }
+
+    pub fn is_root(&self) -> bool {
+        self.0.is_none()
+    }
+}
+
 impl<'g> Place<'g> {
-    pub fn field(self) -> Option<&'g Declaration> {
-        match self.projection {
-            Some(Projection::Field(field)) => Some(field),
+    pub fn field(&self) -> Option<&'g Declaration> {
+        match self.path.steps() {
+            [Projection::Field(field)] => Some(*field),
             _ => None,
         }
     }
 
-    pub fn tuple_element(self) -> Option<usize> {
-        match self.projection {
-            Some(Projection::TupleElement(position)) => Some(position),
+    pub fn tuple_element(&self) -> Option<usize> {
+        match self.path.steps() {
+            [Projection::TupleElement(position)] => Some(*position),
             _ => None,
         }
     }
@@ -831,7 +849,7 @@ pub enum Operation<'g> {
     /// No mode moves a member out of the aggregate.
     BindBorrowedMember {
         descriptor: Place<'g>,
-        projection: Projection<'g>,
+        projection: PlaceSteps<'g>,
         into: Place<'g>,
         binding: BorrowedMemberBinding,
     },
@@ -1169,7 +1187,7 @@ pub enum BorrowedMemberBinding {
     ExclusiveView,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum RetainedPlace<'g> {
     Local(Place<'g>),
     ThroughParameter(Place<'g>),
@@ -1219,7 +1237,7 @@ pub enum CaptureCopyEffect<'g> {
     },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Cleanup<'g> {
     EndStorage(Place<'g>),
     Drop(Place<'g>),
@@ -1359,7 +1377,7 @@ pub struct RecordTextDisposal<'g> {
     pub field: TextElementDisposal<'g>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Terminator<'g> {
     Goto(usize),
     Branch {
@@ -2477,6 +2495,43 @@ fn site_at(module: &Module, node: NodeId) -> Site<'_> {
     }
 }
 
+pub(in crate::analysis::ownership) fn place_of<'g>(
+    locals: &[Local<'g>],
+    module: &'g Module,
+    slot: Slot,
+    budget: &mut Budget,
+) -> ResultOf<Place<'g>> {
+    let root_local = locals[slot];
+    debug_assert!(root_local.projection.is_none() || root_local.parent.is_some());
+    let mut hops = 0;
+    let mut parent = root_local.parent;
+    while let Some(at) = parent {
+        budget.step(1)?;
+        hops += 1;
+        parent = locals[at].parent;
+    }
+    if hops == 0 {
+        return Ok(Place {
+            root: site_at(module, root_local.node),
+            path: PlaceSteps::root(),
+        });
+    }
+    budget.reserve(hops)?;
+    let mut steps: Vec<Projection<'g>> = Vec::with_capacity(hops);
+    let mut cur = slot;
+    while let Some(at) = locals[cur].parent {
+        if let Some(projection) = locals[cur].projection {
+            steps.push(projection);
+        }
+        cur = at;
+    }
+    steps.reverse();
+    Ok(Place {
+        root: site_at(module, root_local.node),
+        path: PlaceSteps::of(steps),
+    })
+}
+
 #[derive(Clone)]
 enum Stop {
     Rejected {
@@ -2506,6 +2561,7 @@ struct DisposerFrame {
 struct Local<'g> {
     node: NodeId,
     owner: Slot,
+    parent: Option<Slot>,
     projection: Option<Projection<'g>>,
     members: usize,
     reference_member: bool,
@@ -2641,7 +2697,6 @@ impl<'g> Local<'g> {
             _ => None,
         }
     }
-
     fn contains_guard(self) -> bool {
         self.has_guard_field || self.guard_release().is_some()
     }
@@ -2651,13 +2706,6 @@ impl<'g> Local<'g> {
             self.owner
         } else {
             slot
-        }
-    }
-
-    fn place(self, module: &'g Module) -> Place<'g> {
-        Place {
-            root: site_at(module, self.node),
-            projection: self.projection,
         }
     }
 }
@@ -2696,7 +2744,7 @@ enum WrittenDisposal<'g> {
     Descriptor,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Action<'g> {
     None,
     BudgetBackedge {
@@ -2762,7 +2810,7 @@ enum Action<'g> {
     },
     BindBorrowedMember {
         descriptor: Slot,
-        projection: Projection<'g>,
+        projection: PlaceSteps<'g>,
         into: Slot,
         binding: BorrowedMemberBinding,
     },
@@ -3015,7 +3063,7 @@ enum Edges {
     FinishExpectation,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Instruction<'g> {
     node: NodeId,
     action: Action<'g>,

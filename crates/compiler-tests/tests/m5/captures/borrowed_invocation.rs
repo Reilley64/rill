@@ -5,13 +5,13 @@ fn assert_invocation<'g>(mir: &Mir<'g>, borrowed_capture: bool) -> (Place<'g>, P
     let path = straight_blocks(mir, mir.entry);
     let mut ops = path.iter().copied();
     let formation = ops
-        .find(|block| matches!(block.operation, Operation::FormClosurePair { .. }))
+        .find(|block| matches!(&block.operation, Operation::FormClosurePair { .. }))
         .unwrap();
     let Operation::FormClosurePair {
         closure,
         captures: [first, second],
         mode: InvocationMode::ReadOnly,
-    } = formation.operation
+    } = &formation.operation
     else {
         panic!("expected a read-only formation")
     };
@@ -22,19 +22,19 @@ fn assert_invocation<'g>(mir: &Mir<'g>, borrowed_capture: bool) -> (Place<'g>, P
         .take_while(|block| block.site.node != formation.site.node);
     if borrowed_capture {
         assert_eq!(first.span.bytes(), b"&flag");
-        assert!(acquisition.clone().any(|block| matches!(block.operation,
+        assert!(acquisition.clone().any(|block| matches!(&block.operation,
             Operation::Borrow { source, holder, exclusive: false }
             if source.root.span.bytes() == b"flag" && holder.root.node == first.node)));
     } else {
         assert_eq!(first.span.bytes(), b"flag");
-        assert!(acquisition.clone().any(|block| matches!(block.operation,
+        assert!(acquisition.clone().any(|block| matches!(&block.operation,
             Operation::Copy { from, into: Some(holder) }
             if from.root.span.bytes() == b"flag: &bool" && holder.root.node == first.node)));
     }
-    assert!(acquisition.clone().any(|block| matches!(block.operation,
+    assert!(acquisition.clone().any(|block| matches!(&block.operation,
         Operation::Copy { from, into: Some(holder) }
         if from.root.span.bytes() == b"seed: bool" && holder.root.node == second.node)));
-    assert!(ops.any(|block| matches!(block.operation,
+    assert!(ops.any(|block| matches!(&block.operation,
         Operation::Borrow { source, holder, exclusive: false }
         if source.root.node == closure.node && holder.root.span.bytes() == b"descriptor")));
     let call = ops
@@ -44,7 +44,7 @@ fn assert_invocation<'g>(mir: &Mir<'g>, borrowed_capture: bool) -> (Place<'g>, P
         receiver,
         origin,
         into,
-    } = call.operation
+    } = &call.operation
     else {
         panic!("expected to invoke the concrete closure body")
     };
@@ -52,7 +52,7 @@ fn assert_invocation<'g>(mir: &Mir<'g>, borrowed_capture: bool) -> (Place<'g>, P
     assert_eq!(origin.module, formation.site.module);
     assert_eq!(receiver.root.node, closure.node);
     assert!(path_drops(mir, mir.entry).is_empty());
-    (receiver, into)
+    (receiver.clone(), into.clone())
 }
 
 #[test]
@@ -76,7 +76,10 @@ fn shared_descriptor_invokes_the_reaching_local_pair() {
                 let call = straight_blocks(mir, mir.entry)
                     .into_iter()
                     .find(|block| {
-                        matches!(block.operation, Operation::InvokeReadOnlyClosurePair { .. })
+                        matches!(
+                            &block.operation,
+                            Operation::InvokeReadOnlyClosurePair { .. }
+                        )
                     })
                     .unwrap();
                 let fact = typed

@@ -80,9 +80,9 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
                 .unwrap();
             assert_eq!(construct.site.node, origin.node);
         } else if captured {
-            assert_eq!(capture.unwrap().root.span.bytes(), b"flag: bool");
+            assert_eq!(capture.as_ref().unwrap().root.span.bytes(), b"flag: bool");
             assert!(matches!(value, Operation::Copy { from, .. }
-                if from.root.node == frame.capture.unwrap().root.node));
+                if from.root.node == frame.capture.as_ref().unwrap().root.node));
         } else {
             assert!(capture.is_none() && frame.capture.is_none());
             assert!(
@@ -97,10 +97,10 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
         else {
             panic!("actual child export, then environment cleanup, then return");
         };
-        assert_eq!(ended(cleanup[0]).root.node, frame.origin.node);
+        assert_eq!(ended(cleanup[0].clone()).root.node, frame.origin.node);
         assert_eq!(cleanup.len(), 1);
         assert_stage_cleanup(
-            *retirement,
+            retirement.clone(),
             from.root.node,
             (err && i == position).then_some(origin),
             role,
@@ -108,7 +108,7 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
         from.root.node
     });
     for (i, cleanup) in join.before_commit.iter().rev().enumerate() {
-        assert_eq!(ended(*cleanup).root.node, join.frames[i].origin.node);
+        assert_eq!(ended(cleanup.clone()).root.node, join.frames[i].origin.node);
     }
     assert_eq!(join.before_commit.len(), 2);
     assert_eq!(join.entries.len(), 8);
@@ -128,7 +128,7 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
     assert_eq!(join.parent_exit.cleanup.len(), usize::from(captured));
     if captured {
         assert_eq!(
-            ended(join.parent_exit.cleanup[0]).root.span.bytes(),
+            ended(join.parent_exit.cleanup[0].clone()).root.span.bytes(),
             b"flag: bool"
         );
     }
@@ -168,7 +168,7 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
                     }
                 );
             }
-            match *next {
+            match next {
                 JoinNext::Publish {
                     delivery,
                     transfers,
@@ -181,17 +181,17 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
                     assert_eq!(wait.initialized_results, [true, true]);
                     assert_eq!(wait.children[last], JoinChildState::AtNormalReturn);
                     assert_eq!(wait.children[1 - last], JoinChildState::Complete);
-                    assert_eq!(transfers.map(|(from, _)| from.root.node), stages);
+                    assert_eq!(transfers.each_ref().map(|(from, _)| from.root.node), stages);
                     assert_eq!(
-                        transfers.map(|(_, into)| into.tuple_element()),
+                        transfers.each_ref().map(|(_, into)| into.tuple_element()),
                         [Some(0), Some(1)]
                     );
                     assert_eq!(
-                        transfers.map(|(_, into)| into.root.node),
+                        transfers.each_ref().map(|(_, into)| into.root.node),
                         join.frames.each_ref().map(|f| f.result.root.node)
                     );
                     assert!(retained_results.iter().all(Option::is_none));
-                    assert_eq!(delivery, wait.delivery);
+                    assert_eq!(*delivery, wait.delivery);
                     finish_last[last] = true;
                     masked_publish |= !delivery.enabled && delivery.pending;
                 }
@@ -206,13 +206,13 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
                     ));
                     assert_eq!(wait.children[1 - last], JoinChildState::Complete);
                     assert_eq!(
-                        retired.map(|action| action.is_some()),
+                        retired.each_ref().map(|action| action.is_some()),
                         wait.initialized_results
                     );
-                    for (i, action) in retired.into_iter().enumerate() {
+                    for (i, action) in retired.iter().enumerate() {
                         if let Some(cleanup) = action {
                             assert_stage_cleanup(
-                                cleanup,
+                                cleanup.clone(),
                                 stages[i],
                                 (err && i == position).then_some(origin),
                                 role,
@@ -242,7 +242,7 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
         let Operation::Move {
             from,
             into: Some(into),
-        } = mir.blocks[next].operation
+        } = &mir.blocks[next].operation
         else {
             panic!("named tuple moves after publication");
         };
@@ -255,7 +255,7 @@ pub(super) fn assert_fresh_result_lifecycle<'g>(
         (next, destination)
     };
     assert!(
-        matches!(mir.blocks[next].operation, Operation::Export(place) if place.root.node == exported.node)
+        matches!(&mir.blocks[next].operation, Operation::Export(place) if place.root.node == exported.node)
     );
 }
 

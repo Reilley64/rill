@@ -36,7 +36,7 @@ fn original_two_hop_bool_store_distinguishes_incoming_and_local_backing() {
                 Operation::InstallThroughTwoHop { parameter, incoming },
             ] if from.root.span.bytes() == b"input: &bool"
                 && parameter.root.span.bytes() == b"slot: &mut &mut &bool"
-                && parameter.projection.is_none()
+                && parameter.path.is_root()
                 && incoming.root.node == stage.root.node));
 
             let leak = lower("leak");
@@ -152,7 +152,7 @@ fn original_two_hop_relay_checks_reached_bodies_and_preserves_backing() {
             ] if *callee == &decl("keep").id
                 && parent.root.span.bytes() == b"slot: &mut &mut &bool"
                 && parameter.root.node == parent.root.node
-                && parameter.projection.is_none()
+                && parameter.path.is_root()
                 && argument.root.node == holder.root.node
                 && from.root.span.bytes() == b"input: &bool"
                 && input.root.node == source.root.node));
@@ -744,7 +744,7 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
             assert!(
                 !prefix
                     .iter()
-                    .any(|block| matches!(block.operation, Operation::CallRetaining { .. }))
+                    .any(|block| matches!(&block.operation, Operation::CallRetaining { .. }))
             );
             let mut head = *prefix.last().unwrap();
             let condition = head.site.node;
@@ -1964,17 +1964,17 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
             else {
                 panic!("expected both normal exits")
             };
-            let [access] = prefix
+            let accesses: Vec<_> = prefix
                 .iter()
-                .filter_map(|block| match block.operation {
+                .filter_map(|block| match &block.operation {
                     Operation::Move {
                         from,
                         into: Some(access),
                     } if from.root.span.bytes() == b"slot: &mut &bool" => Some(access),
                     _ => None,
                 })
-                .collect::<Vec<_>>()[..]
-            else {
+                .collect();
+            let [access] = accesses.as_slice() else {
                 panic!("expected a moved destination descriptor")
             };
             let stored: Vec<_> = linear(mir, yes)
@@ -2558,7 +2558,7 @@ fn exclusive_aliases_retain_sources_in_the_proved_target() {
                         if text.field().is_some_and(|f| f.name.as_deref() == Some("text")))
                     );
                 } else {
-                    assert!(target.projection.is_none());
+                    assert!(target.path.is_root());
                 }
             }
             for (name, code, cause) in [
@@ -3775,7 +3775,7 @@ fn direct_retaining_option_call_checks_reached_propagation_exits() {
             let prefix = straight_blocks(mir, mir.entry);
             let stores: Vec<_> = prefix
                 .iter()
-                .filter(|block| matches!(block.operation, Operation::InstallThrough { .. }))
+                .filter(|block| matches!(&block.operation, Operation::InstallThrough { .. }))
                 .map(|block| block.site.span.bytes())
                 .collect();
             assert_eq!(stores, [b"*slot = &flag;".as_slice(), b"*slot = seed;"]);
@@ -3967,11 +3967,11 @@ fn field_named<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declar
 fn writes_on_path<'g>(mir: &Mir<'g>) -> Vec<(Place<'g>, Place<'g>)> {
     linear(mir, mir.entry)
         .into_iter()
-        .filter_map(|op| match *op {
+        .filter_map(|op| match op {
             Operation::InstallThrough {
                 descriptor,
                 incoming,
-            } => Some((descriptor, incoming)),
+            } => Some((descriptor.clone(), incoming.clone())),
             _ => None,
         })
         .collect()

@@ -316,7 +316,7 @@ impl<'g> Lane<'g> {
         else {
             unreachable!()
         };
-        assert!(same_place(*list, *source));
+        assert!(same_place(list, source));
         assert_eq!(
             (
                 backing.storage,
@@ -340,7 +340,7 @@ impl<'g> Lane<'g> {
                     provider,
                     ..
                 } => {
-                    assert!(same_place(*advanced, *cursor));
+                    assert!(same_place(advanced, cursor));
                     assert_eq!(&provider.implementation.id, &self.next.implementation.id);
                 }
                 Operation::Cleanup(actions) => {
@@ -352,7 +352,7 @@ impl<'g> Lane<'g> {
                             element,
                         } = action
                         {
-                            assert!(same_place(*retired, *cursor));
+                            assert!(same_place(retired, cursor));
                             assert_eq!(
                                 (*implementation, *bridge, *element),
                                 (
@@ -431,9 +431,11 @@ fn walk(mir: &Mir<'_>, choices: &[bool]) -> Vec<String> {
         let block = &mir.blocks[pc];
         match &block.operation {
             Operation::None => {}
-            Operation::Move { from, into } => {
-                events.push(format!("move {} -> {}", name(from), name(&into.unwrap())))
-            }
+            Operation::Move { from, into } => events.push(format!(
+                "move {} -> {}",
+                name(from),
+                name(into.as_ref().unwrap())
+            )),
             Operation::Copy { from, into: None } => events.push(format!("read {}", name(from))),
             Operation::Initialize(p) => events.push(format!("init {}", name(p))),
             Operation::CommitListRecordText { elements, into, .. } => events.push(format!(
@@ -465,7 +467,7 @@ fn walk(mir: &Mir<'_>, choices: &[bool]) -> Vec<String> {
             }
             other => panic!("unexpected operation {}", variant(other)),
         }
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => pc = next,
             Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                 let yes_taken = *choices.next().expect("a choice per branch");
@@ -603,7 +605,7 @@ fn check_sequences(name: &str, mir: &Mir<'_>) {
         let head = mir
             .blocks
             .iter()
-            .position(|b| matches!(b.operation, Operation::AdvanceOwnedListRecordText { .. }))
+            .position(|b| matches!(&b.operation, Operation::AdvanceOwnedListRecordText { .. }))
             .unwrap();
         assert_eq!(back, format!("back to {head}"));
     }

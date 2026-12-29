@@ -9,8 +9,8 @@ fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
     let Operation::Call { into, .. } = &call.operation else {
         return false;
     };
-    let mut holder = *into;
-    let mut terminator = call.terminator;
+    let mut holder = into.clone();
+    let mut terminator = call.terminator.clone();
     let mut seen = BTreeSet::new();
     loop {
         let next = match terminator {
@@ -31,15 +31,15 @@ fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
             | Operation::Move {
                 from,
                 into: Some(into),
-            } if Some(*from) == holder => holder = Some(*into),
-            Operation::Export(place) if Some(*place) == holder => {}
+            } if Some(from.clone()) == holder => holder = Some(into.clone()),
+            Operation::Export(place) if Some(place.clone()) == holder => {}
             Operation::Cleanup(actions)
                 if actions
                     .iter()
                     .all(|action| matches!(action, Cleanup::EndStorage(_))) => {}
             _ => return false,
         }
-        terminator = block.terminator;
+        terminator = block.terminator.clone();
     }
 }
 
@@ -116,13 +116,13 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         Operation::Copy {
             from,
             into: Some(into),
-        } if names(into) => Some(Definition::Source(*from)),
+        } if names(into) => Some(Definition::Source(from.clone())),
         Operation::Move {
             from,
             into: Some(into),
-        } if names(into) => Some(Definition::Source(*from)),
+        } if names(into) => Some(Definition::Source(from.clone())),
         Operation::Reborrow { parent, holder, .. } if names(holder) => {
-            Some(Definition::Source(*parent))
+            Some(Definition::Source(parent.clone()))
         }
         Operation::Borrow { holder, .. } if names(holder) => Some(Definition::Borrow),
         Operation::BorrowStatic { holder, .. } if names(holder) => Some(Definition::BorrowStatic),

@@ -828,7 +828,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     inner
                         .iter()
                         .enumerate()
-                        .map(|(inner, ty)| (Projection::NestedTupleElement { outer, inner }, ty)),
+                        .map(|(inner, ty)| (Projection::TupleElement(inner), ty)),
                 )?
             } else {
                 self.slot(node, element)?
@@ -880,15 +880,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     node,
                     &outer.ty,
                     None,
-                    inner_fields.iter().map(|inner| {
-                        (
-                            Projection::NestedField {
-                                outer: outer.declaration,
-                                inner: inner.declaration,
-                            },
-                            &inner.ty,
-                        )
-                    }),
+                    inner_fields
+                        .iter()
+                        .map(|inner| (Projection::Field(inner.declaration), &inner.ty)),
                 )?
             };
             self.embed_member(root, child, Projection::Field(outer.declaration))?;
@@ -1253,6 +1247,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             Local {
                 node,
                 owner: root,
+                parent: None,
                 projection: None,
                 members,
                 reference_member: false,
@@ -1317,6 +1312,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 Local {
                     node,
                     owner: root,
+                    parent: Some(root),
                     projection: Some(projection),
                     members: 0,
                     reference_member,
@@ -1827,10 +1823,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         match projection {
             Projection::Field(field) => self.field(node, root, &field.id),
             Projection::TupleElement(position) => self.element(node, root, position),
-            Projection::NestedField { .. }
-            | Projection::NestedTupleElement { .. }
-            | Projection::VariantPayload { .. } => Err(Stop::Pending(node)),
+            Projection::VariantPayload { .. } => Err(Stop::Pending(node)),
         }
+    }
+
+    fn place_steps(&mut self, steps: Vec<Projection<'g>>) -> ResultOf<PlaceSteps<'g>> {
+        self.budget.reserve(steps.len())?;
+        Ok(PlaceSteps::of(steps))
     }
 
     pub(super) fn emit(&mut self, node: NodeId, action: Action<'g>, edges: Edges) -> ResultOf<Pc> {
@@ -2743,16 +2742,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let holder = self.slot(borrow, &descriptor.ty)?;
         self.program.slots[holder].scalar_borrow_temporary = true;
         let finish = self.cleanup(statement, &[backing, holder], next)?;
-        let read = self.emit(
-            value,
-            Action::BindBorrowedMember {
-                descriptor: holder,
-                projection,
-                into: output,
-                binding: BorrowedMemberBinding::CopyScalar,
-            },
-            Edges::Next(finish),
-        )?;
+        let action = Action::BindBorrowedMember {
+            descriptor: holder,
+            projection: self.place_steps(vec![projection])?,
+            into: output,
+            binding: BorrowedMemberBinding::CopyScalar,
+        };
+        let read = self.emit(value, action, Edges::Next(finish))?;
         let take = self.emit(
             borrow,
             Action::Borrow {
@@ -3556,7 +3552,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         self.incoming_shared_reference_field(node, facts)?;
                     Action::BindBorrowedMember {
                         descriptor,
-                        projection,
+                        projection: self.place_steps(vec![projection])?,
                         into,
                         binding: BorrowedMemberBinding::CopyReference,
                     }
@@ -3670,16 +3666,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     {
                         let (descriptor, projection) =
                             self.incoming_shared_reference_field(operand, operand_facts)?;
-                        return self.emit(
-                            node,
-                            Action::BindBorrowedMember {
-                                descriptor,
-                                projection,
-                                into,
-                                binding: BorrowedMemberBinding::SharedSlot,
-                            },
-                            Edges::Next(next),
-                        );
+                        let action = Action::BindBorrowedMember {
+                            descriptor,
+                            projection: self.place_steps(vec![projection])?,
+                            into,
+                            binding: BorrowedMemberBinding::SharedSlot,
+                        };
+                        return self.emit(node, action, Edges::Next(next));
                     }
                     if matches!(
                         self.types.admitted_option(&operand_facts.ty),

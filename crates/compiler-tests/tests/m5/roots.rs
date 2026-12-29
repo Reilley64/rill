@@ -196,7 +196,7 @@ fn startup_cleanup_is_attributed_to_the_last_reached_statement() {
             let mir = report.mir().unwrap();
             let sites: Vec<_> = straight_blocks(mir, mir.entry)
                 .into_iter()
-                .filter(|block| matches!(block.operation, Operation::Cleanup(_)))
+                .filter(|block| matches!(&block.operation, Operation::Cleanup(_)))
                 .map(|block| String::from_utf8_lossy(block.site.span.bytes()).into_owned())
                 .collect();
             assert_eq!(sites, ["let spare = \"after\";"]);
@@ -325,7 +325,7 @@ fn assert_expectation_call(mir: &Mir<'_>, callee: &Declaration, expression: &[u8
     let end = path.last().unwrap();
     assert_eq!(end.terminator, Terminator::FinishExpectation);
     assert!(
-        matches!(end.operation, Operation::Export(place) if place.root.span.bytes() == expression)
+        matches!(&end.operation, Operation::Export(place) if place.root.span.bytes() == expression)
     );
 }
 
@@ -382,11 +382,11 @@ expect ((Decision {{ allowed: false, text: "scratch" }}).allowed);
                 panic!("{path:?}")
             };
             assert!(
-                matches!(cleanup.operation, Operation::Cleanup(ref actions) if actions.iter().any(|action|
+                matches!(&cleanup.operation, Operation::Cleanup(actions) if actions.iter().any(|action|
             matches!(action, Obligation::Drop(place) if place.field().unwrap().name.as_deref() == Some("text"))))
             );
             assert_eq!(exit.terminator, Terminator::FinishExpectation);
-            assert!(matches!(exit.operation, Operation::Export(_)));
+            assert!(matches!(&exit.operation, Operation::Export(_)));
 
             let dispose = &typed.dispose_role().unwrap().id;
             let disposer = graph

@@ -135,7 +135,7 @@ impl<'a, 'g> Admission<'a, 'g> {
             self.single_active_call = false;
         }
         if self.candidate {
-            self.delivery.flat &= flat_action(action, slots);
+            self.delivery.flat &= flat_action(action.clone(), slots);
             self.fresh_result |= matches!(
                 action,
                 Action::ConstructVariant {
@@ -155,7 +155,7 @@ impl<'a, 'g> Admission<'a, 'g> {
             }
             self.delivery.branching |=
                 matches!(edges, Edges::Branch { .. } | Edges::BranchOn { .. });
-            if let Action::Call(index) = action {
+            if let Action::Call(index) = action.clone() {
                 self.delivery.calls_reached += 1;
                 self.delivery.call_block = Some(block);
                 if let Some((id, _)) = self.return_contract {

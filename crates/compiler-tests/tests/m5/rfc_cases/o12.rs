@@ -83,15 +83,20 @@ fn sequence(mir: &Mir<'_>) -> Vec<String> {
             }
             Operation::BindBorrowedMember {
                 descriptor,
-                projection: Projection::Field(field),
+                projection,
                 into,
                 binding: BorrowedMemberBinding::CopyScalar,
-            } => events.push(format!(
-                "read {}.{} -> {}",
-                place(descriptor),
-                field.name.as_deref().unwrap(),
-                place(into)
-            )),
+            } => {
+                let [Projection::Field(field)] = projection.steps() else {
+                    panic!("expected a single member projection");
+                };
+                events.push(format!(
+                    "read {}.{} -> {}",
+                    place(descriptor),
+                    field.name.as_deref().unwrap(),
+                    place(into)
+                ));
+            }
             Operation::Export(value) => events.push(format!("export {}", place(value))),
             Operation::Cleanup(actions) => {
                 for action in actions {

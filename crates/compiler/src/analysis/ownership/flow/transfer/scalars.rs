@@ -8,7 +8,6 @@ pub(super) fn equal_i32_literal<'a, 'g>(
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::EqualI32Literal {
         from,
@@ -26,9 +25,9 @@ pub(super) fn equal_i32_literal<'a, 'g>(
     state[from] = State::Vacant;
     state[into] = State::Initialized(empty.clone());
     Ok(Operation::EqualI32Literal {
-        from: local(from),
+        from: place_of(slots, module, from, budget)?,
         literal,
-        into: local(into),
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -47,7 +46,6 @@ pub(super) fn checked_i32_arithmetic<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let (Action::CheckedI32Multiply { left, into, .. }
     | Action::CheckedI32Add { left, into, .. }
@@ -85,34 +83,34 @@ pub(super) fn checked_i32_arithmetic<'a, 'g>(
     state[into] = State::Initialized(empty.clone());
     Ok(match action {
         Action::CheckedI32Multiply { literal, .. } => Operation::CheckedI32Multiply {
-            left: local(left),
+            left: place_of(slots, module, left, budget)?,
             literal,
-            into: local(into),
+            into: place_of(slots, module, into, budget)?,
         },
         Action::CheckedI32Add { right, .. } => Operation::CheckedI32Add {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::CheckedI32Sub { right, .. } => Operation::CheckedI32Sub {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::CheckedI32Div { right, .. } => Operation::CheckedI32Div {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::CheckedI32Rem { right, .. } => Operation::CheckedI32Rem {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::CheckedI32Mul { right, .. } => Operation::CheckedI32Mul {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         _ => unreachable!(),
     })
@@ -133,7 +131,6 @@ pub(super) fn negate_i32<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::NegateI32 { operand, into } = action else {
         unreachable!("dispatched on this action")
@@ -154,8 +151,8 @@ pub(super) fn negate_i32<'a, 'g>(
     }
     state[into] = State::Initialized(empty.clone());
     Ok(Operation::NegateI32 {
-        operand: local(operand),
-        into: local(into),
+        operand: place_of(slots, module, operand, budget)?,
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -167,7 +164,6 @@ pub(super) fn equal_i32<'a, 'g>(
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let (Action::EqualI32 { left, right, into }
     | Action::NotEqualI32 { left, right, into }
@@ -193,34 +189,34 @@ pub(super) fn equal_i32<'a, 'g>(
     state[into] = State::Initialized(empty.clone());
     Ok(match action {
         Action::NotEqualI32 { .. } => Operation::NotEqualI32 {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::LessI32 { .. } => Operation::LessI32 {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::LessEqI32 { .. } => Operation::LessEqI32 {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::GreaterI32 { .. } => Operation::GreaterI32 {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         Action::GreaterEqI32 { .. } => Operation::GreaterEqI32 {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
         _ => Operation::EqualI32 {
-            left: local(left),
-            right: local(right),
-            into: local(into),
+            left: place_of(slots, module, left, budget)?,
+            right: place_of(slots, module, right, budget)?,
+            into: place_of(slots, module, into, budget)?,
         },
     })
 }
@@ -233,7 +229,6 @@ pub(super) fn not_bool<'a, 'g>(
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::NotBool { operand, into } = action else {
         unreachable!("dispatched on this action")
@@ -250,8 +245,8 @@ pub(super) fn not_bool<'a, 'g>(
     state[operand] = State::Vacant;
     state[into] = State::Initialized(empty.clone());
     Ok(Operation::NotBool {
-        operand: local(operand),
-        into: local(into),
+        operand: place_of(slots, module, operand, budget)?,
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -263,7 +258,6 @@ pub(super) fn format_i32_template<'a, 'g>(
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::FormatI32Template { first, count, into } = action else {
         unreachable!("dispatched on this action")
@@ -273,7 +267,7 @@ pub(super) fn format_i32_template<'a, 'g>(
     let mut holes = Vec::with_capacity(count);
     for scratch in first..first + count {
         require_initialized(slots, state, scratch, node, budget)?;
-        holes.push(local(scratch));
+        holes.push(place_of(slots, module, scratch, budget)?);
     }
     if !matches!(state[into], State::Vacant) {
         return Err(Stop::Pending(node));
@@ -284,6 +278,6 @@ pub(super) fn format_i32_template<'a, 'g>(
     state[into] = State::Initialized(empty.clone());
     Ok(Operation::FormatI32Template {
         holes,
-        into: local(into),
+        into: place_of(slots, module, into, budget)?,
     })
 }

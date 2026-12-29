@@ -578,7 +578,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     .copied()
                     .ok_or_else(|| BackendError::internal("a jump to an unreached block"))
             };
-            match block.terminator {
+            match block.terminator.clone() {
                 Terminator::Goto(next) => {
                     built(self.builder.build_unconditional_branch(target(next)?))?;
                 }
@@ -890,9 +890,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         site: Site<'_>,
     ) -> Result<Slot<'ctx>, BackendError> {
         let root = self.slot(frame, place.root.node)?;
-        match place.projection {
-            None => Ok(root),
-            Some(Projection::Field(field)) => {
+        match place.path.steps() {
+            [] => Ok(root),
+            [Projection::Field(field)] => {
                 let Repr::Record(members) = &root.layout.repr else {
                     return Err(BackendError::unsupported(site, "a field of a non-record"));
                 };
@@ -906,7 +906,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     ty: member.ty.clone(),
                 })
             }
-            Some(_) => Err(BackendError::unsupported(site, "a projected place")),
+            _ => Err(BackendError::unsupported(site, "a projected place")),
         }
     }
 

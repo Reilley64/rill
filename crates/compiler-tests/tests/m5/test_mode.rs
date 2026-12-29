@@ -370,13 +370,13 @@ fn an_expectation_computes_each_operand_once_and_ends_with_its_cleanup_then_the_
                     assert_eq!(writes, 1, "each operand is written once");
                 }
                 assert!(matches!(
-                    path[last].operation,
+                    &path[last].operation,
                     Operation::Export(exported) if exported.root.node == into.root.node
                 ));
                 let cleanups: Vec<usize> = path
                     .iter()
                     .enumerate()
-                    .filter(|(_, block)| matches!(block.operation, Operation::Cleanup(_)))
+                    .filter(|(_, block)| matches!(&block.operation, Operation::Cleanup(_)))
                     .map(|(at, _)| at)
                     .collect();
                 assert!(

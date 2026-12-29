@@ -1028,7 +1028,10 @@ fn check_enabled_frames<'g>(
             budget,
         ) {
             Ok(Some(proof)) => {
-                work[index].retaining_parameters = trace.retaining_parameters();
+                work[index].retaining_parameters = match trace.retaining_parameters(budget) {
+                    Ok(parameters) => parameters,
+                    Err(_) => return Err(()),
+                };
                 work[index].enabled_proof = Some(proof);
             }
             Err(Stop::Limit) => return Err(()),
@@ -1045,7 +1048,10 @@ fn check_enabled_frames<'g>(
                     via_call: None,
                 };
                 if ordinary_checked {
-                    work[index].retaining_parameters = trace.retaining_parameters();
+                    work[index].retaining_parameters = match trace.retaining_parameters(budget) {
+                        Ok(parameters) => parameters,
+                        Err(_) => return Err(()),
+                    };
                 }
             }
             Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => {}
@@ -1076,7 +1082,7 @@ fn check_selected_calls<'g>(
             continue;
         };
         let mir = item.ordinary.as_ref().unwrap();
-        let Some(parameters) = work[callee_root].retaining_parameters else {
+        let Some(parameters) = work[callee_root].retaining_parameters.clone() else {
             if callee_root != index
                 && let Some((_, callee)) = trace.forwarding_call(mir)
                 && work[callee_root]
@@ -1102,7 +1108,10 @@ fn check_selected_calls<'g>(
             site: mir.blocks[block].site,
             callee_root,
         };
-        let gate = call.forwarded_parameter();
+        let gate = match call.forwarded_parameter(budget) {
+            Ok(gate) => gate,
+            Err(_) => return Err(()),
+        };
         if let Delivery::Rejected { finding_id, .. } = report.bodies[callee_root].enabled_frame {
             budget.reserve(1)?;
             work[index].selected_gate = gate;

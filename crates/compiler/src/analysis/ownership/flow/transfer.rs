@@ -56,7 +56,7 @@ impl<'r, 'a, 'g> Frame<'r, 'a, 'g> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Step<'g> {
     pub(super) pc: Pc,
     pub(super) node: NodeId,
@@ -87,7 +87,8 @@ pub(super) fn transfer<'a, 'g>(
         unsupported_cleanup,
         ..
     } = *frame;
-    let Step { node, action, .. } = step;
+    let node = step.node;
+    let action = step.action.clone();
     if callable_frame.is_some() {
         budget.step(1 + unsupported_cleanup.len())?;
         if matches!(
@@ -113,7 +114,7 @@ pub(super) fn transfer<'a, 'g>(
     Ok(match action {
         Action::None | Action::BudgetBackedge { .. } => Operation::None,
         Action::Init(_) => values::init(frame, step, state, budget)?,
-        Action::BorrowStatic { .. } => values::borrow_static(frame, step, state)?,
+        Action::BorrowStatic { .. } => values::borrow_static(frame, step, state, budget)?,
         Action::CommitList { .. } => lists::commit_list(frame, step, state, budget)?,
         Action::OpenOwnedList { .. } => lists::open_owned_list(frame, step, state, budget)?,
         Action::AdvanceOwnedList { .. } => lists::advance_owned_list(frame, step, state, budget)?,
@@ -125,20 +126,30 @@ pub(super) fn transfer<'a, 'g>(
             values::check_nested_field_base(frame, step, state, budget)?
         }
         Action::UnloweredRebuildRead(_) => values::unlowered_rebuild_read(step, state, budget)?,
-        Action::TestVariant { .. } => carriers::test_variant(frame, step, state)?,
-        Action::CopyOptionPayload { .. } => carriers::copy_option_payload(frame, step, state)?,
-        Action::TakeOptionPayload { .. } => carriers::take_option_payload(frame, step, state)?,
-        Action::EndEmptyOption(_) => carriers::end_empty_option(frame, step, state)?,
-        Action::ConstructVariant { .. } => carriers::construct_variant(frame, step, state)?,
+        Action::TestVariant { .. } => carriers::test_variant(frame, step, state, budget)?,
+        Action::CopyOptionPayload { .. } => {
+            carriers::copy_option_payload(frame, step, state, budget)?
+        }
+        Action::TakeOptionPayload { .. } => {
+            carriers::take_option_payload(frame, step, state, budget)?
+        }
+        Action::EndEmptyOption(_) => carriers::end_empty_option(frame, step, state, budget)?,
+        Action::ConstructVariant { .. } => carriers::construct_variant(frame, step, state, budget)?,
         Action::ConstructResultError { .. } => {
-            carriers::construct_result_error(frame, step, state, effects)?
+            carriers::construct_result_error(frame, step, state, effects, budget)?
         }
-        Action::TakeResultSuccess { .. } => carriers::take_result_success(frame, step, state)?,
+        Action::TakeResultSuccess { .. } => {
+            carriers::take_result_success(frame, step, state, budget)?
+        }
         Action::ForwardResultFailure { .. } => {
-            carriers::forward_result_failure(frame, step, state)?
+            carriers::forward_result_failure(frame, step, state, budget)?
         }
-        Action::DropResultFailure { .. } => carriers::drop_result_failure(frame, step, state)?,
-        Action::WrapResultFailure { .. } => carriers::wrap_result_failure(frame, step, state)?,
+        Action::DropResultFailure { .. } => {
+            carriers::drop_result_failure(frame, step, state, budget)?
+        }
+        Action::WrapResultFailure { .. } => {
+            carriers::wrap_result_failure(frame, step, state, budget)?
+        }
         Action::ForbiddenBorrowedMove(_) => carriers::forbidden_borrowed_move(frame, step, state)?,
         Action::Borrow { .. } => borrows::borrow(frame, step, state, budget)?,
         Action::Reborrow { .. } => borrows::reborrow(frame, step, state, budget)?,
@@ -147,7 +158,7 @@ pub(super) fn transfer<'a, 'g>(
             borrows::bind_borrowed_member(frame, step, state, budget)?
         }
         Action::Call(_) => calls::call(frame, step, state, facts, cache, effects, budget)?,
-        Action::FormListArrow { .. } => scoped::form_list_arrow(frame, step, state)?,
+        Action::FormListArrow { .. } => scoped::form_list_arrow(frame, step, state, budget)?,
         Action::FormScopedValueArrow { .. } => {
             scoped::form_scoped_value_arrow(frame, step, state, budget)?
         }

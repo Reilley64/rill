@@ -146,7 +146,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                 let prefix = straight_blocks(mir, mir.entry);
                 let split = prefix.last().unwrap();
                 assert!(
-                    matches!(split.operation, Operation::TestVariant{success,..} if success==&role.some.id)
+                    matches!(&split.operation, Operation::TestVariant{success,..} if *success==&role.some.id)
                 );
                 let Terminator::Branch { yes, no } = split.terminator else {
                     panic!("expected both gate exits")
@@ -161,7 +161,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                 assert_eq!(prefix_calls, [(&decl("pass").id, b"pass(c)".as_slice())]);
                 let committed = |op: &Operation<'_>| match op {
                     Operation::Initialize(p) => {
-                        p.projection.is_none() && p.root.span.bytes().starts_with(b"Pack {")
+                        p.path.is_root() && p.root.span.bytes().starts_with(b"Pack {")
                     }
                     Operation::Move { into: Some(p), .. }
                     | Operation::Copy { into: Some(p), .. } => {
@@ -225,10 +225,9 @@ fn interrupted_record_commits_binders_only_on_success() {
                 let headers: Vec<_> = success
                     .iter()
                     .enumerate()
-                    .filter_map(|(i, b)| match b.operation {
+                    .filter_map(|(i, b)| match &b.operation {
                         Operation::Initialize(p)
-                            if p.projection.is_none()
-                                && p.root.span.bytes().starts_with(b"Pack {") =>
+                            if p.path.is_root() && p.root.span.bytes().starts_with(b"Pack {") =>
                         {
                             Some((i, p.root.node))
                         }
@@ -245,17 +244,17 @@ fn interrupted_record_commits_binders_only_on_success() {
                 let staged_second = prefix
                     .iter()
                     .position(
-                        |b| matches!(b.operation, Operation::Call { callee: id, .. } if id == &decl("pass").id),
+                        |b| matches!(&b.operation, Operation::Call { callee: id, .. } if *id == &decl("pass").id),
                     )
                     .unwrap();
-                let staged_first = prefix.iter().position(|b| matches!(b.operation,
+                let staged_first = prefix.iter().position(|b| matches!(&b.operation,
                     Operation::Move { from, into: Some(to) } if from.root.span.bytes() == b"a: string"
                         && to.root.node == stage && to.field().map(|d| &d.id) == Some(field("first")))).unwrap();
                 assert!(staged_second < staged_first);
                 let binder = |name, tag, move_| {
                     success
                         .iter()
-                        .position(|b| match b.operation {
+                        .position(|b| match &b.operation {
                             Operation::Move {
                                 from,
                                 into: Some(into),
@@ -280,7 +279,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                 let Operation::Move {
                     into: Some(selected),
                     ..
-                } = success[m].operation
+                } = &success[m].operation
                 else {
                     unreachable!()
                 };
@@ -310,7 +309,7 @@ fn interrupted_record_commits_binders_only_on_success() {
                 let (moved, tail_node) = success
                     .iter()
                     .enumerate()
-                    .find_map(|(i, b)| match b.operation {
+                    .find_map(|(i, b)| match &b.operation {
                         Operation::Move {
                             from,
                             into: Some(to),
@@ -343,9 +342,9 @@ fn interrupted_record_commits_binders_only_on_success() {
             let mir = skipped.mir().unwrap();
             assert!(root("skipMovedSuffix").ordinary_mir().is_some());
             assert!(!mir.blocks.iter().any(|b| b.site.span.bytes() == b"pass(b)"
-                || matches!(b.operation,Operation::Call { callee: id, .. } if id==&decl("event").id)));
+                || matches!(&b.operation,Operation::Call { callee: id, .. } if *id==&decl("event").id)));
             assert!(mir.blocks.iter().all(|b| match &b.operation {
-                Operation::Initialize(p) => p.projection.is_some() || !p.root.span.bytes().starts_with(b"Pack {"),
+                Operation::Initialize(p) => !p.path.is_root() || !p.root.span.bytes().starts_with(b"Pack {"),
                 Operation::Move {into:Some(p),..} | Operation::Copy {into:Some(p),..} => !matches!(p.root.span.bytes(), b"selected" | b"bit"),
                 Operation::Cleanup(actions) => !actions.iter().any(|a| matches!(a, Obligation::EndStorage(p)|Obligation::Drop(p) if matches!(p.root.span.bytes(), b"selected" | b"bit") || p.root.span.bytes().starts_with(b"Pack {"))),
                 _=>true,

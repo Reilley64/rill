@@ -415,7 +415,7 @@ fn check_paths<'g>(
     let [entry] = mir
         .blocks
         .iter()
-        .filter(|b| matches!(b.operation, Operation::OpenOwnedListOptionText { .. }))
+        .filter(|b| matches!(&b.operation, Operation::OpenOwnedListOptionText { .. }))
         .collect::<Vec<_>>()[..]
     else {
         panic!("one source transfer")
@@ -426,7 +426,7 @@ fn check_paths<'g>(
         source_backing,
         cursor_backing,
         provider,
-    } = entry.operation
+    } = &entry.operation
     else {
         unreachable!()
     };
@@ -443,7 +443,7 @@ fn check_paths<'g>(
         cursor_backing.artifact.executable(),
         provider.artifact.executable()
     );
-    let Terminator::Goto(head) = entry.terminator else {
+    let Terminator::Goto(head) = entry.terminator.clone() else {
         panic!("advance immediately after transfer")
     };
     let check_advance = |block: &Block<'g>| {
@@ -453,21 +453,21 @@ fn check_paths<'g>(
             some,
             none,
             provider,
-        } = block.operation
+        } = &block.operation
         else {
             panic!("missing protected next")
         };
         assert!(same_place(from, cursor));
-        assert_eq!((some, none), (element.some, element.none));
+        assert_eq!((*some, *none), (element.some, element.none));
         assert_eq!(provider.implementation.id, advance.implementation.id);
         assert_eq!(provider.bridge.id, advance.bridge.id);
-        let Terminator::Branch { yes, no } = block.terminator else {
+        let Terminator::Branch { yes, no } = block.terminator.clone() else {
             panic!("outer Some/None")
         };
-        (into, yes, no)
+        (into.clone(), yes, no)
     };
     let (item, yielded, exhausted) = check_advance(&mir.blocks[head]);
-    assert!(!same_place(item, cursor) && !same_place(item, source));
+    assert!(!same_place(&item, cursor) && !same_place(&item, source));
     let cleanup = |path: &[&Block<'g>]| {
         obligations(path)
             .filter_map(|a| match a {
@@ -477,7 +477,7 @@ fn check_paths<'g>(
                     operand,
                     element: actual,
                 } => {
-                    assert!(same_place(operand, item));
+                    assert!(same_place(&operand, &item));
                     assert_eq!(actual, element);
                     Some(b"item".as_slice())
                 }
@@ -487,7 +487,7 @@ fn check_paths<'g>(
                     bridge,
                     element: actual,
                 } => {
-                    assert!(same_place(operand, cursor));
+                    assert!(same_place(&operand, cursor));
                     assert_eq!(
                         (implementation, bridge, actual),
                         (&release.implementation.id, &release.bridge.id, element)
@@ -500,7 +500,7 @@ fn check_paths<'g>(
                     bridge,
                     element: actual,
                 } => {
-                    assert!(same_place(operand, source));
+                    assert!(same_place(&operand, source));
                     assert_eq!(
                         (implementation, bridge, actual),
                         (&whole.implementation.id, &whole.bridge.id, element)
@@ -520,7 +520,7 @@ fn check_paths<'g>(
         )));
         let [(tag, input, output)] = path
             .iter()
-            .filter_map(|b| match b.operation {
+            .filter_map(|b| match &b.operation {
                 Operation::ConstructVariant {
                     variant,
                     payload,
@@ -532,11 +532,11 @@ fn check_paths<'g>(
         else {
             panic!("exactly one output")
         };
-        assert_eq!((tag, input.is_some()), (variant, payload));
+        assert_eq!((*tag, input.is_some()), (variant, payload));
         let [(index, retired)] = path
             .iter()
             .enumerate()
-            .filter_map(|(i, b)| match b.operation {
+            .filter_map(|(i, b)| match &b.operation {
                 Operation::Export(place) => Some((i, place)),
                 _ => None,
             })
@@ -570,11 +570,11 @@ fn check_paths<'g>(
     }
     let [stage] = reached
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::Move {
                 from,
                 into: Some(into),
-            } if same_place(item, from) => Some(into),
+            } if same_place(&item, from) => Some(into),
             _ => None,
         })
         .collect::<Vec<_>>()[..]
@@ -583,21 +583,21 @@ fn check_paths<'g>(
     };
     let split = reached.last().unwrap();
     assert!(
-        matches!(split.operation, Operation::TestVariant { operand, success }
-        if same_place(operand, stage) && success == element.some)
+        matches!(&split.operation, Operation::TestVariant { operand, success }
+        if same_place(operand, stage) && *success == element.some)
     );
-    let Terminator::Branch { yes, no } = split.terminator else {
+    let Terminator::Branch { yes, no } = split.terminator.clone() else {
         panic!("inner Some/None")
     };
     let failure = straight_blocks(mir, no);
     assert!(
-        matches!(failure[0].operation, Operation::EndEmptyOption(operand) if same_place(operand, stage))
+        matches!(&failure[0].operation, Operation::EndEmptyOption(operand) if same_place(operand, stage))
     );
     let exported = export(&failure, element.none, false);
     assert_eq!(failure[exported].site.node, split.site.node);
     assert!(cleanup(&failure[..exported]).is_empty());
     assert!(!failure.iter().any(
-        |b| matches!(b.operation, Operation::TakeOptionPayload { .. })
+        |b| matches!(&b.operation, Operation::TakeOptionPayload { .. })
             || b.site.span.bytes() == b"\"after postfix\""
     ));
     let expected = if name == "onItem" {
@@ -609,7 +609,7 @@ fn check_paths<'g>(
     let success = straight_blocks(mir, yes);
     let [(operand, text)] = success
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::TakeOptionPayload { operand, into } => Some((operand, into)),
             _ => None,
         })
@@ -621,16 +621,16 @@ fn check_paths<'g>(
     assert_eq!(text.root.span.bytes(), b"text");
     if name == "onItem" {
         let (reinitialized, _, _) = check_advance(success.last().unwrap());
-        assert!(same_place(reinitialized, item));
+        assert!(same_place(&reinitialized, &item));
         assert_eq!(cleanup(&success), [b"suffix".as_slice(), b"text", b"owner"]);
         assert!(
             !success
                 .iter()
-                .any(|b| matches!(b.operation, Operation::Export(_)))
+                .any(|b| matches!(&b.operation, Operation::Export(_)))
         );
     } else {
         assert!(success.iter().any(
-            |b| matches!(b.operation, Operation::Move { from, into: Some(into) }
+            |b| matches!(&b.operation, Operation::Move { from, into: Some(into) }
             if same_place(from, text) && into.root.span.bytes() == b"moved")
         ));
         let exported = export(&success, element.some, true);

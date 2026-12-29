@@ -15,7 +15,6 @@ pub(super) fn borrow<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::Borrow {
         from,
         into,
@@ -79,8 +78,8 @@ pub(super) fn borrow<'a, 'g>(
         ..Held::default()
     });
     Ok(Operation::Borrow {
-        source: local(from),
-        holder: local(into),
+        source: place_of(slots, module, from, budget)?,
+        holder: place_of(slots, module, into, budget)?,
         exclusive,
     })
 }
@@ -100,7 +99,6 @@ pub(super) fn reborrow<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::Reborrow {
         parent,
         into,
@@ -151,8 +149,8 @@ pub(super) fn reborrow<'a, 'g>(
         ..Held::default()
     });
     Ok(Operation::Reborrow {
-        parent: local(parent),
-        holder: local(into),
+        parent: place_of(slots, module, parent, budget)?,
+        holder: place_of(slots, module, into, budget)?,
         exclusive,
     })
 }
@@ -172,7 +170,6 @@ pub(super) fn dereference<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::Dereference {
         from,
@@ -197,11 +194,11 @@ pub(super) fn dereference<'a, 'g>(
     }
     Ok(if let Some(into) = into.filter(|_| explicit_copy) {
         Operation::CopyReferent {
-            from: local(from),
-            into: local(into),
+            from: place_of(slots, module, from, budget)?,
+            into: place_of(slots, module, into, budget)?,
         }
     } else {
-        Operation::Dereference(local(from))
+        Operation::Dereference(place_of(slots, module, from, budget)?)
     })
 }
 
@@ -220,7 +217,6 @@ pub(super) fn bind_borrowed_member<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::BindBorrowedMember {
         descriptor,
         projection,
@@ -252,9 +248,9 @@ pub(super) fn bind_borrowed_member<'a, 'g>(
         state[descriptor] = State::Vacant;
     }
     Ok(Operation::BindBorrowedMember {
-        descriptor: local(descriptor),
+        descriptor: place_of(slots, module, descriptor, budget)?,
         projection,
-        into: local(into),
+        into: place_of(slots, module, into, budget)?,
         binding,
     })
 }

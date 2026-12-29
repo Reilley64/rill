@@ -99,7 +99,7 @@ fn custom_record_rebuild() {
             let is_root = |place: &Place<'_>, bytes: &[u8]| {
                 place.root.module == &module.key
                     && place.root.span.bytes() == bytes
-                    && place.projection.is_none()
+                    && place.path.is_root()
             };
             let same_root = |a: &Place<'_>, b: &Place<'_>| {
                 a.root.module == b.root.module && a.root.node == b.root.node
@@ -209,7 +209,7 @@ fn custom_record_rebuild() {
                 assert!(is_root(base, b"base: Custom") && is_root(saved, b"saved"));
                 assert!(!same_root(last_stage, mark_stage));
                 for stage in [last_stage, mark_stage] {
-                    assert!(stage.projection.is_none());
+                    assert!(stage.path.is_root());
                     assert!(
                         [replacement, base, saved]
                             .iter()
@@ -224,8 +224,8 @@ fn custom_record_rebuild() {
                     assert!(same_root(place, base));
                     assert_eq!(place.field().map(|f| &f.id), Some(id));
                 }
-                assert!(new_last.projection.is_none() && same_root(new_last, last_stage));
-                assert!(new_mark.projection.is_none() && same_root(new_mark, mark_stage));
+                assert!(new_last.path.is_root() && same_root(new_last, last_stage));
+                assert!(new_mark.path.is_root() && same_root(new_mark, mark_stage));
                 assert!(is_root(before, b"before: string") && is_root(after, b"after: string"));
 
                 assert!(same_root(old, base) && old.field().is_some_and(|f| &f.id == last));
@@ -238,7 +238,7 @@ fn custom_record_rebuild() {
                 else {
                     panic!("expected only the rebuilt owner's disposer at lexical exit");
                 };
-                assert!(same_root(operand, saved) && operand.projection.is_none());
+                assert!(same_root(operand, saved) && operand.path.is_root());
                 assert_eq!(*implementation, selected);
                 check_disposer(mir);
             }
@@ -256,7 +256,7 @@ fn rebuild_effects<'a, 'g>(mir: &'a Mir<'g>) -> Vec<&'a Operation<'g>> {
             | Operation::Install { .. }
             | Operation::Dispose { .. }
             | Operation::Drop(_) => true,
-            Operation::Initialize(place) => place.projection.is_some(),
+            Operation::Initialize(place) => !place.path.is_root(),
             Operation::Cleanup(actions) => actions.iter().any(|action| {
                 matches!(
                     action,
@@ -683,7 +683,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
             let [Obligation::Drop(tail), guard, Obligation::Drop(head)] = drops.as_slice() else {
                 panic!("expected ordinary reverse field cleanup: {drops:?}");
             };
-            let lock = is_release(*guard).unwrap();
+            let lock = is_release(guard.clone()).unwrap();
             for (place, expected) in [
                 (tail, "plainTail"),
                 (&lock, "plainLock"),
@@ -717,7 +717,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
             let [guard, Obligation::Drop(tail), Obligation::Drop(head)] = drops.as_slice() else {
                 panic!("the wrapper must not repeat release of the moved field");
             };
-            assert_eq!(is_release(*guard).unwrap().root.node, held.root.node);
+            assert_eq!(is_release(guard.clone()).unwrap().root.node, held.root.node);
             let explicit = blocks.iter().find(|block| matches!(&block.operation,
                 Operation::Cleanup(actions) if actions.iter().any(|action| matches!(action, Obligation::ReleaseGuard { .. }))
             )).unwrap();
@@ -745,7 +745,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
             let [Obligation::Drop(tail), guard, Obligation::Drop(head)] = drops.as_slice() else {
                 panic!("empty body's epilogue cleans the remaining fields");
             };
-            let lock = is_release(*guard).unwrap();
+            let lock = is_release(guard.clone()).unwrap();
             for (place, expected) in [
                 (tail, "emptyTail"),
                 (&lock, "emptyLock"),
@@ -816,7 +816,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
                                         events.push("defer");
                                     }
                                     Obligation::ReleaseGuard { .. } => {
-                                        let operand = is_release(*obligation).unwrap();
+                                        let operand = is_release(obligation.clone()).unwrap();
                                         if moved {
                                             assert_explicit(block, b"dispose(held)");
                                             assert!(operand.field().is_none());
@@ -873,7 +873,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
             for block in blocks {
                 if let Operation::Cleanup(actions) = &block.operation {
                     for action in actions {
-                        if let Some(operand) = is_release(*action) {
+                        if let Some(operand) = is_release(action.clone()) {
                             let member = operand.field().unwrap();
                             if fields.is_empty() {
                                 assert_explicit(block, b"dispose(value.firstLock)");
@@ -924,7 +924,7 @@ fn protected_fields_keep_their_obligation_through_disposer_cleanup() {
             };
             for (place, expected) in [
                 (tail, "plainTail"),
-                (&is_release(*guard).unwrap(), "plainLock"),
+                (&is_release(guard.clone()).unwrap(), "plainLock"),
                 (head, "plainHead"),
             ] {
                 assert_eq!(place.field().unwrap().id, field(expected).id);
@@ -1148,8 +1148,10 @@ fn active_disposer_cleans_only_remaining_fields() {
                 active
                     .blocks
                     .iter()
-                    .filter(|b| matches!(b.operation, Operation::Dispose { operand, .. }
-                if operand.field().is_some_and(|field| field.name.as_deref() == Some("manual"))))
+                    .filter(
+                        |b| matches!(&b.operation, Operation::Dispose { operand, .. }
+                if operand.field().is_some_and(|field| field.name.as_deref() == Some("manual")))
+                    )
                     .count(),
                 1
             );
@@ -1186,10 +1188,10 @@ fn active_disposer_cleans_only_remaining_fields() {
                 Obligation::InvokeDisposer { operand, implementation: selected }
                 if *selected == &implementation.id && operand.root.span.bytes() == b"current"
             )));
-            assert!(replacement.blocks.iter().any(|b| matches!((&b.operation, b.terminator),
+            assert!(replacement.blocks.iter().any(|b| matches!((&b.operation, &b.terminator),
                 (Operation::Cleanup(actions), Terminator::Goto(next))
                     if actions.iter().any(|action| matches!(action, Obligation::InvokeDisposer { .. }))
-                        && matches!(replacement.blocks[next].operation, Operation::Install { target, .. }
+                        && matches!(&replacement.blocks[*next].operation, Operation::Install { target, .. }
                            if target.root.span.bytes() == b"current")
             )), "disposer invocation must precede installation");
 
@@ -1224,7 +1226,7 @@ fn active_disposer_cleans_only_remaining_fields() {
                 .blocks
                 .iter()
                 .position(|b| {
-                    matches!(b.operation, Operation::Dispose { operand, .. }
+                    matches!(&b.operation, Operation::Dispose { operand, .. }
                 if operand.root.span.bytes() == b"marker")
                 })
                 .expect("later explicit disposal");
@@ -1251,7 +1253,7 @@ fn active_disposer_cleans_only_remaining_fields() {
                 result
                     .blocks
                     .iter()
-                    .any(|b| matches!(b.operation, Operation::Call { .. }))
+                    .any(|b| matches!(&b.operation, Operation::Call { .. }))
             );
             assert!(
                 matches!(path_drops(result, result.entry).as_slice(), [Obligation::InvokeDisposer { implementation, .. }]

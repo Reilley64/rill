@@ -396,6 +396,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Local {
                 node: operand,
                 owner: incoming,
+                parent: None,
+                projection: None,
                 cleanup: StorageCleanup::End,
                 ..backing
             },
@@ -429,8 +431,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             read_op.action(view, Some(read_into)),
             Edges::Next(after_read),
         )?;
-        let capture = frame.program.slots[view].place(self.module);
-        let incoming_backing = frame.program.slots[incoming].place(self.module);
+        let capture = place_of(&frame.program.slots, self.module, view, frame.budget)?;
+        let incoming_backing = place_of(&frame.program.slots, self.module, incoming, frame.budget)?;
         let body = flow::run(frame, entry, vec![view, incoming], None, false, None)?.mir;
         Ok(ListArrow {
             invocation: child.invocation,

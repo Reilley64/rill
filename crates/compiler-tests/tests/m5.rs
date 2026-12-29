@@ -344,7 +344,7 @@ fn ownership_from_installed_source() {
                     |(i, block)| matches!(block.terminator, Terminator::Goto(next) if next < i)
                 )
             );
-            let drops: Vec<_> = mir.blocks.iter().filter(|b| matches!(b.operation, Operation::Drop(place) if place.root.span.bytes() == b"state")).collect();
+            let drops: Vec<_> = mir.blocks.iter().filter(|b| matches!(&b.operation, Operation::Drop(place) if place.root.span.bytes() == b"state")).collect();
             assert_eq!(
                 drops.len(),
                 1,
@@ -354,7 +354,7 @@ fn ownership_from_installed_source() {
                 panic!("drop must continue to install");
             };
             assert!(
-                matches!(mir.blocks[next].operation, Operation::Install { target, .. } if target.root.span.bytes() == b"state")
+                matches!(&mir.blocks[next].operation, Operation::Install { target, .. } if target.root.span.bytes() == b"state")
             );
 
             for (name, cleanup) in [
@@ -570,7 +570,7 @@ fn installed_multi_module_borrow_join_and_early_exit() {
             for arm in [through_yes, through_no] {
                 let join = arm.last().unwrap();
                 let (Operation::TestVariant { operand, success }, Terminator::Branch { yes, no }) =
-                    (&join.operation, join.terminator)
+                    (&join.operation, join.terminator.clone())
                 else {
                     panic!("expected the propagation split after each incoming path")
                 };
@@ -849,7 +849,7 @@ fn linear<'a, 'g>(mir: &'a Mir<'g>, mut pc: usize) -> Vec<&'a Operation<'g>> {
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
         ops.push(&block.operation);
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => pc = next,
             Terminator::Return => return ops,
             other => panic!("expected linear path, got {other:?}"),
@@ -859,13 +859,15 @@ fn linear<'a, 'g>(mir: &'a Mir<'g>, mut pc: usize) -> Vec<&'a Operation<'g>> {
 }
 
 fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
-    use compiler::analysis::ownership::Place;
+    use compiler::analysis::ownership::{Place, Projection};
     let place = |place: &Place<'_>| {
         let root = String::from_utf8_lossy(place.root.span.bytes()).into_owned();
-        match (place.projection, place.field()) {
-            (None, _) => root,
-            (Some(_), Some(field)) => format!("{root}.{}", field.name.as_deref().unwrap()),
-            (Some(projection), None) => panic!("unexpected projection {projection:?}"),
+        match (place.path.steps(), place.field()) {
+            ([], _) => root,
+            ([Projection::Field(_)], Some(field)) => {
+                format!("{root}.{}", field.name.as_deref().unwrap())
+            }
+            (steps, _) => panic!("unexpected projection {steps:?}"),
         }
     };
     linear(mir, pc)
@@ -942,7 +944,7 @@ fn straight_blocks<'a, 'g>(
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
         path.push(block);
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => pc = next,
             _ => return path,
         }
@@ -953,7 +955,7 @@ fn straight_blocks<'a, 'g>(
 fn branch_targets(mir: &Mir<'_>) -> (usize, usize) {
     let mut block = mir.entry;
     for _ in 0..mir.blocks.len() {
-        match mir.blocks[block].terminator {
+        match mir.blocks[block].terminator.clone() {
             Terminator::Goto(next) => block = next,
             Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                 return (yes, no);
@@ -969,13 +971,13 @@ fn path_drops<'g>(mir: &Mir<'g>, mut block: usize) -> Vec<Obligation<'g>> {
     for _ in 0..mir.blocks.len() {
         let step = &mir.blocks[block];
         match &step.operation {
-            Operation::Drop(local) => drops.push(Obligation::Drop(*local)),
+            Operation::Drop(local) => drops.push(Obligation::Drop(local.clone())),
             Operation::DropCapture { closure, field } => drops.push(Obligation::DropCapture {
-                closure: *closure,
-                field: *field,
+                closure: closure.clone(),
+                field: field.clone(),
             }),
             Operation::Cleanup(obligations) => {
-                drops.extend(obligations.iter().copied().filter(|op| {
+                drops.extend(obligations.iter().cloned().filter(|op| {
                     !matches!(
                         op,
                         Obligation::EndStorage(_) | Obligation::DeferDisposerFields { .. }
@@ -984,7 +986,7 @@ fn path_drops<'g>(mir: &Mir<'g>, mut block: usize) -> Vec<Obligation<'g>> {
             }
             _ => {}
         }
-        match step.terminator {
+        match step.terminator.clone() {
             Terminator::Goto(next) => block = next,
             Terminator::Return => return drops,
             other => panic!("unexpected {other:?}"),
