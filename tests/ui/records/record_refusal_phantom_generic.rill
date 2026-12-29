@@ -1,0 +1,4 @@
+//@ check-fail
+type Tag<T> = { x: i32 };
+let t: Tag<i32> = Tag { x: 1i32 };
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
