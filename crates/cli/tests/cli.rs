@@ -228,6 +228,67 @@ fn extra_arguments_and_unsupported_options_are_rejected() {
 }
 
 #[test]
+fn a_mistyped_option_of_run_names_the_option() {
+    for args in [
+        vec!["run", "--stacksize", "64KiB", "h.rill"],
+        vec!["run", "h.rill", "--stacksize", "64KiB"],
+    ] {
+        let output = rill(&args);
+        assert_parse_error(&output, "--stacksize");
+        let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 error message");
+        assert!(stderr.contains("did you mean"), "{stderr}");
+    }
+}
+
+#[test]
+fn an_option_run_does_not_have_is_reported_by_name() {
+    let output = rill(&["run", "-o", "x", "h.rill"]);
+    assert_parse_error(&output, "-o");
+}
+
+#[test]
+fn a_repeated_option_of_run_is_reported_as_bpaf_reports_it() {
+    let output = rill(&[
+        "run",
+        "--stack-size",
+        "64KiB",
+        "--stack-size",
+        "1MiB",
+        "h.rill",
+    ]);
+    assert_parse_error(&output, "cannot be used multiple times");
+}
+
+#[test]
+fn run_keeps_its_separator_text_for_words_that_are_not_option_mistakes() {
+    let output = rill(&["run", "h.rill", "Ada"]);
+    assert_parse_error(
+        &output,
+        "expected `<argument>` to be on the right side of `--`",
+    );
+    let output = rill(&["run", "--", "h.rill"]);
+    assert_parse_error(&output, "expected `<entry>` to be on the left side of `--`");
+}
+
+#[test]
+fn run_help_shows_the_arguments_after_the_separator() {
+    let output = rill(&["run", "--help"]);
+    assert!(output.status.success(), "{output:?}");
+    let help = std::str::from_utf8(&output.stdout).expect("UTF-8 help");
+    assert!(help.contains("-- [<argument>]"), "{help}");
+}
+
+#[test]
+fn a_typo_of_the_hidden_option_does_not_suggest_it() {
+    let output = rill(&["run", "--check-allocation", "h.rill"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 error message");
+    assert!(!stderr.contains("error["), "{stderr}");
+    assert!(!stderr.contains("check-allocations"), "{stderr}");
+}
+
+#[test]
 fn a_report_format_value_outside_human_and_jsonl_is_a_parse_error() {
     assert_parse_error(
         &rill(&["test", "--report-format", "xml", "entry.rill"]),

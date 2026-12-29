@@ -147,6 +147,10 @@ fn stack_size() -> impl Parser<StackSize> {
         .map(|size| size.unwrap_or(StackSize(DEFAULT_STACK_SIZE)))
 }
 
+fn run_options() -> impl Parser<(bool, StackSize)> {
+    construct!(flags(check_allocations()), size(stack_size()))
+}
+
 pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
     let check = construct!(Invocation::Check { entry(positional::<String>("entry")) })
         .to_options()
@@ -166,11 +170,18 @@ pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
     .to_options()
     .descr(BUILD_DESCR)
     .command("build");
-    let run = construct!(Invocation::Run {
-        check_allocations(check_allocations()),
-        stack_size(stack_size()),
+    let run = construct!(
+        options(run_options()),
         entry(positional::<String>("entry").non_strict()),
-        arguments(positional::<OsString>("argument").strict().many()),
+        arguments(positional::<OsString>("argument").strict().many())
+    )
+    .map(|((check_allocations, stack_size), entry, arguments)| {
+        Invocation::Run {
+            check_allocations,
+            stack_size,
+            entry,
+            arguments,
+        }
     })
     .to_options()
     .descr(RUN_DESCR)
@@ -228,10 +239,9 @@ pub(crate) fn root_help() -> bpaf::ParseFailure {
     }
 }
 
-fn lax_run() -> bpaf::OptionParser<(bool, StackSize, Vec<OsString>)> {
+fn lax_run() -> bpaf::OptionParser<((bool, StackSize), Vec<OsString>)> {
     construct!(
-        flags(check_allocations()),
-        size(stack_size()),
+        options(run_options()),
         words(positional::<OsString>("word").non_strict().many())
     )
     .to_options()
