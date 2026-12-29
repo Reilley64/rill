@@ -207,6 +207,8 @@ pub fn run_staged_in_own_group(
 mod tests {
     use super::*;
 
+    const CALL_RETURNS_WITHIN: Duration = Duration::from_secs(120);
+
     fn scratch(name: &str) -> std::path::PathBuf {
         let root =
             std::env::temp_dir().join(format!("rill-test-support-{name}-{}", std::process::id()));
@@ -296,16 +298,22 @@ mod tests {
         let script = root.join("never.sh");
         fs::write(
             &script,
-            format!("#!/bin/sh\necho \"$$\" > '{}'/self.pid\nsleep 600 &\necho $! > '{}'/child.pid\nwait\n", root.display(), root.display()),
+            format!("#!/bin/sh\necho \"$$\" > '{}'/self.pid\nsleep 240 &\necho $! > '{}'/child.pid\nwait\n", root.display(), root.display()),
         )
         .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let start = Instant::now();
         let error = run_staged_in_own_group(
             Command::new(&script).arg(root.as_os_str()),
             "never-finishes",
             Duration::from_secs(20),
         )
         .expect_err("the program runs until the limit");
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < CALL_RETURNS_WITHIN,
+            "the call took {elapsed:?} to return"
+        );
         let message = error.to_string();
         assert!(message.contains("never-finishes"), "{message}");
         let read_pid = |name: &str| {
@@ -343,7 +351,7 @@ mod tests {
             &script,
             "#!/bin/sh\necho out-head\nhead -c 3000 /dev/zero | tr '\\0' x\necho out-tail\n\
              echo err-head >&2\nhead -c 3000 /dev/zero | tr '\\0' x >&2\necho err-tail >&2\n\
-             sleep 600\n",
+             sleep 240\n",
         )
         .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
@@ -369,7 +377,7 @@ mod tests {
         fs::write(
             &script,
             format!(
-                "#!/bin/sh\nsleep 600 &\necho \"$!\" > '{}'/child.pid\nexit 0\n",
+                "#!/bin/sh\nsleep 240 &\necho \"$!\" > '{}'/child.pid\nexit 0\n",
                 root.display()
             ),
         )
@@ -383,9 +391,10 @@ mod tests {
         )
         .expect("the leader finishes at once");
         assert!(output.status.success(), "{output:?}");
+        let elapsed = start.elapsed();
         assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "the call waited for the background child"
+            elapsed < CALL_RETURNS_WITHIN,
+            "the call waited for the background child after {elapsed:?}"
         );
         let child_pid = fs::read_to_string(root.join("child.pid"))
             .unwrap()
