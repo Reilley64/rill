@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; flag: bool; };
+function get_x(p: Point): i32 { return p.x; }
+function make_point(): Point { return Point { x: 3i32, flag: false }; }
+let p = Point { x: 7i32, flag: true };
+if (get_x(p) == 7i32) { log("param-read"); }
+let r = make_point();
+if (r.x == 3i32) { log("result-read"); }
+log("done");

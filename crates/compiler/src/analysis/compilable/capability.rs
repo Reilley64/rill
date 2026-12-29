@@ -459,6 +459,9 @@ impl<'a, 'g> Facts<'a, 'g> {
             {
                 Some(Shape::ReferenceParameter)
             }
+            TypeTerm::Nominal { .. } if self.scalar_record(ty, 0, budget)? => {
+                Some(Shape::ScalarParameter)
+            }
             _ => None,
         })
     }
