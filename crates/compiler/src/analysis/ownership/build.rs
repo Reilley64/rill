@@ -3182,9 +3182,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 !self.expression_certainly_refused(shape)
             }
             Some(LoweringForm::CallForm) => !self.call_arguments_certainly_refused(shape),
+            Some(LoweringForm::ProjectionRead) => self.admitted_condition_projection(shape)?,
             Some(
-                LoweringForm::ProjectionRead
-                | LoweringForm::Grouped
+                LoweringForm::Grouped
                 | LoweringForm::Arithmetic
                 | LoweringForm::Negate
                 | LoweringForm::IndexRead
@@ -3839,6 +3839,24 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(fields.iter().all(|field| {
             matches!(field.ty.as_ref(), TypeTerm::Primitive(_)) && !owns_text(&field.ty)
         }))
+    }
+
+    fn admitted_condition_projection(&mut self, node: NodeId) -> ResultOf<bool> {
+        let Ok(facts) = self.value(node) else {
+            return Ok(false);
+        };
+        let Some((base, Projection::Field(_))) = projection(facts) else {
+            return Ok(false);
+        };
+        let Ok(base_facts) = self.value(base) else {
+            return Ok(false);
+        };
+        Ok(crate::analysis::typed::scalar_record(
+            self.types.typed,
+            &base_facts.ty,
+            0,
+            self.budget,
+        )?)
     }
 
     fn static_string_view(

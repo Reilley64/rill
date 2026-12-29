@@ -1,0 +1,11 @@
+//@ run-pass
+import std::log;
+type Mixed = { flag: bool; n: i32; };
+type Wide = { a: i32; flag: bool; b: i32; };
+let m = Mixed { flag: true, n: 44i32 };
+let w = Wide { a: 11i32, flag: false, b: 33i32 };
+if (m.flag) { log("m-flag"); }
+if (m.n == 44i32) { log("m-n"); }
+if (w.a == 11i32) { log("w-a"); }
+if (!w.flag) { log("w-flag"); }
+if (w.b == 33i32) { log("w-b"); }
