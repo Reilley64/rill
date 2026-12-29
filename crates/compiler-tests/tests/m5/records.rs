@@ -3084,6 +3084,13 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
             let bare = lower("movedField");
             let grouped = check("movedFieldGrouped", AnalysisLimits::default());
             assert!(grouped.statistics().max_depth > bare.statistics().max_depth);
+            let admitted_rebuild = lower("copyOnly");
+            assert_eq!(
+                admitted_rebuild.completion(),
+                Completion::Checked,
+                "copyOnly"
+            );
+            assert!(admitted_rebuild.mir().is_some());
             for (name, code, site, related) in [
                 (
                     "reused",
@@ -3125,7 +3132,6 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 ("moveOriginal", "base.last"),
                 ("computed", "Pack { ...pass(base), last: replacement }"),
                 ("nested", "Pack { ...base.child, last: replacement }"),
-                ("copyOnly", "base"),
                 ("direct", "Pack { ...base, last: replacement }"),
                 (
                     "interrupted",

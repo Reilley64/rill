@@ -3976,21 +3976,37 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .types
             .record_fields(&data.ty)
             .ok_or(Stop::Pending(node))?;
-        let (input, path) = self
-            .whole_named_owned_place(base)?
-            .ok_or(Stop::Pending(node))?;
-        let from = self.resolve_place(base, path)?;
+        let admitted =
+            crate::analysis::typed::scalar_record(self.types.typed, &data.ty, 0, self.budget)?;
         self.budget.step(3 + fields.len())?;
-        if input.ty != data.ty
-            || !self.program.slots[from].moves
-            || self.program.slots[from].members != fields.len()
-            || self.program.slots[into].members != fields.len()
+        if self.program.slots[into].members != fields.len()
             || !fields
                 .iter()
                 .all(|field| matches!(field.ty.as_ref(), TypeTerm::Primitive(_)))
         {
             return Err(Stop::Pending(node));
         }
+        enum BaseSource {
+            Named { from: Slot, base_root: DeclarationId },
+        }
+        let base_source = if let Some((input, path)) = self.whole_named_owned_place(base)? {
+            let from = match self.nested_record_root(path)? {
+                Some(root) => root,
+                None => self.resolve_place(base, path)?,
+            };
+            if input.ty != data.ty
+                || (!self.program.slots[from].moves && !admitted)
+                || self.program.slots[from].members != fields.len()
+            {
+                return Err(Stop::Pending(node));
+            }
+            BaseSource::Named { from, base_root: path.root.clone() }
+        } else {
+            return Err(Stop::Pending(node));
+        };
+        let from = match &base_source {
+            BaseSource::Named { from, .. } => *from,
+        };
 
         struct Replacement {
             value: NodeId,
@@ -4011,7 +4027,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 return Err(Stop::Pending(value));
             }
             let unlowered_read = match self.module.syntax.nodes[value].kind {
-                NodeKind::Literal | NodeKind::ValueReference => None,
+                NodeKind::Literal | NodeKind::ValueReference | NodeKind::Call => None,
                 NodeKind::Field => {
                     let Some(source) = &facts.path else {
                         return Err(Stop::Pending(value));
@@ -4019,7 +4035,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     let [PathProjection::Field(member)] = source.projections.as_slice() else {
                         return Err(Stop::Pending(value));
                     };
-                    if source.root != path.root {
+                    let BaseSource::Named { base_root, .. } = &base_source else {
+                        return Err(Stop::Pending(value));
+                    };
+                    if source.root != base_root {
                         return Err(Stop::Pending(value));
                     }
                     owns_text(&facts.ty)
@@ -4041,14 +4060,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             });
         }
 
-        let mut tail = self.emit(
-            node,
-            Action::Move {
-                from,
-                into: Some(into),
-            },
-            Edges::Next(next),
-        )?;
+        let mut tail = match &base_source {
+            BaseSource::Named { from, .. } => self.emit(
+                node,
+                Action::Move {
+                    from: *from,
+                    into: Some(into),
+                },
+                Edges::Next(next),
+            )?,
+        };
         for &Replacement {
             target, incoming, ..
         } in replacements.iter().rev()
