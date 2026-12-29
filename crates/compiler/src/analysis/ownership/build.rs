@@ -2382,28 +2382,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
             }
             NodeKind::ExpressionStatement => {
-                let value = children[0];
-                let (expression, expression_depth) =
-                    self.ungroup_expression_at(value, depth + 1)?;
-                if self.propagates_directly(expression)? {
-                    let returning = exits.returning.ok_or(Stop::Pending(expression))?;
-                    self.propagate(expression, None, next, returning, expression_depth, true)
-                } else if let Some(call) = self.check_value_call_propagation(
-                    expression,
-                    true,
-                    exits.returning,
-                    expression_depth,
-                )? {
-                    self.lower_propagating_value_call(node, call, None, next, expression_depth)
-                } else if let Some((facts, call)) = self.output_call_statement(expression) {
-                    self.call_output(expression, facts, call, None, next, expression_depth)
-                } else if self.in_failure
-                    && let Some(facts) = self.diverging_call_statement(expression)
-                {
-                    self.call(expression, facts, None, next, expression_depth, None)
-                } else {
-                    self.discard(node, value, next, depth + 1)
-                }
+                self.expression_statement(node, children[0], next, exits, depth)
             }
             NodeKind::Assignment("+=")
             | NodeKind::Assignment("-=")
@@ -2514,6 +2493,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                             Edges::Next(returning),
                         )?;
                         return self.stage_named_transfer(value, output, checked, None, depth + 1);
+                    }
+                    if matches!(result.as_ref(), TypeTerm::Primitive(p) if p.name() == "void") {
+                        return self.expression_statement(node, value, returning, exits, depth);
                     }
                     let facts = self.value(value)?;
                     if self.types.is_list_i32(result) || self.types.is_list_text(result) {
@@ -2966,6 +2948,33 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.expression(temp.base, Some(temp.scratch), read, depth)
         } else {
             self.expression(value, Some(into), next, depth)
+        }
+    }
+
+    fn expression_statement(
+        &mut self,
+        node: NodeId,
+        value: NodeId,
+        next: Pc,
+        exits: Exits,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let (expression, expression_depth) = self.ungroup_expression_at(value, depth + 1)?;
+        if self.propagates_directly(expression)? {
+            let returning = exits.returning.ok_or(Stop::Pending(expression))?;
+            self.propagate(expression, None, next, returning, expression_depth, true)
+        } else if let Some(call) =
+            self.check_value_call_propagation(expression, true, exits.returning, expression_depth)?
+        {
+            self.lower_propagating_value_call(node, call, None, next, expression_depth)
+        } else if let Some((facts, call)) = self.output_call_statement(expression) {
+            self.call_output(expression, facts, call, None, next, expression_depth)
+        } else if self.in_failure
+            && let Some(facts) = self.diverging_call_statement(expression)
+        {
+            self.call(expression, facts, None, next, expression_depth, None)
+        } else {
+            self.discard(node, value, next, depth + 1)
         }
     }
 
