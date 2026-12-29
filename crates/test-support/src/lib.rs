@@ -4,7 +4,7 @@ use std::{
     os::unix::process::{CommandExt, ExitStatusExt},
     path::Path,
     process::{Child, Command, ExitStatus, Output, Stdio},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Mutex, MutexGuard},
     thread,
     time::{Duration, Instant},
 };
@@ -69,45 +69,6 @@ pub fn run_staged(command: &mut Command) -> io::Result<Output> {
 /// were wrong.
 pub const PROGRAM_TIME_LIMIT: Duration = Duration::from_secs(120);
 
-fn spawn_in_own_group(command: &mut Command) -> io::Result<Child> {
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0);
-    let mut attempt = 1;
-    loop {
-        let result = {
-            let _launch = launch();
-            command.spawn()
-        };
-        match result {
-            Err(error)
-                if error.kind() == ErrorKind::ExecutableFileBusy && attempt < BUSY_ATTEMPTS =>
-            {
-                thread::sleep(Duration::from_millis(20 * u64::from(attempt)));
-                attempt += 1;
-            }
-            result => return result,
-        }
-    }
-}
-
-type Buffers = Arc<(Mutex<Vec<u8>>, Mutex<Vec<u8>>)>;
-
-fn spawn_reader<R>(mut pipe: R, buffer: Buffers, index: usize) -> thread::JoinHandle<()>
-where
-    R: std::io::Read + Send + 'static,
-{
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        if std::io::Read::read_to_end(&mut pipe, &mut bytes).is_ok() {
-            let slot = if index == 0 { &buffer.0 } else { &buffer.1 };
-            *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = bytes;
-        }
-    })
-}
-
 fn kill_group(pid: u32) {
     // SAFETY: `pid` leads the process group this crate created for its own child; a missing
     // group is not an error and the signal needs no address.
@@ -122,6 +83,46 @@ impl Drop for ProcessGroup {
     fn drop(&mut self) {
         if let Some(pid) = self.0.take() {
             kill_group(pid);
+            // SAFETY: the group kill has ended this crate's child; the blocking `waitpid`
+            // reaps it, and a child already reaped is not an error worth failing on.
+            unsafe { libc::waitpid(pid as libc::pid_t, std::ptr::null_mut(), 0) };
+        }
+    }
+}
+
+fn spawn_reader<R>(mut pipe: R) -> thread::JoinHandle<io::Result<Vec<u8>>>
+where
+    R: std::io::Read + Send + 'static,
+{
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut pipe, &mut bytes)?;
+        Ok(bytes)
+    })
+}
+
+fn ended(pid: u32) -> io::Result<bool> {
+    // SAFETY: the kernel writes its report into `info`, a zeroed place, and `pid` names this
+    // crate's own child; `WNOWAIT` leaves the report for the reap below.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let result = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            pid as libc::id_t,
+            &mut info,
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        )
+    };
+    if result == 0 {
+        // A zero return means the call succeeded, not that a child ended: `si_code` says
+        // which, and stays zero while the child runs.
+        Ok(info.si_code != 0)
+    } else {
+        let error = io::Error::last_os_error();
+        if error.kind() == ErrorKind::NotFound {
+            Ok(true)
+        } else {
+            Err(error)
         }
     }
 }
@@ -135,7 +136,8 @@ pub fn run_staged_in_own_group(
     program: &str,
     limit: Duration,
 ) -> io::Result<Output> {
-    let mut child = spawn_in_own_group(command)?;
+    command.process_group(0);
+    let mut child = spawn_staged(command)?;
     let pid = child.id();
     let mut guard = ProcessGroup(Some(pid));
     let stdout = child
@@ -146,51 +148,43 @@ pub fn run_staged_in_own_group(
         .stderr
         .take()
         .ok_or_else(|| io::Error::other("no standard error to read"))?;
-    let collected = Arc::new((Mutex::new(Vec::new()), Mutex::new(Vec::new())));
-    let readers = vec![
-        spawn_reader(stdout, Arc::clone(&collected), 0),
-        spawn_reader(stderr, Arc::clone(&collected), 1),
-    ];
+    let readers = vec![spawn_reader(stdout), spawn_reader(stderr)];
     let deadline = Instant::now() + limit;
     let mut timed_out = false;
-    let status = loop {
-        let mut raw: libc::c_int = 0;
-        // SAFETY: `waitpid` reports only on `pid`, this call's own child, and writes the exit
-        // status into `raw`; `WNOHANG` keeps the call from waiting.
-        let seen = unsafe { libc::waitpid(pid as libc::pid_t, &mut raw, libc::WNOHANG) };
-        if seen == pid as libc::pid_t {
-            break ExitStatus::from_raw(raw);
-        }
-        if seen == -1 {
-            return Err(io::Error::last_os_error());
+    loop {
+        if ended(pid)? {
+            break;
         }
         if Instant::now() >= deadline {
             kill_group(pid);
             timed_out = true;
-            // SAFETY: the group kill has ended the child; this blocking `waitpid` reaps it.
-            let raw = unsafe { libc::waitpid(pid as libc::pid_t, &mut raw, 0) };
-            if raw == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            break ExitStatus::from_raw(raw);
+            break;
         }
         thread::sleep(Duration::from_millis(10));
+    }
+    // The leader has ended or been killed and is not yet reaped, so `pid` is still this
+    // call's: the group kill cannot reach an unrelated process, and it sweeps anything the
+    // program left in the group before a reader can block on a pipe such a process holds.
+    kill_group(pid);
+    let status = {
+        let mut raw: libc::c_int = 0;
+        // SAFETY: `waitpid` reaps this call's own child, a zombie or one the kill just
+        // ended, and writes its exit status into `raw`.
+        let seen = unsafe { libc::waitpid(pid as libc::pid_t, &mut raw, 0) };
+        if seen == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        ExitStatus::from_raw(raw)
     };
     guard.0 = None;
+    let mut streams: Vec<Vec<u8>> = Vec::new();
     for reader in readers {
-        if reader.join().is_err() {
-            return Err(io::Error::other(format!("{program} lost a reader thread")));
-        }
+        let bytes = match reader.join() {
+            Ok(result) => result?,
+            Err(_) => return Err(io::Error::other(format!("{program} lost a reader thread"))),
+        };
+        streams.push(bytes);
     }
-    let (out, err) = &*collected;
-    let out = out
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone();
-    let err = err
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone();
     if timed_out {
         return Err(io::Error::other(format!(
             "{program} did not finish within {limit:?}; its process group was killed"
@@ -198,8 +192,8 @@ pub fn run_staged_in_own_group(
     }
     Ok(Output {
         status,
-        stdout: out,
-        stderr: err,
+        stdout: streams.remove(0),
+        stderr: streams.remove(0),
     })
 }
 
@@ -331,6 +325,48 @@ mod tests {
             gone(self_pid) && gone(child_pid),
             "the group kill left {self_pid} or {child_pid} behind"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_background_child_holding_a_pipe_does_not_delay_the_call() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("leftover");
+        let script = root.join("leave.sh");
+        fs::write(
+            &script,
+            format!("#!/bin/sh\nsleep 30 &\necho \"$!\" > '{}'/child.pid\nexit 0\n", root.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let start = Instant::now();
+        let output = run_staged_in_own_group(
+            Command::new(&script).arg(root.as_os_str()),
+            "leaves-a-child",
+            Duration::from_secs(30),
+        )
+        .expect("the leader finishes at once");
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the call waited for the background child"
+        );
+        let child_pid = fs::read_to_string(root.join("child.pid"))
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap();
+        // SAFETY: the pid names this test's own background child; signal 0 only asks whether
+        // the process exists.
+        let gone = |pid: i32| {
+            let result = unsafe { libc::kill(pid, 0) };
+            result == -1
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && !gone(child_pid) {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(gone(child_pid), "the background child {child_pid} outlived the call");
         let _ = fs::remove_dir_all(&root);
     }
 }
