@@ -118,7 +118,7 @@ impl<'a, 'g> Check<'a, 'g> {
         let (root, path) = alias.as_ref().unwrap_or(address);
         if !matches!(tag, Constructor::Record(_) | Constructor::Tuple(_)) {
             let mut copy = None;
-            let outcome = if let Constructor::Boolean(expected) = tag {
+            let mut outcome = if let Constructor::Boolean(expected) = tag {
                 match state.boolean_value(*root, path, self.budget)? {
                     Some(BooleanValue::Known(actual)) => Some(actual == *expected),
                     Some(BooleanValue::Copy(value)) => {
@@ -143,6 +143,12 @@ impl<'a, 'g> Check<'a, 'g> {
                     }
                 }
                 state.observe(*root, path, self.budget)?;
+            }
+            if outcome.is_none()
+                && let Constructor::Variant(variant) = tag
+                && self.every_other_excluded(&state, *root, path, variant)?
+            {
+                outcome = Some(true);
             }
             match outcome {
                 Some(true) => {}
@@ -184,6 +190,28 @@ impl<'a, 'g> Check<'a, 'g> {
             state = next;
         }
         Ok(Some(state))
+    }
+
+    fn every_other_excluded(
+        &mut self,
+        state: &Residence<'g>,
+        root: Root<'g>,
+        path: &[ResultComponent<'g>],
+        variant: &'g DeclarationId,
+    ) -> Work<bool> {
+        let &(_, members) = self
+            .variants
+            .get(variant, self.budget)?
+            .expect("every constructor variant has a payload");
+        for member in members {
+            let other = &member.declaration.id;
+            if other != variant
+                && state.test(root, path, &Constructor::Variant(other), self.budget)? != Some(false)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(members.len() > 1)
     }
 
     pub(super) fn match_expression(
@@ -596,6 +624,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 .variants
                 .get(variant, self.budget)?
                 .expect("every constructor variant has a payload")
+                .0
             {
                 Payload::Record(fields) => ResultComponent::Field(&fields[index].declaration.id),
                 _ => ResultComponent::VariantPayload { variant, index },

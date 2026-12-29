@@ -260,7 +260,11 @@ pub(super) fn check<'g>(
         if let DeclarationShape::Enum { variants: members } = &declaration.shape {
             for variant in members {
                 budget.reserve(1)?;
-                variants.insert(&variant.declaration.id, &variant.payload, budget)?;
+                variants.insert(
+                    &variant.declaration.id,
+                    (&variant.payload, members.as_slice()),
+                    budget,
+                )?;
             }
         }
     }
@@ -373,6 +377,8 @@ pub(super) fn check<'g>(
     Ok(())
 }
 
+type Members<'a, 'g> = (&'a Payload<'g>, &'a [crate::analysis::VariantFacts<'g>]);
+
 #[derive(Clone, Copy)]
 struct Sources<'a, 'g> {
     inventory: &'a OrdinaryAnalysis<'g>,
@@ -381,7 +387,7 @@ struct Sources<'a, 'g> {
     scoped: Option<(super::RoutineRole<'g>, pairs::PairBody<'g>)>,
     nodes: &'a Nodes<'a, 'g>,
     checked: &'a keyed::PathSet<&'g DeclarationId>,
-    variants: &'a keyed::PathMap<&'g DeclarationId, &'a Payload<'g>>,
+    variants: &'a keyed::PathMap<&'g DeclarationId, Members<'a, 'g>>,
     implementation_headers: &'a keyed::PathMap<&'g DeclarationId, &'a DeclarationFacts<'g>>,
     release_parameters: &'a releases::Parameters<'g>,
     core: Inputs<'a, 'g>,
@@ -395,7 +401,7 @@ struct Check<'a, 'g> {
     nodes: &'a Nodes<'a, 'g>,
     table: &'a NodeTable<'a, 'g>,
     checked: &'a keyed::PathSet<&'g DeclarationId>,
-    variants: &'a keyed::PathMap<&'g DeclarationId, &'a Payload<'g>>,
+    variants: &'a keyed::PathMap<&'g DeclarationId, Members<'a, 'g>>,
     implementation_headers: &'a keyed::PathMap<&'g DeclarationId, &'a DeclarationFacts<'g>>,
     release_parameters: &'a releases::Parameters<'g>,
     module: &'g Module,
