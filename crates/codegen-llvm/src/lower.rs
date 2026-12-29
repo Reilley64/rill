@@ -721,9 +721,19 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             return Err(BackendError::internal("not a call"));
         };
         let site = block.site;
+        if arguments.len() != signature.parameters.len() {
+            return Err(BackendError::internal(
+                "a tail call whose arguments do not match its parameters",
+            ));
+        }
         let mut staged: Vec<Vec<BasicMetadataValueEnum<'ctx>>> = Vec::new();
         for (argument, parameter) in arguments.iter().zip(&signature.parameters) {
             let slot = self.place(frame, argument, site)?;
+            if slot.ty != parameter.ty {
+                return Err(BackendError::internal(
+                    "an argument of another type than its parameter",
+                ));
+            }
             let mut values: Vec<BasicMetadataValueEnum<'ctx>> = Vec::new();
             match parameter.passing {
                 Passing::Text => {
