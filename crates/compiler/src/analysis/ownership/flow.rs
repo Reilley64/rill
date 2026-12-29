@@ -749,7 +749,7 @@ fn cleanup_of<'g>(
             ValueOrigin::FreshResultErr(origin) => {
                 context
                     .types
-                    .ok_or_else(|| Stop::Pending(node))?
+                    .ok_or(Stop::Pending(node))?
                     .prove_fresh_error_drop(storage, node, budget)?;
                 Ok(Cleanup::DropFreshResultError {
                     operand: place,
@@ -1463,7 +1463,7 @@ impl<'g> EnabledRetainingCall<'_, 'g> {
             return Ok(None);
         }
         Ok(Some(place_of(
-            &self.frame.slots,
+            self.frame.slots,
             self.frame.module,
             self.gate_parameter,
             budget,
@@ -1525,7 +1525,7 @@ impl<'g> EnabledRetainingCall<'_, 'g> {
         budget.reserve(loans.len() + self.stages.len() + 2)?;
         let possible_backing = loans
             .iter()
-            .map(|loan| place_of(&self.frame.slots, self.frame.module, loan.source, budget))
+            .map(|loan| place_of(self.frame.slots, self.frame.module, loan.source, budget))
             .collect::<Result<Vec<_>, _>>()?;
         let exit = self
             .frame
@@ -1539,7 +1539,7 @@ impl<'g> EnabledRetainingCall<'_, 'g> {
             SuspendedRetainingFrame {
                 arguments,
                 destination: place_of(
-                    &self.frame.slots,
+                    self.frame.slots,
                     self.frame.module,
                     self.destination,
                     budget,
@@ -2019,7 +2019,7 @@ impl<'g> CancellationFrame<'_, 'g> {
         budget.reserve(usize::from(outward.is_some()))?;
         let retained = match outward {
             Some((&parameter, contents)) => Some(RetainedAtDelivery {
-                parameter: place_of(&self.slots, self.module, parameter, budget)?,
+                parameter: place_of(self.slots, self.module, parameter, budget)?,
                 last_store: match &state[contents.slot()] {
                     State::Initialized(held) => held
                         .origin

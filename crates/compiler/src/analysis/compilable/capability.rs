@@ -508,12 +508,8 @@ impl<'a, 'g> Facts<'a, 'g> {
             }))
     }
 
-    /// The one definition of a record layout this rule admits: a named,
-    /// non-generic record whose every field is an i32, a bool, or such a
-    /// record. Other terms (other integers, char, string, references, lists,
-    /// enums, generics) fall outside and keep their current refusal.
     fn scalar_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
-        super::super::typed::scalar_record(&self.typed, ty, depth, budget)
+        super::super::typed::scalar_record(self.typed, ty, depth, budget)
     }
 
     fn place_is_admitted_record(
@@ -1057,8 +1053,6 @@ fn plain(place: &Place<'_>) -> bool {
     place.path.is_root()
 }
 
-/// A root place or a single named field of one: the reads and copies this
-/// rule admits for records whose layout `scalar_record` accepts.
 fn plain_or_field(place: &Place<'_>) -> bool {
     matches!(place.path.steps(), [] | [Projection::Field(_)])
 }

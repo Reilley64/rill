@@ -758,10 +758,6 @@ impl<'g> TypedReport<'g> {
     }
 }
 
-/// The single definition of the record layout this rule admits for values: a
-/// named, non-generic record whose every field is an i32, a bool, or such a
-/// record. Terms outside it (other integers, char, string, references, lists,
-/// enums, generics) keep their current refusal.
 pub(in crate::analysis) fn scalar_record(
     typed: &TypedReport<'_>,
     ty: &Type<'_>,

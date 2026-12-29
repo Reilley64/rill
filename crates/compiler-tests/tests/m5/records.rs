@@ -3125,8 +3125,6 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 ("moveOriginal", "base.last"),
                 ("computed", "Pack { ...pass(base), last: replacement }"),
                 ("nested", "Pack { ...base.child, last: replacement }"),
-                // Flat scalar records now materialize member regions, so this rebuild
-                // stages its base and blocks evaluating the spread operand itself.
                 ("copyOnly", "base"),
                 ("direct", "Pack { ...base, last: replacement }"),
                 (
