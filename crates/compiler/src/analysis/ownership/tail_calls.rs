@@ -45,12 +45,12 @@ fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
 
 /// The whole eligibility decision over the MIR: nothing is owed between the
 /// call and the return, the call targets the same instance, and no argument
-/// borrows storage of this activation. `parameter_nodes` are
-/// the nodes of the function's own parameters: a place with no recorded
-/// definition is an incoming parameter only when its root is one of them.
-/// `traced_arguments` must yield every argument whose type can hold a
-/// reference, because the rule relies on it: one left out escapes the borrow
-/// walk. Both inputs are asked only when every earlier clause held.
+/// borrows storage of this activation. `parameter_nodes` are the nodes of
+/// the function's own parameters: a place with no recorded definition is an
+/// incoming parameter only when its root is one of them. `traced_arguments`
+/// must yield every argument whose type can hold a reference, because the
+/// rule relies on it: one left out escapes the borrow walk. Both inputs are
+/// asked only when every earlier clause held.
 pub fn is_self_tail_call<'g, E>(
     mir: &Mir<'g>,
     at: usize,

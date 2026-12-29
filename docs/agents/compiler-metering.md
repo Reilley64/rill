@@ -124,9 +124,10 @@ taken only when every earlier clause held:
    not carry, or a type that does not resolve) is traced into the borrow
    walk; the others are dropped.
 4. The borrow walk follows each traced place's definition and checks whether
-   it borrows storage of this activation. The places already followed are
-   remembered for each traced argument, so a chain that several arguments
-   share is scanned once for each of them.
+   it borrows storage of this activation. It scans all blocks once for each
+   distinct place it follows from a traced argument. The places already
+   followed are remembered for each traced argument, so a chain that several
+   arguments share is scanned once for each of them.
 
 `tail_call_blocks` builds the slot index (`mir.slot_index()`) once per
 function and hands it to the target resolution and the argument filter; the
