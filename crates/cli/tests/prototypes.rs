@@ -2924,8 +2924,8 @@ const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 7] = [
     (
         "record-construction",
         "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
-        3,
-        "1",
+        2,
+        "function bump(pair: Pair): i32 { return pair.left + 1i32; }",
     ),
     (
         "shift",
