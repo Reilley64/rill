@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_refusal_f64_field.rill:3:16
+  |
+3 | let f = F { v: 1.5 };
+  |                ^^^

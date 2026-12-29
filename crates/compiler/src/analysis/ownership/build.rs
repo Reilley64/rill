@@ -3986,27 +3986,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Err(Stop::Pending(node));
         }
-        enum BaseSource {
-            Named { from: Slot, base_root: DeclarationId },
-        }
-        let base_source = if let Some((input, path)) = self.whole_named_owned_place(base)? {
-            let from = match self.nested_record_root(path)? {
-                Some(root) => root,
-                None => self.resolve_place(base, path)?,
-            };
-            if input.ty != data.ty
-                || (!self.program.slots[from].moves && !admitted)
-                || self.program.slots[from].members != fields.len()
-            {
-                return Err(Stop::Pending(node));
-            }
-            BaseSource::Named { from, base_root: path.root.clone() }
-        } else {
+        let (input, path) = self
+            .whole_named_owned_place(base)?
+            .ok_or(Stop::Pending(node))?;
+        let from = match self.nested_record_root(path)? {
+            Some(root) => root,
+            None => self.resolve_place(base, path)?,
+        };
+        if input.ty != data.ty
+            || (!self.program.slots[from].moves && !admitted)
+            || self.program.slots[from].members != fields.len()
+        {
             return Err(Stop::Pending(node));
-        };
-        let from = match &base_source {
-            BaseSource::Named { from, .. } => *from,
-        };
+        }
 
         struct Replacement {
             value: NodeId,
@@ -4035,10 +4027,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     let [PathProjection::Field(member)] = source.projections.as_slice() else {
                         return Err(Stop::Pending(value));
                     };
-                    let BaseSource::Named { base_root, .. } = &base_source else {
-                        return Err(Stop::Pending(value));
-                    };
-                    if source.root != base_root {
+                    if source.root != path.root {
                         return Err(Stop::Pending(value));
                     }
                     owns_text(&facts.ty)
@@ -4060,16 +4049,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             });
         }
 
-        let mut tail = match &base_source {
-            BaseSource::Named { from, .. } => self.emit(
-                node,
-                Action::Move {
-                    from: *from,
-                    into: Some(into),
-                },
-                Edges::Next(next),
-            )?,
-        };
+        let mut tail = self.emit(
+            node,
+            Action::Move {
+                from,
+                into: Some(into),
+            },
+            Edges::Next(next),
+        )?;
         for &Replacement {
             target, incoming, ..
         } in replacements.iter().rev()

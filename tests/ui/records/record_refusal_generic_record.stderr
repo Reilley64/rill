@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_refusal_generic_record.rill:3:5
+  |
+3 | let g = G { v: 1i32 };
+  |     ^

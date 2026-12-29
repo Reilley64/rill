@@ -1,0 +1,6 @@
+//@ check-fail
+type Point = { x: i32 };
+function bump(p: &mut Point): void { p.x = 1i32; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let mut pt = Point { x: 0i32 };
+bump(&mut pt);
