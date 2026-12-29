@@ -296,14 +296,14 @@ mod tests {
         let script = root.join("never.sh");
         fs::write(
             &script,
-            format!("#!/bin/sh\necho \"$$\" > '{}'/self.pid\nsleep 30 &\necho $! > '{}'/child.pid\nwait\n", root.display(), root.display()),
+            format!("#!/bin/sh\necho \"$$\" > '{}'/self.pid\nsleep 600 &\necho $! > '{}'/child.pid\nwait\n", root.display(), root.display()),
         )
         .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
         let error = run_staged_in_own_group(
             Command::new(&script).arg(root.as_os_str()),
             "never-finishes",
-            Duration::from_secs(2),
+            Duration::from_secs(20),
         )
         .expect_err("the program runs until the limit");
         let message = error.to_string();
@@ -343,14 +343,14 @@ mod tests {
             &script,
             "#!/bin/sh\necho out-head\nhead -c 3000 /dev/zero | tr '\\0' x\necho out-tail\n\
              echo err-head >&2\nhead -c 3000 /dev/zero | tr '\\0' x >&2\necho err-tail >&2\n\
-             sleep 30\n",
+             sleep 600\n",
         )
         .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
         let error = run_staged_in_own_group(
             &mut Command::new(&script),
             "chatty-hang",
-            Duration::from_secs(2),
+            Duration::from_secs(20),
         )
         .expect_err("the program runs until the limit");
         let message = error.to_string();
@@ -369,7 +369,7 @@ mod tests {
         fs::write(
             &script,
             format!(
-                "#!/bin/sh\nsleep 30 &\necho \"$!\" > '{}'/child.pid\nexit 0\n",
+                "#!/bin/sh\nsleep 600 &\necho \"$!\" > '{}'/child.pid\nexit 0\n",
                 root.display()
             ),
         )
