@@ -118,17 +118,21 @@ impl<'a, 'g> Check<'a, 'g> {
         let (root, path) = alias.as_ref().unwrap_or(address);
         if !matches!(tag, Constructor::Record(_) | Constructor::Tuple(_)) {
             let mut copy = None;
-            let outcome = if let Constructor::Boolean(expected) = tag {
-                match state.boolean_value(*root, path, self.budget)? {
-                    Some(BooleanValue::Known(actual)) => Some(actual == *expected),
-                    Some(BooleanValue::Copy(value)) => {
-                        copy = Some((value, *expected));
-                        None
-                    }
-                    None => None,
-                }
+            let (mut outcome, others_excluded) = if let Constructor::Boolean(expected) = tag {
+                (
+                    match state.boolean_value(*root, path, self.budget)? {
+                        Some(BooleanValue::Known(actual)) => Some(actual == *expected),
+                        Some(BooleanValue::Copy(value)) => {
+                            copy = Some((value, *expected));
+                            None
+                        }
+                        None => None,
+                    },
+                    0,
+                )
             } else {
-                state.test(*root, path, tag, self.budget)?
+                let outcome = state.test(*root, path, tag, self.budget)?;
+                (outcome.value, outcome.excluded)
             };
             if matches!(tag, Constructor::Variant(_)) {
                 if alias.is_none()
@@ -143,6 +147,12 @@ impl<'a, 'g> Check<'a, 'g> {
                     }
                 }
                 state.observe(*root, path, self.budget)?;
+            }
+            if outcome.is_none()
+                && let Constructor::Variant(variant) = tag
+                && self.last_variant(others_excluded, variant)?
+            {
+                outcome = Some(true);
             }
             match outcome {
                 Some(true) => {}
@@ -184,6 +194,14 @@ impl<'a, 'g> Check<'a, 'g> {
             state = next;
         }
         Ok(Some(state))
+    }
+
+    fn last_variant(&mut self, others_excluded: usize, variant: &'g DeclarationId) -> Work<bool> {
+        let &(_, members) = self
+            .variants
+            .get(variant, self.budget)?
+            .expect("every constructor variant has a payload");
+        Ok(members > 1 && others_excluded == members - 1)
     }
 
     pub(super) fn match_expression(
@@ -596,6 +614,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 .variants
                 .get(variant, self.budget)?
                 .expect("every constructor variant has a payload")
+                .0
             {
                 Payload::Record(fields) => ResultComponent::Field(&fields[index].declaration.id),
                 _ => ResultComponent::VariantPayload { variant, index },

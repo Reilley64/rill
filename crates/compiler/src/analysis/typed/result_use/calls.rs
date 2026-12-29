@@ -190,7 +190,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 && let Some((owner, path)) = &exact
             {
                 let ok = Constructor::Variant(result.success);
-                if let Some(outcome) = state.test(*owner, path, &ok, self.budget)? {
+                if let Some(outcome) = state.test(*owner, path, &ok, self.budget)?.value {
                     self.record_boolean(state, Root::Temporary(node), &[], outcome)?;
                 }
                 state.observe(*owner, path, self.budget)?;

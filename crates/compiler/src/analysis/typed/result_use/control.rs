@@ -148,6 +148,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 if let Some((root, path)) = &address
                     && branch
                         .test(*root, path, &Constructor::Boolean(true), self.budget)?
+                        .value
                         .is_none()
                 {
                     self.record_boolean(&mut branch, *root, path, outcome)?;

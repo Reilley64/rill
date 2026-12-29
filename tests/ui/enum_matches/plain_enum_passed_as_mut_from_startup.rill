@@ -8,5 +8,5 @@ function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Res
 function show(n: i32): void { if (n == 7) { log("seven"); } else { log("other"); } }
 function g(c: &mut C): void {}
 function f(c: C, r: Result<i32, E>): i32 { let mut d = c; g(&mut d); return eat(r); }
-//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
 show(f(C.Red, Result.Ok(7)));
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

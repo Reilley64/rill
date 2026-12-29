@@ -591,6 +591,7 @@ fn a_boolean_copy_transfer_replaces_only_a_displaced_boolean_hint() {
         replaced
             .test(to, &[], &Constructor::Boolean(true), &mut budget)
             .unwrap()
+            .value
             .is_none(),
         "the displaced hint is dropped"
     );
@@ -602,6 +603,7 @@ fn a_boolean_copy_transfer_replaces_only_a_displaced_boolean_hint() {
     assert!(
         kept.test(to, &[], &Constructor::Boolean(true), &mut budget)
             .unwrap()
+            .value
             .is_some(),
         "without a replacement the destination keeps its hint"
     );
