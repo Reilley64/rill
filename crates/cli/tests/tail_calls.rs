@@ -38,6 +38,12 @@ impl Workspace {
         }
     }
 
+    fn entry(&self, name: &str, source: &str) -> String {
+        let relative = format!("app/{name}");
+        fs::write(self.work.join(&relative), source).unwrap();
+        relative
+    }
+
     fn rill(&self, args: &[&str]) -> Output {
         let mut command = Command::new(&self.rill);
         command.args(args).current_dir(&self.work);
@@ -207,4 +213,69 @@ fn the_lists_match_their_directories() {
     let mut ineligible: Vec<&str> = INELIGIBLE.to_vec();
     ineligible.sort_unstable();
     assert_eq!(ineligible, rill_stems(&deep_tree(), None));
+}
+
+const TEN_MILLION: &str = "function count(n: i32, acc: i32): i32 { if (n == 0i32) { return acc; } else { return count(n - 1i32, acc + 1i32); } }\nexpect count(10000000, 0) == 10000000;\n";
+
+#[test]
+fn an_expectation_of_ten_million_self_calls_passes_under_rill_test() {
+    let workspace = Workspace::new("ten-million");
+    let entry = workspace.entry("count.rill", TEN_MILLION);
+    for size in [None, Some("64KiB")] {
+        let mut args: Vec<&str> = vec!["test"];
+        if let Some(size) = size {
+            args.extend(["--stack-size", size]);
+        }
+        args.push(&entry);
+        let output = workspace.rill(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{size:?}: {}",
+            stderr(&output)
+        );
+        assert!(stderr(&output).contains("1 passed"), "{size:?}");
+    }
+}
+
+#[test]
+fn an_eligible_program_finishes_through_rill_run_on_64kib() {
+    let workspace = Workspace::new("run-64kib");
+    let name = "eligible_if_else";
+    let source = ui_tree().join(format!("{name}.rill"));
+    let expected = fs::read_to_string(ui_tree().join(format!("{name}.run.stdout")))
+        .unwrap_or_else(|error| panic!("{name}: no recorded output: {error}"));
+    let output = workspace.rill(&[
+        "run",
+        "--stack-size",
+        "64KiB",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
+    assert_eq!(stdout(&output), expected, "{name}");
+    assert!(stderr(&output).is_empty(), "{name}: {}", stderr(&output));
+}
+
+#[test]
+fn string_owning_eligible_programs_leave_no_live_allocation() {
+    let workspace = Workspace::new("allocations");
+    for name in ["eligible_strings", "eligible_mut_string"] {
+        let source = ui_tree().join(format!("{name}.rill"));
+        let expected = fs::read_to_string(ui_tree().join(format!("{name}.run.stdout")))
+            .unwrap_or_else(|error| panic!("{name}: no recorded output: {error}"));
+        let output = workspace.rill(&[
+            "run",
+            "--stack-size",
+            "64KiB",
+            "--check-allocations",
+            source.to_str().unwrap(),
+        ]);
+        assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
+        assert_eq!(stdout(&output), expected, "{name}");
+        assert!(
+            stderr(&output).contains("live allocations: 0"),
+            "{name}: {}",
+            stderr(&output)
+        );
+    }
 }
