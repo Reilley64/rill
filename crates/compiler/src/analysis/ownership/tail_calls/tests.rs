@@ -3,6 +3,7 @@ use super::*;
 use crate::analysis::scalars::Site;
 use crate::loader::{ModuleKey, Origin};
 use crate::source::Snapshot;
+use std::convert::Infallible;
 
 struct Fixture {
     module: ModuleKey,
@@ -127,8 +128,10 @@ fn the_whole_rule_refuses_a_borrow_whose_cleanup_only_ends_storage() {
     ];
     let mir = fixture.mir(blocks);
     assert!(tail_owes_nothing(mir.blocks.as_slice(), 1));
-    assert!(!is_self_tail_call(&mir, 1, true, &[holder], &[]));
-    assert!(!is_self_tail_call(&mir, 1, false, &[], &[]));
+    assert!(
+        !is_self_tail_call(&mir, 1, &[], || Ok::<_, Infallible>(true), || vec![holder]).unwrap()
+    );
+    assert!(!is_self_tail_call(&mir, 1, &[], || Ok::<_, Infallible>(false), Vec::new).unwrap());
 }
 
 #[test]
@@ -156,7 +159,16 @@ fn the_whole_rule_accepts_a_forwarded_parameter_with_a_clean_tail() {
         ),
     ];
     let mir = fixture.mir(blocks);
-    assert!(is_self_tail_call(&mir, 1, true, &[argument], &[1]));
+    assert!(
+        is_self_tail_call(
+            &mir,
+            1,
+            &[1],
+            || Ok::<_, Infallible>(true),
+            || vec![argument]
+        )
+        .unwrap()
+    );
 }
 
 #[test]
@@ -310,4 +322,221 @@ fn an_exclusive_reborrow_of_a_reference_parameter_is_eligible() {
         fixture.block(Operation::None, Terminator::Return),
     ];
     assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
+}
+
+#[test]
+fn a_copy_or_move_of_the_call_s_own_result_is_accepted() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let held = fixture.place(2);
+    let moved = fixture.place(3);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            Operation::Copy {
+                from: result,
+                into: Some(held),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(
+            Operation::Move {
+                from: held,
+                into: Some(moved),
+            },
+            Terminator::Goto(3),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
+}
+
+#[test]
+fn a_copy_of_another_place_after_the_call_is_refused() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let other = fixture.place(2);
+    let destination = fixture.place(3);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            Operation::Copy {
+                from: other,
+                into: Some(destination),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
+}
+
+#[test]
+fn a_move_of_another_place_after_the_call_is_refused() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let other = fixture.place(2);
+    let destination = fixture.place(3);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            Operation::Move {
+                from: other,
+                into: Some(destination),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
+}
+
+#[test]
+fn a_call_that_owes_something_asks_neither_the_target_nor_the_arguments() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let other = fixture.place(2);
+    let destination = fixture.place(3);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            Operation::Copy {
+                from: other,
+                into: Some(destination),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    let asked_instance = std::cell::Cell::new(0);
+    let asked_arguments = std::cell::Cell::new(0);
+    assert!(
+        !is_self_tail_call(
+            &mir,
+            0,
+            &[],
+            || {
+                asked_instance.set(1);
+                Ok::<_, Infallible>(true)
+            },
+            || {
+                asked_arguments.set(1);
+                Vec::new()
+            }
+        )
+        .unwrap()
+    );
+    assert_eq!(asked_instance.get(), 0);
+    assert_eq!(asked_arguments.get(), 0);
+}
+
+#[test]
+fn another_instance_asks_no_arguments() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let argument = fixture.place(2);
+    let blocks = vec![
+        fixture.block(
+            fixture.call(vec![argument], Some(result)),
+            Terminator::Goto(1),
+        ),
+        fixture.block(Operation::Export(result), Terminator::Goto(2)),
+        fixture.block(
+            Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    let asked_arguments = std::cell::Cell::new(0);
+    assert!(
+        !is_self_tail_call(
+            &mir,
+            0,
+            &[],
+            || Ok::<_, Infallible>(false),
+            || {
+                asked_arguments.set(1);
+                vec![argument]
+            }
+        )
+        .unwrap()
+    );
+    assert_eq!(asked_arguments.get(), 0);
+}
+
+#[test]
+fn a_target_error_comes_out_of_the_rule() {
+    let fixture = Fixture::new();
+    let result_place = fixture.place(1);
+    let other = fixture.place(2);
+    let destination = fixture.place(3);
+    let owed_mir = fixture.mir(vec![
+        fixture.block(
+            fixture.call(vec![], Some(result_place)),
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::Copy {
+                from: other,
+                into: Some(destination),
+            },
+            Terminator::Goto(2),
+        ),
+        fixture.block(Operation::None, Terminator::Return),
+    ]);
+    let asked = std::cell::Cell::new(0);
+    let owed_answer = is_self_tail_call(
+        &owed_mir,
+        0,
+        &[],
+        || {
+            asked.set(1);
+            Err::<bool, String>("a target error".to_owned())
+        },
+        Vec::new,
+    );
+    assert!(matches!(owed_answer, Ok(false)));
+    assert_eq!(asked.get(), 0);
+
+    let clean_mir = fixture.mir(vec![
+        fixture.block(
+            fixture.call(vec![], Some(result_place)),
+            Terminator::Goto(1),
+        ),
+        fixture.block(Operation::Export(result_place), Terminator::Goto(2)),
+        fixture.block(
+            Operation::Cleanup(vec![Cleanup::EndStorage(result_place)]),
+            Terminator::Return,
+        ),
+    ]);
+    let clean_answer = is_self_tail_call(
+        &clean_mir,
+        0,
+        &[],
+        || Err::<bool, String>("a target error".to_owned()),
+        Vec::new,
+    );
+    assert!(clean_answer.is_err());
+}
+
+#[test]
+fn an_export_of_another_place_after_the_call_is_refused() {
+    let fixture = Fixture::new();
+    let result = fixture.place(1);
+    let other = fixture.place(2);
+    let blocks = vec![
+        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(Operation::Export(other), Terminator::Goto(2)),
+        fixture.block(Operation::None, Terminator::Return),
+    ];
+    let mir = fixture.mir(blocks);
+    assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
+    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
 }

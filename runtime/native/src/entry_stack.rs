@@ -23,7 +23,8 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
         .checked_add(guard)
         .ok_or(&b"cannot reserve the entry stack"[..])?;
 
-    // SAFETY: `install` maps a signal stack and installs SIGSEGV/SIGBUS handlers.
+    // SAFETY: `page` is the value `sysconf` returned above; `main` runs this at startup,
+    // from one thread, at most once, and nothing else touches the previous-action statics.
     unsafe { crate::overflow::install(page) }?;
 
     // SAFETY: an anonymous private mapping of `mapped` bytes at a kernel-chosen address.
@@ -51,7 +52,9 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
     let top = unsafe { base.cast::<u8>().add(mapped) };
     let low = top.addr() - usable;
 
-    // SAFETY: `low` and `top` are the usable bounds, page-aligned, and `guard` is the guard size.
+    // SAFETY: this runs before `switch_and_call` puts any code on the entry stack, so no
+    // handler reads `LINE_BUF` while `publish` writes it; the range `low - guard..low` is the
+    // guard below the `usable` bytes that `publish` publishes.
     unsafe { crate::overflow::publish(low - guard, low, usable) };
 
     #[cfg(feature = "checking")]

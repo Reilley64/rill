@@ -28,7 +28,7 @@
      gh run download "$run" -n rill-prefix-<os> -D target/rill-artifact
      mkdir -p target/rill-prefix && tar -xzf target/rill-artifact/rill-prefix.tar.gz -C target/rill-prefix
      target/rill-prefix/bin/rill check <source file>
-     target/rill-prefix/bin/rill run <source file> [<argument>...]
+     target/rill-prefix/bin/rill run <source file> -- [<argument>...]
      ```
 
      For a pull request head, take its head commit and the pull request event: `sha=$(git rev-parse origin/<head branch>)` and `gh run list --workflow native.yml --event pull_request --commit "$sha" ...` (`--workflow macos.yml` for the `ci:macos` run; the newest run is first), then the same `gh run download`, unpack and run.

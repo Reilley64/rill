@@ -2,7 +2,7 @@ use super::{ACCEPTANCE, HELLO, Workspace, stderr};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const DEPTH_FN: &str =
@@ -105,6 +105,22 @@ fn build(workspace: &Workspace, entry: &str, size: Option<&str>, name: &str) -> 
     executable
 }
 
+fn run_built(workspace: &Workspace, executable: &Path) -> Output {
+    let mut command = Command::new(executable);
+    command.current_dir(&workspace.work);
+    let label = executable
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("program")
+        .to_owned();
+    rill_test_support::run_staged_in_own_group(
+        &mut command,
+        &label,
+        rill_test_support::PROGRAM_TIME_LIMIT,
+    )
+    .expect("run the built executable")
+}
+
 #[test]
 fn depth_5000_overflows_a_small_stack_and_fits_the_default() {
     let workspace = Workspace::new("stack-5k");
@@ -128,17 +144,11 @@ fn depth_5000_overflows_a_small_stack_and_fits_the_default() {
     assert!(stderr(&passed).contains("1 passed"), "{}", stderr(&passed));
 
     let overflowed = build(&workspace, &entry, Some("64KiB"), "deep5k-64k");
-    let output = Command::new(&overflowed)
-        .current_dir(&workspace.work)
-        .output()
-        .unwrap();
+    let output = run_built(&workspace, &overflowed);
     assert_overflow(&output, Shape::Executable, 64 * 1024);
 
     let finished = build(&workspace, &entry, None, "deep5k-default");
-    let output = Command::new(&finished)
-        .current_dir(&workspace.work)
-        .output()
-        .unwrap();
+    let output = run_built(&workspace, &finished);
     assert_finished(&output);
 }
 
@@ -165,17 +175,11 @@ fn depth_1000000_overflows_the_default_and_fits_a_large_stack() {
     assert!(stderr(&big).contains("1 passed"), "{}", stderr(&big));
 
     let overflowed = build(&workspace, &entry, None, "deep1m-default");
-    let output = Command::new(&overflowed)
-        .current_dir(&workspace.work)
-        .output()
-        .unwrap();
+    let output = run_built(&workspace, &overflowed);
     assert_overflow(&output, Shape::Executable, 8 * 1024 * 1024);
 
     let finished = build(&workspace, &entry, Some("256MiB"), "deep1m-256m");
-    let output = Command::new(&finished)
-        .current_dir(&workspace.work)
-        .output()
-        .unwrap();
+    let output = run_built(&workspace, &finished);
     assert_finished(&output);
 }
 
@@ -205,11 +209,14 @@ fn an_executable_built_with_a_size_keeps_it_wherever_it_runs() {
     fs::create_dir(&elsewhere).unwrap();
     let moved = elsewhere.join("deep5k");
     fs::rename(&executable, &moved).unwrap();
-    let output = Command::new(&moved)
-        .env_clear()
-        .current_dir(&elsewhere)
-        .output()
-        .unwrap();
+    let mut command = Command::new(&moved);
+    command.env_clear().current_dir(&elsewhere);
+    let output = rill_test_support::run_staged_in_own_group(
+        &mut command,
+        "deep5k",
+        rill_test_support::PROGRAM_TIME_LIMIT,
+    )
+    .expect("run the moved executable");
     assert_overflow(&output, Shape::Executable, 64 * 1024);
 }
 
@@ -352,7 +359,7 @@ fn spin_through_executable() {
     let workspace = Workspace::new("spin-exec");
     let entry = workspace.entry("spin_exec.rill", &spin_source(1_000_000));
     let exe = build(&workspace, &entry, None, "spin_overflow");
-    let output = Command::new(&exe).output().unwrap();
+    let output = run_built(&workspace, &exe);
     assert_overflow(&output, Shape::Executable, 8 * 1024 * 1024);
 }
 
@@ -370,7 +377,7 @@ fn spin_64kib_through_test_and_executable() {
     );
 
     let exe = build(&workspace, &entry, Some("64KiB"), "spin_64k_exec");
-    let output = Command::new(&exe).output().unwrap();
+    let output = run_built(&workspace, &exe);
     assert_overflow(&output, Shape::Executable, 64 * 1024);
 }
 
@@ -393,7 +400,7 @@ fn spin_1gib_overflow_in_every_mode_one_after_the_other() {
     );
 
     let exe = build(&workspace, &entry, Some("1GiB"), "spin_1gib_exec");
-    let output = Command::new(&exe).output().unwrap();
+    let output = run_built(&workspace, &exe);
     assert_overflow(&output, Shape::Executable, 1024 * 1024 * 1024);
 }
 

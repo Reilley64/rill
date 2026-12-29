@@ -43,26 +43,25 @@ fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
     }
 }
 
-/// The whole eligibility decision over the MIR, without any LLVM: the call
-/// targets the same instance (`same_instance`, as the monomorphizer resolved
-/// it), no argument in `traced_arguments` borrows storage of this activation,
-/// and nothing is owed between the call and the return. `traced_arguments`
-/// are the call's arguments whose type can hold a reference; the caller
-/// resolves each argument's slot type and passes only those that can.
-/// `parameter_nodes` are the nodes of the function's own parameters: a place
-/// with no recorded definition is an incoming parameter only when its root is
-/// one of them.
-pub fn is_self_tail_call(
-    mir: &Mir<'_>,
+/// The whole eligibility decision over the MIR, without any LLVM: nothing is
+/// owed between the call and the return, the call targets the same instance,
+/// and no argument borrows storage of this activation. `parameter_nodes` are
+/// the nodes of the function's own parameters: a place with no recorded
+/// definition is an incoming parameter only when its root is one of them.
+/// `traced_arguments` must yield every argument whose type can hold a
+/// reference, because the rule relies on it: one left out escapes the borrow
+/// walk. Both inputs are asked only when every earlier clause held.
+pub fn is_self_tail_call<'g, E>(
+    mir: &Mir<'g>,
     at: usize,
-    same_instance: bool,
-    traced_arguments: &[Place<'_>],
     parameter_nodes: &[NodeId],
-) -> bool {
+    same_instance: impl FnOnce() -> Result<bool, E>,
+    traced_arguments: impl FnOnce() -> Vec<Place<'g>>,
+) -> Result<bool, E> {
     let blocks = mir.blocks.as_slice();
-    same_instance
-        && !tail_arguments_borrow(blocks, traced_arguments, parameter_nodes)
-        && tail_owes_nothing(blocks, at)
+    Ok(tail_owes_nothing(blocks, at)
+        && same_instance()?
+        && !tail_arguments_borrow(blocks, &traced_arguments(), parameter_nodes))
 }
 
 fn tail_arguments_borrow<'g>(

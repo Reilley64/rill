@@ -78,10 +78,10 @@ Owner decision of 2026-12-28, in the slice 3b spec ri-qlh.185: `--stack-size` se
 
 Owner decisions of 2026-12-28, in the slice 3b spec ri-qlh.185:
 
-1. The guarantee covers a function calling itself. Mutual recursion stays an ordinary call.
-9. A call is eligible when it targets the same instance of the function it is in, and between the call and the return the MIR holds only moves or copies of the call's own result, its export, and cleanups that only end storage; and no argument borrows storage of this activation.
-10. Lowering is a jump back to the entry after all arguments are read. No `tailcc`; it moves to mutual recursion. R0600 has no case in this slice and stays reserved.
-11. A tail-recursive program without a base case runs for ever. That is the guarantee.
-16. No report of why a call is not eligible. ADR 0014 asks for one; it is deferred by a dated note.
+- Decision 1: The guarantee covers a function calling itself. Mutual recursion stays an ordinary call.
+- Decision 9: A call is eligible when it targets the same instance of the function it is in, and between the call and the return the MIR holds only moves or copies of the call's own result, its export, and cleanups that only end storage; and no argument borrows storage of this activation.
+- Decision 10: Lowering is a jump back to the entry after all arguments are read. No `tailcc`; it moves to mutual recursion. R0600 has no case in this slice and stays reserved.
+- Decision 11: A tail-recursive program without a base case runs for ever. That is the guarantee.
+- Decision 16: No report of why a call is not eligible. ADR 0014 asks for one; it is deferred by a dated note.
 
 These decisions implement the proper-tail-call guarantee stated above for self calls only. The text above is unchanged.

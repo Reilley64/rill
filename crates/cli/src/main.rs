@@ -34,6 +34,7 @@ use check::DriverError;
 use command_line::ReportFormat;
 use command_line::{Invocation, MAX_STACK_SIZE, MIN_STACK_SIZE, StackSize};
 use std::env;
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -41,6 +42,15 @@ fn main() -> ExitCode {
         Ok(invocation) => act(invocation),
         Err(failure) => {
             let rejected = matches!(&failure, bpaf::ParseFailure::Stderr(_));
+            let failure = if rejected {
+                let words: Vec<OsString> = env::args_os().skip(1).collect();
+                match command_line::run_option_failure(&words) {
+                    Some(lax @ bpaf::ParseFailure::Stderr(_)) => lax,
+                    _ => failure,
+                }
+            } else {
+                failure
+            };
             failure.print_message(100);
             if rejected {
                 ExitCode::from(check::INVOCATION_ERROR)
