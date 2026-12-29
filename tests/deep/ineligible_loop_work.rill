@@ -1,0 +1,2 @@
+function f(n: i32): void { let mut i = n; while (i > 0i32) { f(i - 1i32); i = i - 1i32; } }
+f(1000000);

@@ -15,6 +15,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "bpaf"
+version = "0.9.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ec87bdee42abd2534b8afb7b92086347dfff18e9c87751a7d25b062b33e87b4"
+
+[[package]]
 name = "cc"
 version = "1.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -28,6 +34,7 @@ dependencies = [
 name = "cli"
 version = "0.1.0-dev"
 dependencies = [
+ "bpaf",
  "codegen-llvm",
  "compiler",
  "libc",
@@ -41,6 +48,7 @@ version = "0.1.0-dev"
 dependencies = [
  "compiler",
  "inkwell",
+ "libc",
  "rill-test-support",
 ]
 
@@ -176,6 +184,9 @@ dependencies = [
 [[package]]
 name = "rill-test-support"
 version = "0.1.0-dev"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "semver"

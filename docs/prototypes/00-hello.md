@@ -6,7 +6,7 @@ Read the source in [`prototypes/00-hello.rill`](../../prototypes/00-hello.rill).
 
 | Case | Standard output | Standard error | Status | Test |
 | --- | --- | --- | --- | --- |
-| `rill run 00-hello.rill Ada` | `Hello Ada\n` | empty | 0 | `run_greets_the_name_it_is_given` |
+| `rill run 00-hello.rill -- Ada` | `Hello Ada\n` | empty | 0 | `run_greets_the_name_it_is_given` |
 | `rill run 00-hello.rill` | `Hello world\n` | empty | 0 | `run_greets_the_world_when_no_name_is_given` |
 | a non-UTF-8 argument | empty | `panic: an argument is not valid UTF-8\n` | 101 | `a_non_utf8_argument_panics_from_the_guard_with_status_101` |
 | `rill build`, then run the executable with `Ada` | `Hello Ada\n` | empty | 0 | `build_then_run_the_executable_greets_the_name_it_is_given` |

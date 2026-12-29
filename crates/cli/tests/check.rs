@@ -394,11 +394,11 @@ fn a_missing_entry_file_exits_two() {
 fn a_bad_option_exits_two_before_anything_is_read() {
     let installation = Installation::stage("bad-option");
     let output = installation.rill(&["check", "--bogus"]);
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-    assert_eq!(
-        stderr(&output),
-        "error[R0603]: command options are not supported; use 'rill --help'\n"
-    );
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 error message");
+    assert!(!stderr.contains("error["), "{stderr}");
+    assert!(stderr.contains("--bogus"), "{stderr}");
 }
 
 #[test]

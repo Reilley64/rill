@@ -94,3 +94,50 @@ Dropped: tests store no caps, so there is no cap change to record. The number st
 Work is charged to the caller's budget: work that no limit pays for is a way past the budget, which is what the limits are for. A new sub-budget takes the caller's limits and what is already spent, and writes back before any return — including the error paths. A walk whose states can multiply gets a growth test.
 
 - **Enforced by:** `cancellation::each_live_condition_multiplies_the_path_walk_cost_the_caller_pays` (`crates/compiler-tests/tests/m5/cancellation.rs`), which measures the same function at 8, 9 and 10 live conditions and fails when the second step does not multiply the first, in work and entries: the path walk's states can double per live condition, so a charge paid to a fresh budget flattens the growth. No general check refuses a second budget; the sub-budget rule is guidance, and a boundary test cannot see the fault (see above).
+
+## Dated exemptions
+
+### Tail-call eligibility walk (chief ruling on `ri-qlh.185`, 2026-12-29)
+
+The tail-call eligibility rule (`is_self_tail_call` in
+`crates/compiler/src/analysis/ownership/tail_calls.rs`) walks the MIR blocks
+after each unbridged call to decide whether the call can become a tail call.
+`tail_call_blocks` (`crates/codegen-llvm/src/lower.rs`) runs the rule for
+every reachable call without a bridge, in any function.
+
+The rule's clauses run in order from the cheapest, and each later input is
+taken only when every earlier clause held:
+
+1. The owed-nothing walk starts at the call and moves forward through `Goto`
+   and `Return` terminators, accepting only `Copy`, `Move`, `Export` of the
+   call's own result, `Cleanup` that only ends storage and a block with no
+   operation. It is the only clause every unbridged call reaches. Cost:
+   proportional to the number of blocks after the call until a `Return` or a
+   refused operation.
+2. A call that owes nothing has its target resolved: the target reads each
+   argument's type through the slot index, one lookup per argument, builds
+   the call's substitution, and compares the resolved instance with the
+   current one. A call to another instance stops there.
+3. A call to the same instance has its arguments looked at: each argument's
+   slot type is read once, and an argument whose type can hold a reference
+   (a reference, a nominal, a tuple holding one, a type the slot index does
+   not carry, or a type that does not resolve) is traced into the borrow
+   walk; the others are dropped.
+4. The borrow walk follows each traced place's definition and checks whether
+   it borrows storage of this activation. It scans all blocks once for each
+   distinct place it follows from a traced argument. The places already
+   followed are remembered for each traced argument, so a chain that several
+   arguments share is scanned once for each of them.
+
+`tail_call_blocks` builds the slot index (`mir.slot_index()`) once per
+function and hands it to the target resolution and the argument filter; the
+cost is one `BTreeMap` build over the function's slot types. This is the
+index of this walk; `callees` builds its own, separately.
+
+The rule decides no admission: it returns `true` or `false`, or the error of
+the target's resolution, and the lowering acts on the answer. The analysis
+limits bound the size of the function, so the walk's cost is bounded by the
+function's block count and slot count.
+
+No other code under `crates/compiler/src/analysis/` is covered by this
+exemption.

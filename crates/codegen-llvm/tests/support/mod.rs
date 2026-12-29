@@ -17,6 +17,7 @@ pub const HELLO: &str = include_str!("../../../../prototypes/00-hello.rill");
 
 pub const TARGET: &str = env!("RILL_HOST_TARGET");
 const PROBE_ROOT: &str = "RILL_PROBE_ROOT";
+const STACK_SIZE: u64 = 8 * 1024 * 1024;
 
 #[cfg(target_os = "macos")]
 const NATIVE_LIBS: &[&str] = &["-liconv", "-lSystem", "-lc", "-lm"];
@@ -158,10 +159,83 @@ pub fn emit(test: &str, source: &str) -> Option<Built> {
         .map(|shape| format!("{shape:?}"))
         .collect();
     fs::write(root.join("app/shapes.txt"), shapes.join("\n")).unwrap();
-    if let Err(error) =
-        codegen_llvm::emit_object(&graph, &typed, &program, &root.join("app/program.o"))
-    {
+    if let Err(error) = codegen_llvm::emit_object(
+        &graph,
+        &typed,
+        &program,
+        STACK_SIZE,
+        &root.join("app/program.o"),
+    ) {
         fs::write(root.join("app/error.txt"), error.to_string()).unwrap();
+    }
+    None
+}
+
+pub struct Emitted {
+    installation: Installation,
+    pub runs: Vec<Output>,
+}
+
+pub fn emit_every(
+    test: &str,
+    source: &str,
+    limits: AnalysisLimits,
+    sizes: &[u64],
+) -> Option<Emitted> {
+    let Some(request) = child_request() else {
+        let (installation, output) = run_in_installation(test, &[("app/main.rill", source)]);
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let error = fs::read_to_string(installation.error_file()).ok();
+        assert_eq!(error, None, "the program did not emit: {error:?}");
+        let runs = sizes
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                let object = installation.root.join(format!("app/program-{index}.o"));
+                let executable = installation.root.join(format!("app/run-{index}"));
+                let link = link(&object, &executable, Runtime::Product).expect("host cc");
+                assert!(
+                    link.status.success(),
+                    "cc failed: {}",
+                    String::from_utf8_lossy(&link.stderr)
+                );
+                Command::new(&executable)
+                    .env_clear()
+                    .stdin(Stdio::null())
+                    .output()
+                    .expect("run the executable")
+            })
+            .collect();
+        return Some(Emitted { installation, runs });
+    };
+    let root = PathBuf::from(std::env::var_os(PROBE_ROOT).expect("a probe child"));
+    let graph = loader::load_installed(request).expect("the staged program loads");
+    let typed = analyze_typed(&graph, limits)
+        .finished()
+        .expect("the staged program is analyzed within the raised limits");
+    let analysis = ProgramAnalysis::new(&graph, &typed, limits);
+    let program = match analysis.compilability() {
+        Compilability::Compilable(program) => program,
+        Compilability::Blocked(blocker) => {
+            panic!("the staged program is not compilable: {blocker:?}")
+        }
+    };
+    for (index, size) in sizes.iter().enumerate() {
+        if let Err(error) = codegen_llvm::emit_object(
+            &graph,
+            &typed,
+            &program,
+            *size,
+            &root.join(format!("app/program-{index}.o")),
+        ) {
+            fs::write(root.join("app/error.txt"), error.to_string()).unwrap();
+            break;
+        }
     }
     None
 }
@@ -371,6 +445,7 @@ fn decide_cases(root: &Path, cases: &[(&str, &str)]) {
                         &graph,
                         &typed,
                         &program,
+                        STACK_SIZE,
                         &directory.join("program.o"),
                     ),
                 );
@@ -396,6 +471,7 @@ fn decide_cases(root: &Path, cases: &[(&str, &str)]) {
                         &graph,
                         &typed,
                         &program,
+                        STACK_SIZE,
                         &directory.join("tests.o"),
                     ),
                 );

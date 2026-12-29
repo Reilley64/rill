@@ -12,6 +12,15 @@ const STARTUP: &str = r#"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/mman.h>
+
+#ifndef RILL_STACK_SIZE_BYTES
+#define RILL_STACK_SIZE_BYTES (1024 * 1024)
+#endif
+
+const uint64_t rill_stack_size = RILL_STACK_SIZE_BYTES;
 
 #ifdef CHECKING
 void rill_rt_entry_stack_region(uintptr_t *low, uintptr_t *high);
@@ -36,6 +45,18 @@ void rill_rt_list_w24_dispose(void *list, void (*drop)(uint8_t *slot));
 static volatile uint8_t sink;
 
 #ifdef CHECKING
+__attribute__((noinline))
+static void recurse_near_end(uintptr_t low, uintptr_t distance) {
+    volatile uint8_t local = 0;
+    uintptr_t current = (uintptr_t)&local;
+    if (current - low <= distance) {
+        LINE("near the end");
+    } else {
+        recurse_near_end(low, distance);
+    }
+    sink = local;
+}
+
 static void describe_stack(const char *label) {
     volatile uint8_t local = 0;
     uintptr_t low, high;
@@ -126,6 +147,11 @@ void rill_startup(void) {
         LINE("lowest byte readable");
         sink = *(volatile uint8_t *)(low - 1);
         LINE("guard readable");
+    } else if (mode_is("deep")) {
+        uintptr_t low, high;
+        rill_rt_entry_stack_region(&low, &high);
+        sink = *(volatile uint8_t *)(low - 32768);
+        LINE("deep guard readable");
 #endif
     } else if (mode_is("leak")) {
         uint8_t *block = rill_rt_allocate(16, 8);
@@ -148,7 +174,30 @@ void rill_startup(void) {
         uint8_t *aligned = rill_rt_allocate(64, 64);
         LINE(((uintptr_t)aligned % 64) == 0 ? "aligned" : "misaligned");
         rill_rt_release(aligned, 64, 64);
+    } else if (mode_is("outside")) {
+        void *page = mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        sink = *(volatile uint8_t *)page;
+        LINE("should not reach");
+    } else if (mode_is("wait")) {
+        LINE("ready");
+        unsigned left = 600;
+        while (left != 0) {
+            left = sleep(left);
+        }
     }
+#ifdef CHECKING
+    else if (mode_is("near-end")) {
+        size_t len;
+        const uint8_t *arg = rill_rt_arg(2, &len);
+        uintptr_t low, high;
+        rill_rt_entry_stack_region(&low, &high);
+        char buf[32];
+        memset(buf, 0, sizeof buf);
+        memcpy(buf, arg, len < 31 ? len : 31);
+        size_t distance = strtoul(buf, NULL, 10);
+        recurse_near_end(low, distance);
+    }
+#endif
 }
 
 void rill_startup_cleanup(void) {
@@ -174,7 +223,7 @@ const NATIVE_LIBS: &[&str] = &[
     "-lc",
 ];
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Archive {
     Product,
     Checking,
@@ -246,14 +295,18 @@ fn build_static_library(archive_kind: Archive) -> Result<PathBuf, String> {
     Ok(archive)
 }
 
-fn build_executable(name: &str, checking: bool) -> PathBuf {
+fn build_executable(name: &str, checking: bool, stack_size: Option<u64>) -> PathBuf {
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("harness");
     fs::create_dir_all(&directory).unwrap();
-    let source = directory.join("startup.c");
+    let source = directory.join(format!("{name}.c"));
     fs::write(&source, STARTUP).unwrap();
     let program = directory.join(name);
-    let output = Command::new("cc")
-        .args(checking.then_some("-DCHECKING"))
+    let mut command = Command::new("cc");
+    command.args(checking.then_some("-DCHECKING"));
+    if let Some(size) = stack_size {
+        command.arg(format!("-DRILL_STACK_SIZE_BYTES={size}"));
+    }
+    let output = command
         .arg("-o")
         .arg(&program)
         .arg(&source)
@@ -275,12 +328,12 @@ fn build_executable(name: &str, checking: bool) -> PathBuf {
 
 fn executable() -> &'static Path {
     static EXECUTABLE: OnceLock<PathBuf> = OnceLock::new();
-    EXECUTABLE.get_or_init(|| build_executable("startup", false))
+    EXECUTABLE.get_or_init(|| build_executable("startup", false, None))
 }
 
 fn checking_executable() -> &'static Path {
     static EXECUTABLE: OnceLock<PathBuf> = OnceLock::new();
-    EXECUTABLE.get_or_init(|| build_executable("checking", true))
+    EXECUTABLE.get_or_init(|| build_executable("checking", true, None))
 }
 
 fn run(arguments: Vec<OsString>) -> Output {
@@ -402,15 +455,76 @@ fn startup_and_cleanup_run_inside_a_one_mebibyte_region() {
 }
 
 #[test]
+fn the_runtime_reserves_the_stack_size_constant_rounded_up_to_a_page() {
+    let requested: u64 = 2 * 1024 * 1024 + 1;
+    // SAFETY: `sysconf` only reads a system constant.
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
+    assert!(
+        page.is_power_of_two(),
+        "a power-of-two page size, got {page}"
+    );
+    let expected = requested.div_ceil(page as u64) * page as u64;
+    let program = build_executable("checking-sized", true, Some(requested));
+    let output = Command::new(&program)
+        .arg("stack")
+        .env_clear()
+        .output()
+        .unwrap();
+    let expected_out =
+        format!("startup inside {expected}\nbuffer inside\ncleanup inside {expected}\ncleanup\n");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        expected_out,
+        "{output:?}"
+    );
+    assert_eq!(output.stderr, b"live allocations: 0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn every_archive_references_the_stack_size_constant_and_none_defines_it() {
+    for archive in [Archive::Product, Archive::Checking, Archive::Test] {
+        let path = static_library(archive);
+        assert!(
+            undefined_symbols(&path).contains("rill_stack_size"),
+            "the {archive:?} archive references no rill_stack_size"
+        );
+        assert!(
+            !defined_symbols(&path).contains("rill_stack_size"),
+            "the {archive:?} archive defines rill_stack_size"
+        );
+    }
+}
+
+#[test]
 fn the_byte_below_the_region_cannot_be_read() {
     let output = run_checking(mode("below"));
     assert_eq!(output.stdout, b"lowest byte readable\n");
     let signal = output.status.signal();
-    assert!(
-        signal == Some(libc::SIGSEGV) || signal == Some(libc::SIGBUS),
-        "{:?}",
-        output.status
-    );
+    assert_eq!(signal, Some(libc::SIGABRT), "{:?}", output.status);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let expected_line = "fatal: stack overflow: the program's stack is 1048576 bytes\n";
+    assert_eq!(stderr, expected_line, "expected exact overflow line");
+}
+
+#[test]
+fn a_fault_deep_inside_the_guard_reports_the_overflow() {
+    let output = run_checking(mode("deep"));
+    assert_eq!(output.stdout, b"");
+    let signal = output.status.signal();
+    assert_eq!(signal, Some(libc::SIGABRT), "{:?}", output.status);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let expected_line = "fatal: stack overflow: the program's stack is 1048576 bytes\n";
+    assert_eq!(stderr, expected_line, "expected exact overflow line");
+}
+
+#[test]
+fn a_stack_size_no_machine_can_reserve_is_a_panic_with_status_101() {
+    let program = build_executable("unreservable", false, Some(1u64 << 62));
+    let output = Command::new(&program).env_clear().output().unwrap();
+    assert_eq!(output.stdout, b"");
+    assert_eq!(output.stderr, b"panic: cannot reserve the entry stack\n");
+    assert_eq!(output.status.code(), Some(101));
 }
 
 #[test]
@@ -573,6 +687,12 @@ const EXPECTATIONS: &str = r#"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+#ifndef RILL_STACK_SIZE_BYTES
+#define RILL_STACK_SIZE_BYTES (1024 * 1024)
+#endif
+
+const uint64_t rill_stack_size = RILL_STACK_SIZE_BYTES;
 
 size_t rill_rt_arg_count(void);
 size_t rill_rt_env_count(void);
@@ -826,11 +946,10 @@ fn expectations_run_on_the_one_mebibyte_entry_stack() {
     let run = run_with_results(&test_executable("OVERRUN"), |_| {});
     assert_eq!(run.records, b"rill-test 1\n");
     let signal = run.output.status.signal();
-    assert!(
-        signal == Some(libc::SIGSEGV) || signal == Some(libc::SIGBUS),
-        "{:?}",
-        run.output.status
-    );
+    assert_eq!(signal, Some(libc::SIGABRT), "{:?}", run.output.status);
+    let stderr = String::from_utf8_lossy(&run.output.stderr);
+    let expected_line = "fatal: stack overflow: the program's stack is 1048576 bytes\n";
+    assert_eq!(stderr, expected_line, "expected exact overflow line");
 }
 
 #[test]
@@ -881,4 +1000,107 @@ fn a_result_channel_with_no_reader_is_a_panic_with_status_101() {
         b"panic: test result channel is not writable\n"
     );
     assert_eq!(output.status.code(), Some(101));
+}
+
+#[test]
+fn the_outside_mode_faults_on_a_prot_none_page() {
+    let output = run(mode("outside"));
+    assert!(output.status.signal().is_some());
+    let signal = output.status.signal().unwrap();
+    assert!(signal == libc::SIGSEGV || signal == libc::SIGBUS);
+    assert_eq!(output.stderr, b"");
+}
+
+#[test]
+fn the_near_end_mode_sweeps_distances_and_either_completes_or_overflows() {
+    let mut saw_success = false;
+    let mut saw_overflow = false;
+
+    for distance in (256..=8192).step_by(256) {
+        let output = run_checking(vec!["near-end".into(), distance.to_string().into()]);
+
+        if output.status.code() == Some(0) {
+            assert_eq!(output.stdout, b"near the end\ncleanup\n");
+            assert_eq!(output.stderr, b"live allocations: 0\n");
+            saw_success = true;
+        } else if output.status.signal() == Some(libc::SIGABRT) {
+            let expected = format!(
+                "fatal: stack overflow: the program's stack is {} bytes\n",
+                1048576
+            );
+            assert_eq!(output.stderr, expected.as_bytes());
+            saw_overflow = true;
+        } else {
+            panic!(
+                "unexpected outcome at distance {}: {:?}",
+                distance, output.status
+            );
+        }
+    }
+
+    assert!(saw_success, "never saw a successful run");
+    assert!(saw_overflow, "never saw an overflow");
+}
+
+struct Reaped(Option<std::process::Child>);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn signal_ends_the_child(child: &mut std::process::Child, signal: i32) -> std::process::ExitStatus {
+    use std::time::{Duration, Instant};
+
+    // SAFETY: the pid names this test's own child process.
+    let sent = unsafe { libc::kill(child.id() as i32, signal) };
+    assert_eq!(sent, 0, "killing with signal {signal} failed");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        if let Some(status) = child.try_wait().expect("try_wait on the program") {
+            return status;
+        }
+        if Instant::now() >= deadline {
+            panic!("signal {signal} did not end the program");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn the_wait_mode_keeps_its_signal_when_killed() {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::Stdio;
+
+    for signal in [libc::SIGSEGV, libc::SIGBUS] {
+        let mut command = Command::new(checking_executable());
+        command
+            .args(mode("wait"))
+            .env_clear()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        let stdout = child.stdout.take().expect("piped standard output");
+        let mut stderr = child.stderr.take().expect("piped standard error");
+        let mut holder = Reaped(Some(child));
+        let mut line = String::new();
+        BufReader::new(stdout)
+            .read_line(&mut line)
+            .expect("read the ready line");
+        assert_eq!(line, "ready\n");
+        let status = signal_ends_the_child(
+            holder.0.as_mut().expect("the program is still alive"),
+            signal,
+        );
+        assert_eq!(status.signal(), Some(signal));
+        let mut report = String::new();
+        stderr
+            .read_to_string(&mut report)
+            .expect("read the program's standard error");
+        assert!(report.is_empty(), "{report}");
+    }
 }

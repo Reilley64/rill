@@ -21,6 +21,7 @@ pub const INVOCATION_ERROR: u8 = 2;
 pub const ANALYSIS_INCOMPLETE: u8 = 3;
 
 const INTERNAL_FAILURE: &str = "R9000";
+pub const INVALID_BUILD_SETTING: &str = "R0601";
 pub const UNAVAILABLE_CONTEXT: &str = "R0602";
 pub const INVALID_INVOCATION: &str = "R0603";
 pub const IO_FAILURE: &str = "R0604";

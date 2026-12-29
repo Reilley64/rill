@@ -13,6 +13,7 @@ default = ["llvm"]
 llvm = ["dep:codegen-llvm"]
 
 [dependencies]
+bpaf = "0.9.29"
 compiler.workspace = true
 lsp.workspace = true
 codegen-llvm = { workspace = true, optional = true }
@@ -20,6 +21,10 @@ libc = "0.2"
 
 [dev-dependencies]
 rill-test-support.workspace = true
+
+[[test]]
+name = "driver_descriptors"
+harness = false
 
 [[test]]
 name = "driver_interrupt"

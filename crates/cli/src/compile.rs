@@ -60,29 +60,55 @@ impl Failure {
     }
 }
 
-pub fn build(entry: &str, output: Option<&str>, check_allocations: bool) -> ExitCode {
+pub fn build(
+    entry: &str,
+    output: Option<&str>,
+    check_allocations: bool,
+    stack_size: u64,
+) -> ExitCode {
     let output = output.map_or_else(|| default_output(entry), PathBuf::from);
     check::with_program(entry, |graph, typed, program| {
-        match build_to(entry, graph, typed, program, &output, check_allocations) {
+        match build_to(
+            entry,
+            graph,
+            typed,
+            program,
+            &output,
+            check_allocations,
+            stack_size,
+        ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(failure) => failure.report(),
         }
     })
 }
 
-pub fn run(entry: &str, arguments: &[OsString], check_allocations: bool) -> ExitCode {
+pub fn run(
+    entry: &str,
+    arguments: &[OsString],
+    check_allocations: bool,
+    stack_size: u64,
+) -> ExitCode {
     if let Err(error) = interrupt::exit_on_signals() {
         return take_over_failure(&error).report();
     }
     check::with_program(entry, |graph, typed, program| {
-        match run_built(entry, graph, typed, program, arguments, check_allocations) {
+        match run_built(
+            entry,
+            graph,
+            typed,
+            program,
+            arguments,
+            check_allocations,
+            stack_size,
+        ) {
             Ok(code) => code,
             Err(failure) => failure.report(),
         }
     })
 }
 
-pub fn test(entry: &str, report_file: Option<&str>) -> ExitCode {
+pub fn test(entry: &str, report_file: Option<&str>, stack_size: u64) -> ExitCode {
     let sink = match report_file {
         Some(path) if Path::new(entry).is_file() => {
             match Sink::open(path, entry, installation_prefix().as_deref()) {
@@ -103,7 +129,8 @@ pub fn test(entry: &str, report_file: Option<&str>) -> ExitCode {
         check::with_test_program(
             entry,
             &mut &reporting,
-            |graph, typed, program| match test_built(graph, typed, program, &reporting) {
+            |graph, typed, program| match test_built(graph, typed, program, &reporting, stack_size)
+            {
                 Ok(code) => code,
                 Err(failure) => failure.report(),
             },
@@ -184,6 +211,7 @@ fn build_to(
     program: &CompilableProgram<'_, '_>,
     output: &Path,
     check_allocations: bool,
+    stack_size: u64,
 ) -> Result<(), Failure> {
     if same_file(Path::new(entry), output) {
         return Err(Failure::new(
@@ -195,7 +223,7 @@ fn build_to(
         ));
     }
     let scratch = Scratch::create().map_err(scratch_failure)?;
-    let object = emit(graph, typed, program, &scratch.0)?;
+    let object = emit(graph, typed, program, stack_size, &scratch.0)?;
     let directory = match output.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
@@ -226,9 +254,10 @@ fn run_built(
     program: &CompilableProgram<'_, '_>,
     arguments: &[OsString],
     check_allocations: bool,
+    stack_size: u64,
 ) -> Result<ExitCode, Failure> {
     let scratch = Scratch::create().map_err(scratch_failure)?;
-    let object = emit(graph, typed, program, &scratch.0)?;
+    let object = emit(graph, typed, program, stack_size, &scratch.0)?;
     let executable = scratch.0.join("program");
     link(&object, &executable, product_archive(check_allocations))?;
     let mut command = Command::new(&executable);
@@ -262,6 +291,7 @@ fn test_built(
     typed: &TypedReport<'_>,
     program: &TestProgram<'_, '_>,
     reporting: &RefCell<Reporting>,
+    stack_size: u64,
 ) -> Result<ExitCode, Failure> {
     let expectations: Vec<Expectation> = program
         .expectations()
@@ -283,7 +313,8 @@ fn test_built(
         .collect();
     let scratch = Scratch::create().map_err(scratch_failure)?;
     let object = scratch.0.join("tests.o");
-    codegen_llvm::emit_test_object(graph, typed, program, &object).map_err(backend_failure)?;
+    codegen_llvm::emit_test_object(graph, typed, program, stack_size, &object)
+        .map_err(backend_failure)?;
     let executable = scratch.0.join("tests");
     link(&object, &executable, TEST_ARCHIVE)?;
     let mut command = Command::new(&executable);
@@ -330,10 +361,12 @@ fn emit(
     graph: &Graph,
     typed: &TypedReport<'_>,
     program: &CompilableProgram<'_, '_>,
+    stack_size: u64,
     scratch: &Path,
 ) -> Result<PathBuf, Failure> {
     let object = scratch.join("program.o");
-    codegen_llvm::emit_object(graph, typed, program, &object).map_err(backend_failure)?;
+    codegen_llvm::emit_object(graph, typed, program, stack_size, &object)
+        .map_err(backend_failure)?;
     Ok(object)
 }
 
