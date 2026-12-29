@@ -701,7 +701,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .iter()
             .map(|argument| {
                 self.facts
-                    .place_type(&slots, argument, &instance.substitution)
+                    .place_type(slots, argument, &instance.substitution)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let substitution = self.facts.substitution(

@@ -94,3 +94,20 @@ Dropped: tests store no caps, so there is no cap change to record. The number st
 Work is charged to the caller's budget: work that no limit pays for is a way past the budget, which is what the limits are for. A new sub-budget takes the caller's limits and what is already spent, and writes back before any return — including the error paths. A walk whose states can multiply gets a growth test.
 
 - **Enforced by:** `cancellation::each_live_condition_multiplies_the_path_walk_cost_the_caller_pays` (`crates/compiler-tests/tests/m5/cancellation.rs`), which measures the same function at 8, 9 and 10 live conditions and fails when the second step does not multiply the first, in work and entries: the path walk's states can double per live condition, so a charge paid to a fresh budget flattens the growth. No general check refuses a second budget; the sub-budget rule is guidance, and a boundary test cannot see the fault (see above).
+
+## Dated exemptions
+
+### Tail-call eligibility walk (2026-12-29, `ci-awrip`)
+
+The tail-call eligibility rule (`is_self_tail_call` in `crates/compiler/src/analysis/ownership/tail_calls.rs`) walks the MIR blocks after each unbridged call to decide whether the call can become a tail call. The walk runs for every call without a bridge in `tail_call_blocks` (`crates/codegen-llvm/src/lower.rs`), in any function.
+
+The walk has three clauses, run in order from the cheapest:
+1. `tail_owes_nothing`: walks forward from the call through `Goto` and `Return` terminators, accepting only `Copy`, `Move`, `Export` of the call's own result and `Cleanup` that only ends storage. Cost: proportional to the number of blocks after the call until a `Return` or a refused operation.
+2. `same_instance`: compares the resolved target instance with the current instance. Cost: one instance comparison.
+3. `tail_arguments_borrow`: for each traced argument (an argument whose type can hold a reference), walks all blocks to find its definition and checks whether it borrows. Cost: proportional to the number of blocks times the number of traced arguments.
+
+The slot index (`mir.slot_index()`) is built once per function in `tail_call_blocks` and passed to both `tail_target` and the rule. Cost: one `BTreeMap` build over the function's slot types, O(slots × log slots).
+
+The rule decides no admission: it returns `true` or `false` and the lowering acts on the answer. The analysis limits bound the size of the function, so the walk's cost is bounded by the function's block count and slot count.
+
+No other code under `crates/compiler/src/analysis/` is covered by this exemption.
