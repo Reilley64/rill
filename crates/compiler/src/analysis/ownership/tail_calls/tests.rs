@@ -417,20 +417,22 @@ fn a_call_that_owes_something_asks_neither_the_target_nor_the_arguments() {
     let mir = fixture.mir(blocks);
     let asked_instance = std::cell::Cell::new(0);
     let asked_arguments = std::cell::Cell::new(0);
-    assert!(!is_self_tail_call(
-        &mir,
-        0,
-        &[],
-        || {
-            asked_instance.set(1);
-            Ok::<_, Infallible>(true)
-        },
-        || {
-            asked_arguments.set(1);
-            Vec::new()
-        }
-    )
-    .unwrap());
+    assert!(
+        !is_self_tail_call(
+            &mir,
+            0,
+            &[],
+            || {
+                asked_instance.set(1);
+                Ok::<_, Infallible>(true)
+            },
+            || {
+                asked_arguments.set(1);
+                Vec::new()
+            }
+        )
+        .unwrap()
+    );
     assert_eq!(asked_instance.get(), 0);
     assert_eq!(asked_arguments.get(), 0);
 }
@@ -441,7 +443,10 @@ fn another_instance_asks_no_arguments() {
     let result = fixture.place(1);
     let argument = fixture.place(2);
     let blocks = vec![
-        fixture.block(fixture.call(vec![argument], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            fixture.call(vec![argument], Some(result)),
+            Terminator::Goto(1),
+        ),
         fixture.block(Operation::Export(result), Terminator::Goto(2)),
         fixture.block(
             Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
@@ -450,17 +455,19 @@ fn another_instance_asks_no_arguments() {
     ];
     let mir = fixture.mir(blocks);
     let asked_arguments = std::cell::Cell::new(0);
-    assert!(!is_self_tail_call(
-        &mir,
-        0,
-        &[],
-        || Ok::<_, Infallible>(false),
-        || {
-            asked_arguments.set(1);
-            vec![argument]
-        }
-    )
-    .unwrap());
+    assert!(
+        !is_self_tail_call(
+            &mir,
+            0,
+            &[],
+            || Ok::<_, Infallible>(false),
+            || {
+                asked_arguments.set(1);
+                vec![argument]
+            }
+        )
+        .unwrap()
+    );
     assert_eq!(asked_arguments.get(), 0);
 }
 
@@ -471,7 +478,10 @@ fn a_target_error_comes_out_of_the_rule() {
     let other = fixture.place(2);
     let destination = fixture.place(3);
     let owed_mir = fixture.mir(vec![
-        fixture.block(fixture.call(vec![], Some(result_place)), Terminator::Goto(1)),
+        fixture.block(
+            fixture.call(vec![], Some(result_place)),
+            Terminator::Goto(1),
+        ),
         fixture.block(
             Operation::Copy {
                 from: other,
@@ -496,7 +506,10 @@ fn a_target_error_comes_out_of_the_rule() {
     assert_eq!(asked.get(), 0);
 
     let clean_mir = fixture.mir(vec![
-        fixture.block(fixture.call(vec![], Some(result_place)), Terminator::Goto(1)),
+        fixture.block(
+            fixture.call(vec![], Some(result_place)),
+            Terminator::Goto(1),
+        ),
         fixture.block(Operation::Export(result_place), Terminator::Goto(2)),
         fixture.block(
             Operation::Cleanup(vec![Cleanup::EndStorage(result_place)]),
@@ -510,7 +523,7 @@ fn a_target_error_comes_out_of_the_rule() {
         || Err::<bool, String>("a target error".to_owned()),
         Vec::new,
     );
-    assert!(matches!(clean_answer, Err(_)));
+    assert!(clean_answer.is_err());
 }
 
 #[test]
