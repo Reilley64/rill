@@ -309,6 +309,21 @@ impl<'g> Residence<'g> {
         self.locations.len()
     }
 
+    pub(super) fn drop_variant_tests(
+        &mut self,
+        root: Root<'g>,
+        path: &[ResultComponent<'g>],
+        budget: &mut Budget,
+    ) -> Work<()> {
+        budget.step(self.locations.len() * (1 + path.len()))?;
+        self.locations.retain(|(candidate, value)| {
+            *candidate != root
+                || value.component != path
+                || !matches!(&value.content, Content::Test(tag, _) if matches!(tag.as_ref(), Constructor::Variant(_)))
+        });
+        Ok(())
+    }
+
     pub(super) fn has_option_lists(&self) -> bool {
         !self.option_lists.is_empty()
     }

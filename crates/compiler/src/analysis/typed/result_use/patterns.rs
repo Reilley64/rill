@@ -487,6 +487,10 @@ impl<'a, 'g> Check<'a, 'g> {
             MatchStorage::Value => (false, &snapshot),
             MatchStorage::Boolean(source) => (true, source.unwrap_or(&snapshot)),
         };
+        let place = match remaining.first() {
+            Some(state) => state.alias(address.0, &address.1, self.budget)?,
+            None => None,
+        };
         let mut result = Vec::new();
         for arm in &matched.arms {
             self.budget.step(1)?;
@@ -563,7 +567,81 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             remaining = failed;
         }
-        control::distinct(result, self.budget)
+        let result = control::distinct(result, self.budget)?;
+        let variant = matched
+            .arms
+            .iter()
+            .find_map(|arm| match &*arm.pattern.pattern {
+                Pattern::Constructor(Constructor::Variant(variant), ..) => Some(*variant),
+                _ => None,
+            });
+        match (place, variant) {
+            (Some(place), Some(variant)) => self.join_variants(result, &place, variant),
+            _ => Ok(result),
+        }
+    }
+
+    fn join_variants(
+        &mut self,
+        states: Alternatives<'g>,
+        place: &Address<'g>,
+        variant: &'g DeclarationId,
+    ) -> Work<Alternatives<'g>> {
+        if states.len() < 2 {
+            return Ok(states);
+        }
+        let &(_, members) = self
+            .variants
+            .get(variant, self.budget)?
+            .expect("every constructor variant has a payload");
+        let (root, path) = place;
+        let mut copies = storage::CopyNumbers::default();
+        let mut index = std::collections::HashMap::<u64, Vec<usize>>::new();
+        let mut groups: Vec<(Residence<'g>, Vec<bool>, Alternatives<'g>)> = Vec::new();
+        for mut state in states {
+            self.budget.reserve(members.len())?;
+            let mut possible = Vec::new();
+            for member in members {
+                let tag = Constructor::Variant(&member.declaration.id);
+                possible.push(state.test(*root, path, &tag, self.budget)? != Some(false));
+            }
+            let mut rest = state.fork(self.budget)?;
+            rest.drop_variant_tests(*root, path, self.budget)?;
+            rest.normalize(self.budget)?;
+            let key = rest.key(&mut copies, self.budget)?;
+            let mut found = None;
+            for &old in index.get(&key).into_iter().flatten() {
+                if rest.equals(&groups[old].0, self.budget)? {
+                    found = Some(old);
+                    break;
+                }
+            }
+            self.budget.reserve(1)?;
+            if let Some(old) = found {
+                for (seen, more) in groups[old].1.iter_mut().zip(possible) {
+                    *seen |= more;
+                }
+                groups[old].2.push(state);
+            } else {
+                index.entry(key).or_default().push(groups.len());
+                groups.push((rest, possible, vec![state]));
+            }
+        }
+        let mut result = Vec::new();
+        for (mut rest, possible, originals) in groups {
+            if originals.len() == 1 {
+                result.extend(originals);
+                continue;
+            }
+            for (member, possible) in members.iter().zip(possible) {
+                if !possible {
+                    let tag = Arc::new(Constructor::Variant(&member.declaration.id));
+                    rest.store(*root, path, Content::Test(tag, false), self.budget)?;
+                }
+            }
+            result.push(rest);
+        }
+        Ok(result)
     }
 
     fn match_body(
