@@ -6,6 +6,7 @@ struct Seed<'a, 'g> {
     origin: NodeId,
     path: Vec<ResultComponent<'g>>,
     substitution: Option<&'a Substitutions<'a, 'g>>,
+    borrows: bool,
 }
 
 struct Arguments<'a, 'g> {
@@ -71,6 +72,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 origin,
                 path: Vec::new(),
                 substitution: self.substitution,
+                borrows: false,
             },
             1,
         )
@@ -114,7 +116,11 @@ impl<'a, 'g> Check<'a, 'g> {
         };
         match ty.as_ref() {
             TypeTerm::Primitive(p) if p.name() == "never" => return Ok(Vec::new()),
-            TypeTerm::Primitive(_) | TypeTerm::Reference { .. } => return Ok(states),
+            TypeTerm::Primitive(_) => return Ok(states),
+            TypeTerm::Reference { .. } => {
+                seed.borrows = true;
+                return Ok(states);
+            }
             TypeTerm::Parameter {
                 declaration,
                 position,
@@ -197,7 +203,10 @@ impl<'a, 'g> Check<'a, 'g> {
                     self.budget.step(1)?;
                     if repr.declaration.id == **declaration {
                         return match (repr.storage, arguments.as_slice()) {
-                            (CollectionStorage::BorrowedList { .. }, [_]) => Ok(states),
+                            (CollectionStorage::BorrowedList { .. }, [_]) => {
+                                seed.borrows = true;
+                                Ok(states)
+                            }
                             (_, [element]) => {
                                 self.opaque_elements(states, element, env, seed, depth)
                             }
@@ -257,6 +266,7 @@ impl<'a, 'g> Check<'a, 'g> {
                                     .core
                                     .result
                                     .is_none_or(|result| *declaration != result.declaration);
+                            let borrowed = std::mem::replace(&mut seed.borrows, false);
                             let mut result = Vec::new();
                             for variant in variants {
                                 self.budget.step(1)?;
@@ -311,6 +321,8 @@ impl<'a, 'g> Check<'a, 'g> {
                                         .all(|(new, old)| new.facts() == old.facts() + 1);
                                 result.extend(branch);
                             }
+                            plain &= !seed.borrows;
+                            seed.borrows |= borrowed;
                             return Ok(if plain { states } else { result });
                         }
                         DeclarationShape::Function { .. } => {}
