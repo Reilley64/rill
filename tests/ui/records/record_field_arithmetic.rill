@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+type Pair = { left: i32; right: i32 };
+type Outer = { inner: Pair; extra: i32 };
+let inner = Pair { left: 1i32, right: 2i32 };
+let outer = Outer { inner: inner, extra: 3i32 };
+if (outer.inner.left + outer.extra == 4i32) { log("nested-add"); }
+if (outer.inner.left + outer.inner.right == 3i32) { log("two-field-add"); }
+log("done");

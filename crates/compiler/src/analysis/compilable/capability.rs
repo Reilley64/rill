@@ -494,18 +494,44 @@ impl<'a, 'g> Facts<'a, 'g> {
             }))
     }
 
-    fn place_is_scalar(
+    fn place_leaf_is_scalar(
         &self,
         slots: &mut Slots<'_, 'g>,
-        node: NodeId,
+        place: &Place<'_>,
         budget: &mut Budget,
     ) -> Work<bool> {
-        Ok(slots
-            .get(node, budget)?
-            .is_some_and(|ty| match ty.as_ref() {
-                TypeTerm::Primitive(p) => p.name() == "i32" || p.name() == "bool",
-                _ => false,
-            }))
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        let mut current = root.clone();
+        for step in place.path.steps() {
+            budget.step(1)?;
+            let Projection::Field(field) = step else {
+                return Ok(false);
+            };
+            let TypeTerm::Nominal { declaration, .. } = current.as_ref() else {
+                return Ok(false);
+            };
+            let Some(facts) =
+                self.typed.inventory().type_facts().declarations.get(declaration)
+            else {
+                return Ok(false);
+            };
+            let DeclarationShape::Record { fields } = &facts.shape else {
+                return Ok(false);
+            };
+            let Some(member) = fields
+                .iter()
+                .find(|member| member.declaration.id == field.id)
+            else {
+                return Ok(false);
+            };
+            current = member.ty.clone();
+        }
+        Ok(matches!(
+            current.as_ref(),
+            TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
+        ))
     }
 
     fn scalar_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
@@ -1149,22 +1175,27 @@ fn operation<'g>(
             into: Some(into),
         } => (plain(from) && plain(into)).then_some(Shape::MoveInto),
         Operation::CheckedI32Add { left, right, into } => {
-            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedAddI32)
+            (plain_or_field(left) && plain_or_field(right) && plain(into))
+                .then_some(Shape::CheckedAddI32)
         }
         Operation::CheckedI32Mul { left, right, into } => {
-            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedMulI32)
+            (plain_or_field(left) && plain_or_field(right) && plain(into))
+                .then_some(Shape::CheckedMulI32)
         }
         Operation::CheckedI32Multiply { left, into, .. } => {
-            (plain(left) && plain(into)).then_some(Shape::CheckedMulI32)
+            (plain_or_field(left) && plain(into)).then_some(Shape::CheckedMulI32)
         }
         Operation::CheckedI32Sub { left, right, into } => {
-            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedSubI32)
+            (plain_or_field(left) && plain_or_field(right) && plain(into))
+                .then_some(Shape::CheckedSubI32)
         }
         Operation::CheckedI32Div { left, right, into } => {
-            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedDivI32)
+            (plain_or_field(left) && plain_or_field(right) && plain(into))
+                .then_some(Shape::CheckedDivI32)
         }
         Operation::CheckedI32Rem { left, right, into } => {
-            (plain(left) && plain(right) && plain(into)).then_some(Shape::CheckedRemI32)
+            (plain_or_field(left) && plain_or_field(right) && plain(into))
+                .then_some(Shape::CheckedRemI32)
         }
         Operation::NegateI32 { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NegateI32)
@@ -1172,9 +1203,9 @@ fn operation<'g>(
         Operation::NotBool { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NotBool)
         }
-        Operation::Install { target, incoming } => (plain(target)
+        Operation::Install { target, incoming } => (plain_or_field(target)
             && plain(incoming)
-            && facts.place_is_scalar(slots, target.root.node, budget)?)
+            && facts.place_leaf_is_scalar(slots, target, budget)?)
         .then_some(Shape::InstallScalar),
         Operation::EqualI32 { left, right, into }
         | Operation::NotEqualI32 { left, right, into }

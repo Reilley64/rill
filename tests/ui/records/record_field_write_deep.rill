@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+type L2 = { x: i32; };
+type L1 = { y: bool; top: L2; };
+let l2 = L2 { x: 1i32 };
+let mut p = L1 { y: true, top: l2 };
+p.top.x = 6i32;
+if (p.top.x == 6i32) { log("deep-written"); }
+log("done");

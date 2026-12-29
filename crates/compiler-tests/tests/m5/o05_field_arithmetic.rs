@@ -165,15 +165,13 @@ fn unsupported_field_arithmetic_stays_incomplete_at_the_addition_sites() {
                 module,
                 receipt,
                 &[
-                    ("nested", "outer.inner.left + outer.extra"),
-                    ("nestedGrouped", "((outer.inner.left)) + ((outer.extra))"),
                     ("wide", "pair.left + pair.right"),
                     ("wideGrouped", "((pair.left)) + ((pair.right))"),
                     ("lent", "pair.left + pair.right"),
                     ("lentGrouped", "((pair.left)) + ((pair.right))"),
                 ],
             );
-            checked_rows(module, receipt, &["product", "literal"]);
+            checked_rows(module, receipt, &["nested", "nestedGrouped", "product", "literal"]);
         },
     );
 }

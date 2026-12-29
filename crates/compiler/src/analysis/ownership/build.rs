@@ -1628,13 +1628,25 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if facts.access == Access::Owned
             && facts.place == TypedPlace::Writable
-            && let [PathProjection::Field(field)] = path.projections.as_slice()
+            && !owns_text(&facts.ty)
+            && !path.projections.is_empty()
+            && path
+                .projections
+                .iter()
+                .all(|projection| matches!(projection, PathProjection::Field(_)))
             && let Some(root) = self.nested_record_root(path)?
         {
-            let child = self.field(left, root, field)?;
+            let mut child = root;
+            for projection in path.projections.iter() {
+                self.budget.step(1)?;
+                let PathProjection::Field(field) = projection else {
+                    return Err(Stop::Pending(left));
+                };
+                child = self.field(left, child, field)?;
+            }
             self.budget.step(1)?;
             if self.program.slots[child].members == 0 {
-                return Err(Stop::Pending(left));
+                return Ok((child, AssignmentPlan::Exact(&facts.ty)));
             }
             let Some((source, _)) = self.whole_named_owned_place(value)? else {
                 return Err(Stop::Pending(value));
@@ -1769,6 +1781,23 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
     pub(super) fn clone_region(&mut self, from: Slot, dest: NodeId) -> ResultOf<Slot> {
         self.program.clone_region(from, dest, self.budget)
+    }
+
+    fn construction_propagates(&mut self, initializer: NodeId) -> ResultOf<bool> {
+        if self.module.syntax.nodes[initializer].kind != NodeKind::Construction {
+            return Ok(false);
+        }
+        let Some(DataExpression::Construction(data)) = &self.value(initializer)?.data else {
+            return Ok(false);
+        };
+        for field in &data.fields {
+            self.budget.step(1)?;
+            let (expr, _) = self.ungroup_expression_at(field.expression, 1)?;
+            if self.module.syntax.nodes[expr].kind == NodeKind::Propagate {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn nested_construction_slot(
@@ -2313,7 +2342,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                             }
                         }
                         let (into, nested) = self.binding_destination(node, declaration)?;
-                        if nested {
+                        if nested && !self.construction_propagates(initializer)? {
                             return self.expression_with_proof(
                                 value,
                                 Some(into),
@@ -3728,6 +3757,31 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                             return Err(Stop::Pending(operand));
                         }
                         self.nested_field(operand, root, outer, inner)?.1
+                    } else if let Some(root) = self.nested_record_root(path)?
+                        && operand_facts.access == Access::Owned
+                        && matches!(
+                            facts.ty.as_ref(),
+                            TypeTerm::Reference { referent, .. }
+                                if matches!(
+                                    referent.as_ref(),
+                                    TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
+                                ) || crate::analysis::typed::scalar_record(
+                                    self.types.typed,
+                                    referent,
+                                    0,
+                                    self.budget,
+                                )?
+                        )
+                    {
+                        let mut current = root;
+                        for projection in path.projections.iter() {
+                            self.budget.step(1)?;
+                            let PathProjection::Field(field) = projection else {
+                                return Err(Stop::Pending(operand));
+                            };
+                            current = self.field(operand, current, field)?;
+                        }
+                        current
                     } else {
                         self.resolve_place(operand, path)?
                     };
