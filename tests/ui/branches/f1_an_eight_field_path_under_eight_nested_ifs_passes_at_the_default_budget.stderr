@@ -4,8 +4,8 @@ warning[R0702]: the function `probe` was not fully checked, so ownership errors 
 10 | function probe(r: R7, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): i32 {
    |          ^^^^^
    = note: the ownership check does not support this yet
- --> $DIR/f1_an_eight_field_path_under_eight_nested_ifs_passes_at_the_default_budget.rill:10:16
+ --> $DIR/f1_an_eight_field_path_under_eight_nested_ifs_passes_at_the_default_budget.rill:38:13
    |
-10 | function probe(r: R7, q0: bool, q1: bool, q2: bool, q3: bool, q4: bool, q5: bool, q6: bool, q7: bool, b0: bool, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool): i32 {
-   |                ^^^^^
+38 |     total = total + *v;
+   |             ^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it

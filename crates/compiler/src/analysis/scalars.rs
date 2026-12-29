@@ -2821,13 +2821,14 @@ impl<'r, 'g> Checker<'r, 'g> {
                             Some(data::DataExpression::Projection(_))
                         )
                         && slot.path.as_ref().is_some_and(|path| {
-                            matches!(
-                                path.projections.as_slice(),
-                                [data::PathProjection::Field(_)]
-                            ) && matches!(
-                                path.root.kind,
-                                DeclarationKind::Parameter | DeclarationKind::Binding
-                            )
+                            !path.projections.is_empty()
+                                && path.projections.iter().all(|projection| {
+                                    matches!(projection, data::PathProjection::Field(_))
+                                })
+                                && matches!(
+                                    path.root.kind,
+                                    DeclarationKind::Parameter | DeclarationKind::Binding
+                                )
                         }) =>
                     {
                         Field

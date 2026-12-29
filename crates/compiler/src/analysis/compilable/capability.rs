@@ -1054,7 +1054,11 @@ fn plain(place: &Place<'_>) -> bool {
 }
 
 fn plain_or_field(place: &Place<'_>) -> bool {
-    matches!(place.path.steps(), [] | [Projection::Field(_)])
+    place
+        .path
+        .steps()
+        .iter()
+        .all(|step| matches!(step, Projection::Field(_)))
 }
 
 fn bool_primitive(ty: &Type<'_>) -> bool {

@@ -905,24 +905,26 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         site: Site<'_>,
     ) -> Result<Slot<'ctx>, BackendError> {
         let root = self.slot(frame, place.root.node)?;
-        match place.path.steps() {
-            [] => Ok(root),
-            [Projection::Field(field)] => {
-                let Repr::Record(members) = &root.layout.repr else {
-                    return Err(BackendError::unsupported(site, "a field of a non-record"));
-                };
-                let member = members
-                    .iter()
-                    .find(|member| member.declaration == Some(field.id.ordinal))
-                    .ok_or_else(|| BackendError::internal("a field the record does not have"))?;
-                Ok(Slot {
-                    ptr: self.offset(root.ptr, member.offset)?,
-                    layout: self.layout(&member.ty)?,
-                    ty: member.ty.clone(),
-                })
+        let mut current = root;
+        for step in place.path.steps() {
+            match step {
+                Projection::Field(field) => {
+                    let Repr::Record(members) = &current.layout.repr else {
+                        return Err(BackendError::unsupported(site, "a field of a non-record"));
+                    };
+                    let member = members
+                        .iter()
+                        .find(|member| member.declaration == Some(field.id.ordinal))
+                        .ok_or_else(|| BackendError::internal("a field the record does not have"))?;
+                    let ptr = self.offset(current.ptr, member.offset)?;
+                    let layout = self.layout(&member.ty)?;
+                    let ty = member.ty.clone();
+                    current = Slot { ptr, layout, ty };
+                }
+                _ => return Err(BackendError::unsupported(site, "a projected place")),
             }
-            _ => Err(BackendError::unsupported(site, "a projected place")),
         }
+        Ok(current)
     }
 
     fn offset(

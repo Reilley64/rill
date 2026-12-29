@@ -840,6 +840,18 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn nested_record_region(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Option<Slot>> {
+        self.nested_record_region_at(node, ty, 0)
+    }
+
+    fn nested_record_region_at(
+        &mut self,
+        node: NodeId,
+        ty: &Type<'g>,
+        depth: usize,
+    ) -> ResultOf<Option<Slot>> {
+        if depth > 16 {
+            return Err(Stop::Pending(node));
+        }
         let Some(fields) = self.types.record_fields(ty.as_ref()) else {
             return Ok(None);
         };
@@ -867,24 +879,36 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .record_fields(&outer.ty)
                     .ok_or(Stop::Pending(node))?;
                 self.budget.step(inner_fields.len())?;
-                if !inner_fields
-                    .iter()
-                    .all(|inner| matches!(inner.ty.as_ref(), TypeTerm::Primitive(_)))
-                    || self
-                        .types
-                        .outer_disposer(node, &outer.ty, self.budget)?
-                        .is_some()
+                if self
+                    .types
+                    .outer_disposer(node, &outer.ty, self.budget)?
+                    .is_some()
                 {
                     return Err(Stop::Pending(node));
                 }
-                self.aggregate(
-                    node,
+                if inner_fields
+                    .iter()
+                    .all(|inner| matches!(inner.ty.as_ref(), TypeTerm::Primitive(_)))
+                {
+                    self.aggregate(
+                        node,
+                        &outer.ty,
+                        None,
+                        inner_fields
+                            .iter()
+                            .map(|inner| (Projection::Field(inner.declaration), &inner.ty)),
+                    )?
+                } else if crate::analysis::typed::scalar_record(
+                    self.types.typed,
                     &outer.ty,
-                    None,
-                    inner_fields
-                        .iter()
-                        .map(|inner| (Projection::Field(inner.declaration), &inner.ty)),
-                )?
+                    0,
+                    self.budget,
+                )? {
+                    self.nested_record_region_at(node, &outer.ty, depth + 1)?
+                        .ok_or(Stop::Pending(node))?
+                } else {
+                    return Err(Stop::Pending(node));
+                }
             };
             self.embed_member(root, child, Projection::Field(outer.declaration))?;
         }
@@ -1542,17 +1566,17 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if facts.access == Access::Owned
             && let Some(root) = self.nested_record_root(path)?
         {
-            return match path.projections.as_slice() {
-                [] => Ok(root),
-                [PathProjection::Field(field)] => self.field(node, root, field),
-                [PathProjection::Field(outer), PathProjection::Field(inner)]
-                    if matches!(facts.ty.as_ref(), TypeTerm::Primitive(_)) =>
-                {
-                    self.nested_field(node, root, outer, inner)
-                        .map(|(_, leaf)| leaf)
+            let mut current = root;
+            for projection in path.projections.iter() {
+                self.budget.step(1)?;
+                match projection {
+                    PathProjection::Field(field) => {
+                        current = self.field(node, current, field)?;
+                    }
+                    _ => return Err(Stop::Pending(node)),
                 }
-                _ => Err(Stop::Pending(node)),
-            };
+            }
+            return Ok(current);
         }
         self.resolve_place(node, path)
     }
