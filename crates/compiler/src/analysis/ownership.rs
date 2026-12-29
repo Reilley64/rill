@@ -2697,6 +2697,7 @@ impl<'g> Local<'g> {
             _ => None,
         }
     }
+
     fn contains_guard(self) -> bool {
         self.has_guard_field || self.guard_release().is_some()
     }

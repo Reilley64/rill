@@ -176,9 +176,15 @@ impl<'g> Program<'_, 'g> {
             return Err(Stop::Pending(node));
         }
         let slot = root + 1 + position;
-        match self.slots[slot].projection {
-            Some(Projection::TupleElement(index)) if index == position => Ok(slot),
-            _ => Err(Stop::Pending(node)),
+        if self.slots[slot].parent == Some(root)
+            && matches!(
+                self.slots[slot].projection,
+                Some(Projection::TupleElement(index)) if index == position
+            )
+        {
+            Ok(slot)
+        } else {
+            Err(Stop::Pending(node))
         }
     }
 

@@ -654,7 +654,7 @@ fn exact_target(
     budget.step(1)?;
     let target = initialized(&state[descriptor], node)?
         .exact_target
-        .ok_or_else(|| Stop::Pending(node))?;
+        .ok_or(Stop::Pending(node))?;
     if let ExactTarget::Local(slot) = target {
         budget.step(1)?;
         initialized(&state[slot], node)?;

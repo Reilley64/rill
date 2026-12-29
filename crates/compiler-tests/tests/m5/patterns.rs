@@ -2871,6 +2871,81 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
 }
 
 #[test]
+fn nested_tuple_pattern_distinguishes_outer_index_from_inner_collision() {
+    use compiler::analysis::ownership::{Place, Projection};
+
+    probe(
+        "patterns::nested_tuple_pattern_distinguishes_outer_index_from_inner_collision",
+        r#"
+            function outer_leaf(incoming: [[i32, i32], i32]): i32 {
+                let saved = incoming;
+                let [[first, second], outer] = saved;
+                return outer;
+            }
+            function inner_leaf(incoming: [[i32, i32], i32]): i32 {
+                let saved = incoming;
+                let [[first, second], outer] = saved;
+                return second;
+            }
+            function literal_collision(): i32 {
+                let [[first, second], outer]: [[i32, i32], i32] = [[1, 2], 3];
+                return outer;
+            }
+        "#,
+        |request, module, receipt| {
+            let outer_route = |place: &Place<'_>| {
+                place.path.steps() == [Projection::TupleElement(1)]
+            };
+            let inner_second_route = |place: &Place<'_>| {
+                place.path.steps()
+                    == [Projection::TupleElement(0), Projection::TupleElement(1)]
+            };
+            let stages = |name: &str, route: fn(&Place<'_>) -> bool| {
+                let declaration = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                let report =
+                    lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
+                let mir = report.mir().unwrap_or_else(|| {
+                    panic!("{name}: {:?} at {:?}", report.completion(), report.blocked_at())
+                });
+                let ops = linear(mir, mir.entry);
+                assert!(
+                    ops.iter().any(|op| match op {
+                        Operation::Copy { from, into: Some(into) } => route(from) || route(into),
+                        Operation::Move { from, into: Some(into) } => route(from) || route(into),
+                        _ => false,
+                    }),
+                    "{name}: no transfer stages the addressed leaf"
+                );
+            };
+            let _ = request.test_mode;
+            stages("outer_leaf", outer_route);
+            stages("inner_leaf", inner_second_route);
+            let declaration = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("literal_collision"))
+                .unwrap();
+            let report =
+                lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                    .unwrap()
+                    .expect_finished("the literal body lowering finishes");
+            assert!(
+                report.completion() == Completion::Checked,
+                "literal_collision: {:?} at {:?}",
+                report.completion(),
+                report.blocked_at()
+            );
+        },
+    );
+}
+
+#[test]
 fn named_owned_record_pattern_transfers_whole_child() {
     use compiler::analysis::DeclarationShape;
     use compiler::analysis::ownership::{Place, Projection};
