@@ -2100,13 +2100,13 @@ fn named_nested_record_cleanup_after_one_edge_child_move() {
             else {
                 panic!("expected the child to move into the branch-local binding")
             };
-            assert!(is_field(&child, saved, field("Outer", "child")));
+            assert!(is_field(child, saved, field("Outer", "child")));
             assert_eq!(taken.root.span.bytes(), b"taken");
             assert!(taken.path.is_root());
             assert_eq!(arm_exit.site.span.bytes(), b"{ let taken = saved.child; }");
             assert!(matches!(&arm_exit.operation, Operation::Cleanup(actions)
                 if matches!(actions.as_slice(), [Obligation::Drop(text), Obligation::EndStorage(root)]
-                    if is_field(text, &taken, field("Inner", "text")) && is_root(root, &taken))));
+                    if is_field(text, taken, field("Inner", "text")) && is_root(root, taken))));
             assert!(matches!(&moved_exit.operation, Operation::Cleanup(actions)
                 if matches!(actions.as_slice(), [Obligation::Drop(sibling), Obligation::EndStorage(root)]
                     if is_field(sibling, saved, field("Outer", "sibling")) && is_root(root, saved))));
@@ -2575,13 +2575,13 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
                     panic!("{name}: expected the written prefix and one carrier evaluation");
                 };
                 assert!(
-                    matches!(&kept.operation, Operation::Move { from, into: Some(into) } if root(&from, b"spare: string") && root(&into, b"kept"))
+                    matches!(&kept.operation, Operation::Move { from, into: Some(into) } if root(from, b"spare: string") && root(into, b"kept"))
                 );
                 assert!(
-                    matches!(&second.operation, Operation::Move { from, into: Some(into) } if root(&from, b"c: string") && field(&into, "second"))
+                    matches!(&second.operation, Operation::Move { from, into: Some(into) } if root(from, b"c: string") && field(into, "second"))
                 );
                 assert!(
-                    matches!(&first.operation, Operation::Move { from, into: Some(into) } if root(&from, b"a: string") && field(&into, "first"))
+                    matches!(&first.operation, Operation::Move { from, into: Some(into) } if root(from, b"a: string") && field(into, "first"))
                 );
                 let Operation::Copy {
                     from,
@@ -2590,10 +2590,10 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
                 else {
                     panic!("{name}: expected a staged carrier");
                 };
-                assert!(root(&from, b"gate: Option<bool>") && root(&carrier, b"gate"));
+                assert!(root(from, b"gate: Option<bool>") && root(carrier, b"gate"));
                 assert!(
                     matches!(&split.operation, Operation::TestVariant { operand, success }
-                    if root(&operand, b"gate") && operand.root.node == carrier.root.node && *success == &role.some.id)
+                    if root(operand, b"gate") && operand.root.node == carrier.root.node && *success == &role.some.id)
                 );
                 let Terminator::Branch { yes, no } = split.terminator else {
                     panic!("expected both variants")

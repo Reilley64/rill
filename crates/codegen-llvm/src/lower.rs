@@ -915,7 +915,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     let member = members
                         .iter()
                         .find(|member| member.declaration == Some(field.id.ordinal))
-                        .ok_or_else(|| BackendError::internal("a field the record does not have"))?;
+                        .ok_or_else(|| {
+                            BackendError::internal("a field the record does not have")
+                        })?;
                     let ptr = self.offset(current.ptr, member.offset)?;
                     let layout = self.layout(&member.ty)?;
                     let ty = member.ty.clone();

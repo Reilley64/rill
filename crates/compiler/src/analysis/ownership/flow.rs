@@ -2512,7 +2512,7 @@ pub(super) fn run<'a, 'g>(
             probe.observe(
                 &frame.cancellation(),
                 (&input.state, &state),
-                (action.clone(), edges.clone()),
+                (action.clone(), edges),
                 &operation,
                 (pc, site),
             );

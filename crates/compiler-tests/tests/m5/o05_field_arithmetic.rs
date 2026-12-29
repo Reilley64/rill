@@ -171,7 +171,11 @@ fn unsupported_field_arithmetic_stays_incomplete_at_the_addition_sites() {
                     ("lentGrouped", "((pair.left)) + ((pair.right))"),
                 ],
             );
-            checked_rows(module, receipt, &["nested", "nestedGrouped", "product", "literal"]);
+            checked_rows(
+                module,
+                receipt,
+                &["nested", "nestedGrouped", "product", "literal"],
+            );
         },
     );
 }

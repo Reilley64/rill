@@ -426,9 +426,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return self.add_through_exclusive_i32(node, next, depth);
         }
-        if syntax[left].kind != NodeKind::ValueReference
-            && syntax[left].kind != NodeKind::Field
-        {
+        if syntax[left].kind != NodeKind::ValueReference && syntax[left].kind != NodeKind::Field {
             return Err(pending);
         }
         self.compound_scalar_i32(node, left, right, next, depth)

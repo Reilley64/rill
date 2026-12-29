@@ -515,8 +515,12 @@ impl<'a, 'g> Facts<'a, 'g> {
             let TypeTerm::Nominal { declaration, .. } = current.as_ref() else {
                 return Ok(false);
             };
-            let Some(facts) =
-                self.typed.inventory().type_facts().declarations.get(declaration)
+            let Some(facts) = self
+                .typed
+                .inventory()
+                .type_facts()
+                .declarations
+                .get(declaration)
             else {
                 return Ok(false);
             };
