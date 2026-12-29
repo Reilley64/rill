@@ -251,6 +251,12 @@ impl<'a, 'g> Check<'a, 'g> {
                             return self.seed_fields(states, fields, &env, seed, depth);
                         }
                         DeclarationShape::Enum { variants } => {
+                            let mut plain = selected.is_none()
+                                && variants.len() > 1
+                                && self
+                                    .core
+                                    .result
+                                    .is_none_or(|result| *declaration != result.declaration);
                             let mut result = Vec::new();
                             for variant in variants {
                                 self.budget.step(1)?;
@@ -296,9 +302,16 @@ impl<'a, 'g> Check<'a, 'g> {
                                         }
                                     }
                                 }
+                                self.budget.step(states.len())?;
+                                plain = plain
+                                    && branch.len() == states.len()
+                                    && branch
+                                        .iter()
+                                        .zip(&states)
+                                        .all(|(new, old)| new.facts() == old.facts() + 1);
                                 result.extend(branch);
                             }
-                            return Ok(result);
+                            return Ok(if plain { states } else { result });
                         }
                         DeclarationShape::Function { .. } => {}
                     }

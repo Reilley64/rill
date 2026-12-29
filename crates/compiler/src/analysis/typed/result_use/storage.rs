@@ -305,6 +305,10 @@ impl<'g> Residence<'g> {
         Ok(())
     }
 
+    pub(super) fn facts(&self) -> usize {
+        self.locations.len()
+    }
+
     pub(super) fn has_option_lists(&self) -> bool {
         !self.option_lists.is_empty()
     }
