@@ -93,7 +93,11 @@ fn spawn_in_own_group(command: &mut Command) -> io::Result<Child> {
     }
 }
 
-fn spawn_reader<R>(mut pipe: R, buffer: Arc<(Mutex<Vec<u8>>, Mutex<Vec<u8>>)>, index: usize) -> thread::JoinHandle<()>
+fn spawn_reader<R>(
+    mut pipe: R,
+    buffer: Arc<(Mutex<Vec<u8>>, Mutex<Vec<u8>>)>,
+    index: usize,
+) -> thread::JoinHandle<()>
 where
     R: std::io::Read + Send + 'static,
 {

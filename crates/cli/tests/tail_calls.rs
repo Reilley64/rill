@@ -245,12 +245,7 @@ fn an_eligible_program_finishes_through_rill_run_on_64kib() {
     let source = ui_tree().join(format!("{name}.rill"));
     let expected = fs::read_to_string(ui_tree().join(format!("{name}.run.stdout")))
         .unwrap_or_else(|error| panic!("{name}: no recorded output: {error}"));
-    let output = workspace.rill(&[
-        "run",
-        "--stack-size",
-        "64KiB",
-        source.to_str().unwrap(),
-    ]);
+    let output = workspace.rill(&["run", "--stack-size", "64KiB", source.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
     assert_eq!(stdout(&output), expected, "{name}");
     assert!(stderr(&output).is_empty(), "{name}: {}", stderr(&output));

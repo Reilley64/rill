@@ -246,7 +246,10 @@ pub(crate) fn run_option_failure(words: &[OsString]) -> Option<bpaf::ParseFailur
     if words.first().and_then(|word| word.to_str()) != Some("run") {
         return None;
     }
-    let judged = match words[1..].iter().position(|word| word.to_str() == Some("--")) {
+    let judged = match words[1..]
+        .iter()
+        .position(|word| word.to_str() == Some("--"))
+    {
         Some(at) => &words[1..1 + at],
         None => &words[1..],
     };
@@ -318,10 +321,7 @@ mod tests {
             vec!["run", "--", "h.rill"],
             vec!["check", "--stacksize", "x"],
         ] {
-            assert!(
-                failure_of(&words).is_none(),
-                "{words:?} changed its error"
-            );
+            assert!(failure_of(&words).is_none(), "{words:?} changed its error");
         }
     }
 
