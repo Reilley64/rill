@@ -254,7 +254,12 @@ fn an_eligible_program_finishes_through_rill_run_on_64kib() {
 #[test]
 fn string_owning_eligible_programs_leave_no_live_allocation() {
     let workspace = Workspace::new("allocations");
-    for name in ["eligible_strings", "eligible_mut_string"] {
+    for name in [
+        "eligible_strings",
+        "eligible_mut_string",
+        "eligible_generic",
+        "eligible_many_params",
+    ] {
         let source = ui_tree().join(format!("{name}.rill"));
         let expected = fs::read_to_string(ui_tree().join(format!("{name}.run.stdout")))
             .unwrap_or_else(|error| panic!("{name}: no recorded output: {error}"));
@@ -267,8 +272,9 @@ fn string_owning_eligible_programs_leave_no_live_allocation() {
         ]);
         assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
         assert_eq!(stdout(&output), expected, "{name}");
-        assert!(
-            stderr(&output).contains("live allocations: 0"),
+        assert_eq!(
+            stderr(&output),
+            "live allocations: 0\n",
             "{name}: {}",
             stderr(&output)
         );

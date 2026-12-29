@@ -313,7 +313,7 @@ fn an_exclusive_reborrow_of_a_reference_parameter_is_eligible() {
 }
 
 #[test]
-fn the_call_s_own_result_copied_or_moved_along_the_tail_is_owed() {
+fn a_copy_or_move_of_the_call_s_own_result_is_accepted() {
     let fixture = Fixture::new();
     let result = fixture.place(1);
     let held = fixture.place(2);
@@ -342,7 +342,7 @@ fn the_call_s_own_result_copied_or_moved_along_the_tail_is_owed() {
 }
 
 #[test]
-fn a_copy_of_a_place_outside_the_call_s_result_is_not_owed() {
+fn a_copy_of_another_place_after_the_call_is_refused() {
     let fixture = Fixture::new();
     let result = fixture.place(1);
     let other = fixture.place(2);
@@ -364,7 +364,7 @@ fn a_copy_of_a_place_outside_the_call_s_result_is_not_owed() {
 }
 
 #[test]
-fn a_move_of_a_place_outside_the_call_s_result_is_not_owed() {
+fn a_move_of_another_place_after_the_call_is_refused() {
     let fixture = Fixture::new();
     let result = fixture.place(1);
     let other = fixture.place(2);
@@ -386,7 +386,7 @@ fn a_move_of_a_place_outside_the_call_s_result_is_not_owed() {
 }
 
 #[test]
-fn an_export_of_a_place_outside_the_call_s_result_is_not_owed() {
+fn an_export_of_another_place_after_the_call_is_refused() {
     let fixture = Fixture::new();
     let result = fixture.place(1);
     let other = fixture.place(2);
