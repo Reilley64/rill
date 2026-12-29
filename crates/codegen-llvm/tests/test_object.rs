@@ -201,7 +201,7 @@ impl Form {
     }
 }
 
-const ADMITTED: [(Form, &str); 19] = [
+const ADMITTED: [(Form, &str); 20] = [
     (
         Form {
             name: "add-and-compare",
@@ -354,12 +354,20 @@ const ADMITTED: [(Form, &str); 19] = [
         },
         "fail",
     ),
+    (
+        Form {
+            name: "record-construction",
+            helpers: "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\n",
+            expression: "bump(Pair { left: 1, right: 2 }) == 2",
+        },
+        "pass",
+    ),
 ];
 
 const REFUSED: [Form; 1] = [Form {
-    name: "record-construction",
-    helpers: "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\n",
-    expression: "bump(Pair { left: 1, right: 2 }) == 2",
+    name: "record-f64-field",
+    helpers: "type F = { v: f64 };\nfunction uses(f: F): bool { return true; }\n",
+    expression: "uses(F { v: 1.5 })",
 }];
 
 #[test]
