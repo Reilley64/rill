@@ -6,7 +6,7 @@ use crate::tail;
 use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
 use compiler::analysis::compilable::{CheckedBody, CompilableProgram, TestProgram};
 use compiler::analysis::ownership::{
-    Block, Cleanup, Mir, Operation, Place, Projection, Terminator,
+    Block, Cleanup, Mir, Operation, Place, Projection, SlotIndex, Terminator,
 };
 use compiler::analysis::scalars::{BodyOwner, Site};
 use compiler::analysis::typed::TypedReport;
@@ -657,6 +657,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         order: &[(usize, &Block<'_>)],
     ) -> Result<BTreeSet<usize>, BackendError> {
         let mir = body.mir();
+        let slots = mir.slot_index();
         let parameter_nodes: Vec<NodeId> = signature
             .parameters
             .iter()
@@ -670,8 +671,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             if self.facts.bridge(id).is_some() {
                 continue;
             }
-            let target = self.tail_target(instance, body, id, block)?;
-            if tail::is_self_tail_call(mir, at, instance, Some(&target), &parameter_nodes) {
+            let target_resolver = || self.tail_target(instance, id, block, &slots);
+            if tail::is_self_tail_call(
+                mir,
+                at,
+                instance,
+                &slots,
+                target_resolver,
+                &parameter_nodes,
+            )? {
                 eligible.insert(at);
             }
         }
@@ -681,14 +689,13 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
     fn tail_target(
         &self,
         instance: &Instance<Body>,
-        body: &CheckedBody<'_, '_>,
         callee: &DeclarationId,
         block: &Block<'_>,
+        slots: &SlotIndex<'_, '_>,
     ) -> Result<Instance<Body>, BackendError> {
         let Operation::Call { arguments, .. } = &block.operation else {
             return Err(BackendError::internal("a block that is not a call"));
         };
-        let slots = body.mir().slot_index();
         let module = syntax::module(self.graph, block.site.module)?;
         let argument_types = arguments
             .iter()

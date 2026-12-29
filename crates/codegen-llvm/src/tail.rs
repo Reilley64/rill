@@ -1,31 +1,42 @@
+use crate::error::BackendError;
 use crate::lower::Body;
 use crate::mono::Instance;
 use crate::types::Type;
-use compiler::analysis::ownership::{Mir, Operation, is_self_tail_call as tail_rule};
+use compiler::analysis::ownership::{Mir, Operation, SlotIndex, is_self_tail_call as tail_rule};
 use compiler::parser::NodeId;
 
 pub(crate) fn is_self_tail_call(
     mir: &Mir<'_>,
     at: usize,
     instance: &Instance<Body>,
-    target: Option<&Instance<Body>>,
+    slots: &SlotIndex<'_, '_>,
+    target_resolver: impl FnOnce() -> Result<Instance<Body>, BackendError>,
     parameter_nodes: &[NodeId],
-) -> bool {
+) -> Result<bool, BackendError> {
     let Operation::Call { arguments, .. } = &mir.blocks[at].operation else {
-        return false;
+        return Ok(false);
     };
-    let same_instance = target.is_some_and(|target| target == instance);
-    let slots = mir.slot_index();
-    let places: Vec<_> = arguments
-        .iter()
-        .filter(|argument| {
-            slots
-                .get(argument.root.node)
-                .is_none_or(|term| reference_capable(term, &instance.substitution))
-        })
-        .copied()
-        .collect();
-    tail_rule(mir, at, same_instance, &places, parameter_nodes)
+    let args = arguments;
+    let substitution = &instance.substitution;
+    tail_rule(
+        mir,
+        at,
+        parameter_nodes,
+        || {
+            let target = target_resolver()?;
+            Ok(target == *instance)
+        },
+        || {
+            args.iter()
+                .filter(|argument| {
+                    slots
+                        .get(argument.root.node)
+                        .is_none_or(|term| reference_capable(term, substitution))
+                })
+                .copied()
+                .collect()
+        },
+    )
 }
 
 fn reference_capable(term: &compiler::analysis::TypeTerm<'_>, substitution: &[Type]) -> bool {

@@ -3,6 +3,7 @@ use super::*;
 use crate::analysis::scalars::Site;
 use crate::loader::{ModuleKey, Origin};
 use crate::source::Snapshot;
+use std::convert::Infallible;
 
 struct Fixture {
     module: ModuleKey,
@@ -127,8 +128,10 @@ fn the_whole_rule_refuses_a_borrow_whose_cleanup_only_ends_storage() {
     ];
     let mir = fixture.mir(blocks);
     assert!(tail_owes_nothing(mir.blocks.as_slice(), 1));
-    assert!(!is_self_tail_call(&mir, 1, true, &[holder], &[]));
-    assert!(!is_self_tail_call(&mir, 1, false, &[], &[]));
+    assert!(
+        !is_self_tail_call(&mir, 1, &[], || Ok::<_, Infallible>(true), || vec![holder]).unwrap()
+    );
+    assert!(!is_self_tail_call(&mir, 1, &[], || Ok::<_, Infallible>(false), Vec::new).unwrap());
 }
 
 #[test]
@@ -156,7 +159,16 @@ fn the_whole_rule_accepts_a_forwarded_parameter_with_a_clean_tail() {
         ),
     ];
     let mir = fixture.mir(blocks);
-    assert!(is_self_tail_call(&mir, 1, true, &[argument], &[1]));
+    assert!(
+        is_self_tail_call(
+            &mir,
+            1,
+            &[1],
+            || Ok::<_, Infallible>(true),
+            || vec![argument]
+        )
+        .unwrap()
+    );
 }
 
 #[test]
@@ -338,7 +350,7 @@ fn a_copy_or_move_of_the_call_s_own_result_is_accepted() {
     ];
     let mir = fixture.mir(blocks);
     assert!(tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(is_self_tail_call(&mir, 0, true, &[], &[]));
+    assert!(is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
 }
 
 #[test]
@@ -360,7 +372,7 @@ fn a_copy_of_another_place_after_the_call_is_refused() {
     ];
     let mir = fixture.mir(blocks);
     assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(!is_self_tail_call(&mir, 0, true, &[], &[]));
+    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
 }
 
 #[test]
@@ -382,7 +394,7 @@ fn a_move_of_another_place_after_the_call_is_refused() {
     ];
     let mir = fixture.mir(blocks);
     assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(!is_self_tail_call(&mir, 0, true, &[], &[]));
+    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
 }
 
 #[test]
@@ -397,5 +409,5 @@ fn an_export_of_another_place_after_the_call_is_refused() {
     ];
     let mir = fixture.mir(blocks);
     assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(!is_self_tail_call(&mir, 0, true, &[], &[]));
+    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
 }
