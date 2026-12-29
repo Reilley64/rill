@@ -114,8 +114,6 @@ fn ended(pid: u32) -> io::Result<bool> {
         )
     };
     if result == 0 {
-        // A zero return means the call succeeded, not that a child ended: `si_code` says
-        // which, and stays zero while the child runs.
         Ok(info.si_code != 0)
     } else {
         let error = io::Error::last_os_error();
@@ -162,9 +160,6 @@ pub fn run_staged_in_own_group(
         }
         thread::sleep(Duration::from_millis(10));
     }
-    // The leader has ended or been killed and is not yet reaped, so `pid` is still this
-    // call's: the group kill cannot reach an unrelated process, and it sweeps anything the
-    // program left in the group before a reader can block on a pipe such a process holds.
     kill_group(pid);
     let status = {
         let mut raw: libc::c_int = 0;
@@ -335,7 +330,10 @@ mod tests {
         let script = root.join("leave.sh");
         fs::write(
             &script,
-            format!("#!/bin/sh\nsleep 30 &\necho \"$!\" > '{}'/child.pid\nexit 0\n", root.display()),
+            format!(
+                "#!/bin/sh\nsleep 30 &\necho \"$!\" > '{}'/child.pid\nexit 0\n",
+                root.display()
+            ),
         )
         .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
@@ -356,9 +354,9 @@ mod tests {
             .trim()
             .parse::<i32>()
             .unwrap();
-        // SAFETY: the pid names this test's own background child; signal 0 only asks whether
-        // the process exists.
         let gone = |pid: i32| {
+            // SAFETY: the pid names this test's own background child; signal 0 only asks
+            // whether the process exists.
             let result = unsafe { libc::kill(pid, 0) };
             result == -1
         };
@@ -366,7 +364,10 @@ mod tests {
         while Instant::now() < deadline && !gone(child_pid) {
             thread::sleep(Duration::from_millis(50));
         }
-        assert!(gone(child_pid), "the background child {child_pid} outlived the call");
+        assert!(
+            gone(child_pid),
+            "the background child {child_pid} outlived the call"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

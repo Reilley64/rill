@@ -23,8 +23,8 @@ pub fn run_on_entry_stack(entry: extern "C" fn()) -> Result<(), &'static [u8]> {
         .checked_add(guard)
         .ok_or(&b"cannot reserve the entry stack"[..])?;
 
-    // SAFETY: `main` runs this at startup, from one thread, before the program's own code
-    // runs; `install`'s preconditions hold.
+    // SAFETY: `page` is the value `sysconf` returned above; `main` runs this at startup,
+    // from one thread, at most once, and nothing else touches the previous-action statics.
     unsafe { crate::overflow::install(page) }?;
 
     // SAFETY: an anonymous private mapping of `mapped` bytes at a kernel-chosen address.

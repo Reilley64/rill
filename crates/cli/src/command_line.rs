@@ -175,14 +175,14 @@ pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
         entry(positional::<String>("entry").non_strict()),
         arguments(positional::<OsString>("argument").strict().many())
     )
-    .map(|((check_allocations, stack_size), entry, arguments)| {
-        Invocation::Run {
+    .map(
+        |((check_allocations, stack_size), entry, arguments)| Invocation::Run {
             check_allocations,
             stack_size,
             entry,
             arguments,
-        }
-    })
+        },
+    )
     .to_options()
     .descr(RUN_DESCR)
     .command("run");

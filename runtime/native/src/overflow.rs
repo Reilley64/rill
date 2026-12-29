@@ -12,7 +12,14 @@ static mut PREVIOUS_SIGBUS: libc::sigaction = unsafe { std::mem::zeroed() };
 static mut LINE_BUF: [u8; 80] = [0u8; 80];
 static LINE_LEN: AtomicUsize = AtomicUsize::new(0);
 
-pub(crate) unsafe fn publish(low: usize, high: usize, size: usize) {
+/// Publishes the guard range and the overflow line for the handler to print.
+///
+/// # Safety
+///
+/// The caller calls this at most once, from one thread, before any code runs on the entry
+/// stack, so that no handler can fault inside the guard and read `LINE_BUF` while this
+/// writes it.
+pub unsafe fn publish(low: usize, high: usize, size: usize) {
     GUARD_LOW.store(low, Ordering::Relaxed);
     GUARD_HIGH.store(high, Ordering::Relaxed);
 
@@ -77,7 +84,14 @@ unsafe extern "C" fn on_fault(signal: c_int, info: *mut libc::siginfo_t, _: *mut
     }
 }
 
-pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
+/// Maps the signal stack and installs the SIGSEGV/SIGBUS handlers.
+///
+/// # Safety
+///
+/// `page` is the system page size. The caller calls this at most once, from one thread,
+/// before the program's own code runs: nothing else writes `PREVIOUS_SIGSEGV` or
+/// `PREVIOUS_SIGBUS`, and no handler runs on another thread while the handlers go in.
+pub unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
     let signal_stack_size = (64 * 1024).max(libc::SIGSTKSZ).next_multiple_of(page);
     let signal_mapped = signal_stack_size + page;
 
@@ -125,11 +139,15 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
         libc::sigaddset(&mut action.sa_mask, libc::SIGBUS);
     }
 
-    // SAFETY: `sigaction` installs the handler and saves the previous action.
+    // SAFETY: `action` is the initialized structure above and `on_fault` has the signature
+    // `SA_SIGINFO` handlers take; one thread at startup calls this, so `PREVIOUS_SIGSEGV`
+    // is written here and read afterwards only by the handler this installs.
     if unsafe { libc::sigaction(libc::SIGSEGV, &action, &raw mut PREVIOUS_SIGSEGV) } != 0 {
         unmap_signal(signal_base, signal_mapped);
         return Err(b"cannot install the SIGSEGV handler");
     }
+    // SAFETY: the same initialized `action` for SIGBUS, and one thread at startup writes
+    // `PREVIOUS_SIGBUS` only here.
     if unsafe { libc::sigaction(libc::SIGBUS, &action, &raw mut PREVIOUS_SIGBUS) } != 0 {
         // SAFETY: `PREVIOUS_SIGSEGV` was filled by the successful `sigaction` above.
         unsafe {
@@ -147,7 +165,9 @@ pub(crate) unsafe fn install(page: usize) -> Result<(), &'static [u8]> {
 }
 
 fn unmap_signal(base: *mut c_void, length: usize) {
-    // SAFETY: `base` and `length` are the whole signal stack mapping, so `munmap` gets one
-    // valid address and length.
+    // SAFETY: `base` and `length` are the whole mapping `install` created from its own
+    // `mmap`. Every path here runs after a step failed or was undone, so no handler of
+    // ours is installed on the signal stack: `sigaltstack` may still name these bytes,
+    // but nothing of ours reads or writes them after the unmap.
     unsafe { libc::munmap(base, length) };
 }
