@@ -259,6 +259,14 @@ pub(crate) fn run_option_failure(words: &[OsString]) -> Option<bpaf::ParseFailur
         Some(at) => &words[1..1 + at],
         None => &words[1..],
     };
+    let argument_first = (1..judged.len()).any(|end| {
+        lax_run()
+            .run_inner(Args::from(&judged[..end]).set_name("rill"))
+            .is_ok_and(|(_, words)| words.len() > 1)
+    });
+    if argument_first {
+        return None;
+    }
     lax_run()
         .run_inner(Args::from(judged).set_name("rill"))
         .err()

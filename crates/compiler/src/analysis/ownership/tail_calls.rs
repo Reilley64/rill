@@ -43,9 +43,9 @@ fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
     }
 }
 
-/// The whole eligibility decision over the MIR, without any LLVM: nothing is
-/// owed between the call and the return, the call targets the same instance,
-/// and no argument borrows storage of this activation. `parameter_nodes` are
+/// The whole eligibility decision over the MIR: nothing is owed between the
+/// call and the return, the call targets the same instance, and no argument
+/// borrows storage of this activation. `parameter_nodes` are
 /// the nodes of the function's own parameters: a place with no recorded
 /// definition is an incoming parameter only when its root is one of them.
 /// `traced_arguments` must yield every argument whose type can hold a

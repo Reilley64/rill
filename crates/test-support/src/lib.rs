@@ -69,6 +69,8 @@ pub fn run_staged(command: &mut Command) -> io::Result<Output> {
 /// were wrong.
 pub const PROGRAM_TIME_LIMIT: Duration = Duration::from_secs(120);
 
+const PARTIAL_OUTPUT_LIMIT: usize = 2_000;
+
 fn kill_group(pid: u32) {
     // SAFETY: `pid` leads the process group this crate created for its own child; a missing
     // group is not an error and the signal needs no address.
@@ -128,7 +130,8 @@ fn ended(pid: u32) -> io::Result<bool> {
 
 /// Run `command` in a process group of its own, reading both of its streams while it runs.
 /// A program that outlives `limit`, or anything it starts in the same group, has the whole
-/// group killed and is waited for, and the error names `program`. No process of the command
+/// group killed and is waited for, and the error names `program` and what it had written to
+/// each stream, cut to the last 2,000 bytes of each. No process of the command
 /// outlives the call on any way out. See [`PROGRAM_TIME_LIMIT`] for the committed limit.
 pub fn run_staged_in_own_group(
     command: &mut Command,
@@ -182,8 +185,15 @@ pub fn run_staged_in_own_group(
         streams.push(bytes);
     }
     if timed_out {
+        let kept = |bytes: &[u8]| {
+            String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(PARTIAL_OUTPUT_LIMIT)..])
+                .into_owned()
+        };
         return Err(io::Error::other(format!(
-            "{program} did not finish within {limit:?}; its process group was killed"
+            "{program} did not finish within {limit:?}; its process group was killed; \
+             standard output: {:?}, standard error: {:?}",
+            kept(&streams[0]),
+            kept(&streams[1])
         )));
     }
     Ok(Output {
@@ -321,6 +331,33 @@ mod tests {
             gone(self_pid) && gone(child_pid),
             "the group kill left {self_pid} or {child_pid} behind"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_timeout_error_keeps_what_the_program_had_said() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("timeout-output");
+        let script = root.join("chatty.sh");
+        fs::write(
+            &script,
+            "#!/bin/sh\necho out-head\nhead -c 3000 /dev/zero | tr '\\0' x\necho out-tail\n\
+             echo err-head >&2\nhead -c 3000 /dev/zero | tr '\\0' x >&2\necho err-tail >&2\n\
+             sleep 30\n",
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = run_staged_in_own_group(
+            &mut Command::new(&script),
+            "chatty-hang",
+            Duration::from_secs(2),
+        )
+        .expect_err("the program runs until the limit");
+        let message = error.to_string();
+        assert!(message.contains("out-tail"), "{message}");
+        assert!(message.contains("err-tail"), "{message}");
+        assert!(!message.contains("out-head"), "{message}");
+        assert!(!message.contains("err-head"), "{message}");
         let _ = fs::remove_dir_all(&root);
     }
 

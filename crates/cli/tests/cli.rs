@@ -271,6 +271,88 @@ fn run_keeps_its_separator_text_for_words_that_are_not_option_mistakes() {
 }
 
 #[test]
+fn run_prints_the_error_of_the_first_mistake_on_the_line() {
+    const SEPARATOR: &str = "expected `<argument>` to be on the right side of `--`";
+    const SUGGESTION: &str = "no such flag: `--stacksize`, did you mean `--stack-size`?";
+    let rows: &[(&[&str], &str)] = &[
+        (&["run", "h.rill", "serve", "--port", "8080"], SEPARATOR),
+        (&["run", "h.rill", "Ada", "--verbose"], SEPARATOR),
+        (&["run", "h.rill", "Ada", "-v"], SEPARATOR),
+        (&["run", "h.rill", "Ada", "--stacksize", "64KiB"], SEPARATOR),
+        (
+            &["run", "h.rill", "Ada", "--stack-size", "64KiB"],
+            SEPARATOR,
+        ),
+        (&["run", "h.rill", "Ada"], SEPARATOR),
+        (&["run", "--stacksize", "64KiB", "h.rill"], SUGGESTION),
+        (&["run", "h.rill", "--stacksize", "64KiB"], SUGGESTION),
+        (
+            &["run", "-o", "x", "h.rill"],
+            "`-o` is not expected in this context",
+        ),
+        (
+            &["run", "h.rill", "--nope"],
+            "`--nope` is not expected in this context",
+        ),
+        (
+            &["run", "h.rill", "--port", "8080"],
+            "`--port` is not expected in this context",
+        ),
+        (
+            &[
+                "run",
+                "--stack-size",
+                "64KiB",
+                "--stack-size",
+                "1MiB",
+                "h.rill",
+            ],
+            "argument `--stack-size` cannot be used multiple times in this context",
+        ),
+        (
+            &["run", "--stack-size", "x", "h.rill"],
+            "couldn't parse `x`: \"x\" is not a stack size",
+        ),
+        (
+            &["run", "--", "h.rill"],
+            "expected `<entry>` to be on the left side of `--`",
+        ),
+        (
+            &["run"],
+            "expected `<entry>`, pass `--help` for usage information",
+        ),
+        (
+            &["run", "--stack-size"],
+            "`--stack-size` requires an argument `<size>`",
+        ),
+        (
+            &["run", "--stack-size", "64KiB", "h.rill", "--nope"],
+            "`--nope` is not expected in this context",
+        ),
+        (
+            &["run", "--stack-size", "64KiB", "h.rill", "Ada", "--nope"],
+            SEPARATOR,
+        ),
+    ];
+    let mut mismatches: Vec<String> = Vec::new();
+    for (args, text) in rows {
+        let output = rill(args);
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        if output.status.code() != Some(2)
+            || !output.stdout.is_empty()
+            || stderr.contains("error[")
+            || stderr.trim_end() != format!("Error: {text}")
+        {
+            mismatches.push(format!(
+                "{args:?}: got {:?}, want {text:?}",
+                stderr.trim_end()
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+#[test]
 fn run_help_shows_the_arguments_after_the_separator() {
     let output = rill(&["run", "--help"]);
     assert!(output.status.success(), "{output:?}");
