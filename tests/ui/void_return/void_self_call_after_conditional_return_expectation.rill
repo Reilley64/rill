@@ -1,0 +1,4 @@
+//@ test-pass
+function f(n: i32): void { if (n == 0i32) { return; } return f(n - 1i32); }
+function call(): bool { f(6); return true; }
+expect call();
