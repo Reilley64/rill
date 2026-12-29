@@ -1,0 +1,4 @@
+//@ run-pass
+function g(): void { }
+function f(n: i32): void { return g(); }
+f(6);

@@ -1,0 +1,4 @@
+//@ run-pass
+import std::log;
+function f(): void { return log(&"x"); }
+f();

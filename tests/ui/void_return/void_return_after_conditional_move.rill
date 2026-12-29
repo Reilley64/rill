@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+import std::string::append;
+function eat(s: string): void { }
+function p(v: &string, n: i32, b: i32): i32 { if (n < 3i32) { log(v); } return b; }
+function f(s: string, n: i32): void { if (n == 0i32) { log(&s); return; } if (n == 3i32) { eat(s); return f("new", n - 1i32); } f(s, n - 1i32); }
+f("old", 6);
+log(&"end");

@@ -1,0 +1,4 @@
+//@ run-pass
+function eat(s: string): void { }
+function f(): void { return eat("new"); }
+f();
