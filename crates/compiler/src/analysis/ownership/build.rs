@@ -4282,6 +4282,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 continue;
             }
+            if self.module.syntax.nodes[expression].kind == NodeKind::Call {
+                let produced = self.value(expression)?;
+                if produced.ty != member.ty {
+                    return Err(Stop::Pending(written.expression));
+                }
+                continue;
+            }
             let (source, _) = self
                 .whole_named_owned_place(written.expression)?
                 .ok_or(Stop::Pending(written.expression))?;
