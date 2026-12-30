@@ -1,0 +1,13 @@
+//@ test-pass
+type Inner = { x: i32; };
+type Outer = { inner: Inner; z: i32 };
+function expect_inline(): bool {
+  let o = Outer { inner: Inner { x: 9i32 }, z: 2i32 };
+  return o.inner.x == 9i32 && o.z == 2i32;
+}
+function expect_deep(): bool {
+  let deep = Outer { inner: Inner { x: 1i32 }, z: 2i32 };
+  return deep.inner.x == 1i32;
+}
+expect expect_inline();
+expect expect_deep();
