@@ -65,6 +65,16 @@ fn programs() -> Vec<Program> {
             covers: &[Shape::DerefScalarField],
         },
         Program {
+            test: "a_record_is_assigned_whole_from_another",
+            source: format!(
+                "{LOG}type P = {{ x: i32; }};\nlet mut p = P {{ x: 1i32 }};\nlet q = P {{ x: 2i32 }};\np = q;\nif (p.x == 2i32) {{ log(\"assigned\"); }}\n"
+            ),
+            status: 0,
+            stdout: "assigned\n",
+            stderr: "",
+            covers: &[Shape::InstallRecord],
+        },
+        Program {
             test: "a_named_string_is_moved_into_log",
             source: format!("{LOG}let s = \"moved\";\nlog(s);\n"),
             status: 0,

@@ -52,6 +52,7 @@ declare_shapes! {
     ReborrowExclusive,
     CopyInto,
     InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
+    InstallRecord = "Replace the contents of an admitted scalar record place with another value of the same type.",
     MoveInto,
     Observe = "A read of a place with no destination.",
     DerefScalarField = "Read an i32 or bool field of an admitted record through a shared reference to it.",
@@ -515,6 +516,28 @@ impl<'a, 'g> Facts<'a, 'g> {
             leaf.as_ref(),
             TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
         ))
+    }
+
+    fn install_admitted_record(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        target: &Place<'_>,
+        incoming: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(target.root.node, budget)? else {
+            return Ok(false);
+        };
+        let Some(leaf) = self.field_leaf_type(root, target.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        let Some(incoming_ty) = slots.get(incoming.root.node, budget)? else {
+            return Ok(false);
+        };
+        if leaf != *incoming_ty {
+            return Ok(false);
+        }
+        Ok(self.scalar_record(&leaf, 0, budget)?)
     }
 
     fn field_leaf_type(
@@ -1264,10 +1287,19 @@ fn operation<'g>(
         Operation::NotBool { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NotBool)
         }
-        Operation::Install { target, incoming } => (plain_or_field(target)
-            && plain(incoming)
-            && facts.place_leaf_is_scalar(slots, target, budget)?)
-        .then_some(Shape::InstallScalar),
+        Operation::Install { target, incoming } => {
+            if plain_or_field(target) && plain(incoming) {
+                if facts.place_leaf_is_scalar(slots, target, budget)? {
+                    Some(Shape::InstallScalar)
+                } else if facts.install_admitted_record(slots, target, incoming, budget)? {
+                    Some(Shape::InstallRecord)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
         Operation::EqualI32 { left, right, into }
         | Operation::NotEqualI32 { left, right, into }
         | Operation::LessI32 { left, right, into }

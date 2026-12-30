@@ -1140,10 +1140,21 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     self.place(frame, target, site)?,
                     self.place(frame, incoming, site)?,
                 );
-                let value = match incoming.layout.repr {
+                match incoming.layout.repr {
                     Repr::Int(bits) => {
                         let ty = self.int(bits);
-                        built(self.builder.build_load(ty, incoming.ptr, "install"))?
+                        let value =
+                            built(self.builder.build_load(ty, incoming.ptr, "install"))?;
+                        built(self.builder.build_store(target.ptr, value))?;
+                    }
+                    Repr::Record(_) => {
+                        if target.ty != incoming.ty {
+                            return Err(BackendError::unsupported(
+                                site,
+                                "an installation of this type",
+                            ));
+                        }
+                        self.copy_bytes(target.ptr, incoming.ptr, target.layout.size)?;
                     }
                     _ => {
                         return Err(BackendError::unsupported(
@@ -1151,8 +1162,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             "an installation of this type",
                         ));
                     }
-                };
-                built(self.builder.build_store(target.ptr, value))?;
+                }
             }
             Operation::Call {
                 callee,
