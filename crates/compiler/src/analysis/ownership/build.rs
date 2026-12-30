@@ -2968,6 +2968,32 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.temporary_projection_with_facts(node, self.value(node)?, allow_field)
     }
 
+    fn projection_over_construction(
+        &mut self,
+        node: NodeId,
+        peel_groups: bool,
+    ) -> ResultOf<bool> {
+        let mut cur = node;
+        for _ in 0..8 {
+            self.budget.step(1)?;
+            while peel_groups && self.module.syntax.nodes[cur].kind == NodeKind::Group {
+                let [child] = self.module.syntax.nodes[cur].children.as_slice() else {
+                    return Ok(false);
+                };
+                cur = *child;
+            }
+            if self.module.syntax.nodes[cur].kind == NodeKind::Construction {
+                return Ok(true);
+            }
+            let facts = self.value(cur)?;
+            let Some((base, _)) = projection(&facts) else {
+                return Ok(false);
+            };
+            cur = base;
+        }
+        Ok(false)
+    }
+
     fn temporary_projection_with_facts(
         &mut self,
         node: NodeId,
@@ -2985,7 +3011,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         self.budget.step(1)?;
         let ty = self.value(base)?.ty.clone();
-        let scratch = if self.types.record_fields(ty.as_ref()).is_some() {
+        let scratch = if self.projection_over_construction(base, false)?
+            && self.types.record_fields(ty.as_ref()).is_some()
+        {
             self.nested_record_region_at(base, &ty, 0)?
                 .ok_or(Stop::Pending(node))?
         } else {
@@ -3625,7 +3653,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         };
         let action = match form {
             LoweringForm::ProjectionRead => {
-                let Some((_, projection)) = projection(facts) else {
+                let Some((base, projection)) = projection(facts) else {
                     return Err(Stop::Pending(node));
                 };
                 let action = if let Some(ExpressionProof::UnloweredRebuildRead(slot)) = proof {
@@ -3661,10 +3689,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         into,
                         binding: BorrowedMemberBinding::CopyReference,
                     }
-                } else if facts.path.is_none() {
-                    // A projection over a temporary base, such as an inline
-                    // record construction: stage the base into a scratch
-                    // region, read the member out of it, then release it.
+                } else if facts.path.is_none()
+                    && self.projection_over_construction(base, true)?
+                {
                     let output = into.ok_or(Stop::Pending(node))?;
                     let temporary = self.temporary_projection(node, true)?;
                     let Some(temporary) = temporary else {

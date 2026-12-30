@@ -30,8 +30,6 @@ impl<'g> Program<'_, 'g> {
         Ok(())
     }
 
-    /// The count of slots directly embedded under `root`, excluding the
-    /// deeper descendants a nested record materialises below them.
     pub(super) fn direct_member_count(&self, root: Slot) -> usize {
         self.slots[root]
             .storage(root)

@@ -2790,6 +2790,30 @@ impl<'r, 'g> Checker<'r, 'g> {
                         Local | Field | Literal | Product | Sum | Difference | Negation | Call
                     )
                 };
+                let over_construction = |node: NodeId| -> bool {
+                    let mut node = node;
+                    for _ in 0..8 {
+                        let mut cur = node;
+                        while module.syntax.nodes[cur].kind == NodeKind::Group {
+                            let [child] =
+                                module.syntax.nodes[cur].children.as_slice()
+                            else {
+                                return false;
+                            };
+                            cur = *child;
+                        }
+                        if module.syntax.nodes[cur].kind == NodeKind::Construction {
+                            return true;
+                        }
+                        let Some(data::DataExpression::Projection(field)) =
+                            inference.data.get(&cur).map(|prepared| &prepared.fact)
+                        else {
+                            return false;
+                        };
+                        node = field.base;
+                    }
+                    false
+                };
                 let normal_i32 = slot.ty.as_ref().and_then(primitive_name) == Some("i32")
                     && !blocked
                     && !slot.blocked
@@ -2844,12 +2868,10 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         Field
                     }
-                    // A field read over a temporary base, such as an inline
-                    // record construction: the build stages the base into a
-                    // scratch region before the read.
                     _ if matches!(
                         inference.data.get(&node).map(|prepared| &prepared.fact),
-                        Some(data::DataExpression::Projection(_))
+                        Some(data::DataExpression::Projection(field))
+                            if over_construction(field.base)
                     ) && slot.access == data::Access::Owned
                         && slot.path.is_none() =>
                     {

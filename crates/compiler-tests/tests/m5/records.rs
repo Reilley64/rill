@@ -1980,16 +1980,14 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                     "returned",
                     b"Outer { first: early, sibling: \"sibling\", last: late }".as_slice(),
                 ),
-                (
-                    "inline",
-                    b"Inner { first: text, mark: true, last: \"last\" }",
-                ),
             ] {
                 let report = lower(name, default);
                 assert_eq!(report.completion(), Completion::Incomplete);
                 assert!(report.mir().is_none());
                 assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
             }
+            let report = lower("inline", default);
+            assert_eq!(report.completion(), Completion::Checked);
         },
     );
 }
