@@ -2968,11 +2968,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         self.temporary_projection_with_facts(node, self.value(node)?, allow_field)
     }
 
-    fn projection_over_construction(
-        &mut self,
-        node: NodeId,
-        peel_groups: bool,
-    ) -> ResultOf<bool> {
+    fn projection_over_construction(&mut self, node: NodeId, peel_groups: bool) -> ResultOf<bool> {
         let mut cur = node;
         for _ in 0..8 {
             self.budget.step(1)?;
@@ -3689,9 +3685,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         into,
                         binding: BorrowedMemberBinding::CopyReference,
                     }
-                } else if facts.path.is_none()
-                    && self.projection_over_construction(base, true)?
-                {
+                } else if facts.path.is_none() && self.projection_over_construction(base, true)? {
                     let output = into.ok_or(Stop::Pending(node))?;
                     let temporary = self.temporary_projection(node, true)?;
                     let Some(temporary) = temporary else {
@@ -3955,8 +3949,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         self.module.syntax.nodes[self.ungroup(base)?].kind,
                         NodeKind::Call | NodeKind::Construction
                     );
-                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild))
-                        && !staged_inline
+                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged_inline
                     {
                         return Err(Stop::Pending(node));
                     }

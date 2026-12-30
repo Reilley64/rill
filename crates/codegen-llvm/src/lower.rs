@@ -1143,8 +1143,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 match incoming.layout.repr {
                     Repr::Int(bits) => {
                         let ty = self.int(bits);
-                        let value =
-                            built(self.builder.build_load(ty, incoming.ptr, "install"))?;
+                        let value = built(self.builder.build_load(ty, incoming.ptr, "install"))?;
                         built(self.builder.build_store(target.ptr, value))?;
                     }
                     Repr::Record(_) => {

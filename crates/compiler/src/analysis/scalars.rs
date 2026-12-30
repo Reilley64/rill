@@ -2795,9 +2795,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     for _ in 0..8 {
                         let mut cur = node;
                         while module.syntax.nodes[cur].kind == NodeKind::Group {
-                            let [child] =
-                                module.syntax.nodes[cur].children.as_slice()
-                            else {
+                            let [child] = module.syntax.nodes[cur].children.as_slice() else {
                                 return false;
                             };
                             cur = *child;
