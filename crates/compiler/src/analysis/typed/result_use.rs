@@ -1314,10 +1314,11 @@ impl<'a, 'g> Check<'a, 'g> {
         let operand = self.module.syntax.nodes[node].children[0];
         let source = Root::Temporary(operand);
         let mut normal = Vec::new();
+        let ty = self.expression_facts(operand)?.map(|value| &value.ty);
         for state in self.expression(operand, state, depth)? {
             let mut failed = Vec::new();
             if let Some(mut success) =
-                self.split_variant(state, source, branch.success, &mut failed, depth)?
+                self.split_variant(state, (source, ty), branch.success, &mut failed, depth)?
                 && branch.can_continue
             {
                 self.move_value(
