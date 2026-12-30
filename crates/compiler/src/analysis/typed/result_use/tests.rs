@@ -1398,3 +1398,67 @@ fn states_holding_the_same_two_copies_in_opposite_places_are_both_kept() {
         "a colliding key compares them in full and keeps both"
     );
 }
+
+#[test]
+fn a_result_parameter_whose_payload_leaves_no_fact_still_forks_per_variant() {
+    let params = (0..12)
+        .map(|i| format!("e{i}: R"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let graph = load_test_graph(
+        "a3-fork",
+        &format!("enum R {{ Ok(i32), Err(i32) }}\nfunction f({params}): void {{ let _ = e0; }}"),
+    );
+    let limits = AnalysisLimits::default();
+    let inventory = analyze_typed_inventory(&graph, limits);
+    let budget = Budget {
+        limits,
+        statistics: inventory.statistics(),
+    };
+    let bodies = analyze_integrated_bodies(&inventory, budget, IntegratedInputs::default());
+    let mut budget = Budget {
+        limits,
+        statistics: bodies.statistics(),
+    };
+    let r = graph
+        .modules()
+        .iter()
+        .flat_map(|m| &m.declarations)
+        .find(|d| d.name.as_deref() == Some("R"))
+        .unwrap();
+    let variant = |name| {
+        &graph
+            .modules()
+            .iter()
+            .flat_map(|m| &m.declarations)
+            .find(|d| d.id.kind == DeclarationKind::Variant && d.name.as_deref() == Some(name))
+            .unwrap()
+            .id
+    };
+    let ok = variant("Ok");
+    let err = variant("Err");
+    let mut report = ResultUseReport::default();
+    let outcome = check(
+        &inventory,
+        &bodies,
+        Inputs {
+            result: Some(Container {
+                declaration: &r.id,
+                success: ok,
+                failure: err,
+            }),
+            option: None,
+            owned_bytes: None,
+            collections: Default::default(),
+            native: &Default::default(),
+            outcome_observer: None,
+            routine: None,
+        },
+        &mut budget,
+        &mut report,
+    );
+    assert!(
+        outcome.is_err(),
+        "the 12 Result parameters whose payloads leave no fact must keep one state per variant and reach the entries limit; without the Result seed guard they collapse into one state each"
+    );
+}
