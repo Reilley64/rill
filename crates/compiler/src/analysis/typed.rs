@@ -822,8 +822,8 @@ mod scalar_record_tests {
     use std::sync::Arc;
 
     fn load_test_graph(tag: &str, source: &str) -> loader::Graph {
-        let root = std::env::temp_dir()
-            .join(format!("rill-scalar-record-{tag}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("rill-scalar-record-{tag}-{}", std::process::id()));
         let app = root.join("app");
         let standard = root.join("std");
         fs::create_dir_all(&app).unwrap();

@@ -4012,8 +4012,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         NodeKind::Call | NodeKind::Construction
                     ) || (self.whole_named_owned_place(base_node)?.is_some()
                         && self.scalar_record(&data.ty)?);
-                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild))
-                        && !staged_inline
+                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged_inline
                     {
                         return Err(Stop::Pending(node));
                     }
@@ -4160,9 +4159,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let all_primitive = fields
             .iter()
             .all(|field| matches!(field.ty.as_ref(), TypeTerm::Primitive(_)));
-        if self.program.direct_member_count(into) != fields.len()
-            || (!admitted && !all_primitive)
-        {
+        if self.program.direct_member_count(into) != fields.len() || (!admitted && !all_primitive) {
             return Err(Stop::Pending(node));
         }
         let base_node = self.ungroup(base)?;
@@ -4196,14 +4193,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let path = facts
                 .path
                 .as_ref()
-                .filter(|path| path.projections.iter().all(
-                    |projection| matches!(projection, PathProjection::Field(_)),
-                ))
+                .filter(|path| {
+                    path.projections
+                        .iter()
+                        .all(|projection| matches!(projection, PathProjection::Field(_)))
+                })
                 .ok_or(Stop::Pending(node))?
                 .clone();
-            let root = self
-                .nested_record_root(&path)?
-                .ok_or(Stop::Pending(node))?;
+            let root = self.nested_record_root(&path)?.ok_or(Stop::Pending(node))?;
             let mut current = root;
             for projection in path.projections.iter() {
                 self.budget.step(1)?;
@@ -4261,11 +4258,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 | NodeKind::Construction
                 | NodeKind::Binary("*" | "+" | "-" | "/" | "%")
                 | NodeKind::Prefix("-") => None,
-                NodeKind::Field
-                    if facts.path.is_none() && facts.access == Access::Owned =>
-                {
-                    None
-                }
+                NodeKind::Field if facts.path.is_none() && facts.access == Access::Owned => None,
                 NodeKind::Field => {
                     let Some(source) = &facts.path else {
                         return Err(Stop::Pending(value));

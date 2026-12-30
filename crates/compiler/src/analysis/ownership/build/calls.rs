@@ -1442,10 +1442,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         };
         let mut temporary_borrows: Vec<(NodeId, NodeId, Slot)> = Vec::new();
         let mut call_next = next;
-        if call.pipe_input.is_none()
-            && !borrows_record
-            && !retains_result
-            && destination.is_none()
+        if call.pipe_input.is_none() && !borrows_record && !retains_result && destination.is_none()
         {
             for &arg in call.arguments.iter() {
                 let ty = self.value(arg)?.ty.clone();
