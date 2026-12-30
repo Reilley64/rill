@@ -1059,8 +1059,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         self.budget.step(1)?;
         let produced = self.value(producer)?;
-        if produced.path.is_some()
-            || produced.access != Access::Owned
+        if produced.access != Access::Owned
             || produced.ty != *referent
             || !self.scalar_record(&produced.ty)?
         {
