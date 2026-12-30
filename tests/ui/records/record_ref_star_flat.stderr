@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_ref_star_flat.rill:4:34
+  |
+4 | function f(r: &I): i32 { let c = *r; return c.x * 10i32 + c.z; }
+  |                                  ^^

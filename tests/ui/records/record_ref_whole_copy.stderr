@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_ref_whole_copy.rill:9:34
+  |
+9 | function f(l: &L): i32 { let c = *l; return gi(c.inner); }
+  |                                  ^^

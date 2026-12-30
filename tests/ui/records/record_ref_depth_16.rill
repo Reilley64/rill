@@ -1,0 +1,26 @@
+//@ run-pass
+import std::log;
+type N0 = { v: i32 };
+type N1 = { n: N0; k: i32 };
+type N2 = { n: N1; k: i32 };
+type N3 = { n: N2; k: i32 };
+type N4 = { n: N3; k: i32 };
+type N5 = { n: N4; k: i32 };
+type N6 = { n: N5; k: i32 };
+type N7 = { n: N6; k: i32 };
+type N8 = { n: N7; k: i32 };
+type N9 = { n: N8; k: i32 };
+type N10 = { n: N9; k: i32 };
+type N11 = { n: N10; k: i32 };
+type N12 = { n: N11; k: i32 };
+type N13 = { n: N12; k: i32 };
+type N14 = { n: N13; k: i32 };
+type N15 = { n: N14; k: i32 };
+type N16 = { n: N15; k: i32 };
+function f(n: &N16): N0 { return n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n; }
+function readk(n: &N16): i32 { return n.k; }
+let v = N16 { n: N15 { n: N14 { n: N13 { n: N12 { n: N11 { n: N10 { n: N9 { n: N8 { n: N7 { n: N6 { n: N5 { n: N4 { n: N3 { n: N2 { n: N1 { n: N0 { v: 41i32 }, k: 1i32 }, k: 2i32 }, k: 3i32 }, k: 4i32 }, k: 5i32 }, k: 6i32 }, k: 7i32 }, k: 8i32 }, k: 9i32 }, k: 10i32 }, k: 11i32 }, k: 12i32 }, k: 13i32 }, k: 14i32 }, k: 15i32 }, k: 16i32 };
+let a = f(&v);
+if (a.v == 41i32) { log("deep-ok"); }
+if (readk(&v) == 16i32) { log("scalar-ok"); }
+if (v.k == 16i32) { log("kept"); }

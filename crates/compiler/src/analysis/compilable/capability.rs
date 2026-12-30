@@ -382,6 +382,9 @@ impl<'a, 'g> Facts<'a, 'g> {
                 if self.is_bytes(ty, budget)? {
                     return Ok(true);
                 }
+                if self.scalar_record(ty, 0, budget)? {
+                    return Ok(true);
+                }
                 let Some(facts) = self
                     .typed
                     .inventory()
