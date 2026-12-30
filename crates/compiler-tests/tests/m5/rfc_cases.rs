@@ -2103,9 +2103,7 @@ function looped(flag: bool): bool { while (flag) { return mk().x == 2i32; } retu
             },
             Root {
                 name: "wrap",
-                want: Want::Incomplete {
-                    blocker: r####"Outer { inner: mk() }"####,
-                },
+                want: Want::Checked,
                 graph: None,
             },
             Root {
