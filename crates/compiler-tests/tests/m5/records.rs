@@ -1975,15 +1975,13 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                 assert_eq!(finding.related.span.bytes(), related);
                 assert!(finding.related.span.start() < finding.site.span.start());
             }
-            for (name, site) in [(
-                "returned",
-                b"Outer { first: early, sibling: \"sibling\", last: late }".as_slice(),
-            )] {
-                let report = lower(name, default);
-                assert_eq!(report.completion(), Completion::Incomplete);
-                assert!(report.mir().is_none());
-                assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
-            }
+            let report = lower("returned", default);
+            assert_eq!(report.completion(), Completion::Incomplete);
+            assert!(report.mir().is_none());
+            assert_eq!(
+                report.blocked_at().unwrap().span.bytes(),
+                b"Outer { first: early, sibling: \"sibling\", last: late }"
+            );
             let report = lower("inline", default);
             assert_eq!(report.completion(), Completion::Checked);
         },

@@ -537,7 +537,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         if leaf != *incoming_ty {
             return Ok(false);
         }
-        Ok(self.scalar_record(&leaf, 0, budget)?)
+        self.scalar_record(&leaf, 0, budget)
     }
 
     fn field_leaf_type(

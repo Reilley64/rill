@@ -2982,7 +2982,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 return Ok(true);
             }
             let facts = self.value(cur)?;
-            let Some((base, _)) = projection(&facts) else {
+            let Some((base, _)) = projection(facts) else {
                 return Ok(false);
             };
             cur = base;
