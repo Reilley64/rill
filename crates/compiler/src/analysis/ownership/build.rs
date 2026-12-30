@@ -4335,6 +4335,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             });
         }
 
+        let staged_slots = self.program.slots.len() - first_stage;
         let entry = if staged_base {
             self.cleanup(node, &[from], next)?
         } else {
@@ -4367,7 +4368,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             node,
             Action::CheckRebuild {
                 base: from,
-                staged: Some((first_stage, replacements.len())),
+                staged: Some((first_stage, staged_slots)),
             },
             Edges::Next(tail),
         )?;
