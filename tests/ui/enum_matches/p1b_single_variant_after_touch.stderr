@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/p1b_single_variant_after_touch.rill:7:87
+  |
+7 | function f(v: One, r: Result<i32, E>): i32 { let mut w = v; let mut a: i32 = 0; touch(&mut w); match (&w) { Only => { a = eat(r); }, _ => { }, }; return a; }
+  |                                                                                       ^^^^^^
