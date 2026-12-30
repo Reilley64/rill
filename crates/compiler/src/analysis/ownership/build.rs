@@ -4207,6 +4207,22 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             return Ok(None);
         }
+        let reference_copy = base_facts.access == Access::ReadOnly
+            && base_facts.path.as_ref().is_some_and(|path| {
+                matches!(path.projections.first(), Some(PathProjection::Dereference))
+                    && path.projections.len() > 1
+                    && path.projections[1..]
+                        .iter()
+                        .all(|projection| matches!(projection, PathProjection::Field(_)))
+            })
+            && crate::analysis::typed::record_copies_out_of_reference(
+                self.types.typed,
+                &base_facts.ty,
+                self.budget,
+            )?;
+        if reference_copy {
+            return Ok(Some(RebuildBase::Copy));
+        }
         let field_projection = base_facts.path.as_ref().is_some_and(|path| {
             !path.projections.is_empty()
                 && path
