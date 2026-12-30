@@ -7,7 +7,6 @@ struct Seed<'a, 'g> {
     path: Vec<ResultComponent<'g>>,
     substitution: Option<&'a Substitutions<'a, 'g>>,
     borrows: bool,
-    aliased: bool,
 }
 
 struct Arguments<'a, 'g> {
@@ -80,10 +79,6 @@ impl<'a, 'g> Check<'a, 'g> {
         origin: NodeId,
         ty: &Type<'g>,
     ) -> Work<Alternatives<'g>> {
-        let mut aliased = false;
-        for state in &states {
-            aliased |= !state.aliases_under(root, &[], self.budget)?.is_empty();
-        }
         self.shape(
             states,
             ty,
@@ -93,7 +88,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 origin,
                 path: Vec::new(),
                 substitution: self.substitution,
-                aliased,
                 borrows: false,
             },
             1,
@@ -206,7 +200,6 @@ impl<'a, 'g> Check<'a, 'g> {
                 path: Vec::new(),
                 substitution,
                 borrows: false,
-                aliased: false,
             };
             let states = self.shape(probe, ty, env, &mut seed, depth + 1)?;
             return Ok(!seed.borrows && matches!(states.as_slice(), [state] if state.facts() == 0));
@@ -446,7 +439,6 @@ impl<'a, 'g> Check<'a, 'g> {
                         }
                         DeclarationShape::Enum { variants } => {
                             let mut plain = selected.is_none()
-                                && !seed.aliased
                                 && variants.len() > 1
                                 && self
                                     .core
