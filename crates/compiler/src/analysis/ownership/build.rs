@@ -218,6 +218,15 @@ fn owns_text(ty: &TypeTerm<'_>) -> bool {
     matches!(ty, TypeTerm::Primitive(p) if p.name() == "string")
 }
 
+enum RebuildBase<'g> {
+    Temporary,
+    Copy,
+    InPlace {
+        place: Slot,
+        path: Option<PlacePath<'g>>,
+    },
+}
+
 fn primitive_reference(ty: &TypeTerm<'_>) -> bool {
     matches!(ty, TypeTerm::Reference { referent, .. } if matches!(referent.as_ref(), TypeTerm::Primitive(_)))
 }
@@ -4031,12 +4040,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         0,
                         self.budget,
                     )?;
-                    let staged_inline = self.rebuild_base_is_staged(base_node, admitted)?;
-                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged_inline
-                    {
+                    let kind = self
+                        .rebuild_base_kind(base, base_node, admitted)?
+                        .ok_or(Stop::Pending(node))?;
+                    let staged =
+                        matches!(kind, RebuildBase::Temporary | RebuildBase::Copy);
+                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged {
                         return Err(Stop::Pending(node));
                     }
-                    return self.rebuild_record(node, data, base, into, next, depth + 1);
+                    return self.rebuild_record(node, data, base, into, next, depth + 1, kind);
                 }
                 let nested = matches!(proof, Some(ExpressionProof::NestedRecordConstruction));
                 if nested {
@@ -4160,21 +4172,41 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .all(|&piece| self.module.syntax.nodes[piece].kind == NodeKind::TemplateText))
     }
 
-    fn rebuild_base_is_staged(&mut self, base_node: NodeId, admitted: bool) -> ResultOf<bool> {
+    fn rebuild_base_kind(
+        &mut self,
+        base: NodeId,
+        base_node: NodeId,
+        admitted: bool,
+    ) -> ResultOf<Option<RebuildBase<'g>>> {
         let base_facts = self.value(base_node)?;
         if matches!(
             self.module.syntax.nodes[base_node].kind,
             NodeKind::Call | NodeKind::Construction
         ) {
-            return Ok(true);
+            return Ok(Some(RebuildBase::Temporary));
         }
         if matches!(base_facts.data, Some(DataExpression::Projection(_)))
             && base_facts.path.is_none()
             && base_facts.access == Access::Owned
         {
-            return Ok(true);
+            return Ok(Some(RebuildBase::Temporary));
         }
-        let named = self.whole_named_owned_place(base_node)?.is_some();
+        if let Some((_, path)) = self.whole_named_owned_place(base)? {
+            let place = match self.nested_record_root(path)? {
+                Some(root) => root,
+                None => self.resolve_place(base, path)?,
+            };
+            if self.program.slots[place].moves {
+                return Ok(Some(RebuildBase::InPlace {
+                    place,
+                    path: Some(path.clone()),
+                }));
+            }
+            if admitted {
+                return Ok(Some(RebuildBase::Copy));
+            }
+            return Ok(None);
+        }
         let field_projection = base_facts.path.as_ref().is_some_and(|path| {
             !path.projections.is_empty()
                 && path
@@ -4182,7 +4214,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .iter()
                     .all(|projection| matches!(projection, PathProjection::Field(_)))
         });
-        Ok((named || field_projection) && admitted)
+        if !field_projection || !admitted {
+            return Ok(None);
+        }
+        Ok(Some(RebuildBase::Copy))
     }
 
     fn rebuild_record(
@@ -4193,6 +4228,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         into: Slot,
         next: Pc,
         depth: usize,
+        kind: RebuildBase<'g>,
     ) -> ResultOf<Pc> {
         let fields = self
             .types
@@ -4209,66 +4245,17 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         let base_node = self.ungroup(base)?;
         let base_facts = self.value(base_node)?;
-        let temp_kind = matches!(
-            self.module.syntax.nodes[base_node].kind,
-            NodeKind::Call | NodeKind::Construction
-        ) || (matches!(base_facts.data, Some(DataExpression::Projection(_)))
-            && base_facts.path.is_none()
-            && base_facts.access == Access::Owned);
-        let (input, from, base_path, staged_base) = if temp_kind {
-            let facts = self.value(base_node)?;
-            if facts.ty != data.ty {
-                return Err(Stop::Pending(node));
-            }
-            let temp = self
-                .nested_record_region(base_node, &data.ty)?
-                .ok_or(Stop::Pending(node))?;
-            (facts, temp, None, true)
-        } else if let Some((facts, path)) = self.whole_named_owned_place(base)? {
-            let place = match self.nested_record_root(path)? {
-                Some(root) => root,
-                None => self.resolve_place(base, path)?,
-            };
-            if !self.program.slots[place].moves {
-                let temp = self
-                    .nested_record_region(base_node, &data.ty)?
-                    .ok_or(Stop::Pending(node))?;
-                (facts, temp, None, true)
-            } else {
-                (facts, place, Some(path), false)
-            }
-        } else {
-            let facts = self.value(base_node)?;
-            if !admitted {
-                return Err(Stop::Pending(node));
-            }
-            let path = facts
-                .path
-                .as_ref()
-                .filter(|path| {
-                    path.projections
-                        .iter()
-                        .all(|projection| matches!(projection, PathProjection::Field(_)))
-                })
-                .ok_or(Stop::Pending(node))?
-                .clone();
-            let root = self.nested_record_root(&path)?.ok_or(Stop::Pending(node))?;
-            let mut current = root;
-            for projection in path.projections.iter() {
-                self.budget.step(1)?;
-                let PathProjection::Field(field) = projection else {
+        let (input, from, base_path, staged_base) = match kind {
+            RebuildBase::Temporary | RebuildBase::Copy => {
+                if base_facts.ty != data.ty {
                     return Err(Stop::Pending(node));
-                };
-                current = self.field(node, current, field)?;
-            }
-            if !self.program.slots[current].moves {
+                }
                 let temp = self
                     .nested_record_region(base_node, &data.ty)?
                     .ok_or(Stop::Pending(node))?;
-                (facts, temp, None, true)
-            } else {
-                (facts, current, None, false)
+                (base_facts, temp, None, true)
             }
+            RebuildBase::InPlace { place, path } => (base_facts, place, path, false),
         };
         if input.ty != data.ty
             || (!self.program.slots[from].moves && !admitted)
@@ -4333,7 +4320,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         .iter()
                         .all(|projection| matches!(projection, PathProjection::Field(_)))
                     {
-                        let on_base = base_path.is_some_and(|path| source.root == path.root);
+                        let on_base =
+                            base_path.as_ref().is_some_and(|path| source.root == path.root);
                         if on_base && owns_text(&facts.ty) {
                             let [PathProjection::Field(member)] = source.projections.as_slice()
                             else {
