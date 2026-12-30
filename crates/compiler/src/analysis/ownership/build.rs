@@ -1670,7 +1670,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 Some(slot) => slot,
                 None => {
                     let produced = self.value(value)?;
-                    if produced.ty != facts.ty || produced.access != Access::Owned {
+                    if produced.ty != facts.ty
+                        || !(produced.access == Access::Owned
+                            || crate::analysis::typed::record_copies_out_of_reference(
+                                self.types.typed,
+                                &produced.ty,
+                                self.budget,
+                            )?)
+                    {
                         return Err(Stop::Pending(value));
                     }
                     if !crate::analysis::typed::scalar_record(
@@ -1716,7 +1723,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 named
             } else {
                 let value_facts = self.value(source)?;
-                if value_facts.ty != facts.ty || value_facts.access != Access::Owned {
+                if value_facts.ty != facts.ty
+                    || !(value_facts.access == Access::Owned
+                        || crate::analysis::typed::record_copies_out_of_reference(
+                            self.types.typed,
+                            &value_facts.ty,
+                            self.budget,
+                        )?)
+                {
                     return Err(Stop::Pending(value));
                 }
                 if !crate::analysis::typed::scalar_record(
@@ -4277,7 +4291,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let value = self.ungroup(field.expression)?;
             self.budget.step(3)?;
             let facts = self.value(value)?;
-            if facts.access != Access::Owned {
+            if facts.access != Access::Owned
+                && !crate::analysis::typed::record_copies_out_of_reference(
+                    self.types.typed,
+                    &facts.ty,
+                    self.budget,
+                )?
+            {
                 return Err(Stop::Pending(value));
             }
             if !matches!(facts.ty.as_ref(), TypeTerm::Primitive(_)) {
@@ -4308,21 +4328,30 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     let Some(source) = &facts.path else {
                         return Err(Stop::Pending(value));
                     };
-                    if !source
+                    if source
                         .projections
                         .iter()
                         .all(|projection| matches!(projection, PathProjection::Field(_)))
                     {
-                        return Err(Stop::Pending(value));
-                    }
-                    let on_base = base_path.is_some_and(|path| source.root == path.root);
-                    if on_base && owns_text(&facts.ty) {
-                        let [PathProjection::Field(member)] = source.projections.as_slice() else {
-                            return Err(Stop::Pending(value));
-                        };
-                        Some(self.field(value, from, member)?)
-                    } else {
+                        let on_base = base_path.is_some_and(|path| source.root == path.root);
+                        if on_base && owns_text(&facts.ty) {
+                            let [PathProjection::Field(member)] = source.projections.as_slice()
+                            else {
+                                return Err(Stop::Pending(value));
+                            };
+                            Some(self.field(value, from, member)?)
+                        } else {
+                            None
+                        }
+                    } else if facts.access == Access::ReadOnly
+                        && matches!(
+                            source.projections.first(),
+                            Some(PathProjection::Dereference)
+                        )
+                    {
                         None
+                    } else {
+                        return Err(Stop::Pending(value));
                     }
                 }
                 _ => return Err(Stop::Pending(value)),
@@ -4441,7 +4470,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             let produced = self.value(expression)?;
             self.budget.step(1)?;
-            if produced.ty != member.ty || produced.access != Access::Owned {
+            if produced.ty != member.ty
+                || !(produced.access == Access::Owned
+                    || crate::analysis::typed::record_copies_out_of_reference(
+                        self.types.typed,
+                        &produced.ty,
+                        self.budget,
+                    )?)
+            {
                 return Err(Stop::Pending(written.expression));
             }
         }

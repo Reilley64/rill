@@ -1247,7 +1247,7 @@ fn operation<'g>(
         Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
         Operation::Dereference { from, path, into } => {
             if plain(from)
-                && into.as_ref().is_none_or(plain)
+                && into.as_ref().is_none_or(plain_or_field)
                 && !path.steps().is_empty()
                 && facts.deref_admitted_scalar_field(slots, from, path, budget)?
             {

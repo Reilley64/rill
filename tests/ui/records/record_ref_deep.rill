@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+type I = { x: i32; z: i32 };
+type M = { i: I; k: i32 };
+type D = { m: M; q: i32 };
+function gi(i: I): i32 { return i.x * 10i32 + i.z; }
+function f(d: &D): i32 { let i = d.m.i; return gi(i); }
+let d = D { m: M { i: I { x: 5i32, z: 6i32 }, k: 2i32 }, q: 3i32 };
+if (f(&d) == 56i32) { log("ok"); }
+if (d.m.i.x == 5i32) { log("kept"); }
