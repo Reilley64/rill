@@ -764,6 +764,15 @@ pub(in crate::analysis) fn scalar_record(
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
+    scalar_record_inventory(typed.inventory(), ty, depth, budget)
+}
+
+fn scalar_record_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
     budget.step(1)?;
     if depth > 16 {
         return Ok(false);
@@ -778,7 +787,7 @@ pub(in crate::analysis) fn scalar_record(
     if !arguments.is_empty() {
         return Ok(false);
     }
-    let Some(facts) = typed.inventory().type_facts().declarations.get(declaration) else {
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
         return Ok(false);
     };
     let DeclarationShape::Record { fields } = &facts.shape else {
@@ -786,7 +795,7 @@ pub(in crate::analysis) fn scalar_record(
     };
     for field in fields {
         budget.step(1)?;
-        if !scalar_field(typed, &field.ty, depth + 1, budget)? {
+        if !scalar_field(inventory, &field.ty, depth + 1, budget)? {
             return Ok(false);
         }
     }
@@ -794,13 +803,117 @@ pub(in crate::analysis) fn scalar_record(
 }
 
 fn scalar_field(
-    typed: &TypedReport<'_>,
+    inventory: &OrdinaryAnalysis<'_>,
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
     match ty.as_ref() {
         TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
-        _ => scalar_record(typed, ty, depth, budget),
+        _ => scalar_record_inventory(inventory, ty, depth, budget),
+    }
+}
+
+#[cfg(test)]
+mod scalar_record_tests {
+    use super::*;
+    use crate::loader::{self, Limits, Prelude, Request, Selector};
+    use std::fs;
+    use std::sync::Arc;
+
+    fn load_test_graph(tag: &str, source: &str) -> loader::Graph {
+        let root = std::env::temp_dir()
+            .join(format!("rill-scalar-record-{tag}-{}", std::process::id()));
+        let app = root.join("app");
+        let standard = root.join("std");
+        fs::create_dir_all(&app).unwrap();
+        fs::create_dir_all(&standard).unwrap();
+        let entry = app.join("main.rill");
+        fs::write(&entry, source).unwrap();
+        fs::write(
+            standard.join("core.rill"),
+            "export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;",
+        )
+        .unwrap();
+        let select = |name: &str| Selector {
+            module: "core.rill".into(),
+            name: name.into(),
+        };
+        let loaded = loader::load(Request {
+            entry,
+            standard_root: standard,
+            prelude: Prelude {
+                copy: select("copy"),
+                dispose: select("dispose"),
+            },
+            target: env!("RILL_ANALYSIS_TARGET").into(),
+            options: Default::default(),
+            test_mode: false,
+            limits: Limits::default(),
+        });
+        fs::remove_dir_all(root).unwrap();
+        loaded.unwrap()
+    }
+
+    fn nominal_of<'g>(graph: &'g loader::Graph, name: &str, arguments: Vec<Type<'g>>) -> Type<'g> {
+        let decl = graph
+            .modules()
+            .iter()
+            .flat_map(|m| &m.declarations)
+            .find(|d| d.name.as_deref() == Some(name))
+            .unwrap();
+        Arc::new(TypeTerm::Nominal {
+            declaration: &decl.id,
+            arguments,
+        })
+    }
+
+    #[test]
+    fn the_predicate_decides_every_shape_directly() {
+        let graph = load_test_graph(
+            "predicate",
+            "
+            type P = { x: i32; y: bool };
+            type I = { x: i32 };
+            type L = { a: i32; inner: I };
+            type W = { v: i64 };
+            type S = { v: string };
+            type G<T> = { v: T };
+            type Tag<T> = { x: i32 };
+            enum E { Tup(i32) }
+            ",
+        );
+        let limits = AnalysisLimits::default();
+        let inventory = analyze_typed_inventory(&graph, limits);
+        let mut budget = Budget {
+            limits,
+            statistics: inventory.statistics(),
+        };
+        let dummy = Arc::new(TypeTerm::Tuple(vec![]));
+        let p = nominal_of(&graph, "P", vec![]);
+        let i = nominal_of(&graph, "I", vec![]);
+        let l = nominal_of(&graph, "L", vec![]);
+        let e = nominal_of(&graph, "E", vec![]);
+        let w = nominal_of(&graph, "W", vec![]);
+        let srec = nominal_of(&graph, "S", vec![]);
+        let g = nominal_of(&graph, "G", vec![dummy.clone()]);
+        let tag = nominal_of(&graph, "Tag", vec![dummy.clone()]);
+        let mut asks = |ty: &Type, depth: usize| {
+            scalar_record_inventory(&inventory, ty, depth, &mut budget).unwrap()
+        };
+
+        assert!(asks(&p, 0), "a scalar record admits");
+        assert!(asks(&i, 0), "an inner record admits");
+        assert!(asks(&l, 0), "a nested record admits");
+        assert!(!asks(&l, 17), "the depth guard refuses");
+        assert!(!asks(&dummy, 0), "a tuple is not a record");
+        assert!(!asks(&g, 0), "generic arguments refuse");
+        assert!(
+            !asks(&tag, 0),
+            "a phantom generic instantiates with arguments and refuses"
+        );
+        assert!(!asks(&e, 0), "an enum is not a record");
+        assert!(!asks(&w, 0), "an i64 field refuses");
+        assert!(!asks(&srec, 0), "a string field refuses");
     }
 }
