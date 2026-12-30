@@ -3908,7 +3908,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let nested = matches!(proof, Some(ExpressionProof::NestedRecordConstruction));
                 if nested {
                     self.check_nested_record_fields(node, data)?;
-                } else if self.program.slots[into].members != data.fields.len() {
+                } else if self.program.direct_member_count(into) != data.fields.len() {
                     return Err(Stop::Pending(node));
                 }
                 let initializers = data
@@ -4195,6 +4195,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 .find(|member| member.declaration.id == written.field.id)
                 .ok_or(Stop::Pending(written.expression))?;
             if matches!(member.ty.as_ref(), TypeTerm::Primitive(_)) {
+                continue;
+            }
+            let expression = self.ungroup(written.expression)?;
+            if self.module.syntax.nodes[expression].kind == NodeKind::Construction {
+                let produced = self.value(expression)?;
+                if produced.ty != member.ty {
+                    return Err(Stop::Pending(written.expression));
+                }
                 continue;
             }
             let (source, _) = self

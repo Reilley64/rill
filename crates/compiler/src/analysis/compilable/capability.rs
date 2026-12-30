@@ -1177,17 +1177,22 @@ fn operation<'g>(
         Operation::None => Some(Shape::Nothing),
         Operation::Initialize(place) => {
             if !plain(place) {
-                if matches!(place.path.steps(), [Projection::Field(_)])
+                if !place.path.steps().is_empty()
+                    && place
+                        .path
+                        .steps()
+                        .iter()
+                        .all(|step| matches!(step, Projection::Field(_)))
                     && facts.place_is_admitted_record(slots, place.root.node, budget)?
                 {
                     if facts.integer_literal(body, site)
                         || facts.pattern_integer_literal(body, site)
                     {
                         Some(Shape::InitializeInteger)
+                    } else if facts.bool_literal(body, site) {
+                        Some(Shape::InitializeBoolean)
                     } else {
-                        facts
-                            .bool_literal(body, site)
-                            .then_some(Shape::InitializeBoolean)
+                        Some(Shape::Nothing)
                     }
                 } else {
                     None
