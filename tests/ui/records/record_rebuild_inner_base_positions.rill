@@ -8,19 +8,19 @@ function owni(i: I): i32 { return i.x + i.z; }
 function ret_inner(l: L): I { return I { ...l.inner, z: 8i32 }; }
 let l = ml();
 let a1 = owni(I { ...l.inner, x: 9i32 });
-if (a1 == 15i32 && l.inner.x == 5i32 && l.inner.z == 6i32) { log("inner-arg"); }
+if (a1 == 15i32 && l.a == 1i32 && l.b == 7i32 && l.inner.x == 5i32 && l.inner.z == 6i32) { log("inner-arg"); }
 let r1 = ret_inner(l);
-if (r1.x == 5i32 && r1.z == 8i32 && l.inner.x == 5i32) { log("inner-ret"); }
+if (r1.x == 5i32 && r1.z == 8i32 && l.a == 1i32 && l.b == 7i32 && l.inner.x == 5i32 && l.inner.z == 6i32) { log("inner-ret"); }
 let mut iv = I { x: 0i32, z: 0i32 };
 iv = I { ...l.inner, x: 7i32 };
-if (iv.x == 7i32 && iv.z == 6i32) { log("inner-assign"); }
+if (iv.x == 7i32 && iv.z == 6i32 && l.inner.x == 5i32) { log("inner-assign"); }
 let mut lw = ml();
 lw.inner = I { ...l.inner, z: 4i32 };
-if (lw.inner.x == 5i32 && lw.inner.z == 4i32) { log("inner-write"); }
+if (lw.a == 1i32 && lw.b == 7i32 && lw.inner.x == 5i32 && lw.inner.z == 4i32) { log("inner-write"); }
 let lc = L { a: 2i32, inner: I { ...ml().inner, x: 3i32 }, b: 3i32 };
-if (lc.inner.x == 3i32 && lc.inner.z == 6i32 && lc.a == 2i32) { log("inner-ctor-field"); }
+if (lc.a == 2i32 && lc.b == 3i32 && lc.inner.x == 3i32 && lc.inner.z == 6i32) { log("inner-ctor-field"); }
 let lr = L { ...l, inner: I { ...l.inner, x: 6i32 } };
-if (lr.inner.x == 6i32 && lr.inner.z == 6i32 && lr.a == 1i32 && l.inner.x == 5i32) { log("inner-repl"); }
+if (lr.a == 1i32 && lr.b == 7i32 && lr.inner.x == 6i32 && lr.inner.z == 6i32 && l.a == 1i32 && l.b == 7i32 && l.inner.x == 5i32) { log("inner-repl"); }
 let b1 = gi(&I { ...l.inner, x: 8i32 });
-if (b1 == 14i32) { log("inner-ref"); }
+if (b1 == 14i32 && l.a == 1i32 && l.b == 7i32 && l.inner.x == 5i32 && l.inner.z == 6i32) { log("inner-ref"); }
 log("done");

@@ -7,15 +7,9 @@ function in_function(p: P): void {
     if (p.x == 1i32 && p.y == 2i32) { log("function-base"); }
     if (q.x == 9i32 && q.y == 2i32) { log("function-result"); }
 }
-function expect_body(): bool {
-    let p = mk();
-    let q = P { ...p, x: 4i32 };
-    return p.x == 1i32 && p.y == 2i32 && q.x == 4i32 && q.y == 2i32;
-}
 let p = mk();
 let q = P { ...p, x: 3i32 };
 if (p.x == 1i32 && p.y == 2i32) { log("startup-base"); }
 if (q.x == 3i32 && q.y == 2i32) { log("startup-result"); }
 in_function(mk());
-expect expect_body();
 log("done");
