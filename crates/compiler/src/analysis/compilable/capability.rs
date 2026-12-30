@@ -344,7 +344,7 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     fn laid_out(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
         budget.step(1)?;
-        if depth > 16 {
+        if depth > 17 {
             return Ok(false);
         }
         Ok(match ty.as_ref() {
