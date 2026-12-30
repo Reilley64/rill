@@ -4078,23 +4078,26 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 return Err(Stop::Pending(value));
             }
             let unlowered_read = match self.module.syntax.nodes[value].kind {
-                NodeKind::Literal | NodeKind::ValueReference | NodeKind::Call => None,
+                NodeKind::Literal
+                | NodeKind::ValueReference
+                | NodeKind::Call
+                | NodeKind::Binary("*" | "+" | "-" | "/" | "%")
+                | NodeKind::Prefix("-") => None,
                 NodeKind::Field => {
-                    let Some(path) = base_path else {
-                        return Err(Stop::Pending(value));
-                    };
                     let Some(source) = &facts.path else {
                         return Err(Stop::Pending(value));
                     };
                     let [PathProjection::Field(member)] = source.projections.as_slice() else {
                         return Err(Stop::Pending(value));
                     };
-                    if source.root != path.root {
-                        return Err(Stop::Pending(value));
+                    let on_base = base_path.is_some_and(|path| source.root == path.root);
+                    if on_base {
+                        owns_text(&facts.ty)
+                            .then(|| self.field(value, from, member))
+                            .transpose()?
+                    } else {
+                        None
                     }
-                    owns_text(&facts.ty)
-                        .then(|| self.field(value, from, member))
-                        .transpose()?
                 }
                 _ => return Err(Stop::Pending(value)),
             };
