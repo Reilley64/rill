@@ -1406,17 +1406,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 self.push(indent, line);
             }
             Operation::Dereference { from, path, into } => {
-                if path.steps().is_empty() {
-                    let text = self.place_ref(from);
-                    let line = format!("Dereference {text}");
-                    self.push(indent, line);
-                } else {
-                    let (from_text, into_text) = (self.place_ref(from), self.option_place(into));
-                    let steps = self.steps_text(path.steps());
-                    let line =
-                        format!("Dereference from={from_text} path={steps} into={into_text}");
-                    self.push(indent, line);
-                }
+                let (from_text, into_text) = (self.place_ref(from), self.option_place(into));
+                let steps = self.steps_text(path.steps());
+                let line = format!("Dereference from={from_text} path={steps} into={into_text}");
+                self.push(indent, line);
             }
             Operation::ReadListI32 {
                 view,
