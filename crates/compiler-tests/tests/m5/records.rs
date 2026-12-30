@@ -3154,3 +3154,39 @@ fn dropped_fields<'g>(mir: &Mir<'g>) -> Vec<&'g str> {
         })
         .collect()
 }
+
+#[test]
+fn a_string_owning_inner_record_read_out_of_a_shared_reference_is_incomplete() {
+    probe_with_typed(
+        "records::a_string_owning_inner_record_read_out_of_a_shared_reference_is_incomplete",
+        r#"
+            type S = { text: string; value: i32; }
+            type LS = { a: i32; inner: S; b: bool; }
+            function gi(v: S): i32 { return v.value; }
+            function f(l: &LS): i32 { let i = l.inner; return gi(i); }
+        "#,
+        |_, module, receipt, _typed| {
+            let declaration = |name| {
+                module
+                    .declarations
+                    .iter()
+                    .find(|decl| decl.name.as_deref() == Some(name))
+                    .unwrap()
+            };
+            let report = lower_body(
+                receipt,
+                module,
+                &declaration("f").id,
+                AnalysisLimits::default(),
+            )
+            .unwrap()
+            .expect_finished("the body lowering finishes");
+            assert_eq!(report.completion(), Completion::Incomplete);
+            assert!(report.mir().is_none());
+            let blocker = report.blocked_at().unwrap();
+            let body = &module.syntax.nodes[declaration("f").node].span;
+            assert!(body.start() <= blocker.span.start() && blocker.span.end() <= body.end());
+            assert_eq!(blocker.span.bytes(), b"l.inner");
+        },
+    );
+}

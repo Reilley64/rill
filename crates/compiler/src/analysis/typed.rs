@@ -816,17 +816,12 @@ fn scalar_field(
     }
 }
 
-/// The outcome of resolving the dispose-family implementation of one type.
-/// `Undecided` means the resolution is blocked or a winner carries a
-/// disqualifier; callers decide what an undecided type is.
 pub(in crate::analysis) enum OuterDisposer<'g> {
     None,
     Found(&'g crate::loader::DeclarationId),
     Undecided,
 }
 
-/// The one resolution of a type's outer disposer, shared by the ownership
-/// placement rules and the admitting predicates.
 pub(in crate::analysis) fn resolve_outer_disposer<'g>(
     typed: &TypedReport<'g>,
     ty: &Type<'g>,
@@ -867,9 +862,6 @@ pub(in crate::analysis) fn resolve_outer_disposer<'g>(
     }
 }
 
-/// One record copies out of a shared reference exactly when the implicit-copy
-/// classification does: it is an admitted scalar record and the classification
-/// that decides whether `let q = p` copies or moves says it does not move.
 pub(in crate::analysis) fn record_copies_out_of_reference<'g>(
     typed: &TypedReport<'g>,
     ty: &Type<'g>,

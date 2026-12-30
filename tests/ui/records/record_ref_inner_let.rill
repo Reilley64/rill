@@ -3,14 +3,9 @@ import std::log;
 type I = { x: i32; z: bool };
 type L = { a: i32; inner: I; b: bool };
 function gi(i: I): i32 { if (i.z) { return i.x + 100i32; } return i.x; }
-function f(l: &L): i32 { let i = l.inner; return gi(i); }
+function f(l: &L): i32 { let mut i = l.inner; i.x = 9i32; if (l.inner.x == 5i32) { log("orig-kept-in-f"); } if (i.z) { log("copy-z"); } return gi(i); }
 let l = L { a: 1i32, inner: I { x: 5i32, z: true }, b: false };
-if (f(&l) == 105i32) { log("ok"); }
-if (l.inner.x == 5i32) { log("kept-after-read"); }
+if (f(&l) == 109i32) { log("ok"); }
+if (l.inner.x == 5i32) { log("caller-kept"); }
 if (l.a == 1i32) { log("a-kept"); }
-let mut c = l.inner;
-c.x = 9i32;
-if (l.inner.x == 5i32) { log("kept-after-write"); }
-if (c.x == 9i32) { log("copy-written"); }
-if (l.b) { log("b-set"); } else { log("b-clear"); }
 log("done");

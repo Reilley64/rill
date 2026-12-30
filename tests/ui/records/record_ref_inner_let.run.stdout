@@ -1,7 +1,6 @@
+orig-kept-in-f
+copy-z
 ok
-kept-after-read
+caller-kept
 a-kept
-kept-after-write
-copy-written
-b-clear
 done

@@ -1681,11 +1681,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     let produced = self.value(value)?;
                     if produced.ty != facts.ty
                         || !(produced.access == Access::Owned
-                            || crate::analysis::typed::record_copies_out_of_reference(
-                                self.types.typed,
-                                &produced.ty,
-                                self.budget,
-                            )?)
+                            || self.copies_from_reference(produced)?)
                     {
                         return Err(Stop::Pending(value));
                     }
@@ -1734,11 +1730,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let value_facts = self.value(source)?;
                 if value_facts.ty != facts.ty
                     || !(value_facts.access == Access::Owned
-                        || crate::analysis::typed::record_copies_out_of_reference(
-                            self.types.typed,
-                            &value_facts.ty,
-                            self.budget,
-                        )?)
+                        || self.copies_from_reference(value_facts)?)
                 {
                     return Err(Stop::Pending(value));
                 }
@@ -4041,14 +4033,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         self.budget,
                     )?;
                     let kind = self
-                        .rebuild_base_kind(base, base_node, admitted)?
+                        .rebuild_base_kind(base, base_node, node, admitted)?
                         .ok_or(Stop::Pending(node))?;
                     let staged =
                         matches!(kind, RebuildBase::Temporary | RebuildBase::Copy);
                     if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged {
                         return Err(Stop::Pending(node));
                     }
-                    return self.rebuild_record(node, data, base, into, next, depth + 1, kind);
+                    return self.rebuild_record(node, base, into, next, depth + 1, kind);
                 }
                 let nested = matches!(proof, Some(ExpressionProof::NestedRecordConstruction));
                 if nested {
@@ -4172,10 +4164,38 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .all(|&piece| self.module.syntax.nodes[piece].kind == NodeKind::TemplateText))
     }
 
+    fn copies_from_reference(&mut self, facts: &ExpressionFacts<'g>) -> ResultOf<bool> {
+        if facts.access != Access::ReadOnly {
+            return Ok(false);
+        }
+        let Some(path) = facts.path.as_ref() else {
+            return Ok(false);
+        };
+        if !matches!(path.projections.first(), Some(PathProjection::Dereference))
+            || path.projections.len() < 2
+            || !path.projections[1..]
+                .iter()
+                .all(|projection| matches!(projection, PathProjection::Field(_)))
+        {
+            return Ok(false);
+        }
+        let leaf_scalar = matches!(
+            facts.ty.as_ref(),
+            TypeTerm::Primitive(p) if !matches!(p.name(), "string" | "void")
+        );
+        Ok(leaf_scalar
+            || crate::analysis::typed::record_copies_out_of_reference(
+                self.types.typed,
+                &facts.ty,
+                self.budget,
+            )?)
+    }
+
     fn rebuild_base_kind(
         &mut self,
         base: NodeId,
         base_node: NodeId,
+        node: NodeId,
         admitted: bool,
     ) -> ResultOf<Option<RebuildBase<'g>>> {
         let base_facts = self.value(base_node)?;
@@ -4207,20 +4227,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             }
             return Ok(None);
         }
-        let reference_copy = base_facts.access == Access::ReadOnly
-            && base_facts.path.as_ref().is_some_and(|path| {
-                matches!(path.projections.first(), Some(PathProjection::Dereference))
-                    && path.projections.len() > 1
-                    && path.projections[1..]
-                        .iter()
-                        .all(|projection| matches!(projection, PathProjection::Field(_)))
-            })
-            && crate::analysis::typed::record_copies_out_of_reference(
-                self.types.typed,
-                &base_facts.ty,
-                self.budget,
-            )?;
-        if reference_copy {
+        if self.copies_from_reference(base_facts)? {
             return Ok(Some(RebuildBase::Copy));
         }
         let field_projection = base_facts.path.as_ref().is_some_and(|path| {
@@ -4233,19 +4240,39 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if !field_projection || !admitted {
             return Ok(None);
         }
+        let Some(path) = base_facts.path.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
+        let root = self.nested_record_root(path)?.ok_or(Stop::Pending(node))?;
+        let mut current = root;
+        for projection in path.projections.iter() {
+            self.budget.step(1)?;
+            let PathProjection::Field(field) = projection else {
+                return Err(Stop::Pending(node));
+            };
+            current = self.field(node, current, field)?;
+        }
+        if self.program.slots[current].moves {
+            return Ok(Some(RebuildBase::InPlace {
+                place: current,
+                path: None,
+            }));
+        }
         Ok(Some(RebuildBase::Copy))
     }
 
     fn rebuild_record(
         &mut self,
         node: NodeId,
-        data: &Construction<'g>,
         base: NodeId,
         into: Slot,
         next: Pc,
         depth: usize,
         kind: RebuildBase<'g>,
     ) -> ResultOf<Pc> {
+        let Some(DataExpression::Construction(data)) = self.value(node)?.data.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
         let fields = self
             .types
             .record_fields(&data.ty)
@@ -4294,13 +4321,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let value = self.ungroup(field.expression)?;
             self.budget.step(3)?;
             let facts = self.value(value)?;
-            if facts.access != Access::Owned
-                && !crate::analysis::typed::record_copies_out_of_reference(
-                    self.types.typed,
-                    &facts.ty,
-                    self.budget,
-                )?
-            {
+            if facts.access != Access::Owned && !self.copies_from_reference(facts)? {
                 return Err(Stop::Pending(value));
             }
             if !matches!(facts.ty.as_ref(), TypeTerm::Primitive(_)) {
@@ -4347,12 +4368,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         } else {
                             None
                         }
-                    } else if facts.access == Access::ReadOnly
-                        && matches!(
-                            source.projections.first(),
-                            Some(PathProjection::Dereference)
-                        )
-                    {
+                    } else if self.copies_from_reference(facts)? {
                         None
                     } else {
                         return Err(Stop::Pending(value));
@@ -4475,12 +4491,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let produced = self.value(expression)?;
             self.budget.step(1)?;
             if produced.ty != member.ty
-                || !(produced.access == Access::Owned
-                    || crate::analysis::typed::record_copies_out_of_reference(
-                        self.types.typed,
-                        &produced.ty,
-                        self.budget,
-                    )?)
+                || !(produced.access == Access::Owned || self.copies_from_reference(produced)?)
             {
                 return Err(Stop::Pending(written.expression));
             }

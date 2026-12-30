@@ -382,9 +382,6 @@ impl<'a, 'g> Facts<'a, 'g> {
                 if self.is_bytes(ty, budget)? {
                     return Ok(true);
                 }
-                if self.scalar_record(ty, 0, budget)? {
-                    return Ok(true);
-                }
                 let Some(facts) = self
                     .typed
                     .inventory()
@@ -461,7 +458,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                 referent,
             } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
                 && !self.is_text(referent, budget)?
-                && self.laid_out(ty, 0, budget)? =>
+                && (self.laid_out(ty, 0, budget)? || self.scalar_record(referent, 0, budget)?) =>
             {
                 Some(Shape::ReferenceParameter)
             }
