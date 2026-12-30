@@ -3743,9 +3743,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         into,
                         binding: BorrowedMemberBinding::CopyReference,
                     }
-                } else if facts.path.is_none()
-                    && self.projection_over_built_source(base, true)?
-                {
+                } else if facts.path.is_none() && self.projection_over_built_source(base, true)? {
                     let output = into.ok_or(Stop::Pending(node))?;
                     let temporary = self.temporary_projection(node, true)?;
                     let Some(temporary) = temporary else {
@@ -4006,8 +4004,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 if let Some(base) = data.base {
                     let base_node = self.ungroup(base)?;
-                    let admitted =
-                        crate::analysis::typed::scalar_record(self.types.typed, &data.ty, 0, self.budget)?;
+                    let admitted = crate::analysis::typed::scalar_record(
+                        self.types.typed,
+                        &data.ty,
+                        0,
+                        self.budget,
+                    )?;
                     let staged_inline = self.rebuild_base_is_staged(base_node, admitted)?;
                     if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged_inline
                     {
@@ -4137,11 +4139,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .all(|&piece| self.module.syntax.nodes[piece].kind == NodeKind::TemplateText))
     }
 
-    fn rebuild_base_is_staged(
-        &mut self,
-        base_node: NodeId,
-        admitted: bool,
-    ) -> ResultOf<bool> {
+    fn rebuild_base_is_staged(&mut self, base_node: NodeId, admitted: bool) -> ResultOf<bool> {
         let base_facts = self.value(base_node)?;
         if matches!(
             self.module.syntax.nodes[base_node].kind,
