@@ -230,3 +230,110 @@ fn owned_enum_match_work_increments_stay_proportional_to_the_variant_count() {
         "work rises by {third} over the last 30 variants against {first} over the first 25"
     );
 }
+
+fn parameter_declarations(k: usize, ty: &str) -> String {
+    let params = (0..k)
+        .map(|i| format!("e{i}: {ty}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("function f({params}): i32 {{ return 1i32; }}\n")
+}
+
+fn entries_per_parameter(root: &Path, tag: &str, source: impl Fn(usize) -> String) -> Vec<usize> {
+    (3..=5)
+        .map(|k| statistics(root, &format!("{tag}-{k}"), &source(k)).1)
+        .collect()
+}
+
+fn last_increment(growth: &[usize]) -> usize {
+    growth[growth.len() - 1] - growth[growth.len() - 2]
+}
+
+#[test]
+fn parameters_of_owned_enums_holding_a_borrowed_list_keep_the_fork() {
+    let Some(root) = probe_root("parameters_of_owned_enums_holding_a_borrowed_list_keep_the_fork")
+    else {
+        return;
+    };
+    let plain = entries_per_parameter(&root, "plain-enum", |k| {
+        format!(
+            "enum C {{ Red, Green }}\n{}",
+            parameter_declarations(k, "C")
+        )
+    });
+    let referenced = entries_per_parameter(&root, "option-ref", |k| {
+        parameter_declarations(k, "Option<&i32>")
+    });
+    let list = entries_per_parameter(&root, "option-list-iter", |k| {
+        format!(
+            "import std::iter::ListIter;\n{}",
+            parameter_declarations(k, "Option<ListIter<i32>>")
+        )
+    });
+    let plain_inc = last_increment(&plain);
+    let referenced_inc = last_increment(&referenced);
+    let list_inc = last_increment(&list);
+    assert!(
+        list_inc > plain_inc * 4 && list_inc < referenced_inc * 4,
+        "the last Option<ListIter<i32>> parameter adds {list_inc} entries against {plain_inc} for a plain enum and {referenced_inc} for Option<&i32>: a borrowed list inside an owned enum keeps the per-variant fork, as a reference does"
+    );
+}
+
+#[test]
+fn a_reference_earlier_in_a_parameter_does_not_fork_a_later_enum() {
+    let Some(root) = probe_root("a_reference_earlier_in_a_parameter_does_not_fork_a_later_enum")
+    else {
+        return;
+    };
+    let plain = entries_per_parameter(&root, "plain-enum", |k| {
+        format!(
+            "enum C {{ Red, Green }}\n{}",
+            parameter_declarations(k, "C")
+        )
+    });
+    let referenced = entries_per_parameter(&root, "option-ref", |k| {
+        parameter_declarations(k, "Option<&i32>")
+    });
+    let tuple = entries_per_parameter(&root, "ref-then-enum", |k| {
+        format!(
+            "enum C {{ Red, Green }}\n{}",
+            parameter_declarations(k, "[&i32, C]")
+        )
+    });
+    let plain_inc = last_increment(&plain);
+    let referenced_inc = last_increment(&referenced);
+    let tuple_inc = last_increment(&tuple);
+    assert!(
+        tuple_inc <= plain_inc * 4 && tuple_inc < referenced_inc / 4,
+        "the last [&i32, C] parameter adds {tuple_inc} entries against {plain_inc} for a plain enum and {referenced_inc} for Option<&i32>: the reference stays in its own tuple, so the enum after it does not fork per variant"
+    );
+}
+
+#[test]
+fn an_outer_enum_over_a_referencing_tuple_keeps_its_fork() {
+    let Some(root) = probe_root("an_outer_enum_over_a_referencing_tuple_keeps_its_fork") else {
+        return;
+    };
+    let plain = entries_per_parameter(&root, "plain-enum", |k| {
+        format!(
+            "enum C {{ Red, Green }}\n{}",
+            parameter_declarations(k, "C")
+        )
+    });
+    let referenced = entries_per_parameter(&root, "option-ref", |k| {
+        parameter_declarations(k, "Option<&i32>")
+    });
+    let nested = entries_per_parameter(&root, "option-ref-then-enum", |k| {
+        format!(
+            "enum C {{ Red, Green }}\n{}",
+            parameter_declarations(k, "Option<[&i32, C]>")
+        )
+    });
+    let plain_inc = last_increment(&plain);
+    let referenced_inc = last_increment(&referenced);
+    let nested_inc = last_increment(&nested);
+    assert!(
+        nested_inc > plain_inc * 4 && nested_inc < referenced_inc * 4,
+        "the last Option<[&i32, C]> parameter adds {nested_inc} entries against {plain_inc} for a plain enum and {referenced_inc} for Option<&i32>: the inner enum restores the outer borrows, so the outer enum keeps its fork"
+    );
+}
