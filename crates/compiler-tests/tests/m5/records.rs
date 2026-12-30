@@ -3302,19 +3302,9 @@ fn record_replacements_stage_every_slot_of_the_region() {
                 assert!(report.mir().is_some(), "{name}: the rebuild lowers");
                 report.statistics()
             };
-            // The staged rebuild check meters `region.len() + count`, where count is
-            // the true span of every staged slot: a record replacement stages its
-            // aggregate root and all of its members. Measured here so that shrinking
-            // the span (counting replacements instead of slots) drops the work below
-            // the floor and turns this test red.
             let mixed = stats("rebuildMixed");
             let scalar = stats("rebuildScalar");
             assert!(mixed.work > scalar.work);
-            // The staged check meters `region.len() + count`; a span that counted
-            // replacements instead of slots would meter two units less and finish
-            // inside this fixed limit. The constant is the measured work of the
-            // full-span lowering minus one; re-measure it if unrelated accounting
-            // moves.
             let limited = lower_body(
                 receipt,
                 module,
