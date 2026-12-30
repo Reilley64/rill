@@ -4007,11 +4007,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 if let Some(base) = data.base {
                     let base_node = self.ungroup(base)?;
-                    let staged_inline = matches!(
-                        self.module.syntax.nodes[base_node].kind,
-                        NodeKind::Call | NodeKind::Construction
-                    ) || (self.whole_named_owned_place(base_node)?.is_some()
-                        && self.scalar_record(&data.ty)?);
+                    let admitted =
+                        crate::analysis::typed::scalar_record(self.types.typed, &data.ty, 0, self.budget)?;
+                    let staged_inline = self.rebuild_base_is_staged(base_node, admitted)?;
                     if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged_inline
                     {
                         return Err(Stop::Pending(node));
@@ -4140,6 +4138,35 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .all(|&piece| self.module.syntax.nodes[piece].kind == NodeKind::TemplateText))
     }
 
+    fn rebuild_base_is_staged(
+        &mut self,
+        base_node: NodeId,
+        admitted: bool,
+    ) -> ResultOf<bool> {
+        let base_facts = self.value(base_node)?;
+        if matches!(
+            self.module.syntax.nodes[base_node].kind,
+            NodeKind::Call | NodeKind::Construction
+        ) {
+            return Ok(true);
+        }
+        if matches!(base_facts.data, Some(DataExpression::Projection(_)))
+            && base_facts.path.is_none()
+            && base_facts.access == Access::Owned
+        {
+            return Ok(true);
+        }
+        let named = self.whole_named_owned_place(base_node)?.is_some();
+        let field_projection = base_facts.path.as_ref().is_some_and(|path| {
+            !path.projections.is_empty()
+                && path
+                    .projections
+                    .iter()
+                    .all(|projection| matches!(projection, PathProjection::Field(_)))
+        });
+        Ok((named || field_projection) && admitted)
+    }
+
     fn rebuild_record(
         &mut self,
         node: NodeId,
@@ -4163,13 +4190,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(node));
         }
         let base_node = self.ungroup(base)?;
-        let base_facts = self.value(base_node)?;
-        let staged_base = matches!(
-            self.module.syntax.nodes[base_node].kind,
-            NodeKind::Call | NodeKind::Construction
-        ) || (matches!(base_facts.data, Some(DataExpression::Projection(_)))
-            && base_facts.path.is_none()
-            && base_facts.access == Access::Owned);
+        let staged_base = self.rebuild_base_is_staged(base_node, admitted)?;
         let (input, from, base_path) = if staged_base {
             let facts = self.value(base_node)?;
             if facts.ty != data.ty {
