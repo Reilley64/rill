@@ -1659,9 +1659,24 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && let Some(target) = self.nested_record_root(path)?
         {
             let (name, _) = self.ungroup_expression_at(value, rhs_depth)?;
-            let incoming = self
-                .nested_transfer_slot(name, value, &facts.ty)?
-                .ok_or(Stop::Pending(value))?;
+            let incoming = match self.nested_transfer_slot(name, value, &facts.ty)? {
+                Some(slot) => slot,
+                None => {
+                    let produced = self.value(value)?;
+                    if produced.ty != facts.ty || produced.access != Access::Owned {
+                        return Err(Stop::Pending(value));
+                    }
+                    if !crate::analysis::typed::scalar_record(
+                        self.types.typed,
+                        &facts.ty,
+                        0,
+                        self.budget,
+                    )? {
+                        return Err(Stop::Pending(value));
+                    }
+                    self.slot(value, &facts.ty)?
+                }
+            };
             return Ok((target, AssignmentPlan::StagedNestedRecord(incoming)));
         }
         if facts.access == Access::Owned
@@ -1686,14 +1701,29 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if self.program.slots[child].members == 0 {
                 return Ok((child, AssignmentPlan::Exact(&facts.ty)));
             }
-            let Some((source, _)) = self.whole_named_owned_place(value)? else {
-                return Err(Stop::Pending(value));
+            let source = self.ungroup(value)?;
+            let produced = if let Some((named, _)) = self.whole_named_owned_place(value)? {
+                if named.ty != facts.ty {
+                    return Err(Stop::Pending(value));
+                }
+                named
+            } else {
+                let value_facts = self.value(source)?;
+                if value_facts.ty != facts.ty || value_facts.access != Access::Owned {
+                    return Err(Stop::Pending(value));
+                }
+                if !crate::analysis::typed::scalar_record(
+                    self.types.typed,
+                    &value_facts.ty,
+                    0,
+                    self.budget,
+                )? {
+                    return Err(Stop::Pending(value));
+                }
+                value_facts
             };
             self.budget.step(1)?;
-            if source.ty != facts.ty {
-                return Err(Stop::Pending(value));
-            }
-            return Ok((child, AssignmentPlan::Exact(&source.ty)));
+            return Ok((child, AssignmentPlan::Exact(&produced.ty)));
         }
         if facts.access == Access::Owned
             && facts.place == TypedPlace::Writable
@@ -4101,10 +4131,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let admitted =
             crate::analysis::typed::scalar_record(self.types.typed, &data.ty, 0, self.budget)?;
         self.budget.step(3 + fields.len())?;
-        if self.program.slots[into].members != fields.len()
-            || !fields
-                .iter()
-                .all(|field| matches!(field.ty.as_ref(), TypeTerm::Primitive(_)))
+        let all_primitive = fields
+            .iter()
+            .all(|field| matches!(field.ty.as_ref(), TypeTerm::Primitive(_)));
+        if self.program.direct_member_count(into) != fields.len()
+            || (!admitted && !all_primitive)
         {
             return Err(Stop::Pending(node));
         }
@@ -4122,19 +4153,41 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 .nested_record_region(base_node, &data.ty)?
                 .ok_or(Stop::Pending(node))?;
             (facts, temp, None)
-        } else {
-            let (facts, path) = self
-                .whole_named_owned_place(base)?
-                .ok_or(Stop::Pending(node))?;
+        } else if let Some((facts, path)) = self.whole_named_owned_place(base)? {
             let from = match self.nested_record_root(path)? {
                 Some(root) => root,
                 None => self.resolve_place(base, path)?,
             };
             (facts, from, Some(path))
+        } else {
+            let facts = self.value(base_node)?;
+            if !admitted {
+                return Err(Stop::Pending(node));
+            }
+            let path = facts
+                .path
+                .as_ref()
+                .filter(|path| path.projections.iter().all(
+                    |projection| matches!(projection, PathProjection::Field(_)),
+                ))
+                .ok_or(Stop::Pending(node))?
+                .clone();
+            let root = self
+                .nested_record_root(&path)?
+                .ok_or(Stop::Pending(node))?;
+            let mut current = root;
+            for projection in path.projections.iter() {
+                self.budget.step(1)?;
+                let PathProjection::Field(field) = projection else {
+                    return Err(Stop::Pending(node));
+                };
+                current = self.field(node, current, field)?;
+            }
+            (facts, current, None)
         };
         if input.ty != data.ty
             || (!self.program.slots[from].moves && !admitted)
-            || self.program.slots[from].members != fields.len()
+            || self.program.direct_member_count(from) != fields.len()
         {
             return Err(Stop::Pending(node));
         }
@@ -4153,14 +4206,30 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let value = self.ungroup(field.expression)?;
             self.budget.step(3)?;
             let facts = self.value(value)?;
-            if !matches!(facts.ty.as_ref(), TypeTerm::Primitive(_)) || facts.access != Access::Owned
-            {
+            if facts.access != Access::Owned {
                 return Err(Stop::Pending(value));
+            }
+            if !matches!(facts.ty.as_ref(), TypeTerm::Primitive(_)) {
+                let member = fields
+                    .iter()
+                    .find(|member| member.declaration.id == field.field.id)
+                    .ok_or(Stop::Pending(value))?;
+                if facts.ty != member.ty
+                    || !crate::analysis::typed::scalar_record(
+                        self.types.typed,
+                        &member.ty,
+                        0,
+                        self.budget,
+                    )?
+                {
+                    return Err(Stop::Pending(value));
+                }
             }
             let unlowered_read = match self.module.syntax.nodes[value].kind {
                 NodeKind::Literal
                 | NodeKind::ValueReference
                 | NodeKind::Call
+                | NodeKind::Construction
                 | NodeKind::Binary("*" | "+" | "-" | "/" | "%")
                 | NodeKind::Prefix("-") => None,
                 NodeKind::Field => {
@@ -4292,11 +4361,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 continue;
             }
-            let (source, _) = self
-                .whole_named_owned_place(written.expression)?
-                .ok_or(Stop::Pending(written.expression))?;
+            let produced = self.value(expression)?;
             self.budget.step(1)?;
-            if source.ty != member.ty {
+            if produced.ty != member.ty || produced.access != Access::Owned {
                 return Err(Stop::Pending(written.expression));
             }
         }

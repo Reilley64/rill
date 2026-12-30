@@ -1262,7 +1262,7 @@ fn operation<'g>(
         Operation::Move {
             from,
             into: Some(into),
-        } => (plain(from) && plain(into)).then_some(Shape::MoveInto),
+        } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::MoveInto),
         Operation::CheckedI32Add { left, right, into } => {
             (plain_or_field(left) && plain_or_field(right) && plain(into))
                 .then_some(Shape::CheckedAddI32)
