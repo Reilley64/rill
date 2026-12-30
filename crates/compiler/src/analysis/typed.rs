@@ -758,6 +758,8 @@ impl<'g> TypedReport<'g> {
     }
 }
 
+pub(in crate::analysis) const SCALAR_RECORD_DEPTH: usize = 16;
+
 pub(in crate::analysis) fn scalar_record(
     typed: &TypedReport<'_>,
     ty: &Type<'_>,
@@ -774,7 +776,7 @@ fn scalar_record_inventory(
     budget: &mut Budget,
 ) -> Work<bool> {
     budget.step(1)?;
-    if depth > 16 {
+    if depth > SCALAR_RECORD_DEPTH {
         return Ok(false);
     }
     let TypeTerm::Nominal {

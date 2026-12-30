@@ -849,7 +849,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         ty: &Type<'g>,
         depth: usize,
     ) -> ResultOf<Option<Slot>> {
-        if depth > 16 {
+        if depth > crate::analysis::typed::SCALAR_RECORD_DEPTH {
             return Err(Stop::Pending(node));
         }
         let Some(fields) = self.types.record_fields(ty.as_ref()) else {
@@ -3005,7 +3005,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
     fn projection_over_built_source(&mut self, node: NodeId, peel_groups: bool) -> ResultOf<bool> {
         let mut cur = node;
-        for _ in 0..8 {
+        for _ in 0..=crate::analysis::typed::SCALAR_RECORD_DEPTH {
             self.budget.step(1)?;
             while peel_groups && self.module.syntax.nodes[cur].kind == NodeKind::Group {
                 let [child] = self.module.syntax.nodes[cur].children.as_slice() else {
@@ -3028,7 +3028,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
     fn projection_over_construction(&mut self, node: NodeId, peel_groups: bool) -> ResultOf<bool> {
         let mut cur = node;
-        for _ in 0..8 {
+        for _ in 0..=crate::analysis::typed::SCALAR_RECORD_DEPTH {
             self.budget.step(1)?;
             while peel_groups && self.module.syntax.nodes[cur].kind == NodeKind::Group {
                 let [child] = self.module.syntax.nodes[cur].children.as_slice() else {
@@ -3744,8 +3744,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         binding: BorrowedMemberBinding::CopyReference,
                     }
                 } else if facts.path.is_none()
-                    && (self.projection_over_construction(base, true)?
-                        || self.projection_over_built_source(base, true)?)
+                    && self.projection_over_built_source(base, true)?
                 {
                     let output = into.ok_or(Stop::Pending(node))?;
                     let temporary = self.temporary_projection(node, true)?;

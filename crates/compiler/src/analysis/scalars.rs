@@ -2792,7 +2792,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 };
                 let over_built_source = |node: NodeId| -> bool {
                     let mut node = node;
-                    for _ in 0..8 {
+                    for _ in 0..=crate::analysis::typed::SCALAR_RECORD_DEPTH {
                         let mut cur = node;
                         while module.syntax.nodes[cur].kind == NodeKind::Group {
                             let [child] = module.syntax.nodes[cur].children.as_slice() else {
