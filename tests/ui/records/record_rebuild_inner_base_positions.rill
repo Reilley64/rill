@@ -1,0 +1,26 @@
+//@ run-pass
+import std::log;
+type I = { x: i32; z: i32 };
+type L = { a: i32; inner: I; b: i32 };
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32, z: 6i32 }, b: 7i32 }; }
+function gi(i: &I): i32 { return i.x + i.z; }
+function owni(i: I): i32 { return i.x + i.z; }
+function ret_inner(l: L): I { return I { ...l.inner, z: 8i32 }; }
+let l = ml();
+let a1 = owni(I { ...l.inner, x: 9i32 });
+if (a1 == 15i32 && l.inner.x == 5i32 && l.inner.z == 6i32) { log("inner-arg"); }
+let r1 = ret_inner(l);
+if (r1.x == 5i32 && r1.z == 8i32 && l.inner.x == 5i32) { log("inner-ret"); }
+let mut iv = I { x: 0i32, z: 0i32 };
+iv = I { ...l.inner, x: 7i32 };
+if (iv.x == 7i32 && iv.z == 6i32) { log("inner-assign"); }
+let mut lw = ml();
+lw.inner = I { ...l.inner, z: 4i32 };
+if (lw.inner.x == 5i32 && lw.inner.z == 4i32) { log("inner-write"); }
+let lc = L { a: 2i32, inner: I { ...ml().inner, x: 3i32 }, b: 3i32 };
+if (lc.inner.x == 3i32 && lc.inner.z == 6i32 && lc.a == 2i32) { log("inner-ctor-field"); }
+let lr = L { ...l, inner: I { ...l.inner, x: 6i32 } };
+if (lr.inner.x == 6i32 && lr.inner.z == 6i32 && lr.a == 1i32 && l.inner.x == 5i32) { log("inner-repl"); }
+let b1 = gi(&I { ...l.inner, x: 8i32 });
+if (b1 == 14i32) { log("inner-ref"); }
+log("done");
