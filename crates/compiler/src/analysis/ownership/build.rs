@@ -2985,7 +2985,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         self.budget.step(1)?;
         let ty = self.value(base)?.ty.clone();
-        let scratch = self.slot(base, &ty)?;
+        let scratch = if self.types.record_fields(ty.as_ref()).is_some() {
+            self.nested_record_region_at(base, &ty, 0)?
+                .ok_or(Stop::Pending(node))?
+        } else {
+            self.slot(base, &ty)?
+        };
         let member = self.member(node, scratch, projection)?;
         Ok(Some(ProjectedTemporary {
             site: node,
@@ -3656,6 +3661,25 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         into,
                         binding: BorrowedMemberBinding::CopyReference,
                     }
+                } else if facts.path.is_none() {
+                    // A projection over a temporary base, such as an inline
+                    // record construction: stage the base into a scratch
+                    // region, read the member out of it, then release it.
+                    let output = into.ok_or(Stop::Pending(node))?;
+                    let temporary = self.temporary_projection(node, true)?;
+                    let Some(temporary) = temporary else {
+                        return Err(Stop::Pending(node));
+                    };
+                    let cleanup = self.cleanup(node, &[temporary.scratch], next)?;
+                    let read = self.emit(
+                        node,
+                        Action::Read {
+                            from: temporary.member,
+                            into: Some(output),
+                        },
+                        Edges::Next(cleanup),
+                    )?;
+                    return self.expression(temporary.base, Some(temporary.scratch), read, depth);
                 } else {
                     let leaf = if matches!(proof, Some(ExpressionProof::NamedNestedTupleLeaf)) {
                         self.named_nested_tuple_leaf(node, facts)?

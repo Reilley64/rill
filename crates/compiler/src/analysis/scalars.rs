@@ -2844,6 +2844,17 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         Field
                     }
+                    // A field read over a temporary base, such as an inline
+                    // record construction: the build stages the base into a
+                    // scratch region before the read.
+                    _ if matches!(
+                        inference.data.get(&node).map(|prepared| &prepared.fact),
+                        Some(data::DataExpression::Projection(_))
+                    ) && slot.access == data::Access::Owned
+                        && slot.path.is_none() =>
+                    {
+                        Field
+                    }
                     (NodeKind::Literal, _)
                         if matches!(
                             slot.literal.map(|literal| literal.value),
