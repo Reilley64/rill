@@ -3950,11 +3950,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     return Err(Stop::Pending(node));
                 }
                 if let Some(base) = data.base {
+                    let base_node = self.ungroup(base)?;
                     let staged_inline = matches!(
-                        self.module.syntax.nodes[self.ungroup(base)?].kind,
+                        self.module.syntax.nodes[base_node].kind,
                         NodeKind::Call | NodeKind::Construction
-                    );
-                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged_inline
+                    ) || (self.whole_named_owned_place(base_node)?.is_some()
+                        && self.scalar_record(&data.ty)?);
+                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild))
+                        && !staged_inline
                     {
                         return Err(Stop::Pending(node));
                     }

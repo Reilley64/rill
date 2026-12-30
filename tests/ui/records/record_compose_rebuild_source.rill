@@ -1,0 +1,19 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function ownp(p: P): i32 { return p.x + p.y; }
+function rbp(q: P): P { return P { ...q, y: 8i32 }; }
+let mut p = mk();
+p = P { ...p, x: 3i32 };
+if (p.x == 3i32 && p.y == 2i32) { log("rebuild-assign"); }
+let a = ownp(P { ...mk(), x: 4i32 });
+if (a == 6i32) { log("rebuild-arg"); }
+let z = rbp(mk());
+if (z.x == 1i32 && z.y == 8i32) { log("rebuild-ret"); }
+let r2 = P { ...P { ...mk(), x: 5i32 }, y: 6i32 };
+if (r2.x == 5i32 && r2.y == 6i32) { log("rebuild-base"); }
+let s = P { ...mk(), x: 7i32 }.x + 1i32;
+if (s == 8i32) { log("rebuild-operand"); }
+if (P { ...mk(), x: 9i32 }.x == 9i32) { log("rebuild-cond"); }
+log("done");
