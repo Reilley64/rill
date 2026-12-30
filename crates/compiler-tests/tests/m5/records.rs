@@ -3265,3 +3265,71 @@ fn a_record_whose_member_carries_a_disposer_is_incomplete_behind_a_reference() {
         },
     );
 }
+
+#[test]
+fn record_replacements_stage_every_slot_of_the_region() {
+    use compiler::analysis::Run;
+
+    probe_with_typed(
+        "records::record_replacements_stage_every_slot_of_the_region",
+        r#"
+            type RI = { x: i32; z: i32 };
+            type RM = { i: RI; k: i32 };
+            function rebuildMixed(rm: RM): RM {
+                return RM { ...rm, i: RI { x: 1i32, z: 2i32 }, k: 9i32 };
+            }
+            function rebuildScalar(rm: RM): RM {
+                return RM { ...rm, k: 9i32 };
+            }
+        "#,
+        |_, module, receipt, _typed| {
+            let declaration = |name| {
+                module
+                    .declarations
+                    .iter()
+                    .find(|decl| decl.name.as_deref() == Some(name))
+                    .unwrap()
+            };
+            let stats = |name| {
+                let report = lower_body(
+                    receipt,
+                    module,
+                    &declaration(name).id,
+                    AnalysisLimits::default(),
+                )
+                .unwrap()
+                .expect_finished("the body lowering finishes");
+                assert!(report.mir().is_some(), "{name}: the rebuild lowers");
+                report.statistics()
+            };
+            // The staged rebuild check meters `region.len() + count`, where count is
+            // the true span of every staged slot: a record replacement stages its
+            // aggregate root and all of its members. Measured here so that shrinking
+            // the span (counting replacements instead of slots) drops the work below
+            // the floor and turns this test red.
+            let mixed = stats("rebuildMixed");
+            let scalar = stats("rebuildScalar");
+            assert!(mixed.work > scalar.work);
+            // The staged check meters `region.len() + count`; a span that counted
+            // replacements instead of slots would meter two units less and finish
+            // inside this fixed limit. The constant is the measured work of the
+            // full-span lowering minus one; re-measure it if unrelated accounting
+            // moves.
+            let limited = lower_body(
+                receipt,
+                module,
+                &declaration("rebuildMixed").id,
+                AnalysisLimits {
+                    max_work: 6175,
+                    ..AnalysisLimits::default()
+                },
+            )
+            .unwrap();
+            assert!(
+                matches!(limited, Run::ResourceLimit(_)),
+                "the staged-span work exceeds the limit: {:?}",
+                limited
+            );
+        },
+    );
+}
