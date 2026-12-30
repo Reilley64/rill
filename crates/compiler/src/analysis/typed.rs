@@ -816,6 +816,72 @@ fn scalar_field(
     }
 }
 
+/// The outcome of resolving the dispose-family implementation of one type.
+/// `Undecided` means the resolution is blocked or a winner carries a
+/// disqualifier; callers decide what an undecided type is.
+pub(in crate::analysis) enum OuterDisposer<'g> {
+    None,
+    Found(&'g crate::loader::DeclarationId),
+    Undecided,
+}
+
+/// The one resolution of a type's outer disposer, shared by the ownership
+/// placement rules and the admitting predicates.
+pub(in crate::analysis) fn resolve_outer_disposer<'g>(
+    typed: &TypedReport<'g>,
+    ty: &Type<'g>,
+    budget: &mut Budget,
+) -> Work<OuterDisposer<'g>> {
+    let Some(dispose) = typed.dispose_role() else {
+        return Ok(OuterDisposer::Undecided);
+    };
+    let inventory = typed.inventory();
+    let family = match super::ordinary::source::admitted_family(inventory, &dispose.id, budget)? {
+        Ok(family) => family,
+        Err(_) => return Ok(OuterDisposer::Undecided),
+    };
+    budget.reserve(1)?;
+    let viable = super::ordinary::source::project(family, &[Some(ty.clone())], &[], budget)?;
+    match super::ordinary::source::rank(family, &viable, budget)? {
+        Some(super::ordinary::HypotheticalOutcome::NoMatch) => Ok(OuterDisposer::None),
+        Some(super::ordinary::HypotheticalOutcome::Winner(winner)) => {
+            budget.step(viable.len())?;
+            let Some(selected) = viable
+                .iter()
+                .find(|choice| &choice.body.source.declaration == winner && choice.covers)
+            else {
+                return Ok(OuterDisposer::Undecided);
+            };
+            if !selected.body.header.binders.is_empty() || !selected.substitution.is_empty() {
+                return Ok(OuterDisposer::Undecided);
+            }
+            let headers = inventory.headers();
+            for id in [&dispose.id, winner] {
+                if !headers.get(id).is_some_and(|h| h.requirements.is_empty()) {
+                    return Ok(OuterDisposer::Undecided);
+                }
+            }
+            Ok(OuterDisposer::Found(winner))
+        }
+        _ => Ok(OuterDisposer::Undecided),
+    }
+}
+
+/// One record copies out of a shared reference exactly when the implicit-copy
+/// classification does: it is an admitted scalar record and the classification
+/// that decides whether `let q = p` copies or moves says it does not move.
+pub(in crate::analysis) fn record_copies_out_of_reference<'g>(
+    typed: &TypedReport<'g>,
+    ty: &Type<'g>,
+    budget: &mut Budget,
+) -> Work<bool> {
+    Ok(scalar_record(typed, ty, 0, budget)?
+        && matches!(
+            resolve_outer_disposer(typed, ty, budget)?,
+            OuterDisposer::None
+        ))
+}
+
 #[cfg(test)]
 mod scalar_record_tests {
     use super::*;

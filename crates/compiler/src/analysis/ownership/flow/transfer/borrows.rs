@@ -191,7 +191,15 @@ pub(super) fn dereference<'a, 'g>(
         budget,
     )?;
     if let Some(into) = into {
-        state[into] = State::Initialized(empty.clone());
+        let region = slots[into].storage(into);
+        if region.len() == 1 {
+            state[into] = State::Initialized(empty.clone());
+        } else {
+            budget.step(region.len())?;
+            for member in region {
+                state[member] = State::Initialized(empty.clone());
+            }
+        }
     }
     Ok(if let Some(into) = into.filter(|_| explicit_copy) {
         Operation::CopyReferent {

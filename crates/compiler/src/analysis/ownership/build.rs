@@ -1,6 +1,6 @@
 use super::*;
 use crate::analysis::declarations::FieldClass;
-use crate::analysis::ordinary::{self, HypotheticalOutcome};
+use crate::analysis::ordinary;
 use crate::analysis::scalars::data::{
     Access, Construction, Constructor, DataExpression, PathProjection, Pattern, PatternBinder,
     PatternFacts, PatternProjection, PlacePath,
@@ -1555,12 +1555,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             || !fields
                 .iter()
                 .all(|projection| matches!(projection, PathProjection::Field(_)))
-            || !matches!(
-                facts.ty.as_ref(),
-                TypeTerm::Primitive(p) if !matches!(p.name(), "string" | "void")
-            )
             || facts.access != Access::ReadOnly
         {
+            return Ok(None);
+        }
+        let leaf_runs = matches!(
+            facts.ty.as_ref(),
+            TypeTerm::Primitive(p) if !matches!(p.name(), "string" | "void")
+        ) || crate::analysis::typed::record_copies_out_of_reference(
+            self.types.typed,
+            &facts.ty,
+            self.budget,
+        )?;
+        if !leaf_runs {
             return Ok(None);
         }
         self.budget.step(1)?;

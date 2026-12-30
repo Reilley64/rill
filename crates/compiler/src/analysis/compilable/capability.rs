@@ -55,7 +55,7 @@ declare_shapes! {
     InstallRecord = "Replace the contents of an admitted scalar record place with another value of the same type.",
     MoveInto,
     Observe = "A read of a place with no destination.",
-    DerefScalarField = "Read an i32 or bool field of an admitted record through a shared reference to it.",
+    DerefScalarField = "Read an i32, bool or admitted scalar record field through a shared reference to its record.",
     Call,
     GenericCall = "A call whose callee has type parameters: the backend lowers one instance of the callee per list of type arguments.",
     WriteLine,
@@ -601,7 +601,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         Ok(matches!(
             leaf.as_ref(),
             TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
-        ))
+        ) || super::super::typed::record_copies_out_of_reference(self.typed, &leaf, budget)?)
     }
 
     fn scalar_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
