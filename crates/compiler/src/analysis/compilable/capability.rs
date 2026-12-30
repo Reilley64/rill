@@ -595,9 +595,6 @@ impl<'a, 'g> Facts<'a, 'g> {
         else {
             return Ok(false);
         };
-        if !self.scalar_record(referent, 0, budget)? {
-            return Ok(false);
-        }
         let Some(leaf) = self.field_leaf_type(referent, path.steps(), budget)? else {
             return Ok(false);
         };
