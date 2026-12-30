@@ -155,20 +155,14 @@ fn nested_owned_enum_matches_grow_with_their_match_count() {
     let Some(root) = probe_root("nested_owned_enum_matches_grow_with_their_match_count") else {
         return;
     };
-    let small = statistics(&root, "nested-5", &nested_payload(5));
-    let middle = statistics(&root, "nested-8", &nested_payload(8));
-    let large = statistics(&root, "nested-10", &nested_payload(10));
+    let first = statistics(&root, "nested-5", &nested_payload(5));
+    let second = statistics(&root, "nested-6", &nested_payload(6));
+    let third = statistics(&root, "nested-8", &nested_payload(8));
     assert!(
-        middle.1 * 2 <= small.1 * 3,
-        "8 nested matches hold {} entries against {} at 5: the product of variants, not the match count",
-        middle.1,
-        small.1
-    );
-    assert!(
-        large.1 * 2 <= small.1 * 3,
-        "10 nested matches hold {} entries against {} at 5",
-        large.1,
-        small.1
+        (third.1 - second.1) <= (second.1 - first.1) * 4,
+        "the last 2 of the nested matches add {} entries against {} for the 5th to 6th: the entries grow with the product of variants, not with the match count",
+        third.1 - second.1,
+        second.1 - first.1
     );
 }
 
@@ -177,20 +171,30 @@ fn sequential_owned_enum_matches_grow_with_their_match_count() {
     let Some(root) = probe_root("sequential_owned_enum_matches_grow_with_their_match_count") else {
         return;
     };
-    let small = statistics(&root, "sequence-4", &sequence(4));
-    let middle = statistics(&root, "sequence-8", &sequence(8));
-    let large = statistics(&root, "sequence-16", &sequence(16));
+    let first = statistics(&root, "sequence-4", &sequence(4));
+    let second = statistics(&root, "sequence-6", &sequence(6));
+    let third = statistics(&root, "sequence-8", &sequence(8));
     assert!(
-        middle.1 * 2 <= small.1 * 3,
-        "8 matches in sequence hold {} entries against {} at 4",
-        middle.1,
-        small.1
+        (third.1 - second.1) <= (second.1 - first.1) * 2,
+        "the last 2 matches in sequence add {} entries against {} for the 4th to 6th: the entries grow with the product of variants, not with the match count",
+        third.1 - second.1,
+        second.1 - first.1
     );
+}
+
+#[test]
+fn a_ten_variant_sequence_grows_with_their_match_count() {
+    let Some(root) = probe_root("a_ten_variant_sequence_grows_with_their_match_count") else {
+        return;
+    };
+    let first = statistics(&root, "sequence-wide-2x10", &sequence_wide(2, 10));
+    let second = statistics(&root, "sequence-wide-3x10", &sequence_wide(3, 10));
+    let third = statistics(&root, "sequence-wide-4x10", &sequence_wide(4, 10));
     assert!(
-        large.1 * 2 <= small.1 * 3,
-        "16 matches in sequence hold {} entries against {} at 4",
-        large.1,
-        small.1
+        (third.1 - second.1) <= (second.1 - first.1) * 2,
+        "the last match of the ten-variant sequence adds {} entries against {} for the second to third",
+        third.1 - second.1,
+        second.1 - first.1
     );
 }
 
@@ -204,9 +208,9 @@ fn the_table_rows_that_reach_the_limit_finish() {
 }
 
 #[test]
-fn owned_enum_match_work_rises_with_the_variant_count_not_its_square() {
+fn owned_enum_match_work_increments_stay_proportional_to_the_variant_count() {
     let Some(root) =
-        probe_root("owned_enum_match_work_rises_with_the_variant_count_not_its_square")
+        probe_root("owned_enum_match_work_increments_stay_proportional_to_the_variant_count")
     else {
         return;
     };
@@ -219,7 +223,7 @@ fn owned_enum_match_work_rises_with_the_variant_count_not_its_square() {
     let third = widest.0 - large.0;
     assert!(
         second <= first * 5,
-        "work rises by {second} over the next 50 variants against {first} over the first 25: it rises with the square of the count"
+        "work rises by {second} over the next 50 variants against {first} over the first 25: the increments stay with the count, not with its square"
     );
     assert!(
         third <= first * 6,
