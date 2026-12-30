@@ -148,7 +148,8 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
                 state.observe(*root, path, self.budget)?;
             }
-            if let Constructor::Variant(variant) = tag
+            if outcome.is_none()
+                && let Constructor::Variant(variant) = tag
                 && self.last_variant(others_excluded, variant)?
             {
                 outcome = Some(true);
@@ -200,7 +201,7 @@ impl<'a, 'g> Check<'a, 'g> {
             .variants
             .get(variant, self.budget)?
             .expect("every constructor variant has a payload");
-        Ok(others_excluded == members - 1)
+        Ok(members > 1 && others_excluded == members - 1)
     }
 
     pub(super) fn match_expression(

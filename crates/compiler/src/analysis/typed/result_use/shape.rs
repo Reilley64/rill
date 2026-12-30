@@ -260,7 +260,12 @@ impl<'a, 'g> Check<'a, 'g> {
                             return self.seed_fields(states, fields, &env, seed, depth);
                         }
                         DeclarationShape::Enum { variants } => {
-                            let mut plain = selected.is_none() && variants.len() > 1;
+                            let mut plain = selected.is_none()
+                                && variants.len() > 1
+                                && self
+                                    .core
+                                    .result
+                                    .is_none_or(|result| *declaration != result.declaration);
                             let borrowed = std::mem::replace(&mut seed.borrows, false);
                             let mut result = Vec::new();
                             for variant in variants {
