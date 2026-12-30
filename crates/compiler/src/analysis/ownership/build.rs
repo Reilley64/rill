@@ -1662,9 +1662,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 Some(slot) => slot,
                 None => {
                     let produced = self.value(value)?;
-                    if produced.ty != facts.ty
-                        || !(produced.access == Access::Owned
-                            || self.copies_from_reference(produced)?)
+                    if !(produced.access == Access::Owned
+                        || self.copies_from_reference(produced)?)
                     {
                         return Err(Stop::Pending(value));
                     }
@@ -1711,9 +1710,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 named
             } else {
                 let value_facts = self.value(source)?;
-                if value_facts.ty != facts.ty
-                    || !(value_facts.access == Access::Owned
-                        || self.copies_from_reference(value_facts)?)
+                if !(value_facts.access == Access::Owned
+                    || self.copies_from_reference(value_facts)?)
                 {
                     return Err(Stop::Pending(value));
                 }
@@ -4154,9 +4152,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn copies_from_reference(&mut self, facts: &ExpressionFacts<'g>) -> ResultOf<bool> {
-        if facts.access != Access::ReadOnly {
-            return Ok(false);
-        }
         let Some(path) = facts.path.as_ref() else {
             return Ok(false);
         };
@@ -4296,14 +4291,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .iter()
                     .find(|member| member.declaration.id == field.field.id)
                     .ok_or(Stop::Pending(value))?;
-                if facts.ty != member.ty
-                    || !crate::analysis::typed::scalar_record(
-                        self.types.typed,
-                        &member.ty,
-                        0,
-                        self.budget,
-                    )?
-                {
+                if !crate::analysis::typed::scalar_record(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
+                )? {
                     return Err(Stop::Pending(value));
                 }
             }
@@ -4442,25 +4435,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 continue;
             }
             let expression = self.ungroup(written.expression)?;
-            if self.module.syntax.nodes[expression].kind == NodeKind::Construction {
-                let produced = self.value(expression)?;
-                if produced.ty != member.ty {
-                    return Err(Stop::Pending(written.expression));
-                }
-                continue;
-            }
-            if self.module.syntax.nodes[expression].kind == NodeKind::Call {
-                let produced = self.value(expression)?;
-                if produced.ty != member.ty {
-                    return Err(Stop::Pending(written.expression));
-                }
-                continue;
-            }
             let produced = self.value(expression)?;
             self.budget.step(1)?;
-            if produced.ty != member.ty
-                || !(produced.access == Access::Owned || self.copies_from_reference(produced)?)
-            {
+            if !(produced.access == Access::Owned || self.copies_from_reference(produced)?) {
                 return Err(Stop::Pending(written.expression));
             }
         }

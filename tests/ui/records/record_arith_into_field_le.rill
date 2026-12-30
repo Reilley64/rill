@@ -2,5 +2,7 @@
 import std::log;
 type M = { n: i32; b: bool };
 function f(a: i32, b: i32): bool { let m = M { n: 0i32, b: a <= b }; return m.b; }
-if (!f(6i32, 2i32)) { log("ok"); }
+if (!f(6i32, 2i32)) { log("le-false"); }
+if (f(2i32, 6i32)) { log("le-true"); }
+if (f(2i32, 2i32)) { log("le-equal"); }
 log("done");
