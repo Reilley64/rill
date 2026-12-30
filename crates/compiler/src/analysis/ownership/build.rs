@@ -3924,7 +3924,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     return Err(Stop::Pending(node));
                 }
                 if let Some(base) = data.base {
-                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) {
+                    let staged_inline = matches!(
+                        self.module.syntax.nodes[self.ungroup(base)?].kind,
+                        NodeKind::Call | NodeKind::Construction
+                    );
+                    if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild))
+                        && !staged_inline
+                    {
                         return Err(Stop::Pending(node));
                     }
                     return self.rebuild_record(node, data, base, into, next, depth + 1);
@@ -4056,8 +4062,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Err(Stop::Pending(node));
         }
         let base_node = self.ungroup(base)?;
-        let call_base = self.module.syntax.nodes[base_node].kind == NodeKind::Call;
-        let (input, from, base_path) = if call_base {
+        let staged_base = matches!(
+            self.module.syntax.nodes[base_node].kind,
+            NodeKind::Call | NodeKind::Construction
+        );
+        let (input, from, base_path) = if staged_base {
             let facts = self.value(base_node)?;
             if facts.ty != data.ty {
                 return Err(Stop::Pending(node));
@@ -4138,7 +4147,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             });
         }
 
-        let entry = if call_base {
+        let entry = if staged_base {
             self.cleanup(node, &[from], next)?
         } else {
             next
@@ -4194,7 +4203,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             },
             Edges::Next(tail),
         )?;
-        if call_base {
+        if staged_base {
             return self.expression(base_node, Some(from), end, depth);
         }
         Ok(end)
