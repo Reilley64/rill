@@ -221,10 +221,12 @@ fn owns_text(ty: &TypeTerm<'_>) -> bool {
 enum RebuildBase<'g> {
     Temporary,
     Copy,
-    InPlace {
-        place: Slot,
-        path: Option<PlacePath<'g>>,
-    },
+    InPlace { place: Slot, path: PlacePath<'g> },
+}
+
+struct RebuildPlan<'g> {
+    kind: RebuildBase<'g>,
+    admitted: bool,
 }
 
 fn primitive_reference(ty: &TypeTerm<'_>) -> bool {
@@ -1554,31 +1556,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         node: NodeId,
         facts: &ExpressionFacts<'g>,
     ) -> ResultOf<Option<(Slot, PlaceSteps<'g>)>> {
-        let Some(path) = &facts.path else {
-            return Ok(None);
-        };
-        let [PathProjection::Dereference, fields @ ..] = path.projections.as_slice() else {
-            return Ok(None);
-        };
-        if fields.is_empty()
-            || !fields
-                .iter()
-                .all(|projection| matches!(projection, PathProjection::Field(_)))
-            || facts.access != Access::ReadOnly
-        {
+        if !self.copies_from_reference(facts)? {
             return Ok(None);
         }
-        let leaf_runs = matches!(
-            facts.ty.as_ref(),
-            TypeTerm::Primitive(p) if !matches!(p.name(), "string" | "void")
-        ) || crate::analysis::typed::record_copies_out_of_reference(
-            self.types.typed,
-            &facts.ty,
-            self.budget,
-        )?;
-        if !leaf_runs {
+        let Some(path) = facts.path.as_ref() else {
             return Ok(None);
-        }
+        };
         self.budget.step(1)?;
         let root = *self
             .bindings
@@ -1594,7 +1577,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         };
         let mut current = referent.clone();
         let mut steps = Vec::new();
-        for projection in fields {
+        for projection in &path.projections[1..] {
             self.budget.step(1)?;
             let PathProjection::Field(id) = projection else {
                 return Ok(None);
@@ -4033,14 +4016,20 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         self.budget,
                     )?;
                     let kind = self
-                        .rebuild_base_kind(base, base_node, node, admitted)?
+                        .rebuild_base_kind(base, base_node, admitted)?
                         .ok_or(Stop::Pending(node))?;
-                    let staged =
-                        matches!(kind, RebuildBase::Temporary | RebuildBase::Copy);
+                    let staged = matches!(kind, RebuildBase::Temporary | RebuildBase::Copy);
                     if !matches!(proof, Some(ExpressionProof::NamedRecordRebuild)) && !staged {
                         return Err(Stop::Pending(node));
                     }
-                    return self.rebuild_record(node, base, into, next, depth + 1, kind);
+                    return self.rebuild_record(
+                        node,
+                        base,
+                        into,
+                        next,
+                        depth + 1,
+                        RebuildPlan { kind, admitted },
+                    );
                 }
                 let nested = matches!(proof, Some(ExpressionProof::NestedRecordConstruction));
                 if nested {
@@ -4195,7 +4184,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         &mut self,
         base: NodeId,
         base_node: NodeId,
-        node: NodeId,
         admitted: bool,
     ) -> ResultOf<Option<RebuildBase<'g>>> {
         let base_facts = self.value(base_node)?;
@@ -4219,7 +4207,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if self.program.slots[place].moves {
                 return Ok(Some(RebuildBase::InPlace {
                     place,
-                    path: Some(path.clone()),
+                    path: path.clone(),
                 }));
             }
             if admitted {
@@ -4240,24 +4228,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if !field_projection || !admitted {
             return Ok(None);
         }
-        let Some(path) = base_facts.path.as_ref() else {
-            return Err(Stop::Pending(node));
-        };
-        let root = self.nested_record_root(path)?.ok_or(Stop::Pending(node))?;
-        let mut current = root;
-        for projection in path.projections.iter() {
-            self.budget.step(1)?;
-            let PathProjection::Field(field) = projection else {
-                return Err(Stop::Pending(node));
-            };
-            current = self.field(node, current, field)?;
-        }
-        if self.program.slots[current].moves {
-            return Ok(Some(RebuildBase::InPlace {
-                place: current,
-                path: None,
-            }));
-        }
         Ok(Some(RebuildBase::Copy))
     }
 
@@ -4268,7 +4238,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         into: Slot,
         next: Pc,
         depth: usize,
-        kind: RebuildBase<'g>,
+        plan: RebuildPlan<'g>,
     ) -> ResultOf<Pc> {
         let Some(DataExpression::Construction(data)) = self.value(node)?.data.as_ref() else {
             return Err(Stop::Pending(node));
@@ -4277,8 +4247,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             .types
             .record_fields(&data.ty)
             .ok_or(Stop::Pending(node))?;
-        let admitted =
-            crate::analysis::typed::scalar_record(self.types.typed, &data.ty, 0, self.budget)?;
+        let admitted = plan.admitted;
         self.budget.step(3 + fields.len())?;
         let all_primitive = fields
             .iter()
@@ -4288,17 +4257,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         let base_node = self.ungroup(base)?;
         let base_facts = self.value(base_node)?;
-        let (input, from, base_path, staged_base) = match kind {
+        let (input, from, base_path, staged_base) = match plan.kind {
             RebuildBase::Temporary | RebuildBase::Copy => {
-                if base_facts.ty != data.ty {
-                    return Err(Stop::Pending(node));
-                }
                 let temp = self
                     .nested_record_region(base_node, &data.ty)?
                     .ok_or(Stop::Pending(node))?;
                 (base_facts, temp, None, true)
             }
-            RebuildBase::InPlace { place, path } => (base_facts, place, path, false),
+            RebuildBase::InPlace { place, path } => (base_facts, place, Some(path), false),
         };
         if input.ty != data.ty
             || (!self.program.slots[from].moves && !admitted)
@@ -4321,7 +4287,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let value = self.ungroup(field.expression)?;
             self.budget.step(3)?;
             let facts = self.value(value)?;
-            if facts.access != Access::Owned && !self.copies_from_reference(facts)? {
+            let reference_copy = self.copies_from_reference(facts)?;
+            if facts.access != Access::Owned && !reference_copy {
                 return Err(Stop::Pending(value));
             }
             if !matches!(facts.ty.as_ref(), TypeTerm::Primitive(_)) {
@@ -4357,8 +4324,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         .iter()
                         .all(|projection| matches!(projection, PathProjection::Field(_)))
                     {
-                        let on_base =
-                            base_path.as_ref().is_some_and(|path| source.root == path.root);
+                        let on_base = base_path
+                            .as_ref()
+                            .is_some_and(|path| source.root == path.root);
                         if on_base && owns_text(&facts.ty) {
                             let [PathProjection::Field(member)] = source.projections.as_slice()
                             else {
@@ -4368,7 +4336,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         } else {
                             None
                         }
-                    } else if self.copies_from_reference(facts)? {
+                    } else if reference_copy {
                         None
                     } else {
                         return Err(Stop::Pending(value));

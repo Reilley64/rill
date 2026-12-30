@@ -1067,10 +1067,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Ok(None);
         }
         let backing = self.slot(producer, &produced.ty)?;
-        if self.program.slots[backing].custom_disposer.is_some()
-            || self.program.slots[backing].moves
-            || self.program.slots[backing].contains_guard()
-        {
+        if self.program.slots[backing].moves {
             return Err(Stop::Pending(arg));
         }
         Ok(Some((producer, backing)))

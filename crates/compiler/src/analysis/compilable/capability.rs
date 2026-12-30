@@ -458,7 +458,8 @@ impl<'a, 'g> Facts<'a, 'g> {
                 referent,
             } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
                 && !self.is_text(referent, budget)?
-                && (self.laid_out(ty, 0, budget)? || self.scalar_record(referent, 0, budget)?) =>
+                && (self.laid_out(ty, 0, budget)?
+                    || self.scalar_record(referent, 0, budget)?) =>
             {
                 Some(Shape::ReferenceParameter)
             }
@@ -1246,8 +1247,7 @@ fn operation<'g>(
         } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::CopyInto),
         Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
         Operation::Dereference { from, path, into } => {
-            if plain(from)
-                && into.as_ref().is_none_or(plain_or_field)
+            if into.as_ref().is_none_or(plain_or_field)
                 && !path.steps().is_empty()
                 && facts.deref_admitted_scalar_field(slots, from, path, budget)?
             {

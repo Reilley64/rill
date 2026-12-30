@@ -3190,3 +3190,78 @@ fn a_string_owning_inner_record_read_out_of_a_shared_reference_is_incomplete() {
         },
     );
 }
+
+#[test]
+fn a_record_with_a_real_disposer_read_out_of_a_shared_reference_is_incomplete() {
+    probe_with_typed(
+        "records::a_record_with_a_real_disposer_read_out_of_a_shared_reference_is_incomplete",
+        r#"
+            type Custom = { value: i32; }
+            implement dispose(value: Custom): void { dispose(value.value); }
+            type L = { a: i32; inner: Custom; b: bool; }
+            function f(l: &L): i32 { let i = l.inner; return i.value; }
+        "#,
+        |_, module, receipt, _typed| {
+            let declaration = |name| {
+                module
+                    .declarations
+                    .iter()
+                    .find(|decl| decl.name.as_deref() == Some(name))
+                    .unwrap()
+            };
+            let report = lower_body(
+                receipt,
+                module,
+                &declaration("f").id,
+                AnalysisLimits::default(),
+            )
+            .unwrap()
+            .expect_finished("the body lowering finishes");
+            assert_eq!(report.completion(), Completion::Incomplete);
+            assert!(report.mir().is_none());
+            let blocker = report.blocked_at().unwrap();
+            let body = &module.syntax.nodes[declaration("f").node].span;
+            assert!(body.start() <= blocker.span.start() && blocker.span.end() <= body.end());
+            assert_eq!(blocker.span.bytes(), b"l.inner");
+        },
+    );
+}
+
+#[test]
+fn a_record_whose_member_carries_a_disposer_is_incomplete_behind_a_reference() {
+    probe_with_typed(
+        "records::a_record_whose_member_carries_a_disposer_is_incomplete_behind_a_reference",
+        r#"
+            type Inner = { value: i32; }
+            implement dispose(value: Inner): void { dispose(value.value); }
+            type Mid = { leaf: Inner; k: i32; }
+            type W = { mid: Mid; q: i32; }
+            function g(o: &W): i32 { let m = o.mid; return m.leaf.value; }
+            function h(o: &W): Mid { return o.mid; }
+        "#,
+        |_, module, receipt, _typed| {
+            let declaration = |name| {
+                module
+                    .declarations
+                    .iter()
+                    .find(|decl| decl.name.as_deref() == Some(name))
+                    .unwrap()
+            };
+            for name in ["g", "h"] {
+                let report = lower_body(
+                    receipt,
+                    module,
+                    &declaration(name).id,
+                    AnalysisLimits::default(),
+                )
+                .unwrap()
+                .expect_finished("the body lowering finishes");
+                assert_eq!(report.completion(), Completion::Incomplete, "{name}");
+                assert!(report.mir().is_none(), "{name}");
+                let blocker = report.blocked_at().unwrap();
+                let body = &module.syntax.nodes[declaration(name).node].span;
+                assert!(body.start() <= blocker.span.start() && blocker.span.end() <= body.end());
+            }
+        },
+    );
+}
