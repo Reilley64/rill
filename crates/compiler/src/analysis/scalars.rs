@@ -2790,7 +2790,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                         Local | Field | Literal | Product | Sum | Difference | Negation | Call
                     )
                 };
-                let over_construction = |node: NodeId| -> bool {
+                let over_built_source = |node: NodeId| -> bool {
                     let mut node = node;
                     for _ in 0..8 {
                         let mut cur = node;
@@ -2800,7 +2800,9 @@ impl<'r, 'g> Checker<'r, 'g> {
                             };
                             cur = *child;
                         }
-                        if module.syntax.nodes[cur].kind == NodeKind::Construction {
+                        if module.syntax.nodes[cur].kind == NodeKind::Construction
+                            || module.syntax.nodes[cur].kind == NodeKind::Call
+                        {
                             return true;
                         }
                         let Some(data::DataExpression::Projection(field)) =
@@ -2869,7 +2871,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                     _ if matches!(
                         inference.data.get(&node).map(|prepared| &prepared.fact),
                         Some(data::DataExpression::Projection(field))
-                            if over_construction(field.base)
+                            if over_built_source(field.base)
                     ) && slot.access == data::Access::Owned
                         && slot.path.is_none() =>
                     {
