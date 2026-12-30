@@ -344,7 +344,7 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     fn laid_out(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
         budget.step(1)?;
-        if depth > 17 {
+        if depth > 16 {
             return Ok(false);
         }
         Ok(match ty.as_ref() {
@@ -477,7 +477,7 @@ impl<'a, 'g> Facts<'a, 'g> {
             TypeTerm::Nominal { .. }
                 if !self.is_text(ty, budget)?
                     && self.list_element(ty, budget)?.is_none()
-                    && self.laid_out(ty, 0, budget)? =>
+                    && (self.laid_out(ty, 0, budget)? || self.scalar_record(ty, 0, budget)?) =>
             {
                 Some(Shape::AggregateResult)
             }
@@ -1261,26 +1261,26 @@ fn operation<'g>(
             into: Some(into),
         } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::MoveInto),
         Operation::CheckedI32Add { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain(into))
+            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
                 .then_some(Shape::CheckedAddI32)
         }
         Operation::CheckedI32Mul { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain(into))
+            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
                 .then_some(Shape::CheckedMulI32)
         }
         Operation::CheckedI32Multiply { left, into, .. } => {
-            (plain_or_field(left) && plain(into)).then_some(Shape::CheckedMulI32)
+            (plain_or_field(left) && plain_or_field(into)).then_some(Shape::CheckedMulI32)
         }
         Operation::CheckedI32Sub { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain(into))
+            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
                 .then_some(Shape::CheckedSubI32)
         }
         Operation::CheckedI32Div { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain(into))
+            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
                 .then_some(Shape::CheckedDivI32)
         }
         Operation::CheckedI32Rem { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain(into))
+            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
                 .then_some(Shape::CheckedRemI32)
         }
         Operation::NegateI32 { operand, into } => {
@@ -1308,7 +1308,7 @@ fn operation<'g>(
         | Operation::LessEqI32 { left, right, into }
         | Operation::GreaterI32 { left, right, into }
         | Operation::GreaterEqI32 { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain(into))
+            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
                 .then_some(Shape::EqualI32)
         }
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
