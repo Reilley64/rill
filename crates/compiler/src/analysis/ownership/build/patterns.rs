@@ -443,7 +443,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     self.bindings.named.insert(declaration, slot);
                     slot
                 } else {
-                    self.local(declaration, site, ty)?
+                    let slot = self.local(declaration, site, ty)?;
+                    if self.nested_record_storage(ty)? {
+                        self.budget.reserve(1)?;
+                        self.budget.step(1)?;
+                        self.bindings.nested_record_values.insert(declaration, slot);
+                    }
+                    slot
                 };
                 if self.exclusive_field_reborrow(initializer, ty) {
                     self.program.slots[local].exclusive_field_reborrow = true;

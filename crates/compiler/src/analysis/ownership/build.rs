@@ -1038,6 +1038,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } => {
+                if self.nested_record_storage(ty)? {
+                    return self
+                        .nested_record_region(node, ty)?
+                        .ok_or(Stop::Pending(node));
+                }
                 let fields = self
                     .types
                     .owned_record_fields(ty)
@@ -3987,6 +3992,25 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let inventory = self.types.typed.inventory();
         inventory.field_class(declaration) == FieldClass::TextFreeScalars
             && inventory.custom_dispose(declaration)
+    }
+
+    fn nested_record_storage(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        let Some(fields) = self.types.owned_record_fields(ty) else {
+            return Ok(false);
+        };
+        self.budget.step(fields.len())?;
+        if !fields
+            .iter()
+            .any(|field| self.types.record_fields(&field.ty).is_some())
+        {
+            return Ok(false);
+        }
+        Ok(crate::analysis::typed::scalar_record(
+            self.types.typed,
+            ty,
+            0,
+            self.budget,
+        )?)
     }
 
     fn scalar_record(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
