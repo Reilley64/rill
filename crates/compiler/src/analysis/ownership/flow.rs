@@ -2348,7 +2348,9 @@ impl<'g> ReplacementCandidate<'g> {
         ) {
             Ok(exit) => exit,
             Err(Stop::Limit) => return Err(Stop::Limit),
-            Err(Stop::Pending(_) | Stop::Rejected { .. }) => return Ok(None),
+            Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {
+                return Ok(None);
+            }
         };
         let [
             Cleanup::InvokeDisposer {
@@ -2421,6 +2423,13 @@ pub(super) fn run<'a, 'g>(
     let empty = Held::default();
     let mut known = KnownStates::default();
     let mut blocks = Vec::new();
+    #[cfg(test)]
+    let code = if DROP_OWNED_CLEANUP.with(|flag| flag.get()) {
+        drop_first_owned_cleanup(&code, &slots, &cleanups)
+    } else {
+        code
+    };
+    let mut end_live: Vec<(usize, NodeId)> = Vec::new();
     admission.screen_slots(&slots, retained.is_empty());
     for &slot in &params {
         admission.screen_parameter(&slots[slot]);
@@ -2527,6 +2536,27 @@ pub(super) fn run<'a, 'g>(
                 budget.step(slots[item].members)?;
             }
         }
+        if matches!(
+            edges,
+            Edges::End | Edges::FinishStartup | Edges::FinishExpectation
+        ) {
+            let sink = matches!(edges, Edges::End)
+                && matches!(action, Action::None)
+                && node != body
+                && module.syntax.nodes[node].kind == crate::parser::NodeKind::Match;
+            if !sink {
+                for (index, slot) in slots.iter().enumerate() {
+                    budget.step(1)?;
+                    if let (Some(State::Initialized(held)), Some((_, ty))) =
+                        (state.get(index), slot_types.get(index))
+                        && end_slot_owns(slot, held, ty)
+                    {
+                        end_live.push((blocks.len(), slot.node));
+                        break;
+                    }
+                }
+            }
+        }
         let terminator = match edges {
             Edges::Next(next) => {
                 Terminator::Goto(known.add(effects.join_resume.unwrap_or(next), state, budget)?)
@@ -2579,6 +2609,15 @@ pub(super) fn run<'a, 'g>(
     }
     if callable_frame.is_some() && !callable_exported {
         return Err(Stop::Pending(body));
+    }
+    if !end_live.is_empty() {
+        let reached = ends_reached(&blocks, entry, &facts, budget)?;
+        if let Some(&(_, node)) = end_live.iter().find(|&&(block, _)| reached[block]) {
+            return Err(Stop::Internal {
+                site: node,
+                function: None,
+            });
+        }
     }
     let (trace, replacement) = if let Some(delivery) = admission.delivery() {
         (
@@ -2637,6 +2676,129 @@ pub(super) fn run<'a, 'g>(
         empty_entry: None,
         retains,
     })
+}
+
+#[cfg(test)]
+thread_local! {
+    static DROP_OWNED_CLEANUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(in crate::analysis::ownership) fn drop_an_owned_cleanup() {
+    DROP_OWNED_CLEANUP.with(|flag| flag.set(true));
+}
+
+#[cfg(test)]
+fn drop_first_owned_cleanup<'g>(
+    code: &[Instruction<'g>],
+    slots: &[Local<'g>],
+    cleanups: &[Vec<Slot>],
+) -> Vec<Instruction<'g>> {
+    let owns = |slot: Slot| {
+        matches!(
+            slots[slot].cleanup,
+            StorageCleanup::Drop
+                | StorageCleanup::DropOptionPayload(_)
+                | StorageCleanup::ReleaseGuard(_)
+                | StorageCleanup::DisposeListI32(_)
+                | StorageCleanup::DisposeList(_)
+                | StorageCleanup::DisposeOwnedListIterI32(_)
+                | StorageCleanup::DisposeListText(_)
+                | StorageCleanup::DisposeOwnedListIterText(_)
+                | StorageCleanup::DisposeListOptionText { .. }
+                | StorageCleanup::DisposeOwnedListIterOptionText(_)
+                | StorageCleanup::DropYieldedOptionText(_)
+                | StorageCleanup::DisposeOwnedListIterRecordText(_)
+        )
+    };
+    code.iter()
+        .map(|instruction| {
+            let drops_an_owned = match instruction.action {
+                Action::Cleanup(index) | Action::EndScope(index) => {
+                    cleanups[index].iter().copied().any(|slot| owns(slot))
+                }
+                Action::End(slot) => owns(slot),
+                _ => false,
+            };
+            if drops_an_owned {
+                Instruction {
+                    action: Action::None,
+                    ..instruction.clone()
+                }
+            } else {
+                instruction.clone()
+            }
+        })
+        .collect()
+}
+
+fn end_slot_owns(slot: &Local<'_>, held: &Held, ty: &Type<'_>) -> bool {
+    match slot.cleanup {
+        StorageCleanup::Drop
+        | StorageCleanup::DropOptionPayload(_)
+        | StorageCleanup::ReleaseGuard(_)
+        | StorageCleanup::DisposeListI32(_)
+        | StorageCleanup::DisposeList(_)
+        | StorageCleanup::DisposeOwnedListIterI32(_)
+        | StorageCleanup::DisposeListText(_)
+        | StorageCleanup::DisposeOwnedListIterText(_)
+        | StorageCleanup::DisposeListOptionText { .. }
+        | StorageCleanup::DisposeOwnedListIterOptionText(_)
+        | StorageCleanup::DropYieldedOptionText(_)
+        | StorageCleanup::DisposeOwnedListIterRecordText(_) => true,
+        StorageCleanup::FreshBoolResult(_) => {
+            matches!(held.origin, ValueOrigin::FreshResultErr(_))
+        }
+        StorageCleanup::Unlowered => matches!(
+            ty.as_ref(),
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+        ),
+        StorageCleanup::End => slot.custom_disposer.is_some(),
+    }
+}
+
+fn ends_reached(
+    blocks: &[Block<'_>],
+    entry: usize,
+    facts: &BuildFacts<'_, '_>,
+    budget: &mut Budget,
+) -> ResultOf<Vec<bool>> {
+    budget.reserve(blocks.len())?;
+    let mut reached = vec![false; blocks.len()];
+    let mut pending = Vec::new();
+    budget.reserve(1)?;
+    pending.push(entry);
+    while let Some(block) = pending.pop() {
+        budget.step(1)?;
+        if reached[block] {
+            continue;
+        }
+        reached[block] = true;
+        let diverges = match &blocks[block].operation {
+            Operation::Panic { .. } => true,
+            Operation::Call { .. } => facts
+                .nodes()
+                .get(&blocks[block].site.node)
+                .is_some_and(|fact| fact.flow.diverges),
+            _ => false,
+        };
+        if diverges {
+            continue;
+        }
+        match &blocks[block].terminator {
+            Terminator::Goto(next) => {
+                budget.reserve(1)?;
+                pending.push(*next);
+            }
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
+                budget.reserve(2)?;
+                pending.push(*yes);
+                pending.push(*no);
+            }
+            Terminator::Return | Terminator::FinishStartup | Terminator::FinishExpectation => {}
+        }
+    }
+    Ok(reached)
 }
 
 #[cfg(test)]
@@ -2742,5 +2904,296 @@ mod tests {
         assert_eq!(&*copied.loans, &[carried]);
         assert_eq!(&*slot.loans, &[carried, access]);
         assert!(access.kind.is_incoming() && !access.kind.borrows_local_storage());
+    }
+}
+
+#[cfg(test)]
+mod end_owned {
+    use super::*;
+    use crate::analysis::installed_probe::{installed_probe, probe_root};
+    use crate::analysis::scalars::BodyOwner;
+    use crate::analysis::typed::{TypedReport, analyze_typed};
+    use crate::loader::{self, InstalledRequest, Origin};
+
+    const RETURN: &str = "function f(): void { let s = \"x\"; }\n";
+
+    const STARTUP: &str = "let s = \"x\";\n";
+
+    const EXPECT: &str = "function pick(): string { return \"x\"; }\nfunction two(a: string, b: bool): bool { return b; }\nexpect two(pick(), true);\n";
+
+    const PANIC_BESIDE: &str = "import std::option::Option;\nimport std::panic;\nfunction first(flag: bool): Option<bool> { return Option.Some(true); }\nfunction f(): void { let s = \"x\"; guard let v = first(true) else { panic(\"no\"); } }\n";
+
+    const PANIC_PATH: &str = "import std::option::Option;\nimport std::panic;\nfunction first(flag: bool): Option<string> { return Option.Some(\"a\"); }\nfunction f(): void { guard let value = first(true) else { panic(\"no\"); } }\n";
+
+    const NEVER_PATH: &str = "import std::option::Option;\nimport std::panic;\nfunction fail(message: string): never { panic(message); }\nfunction first(flag: bool): Option<string> { return Option.Some(\"a\"); }\nfunction f(): string { guard let value = first(true) else { fail(\"no\"); } return value; }\n";
+
+    const DEAD_ARM: &str = "import std::log;\nfunction f(b: bool, x: i32): void { let mut i: i32 = 0; while (i < 3) { let s = \"s\"; match (b) { true => { match (b) { false => { log(\"no\"); }, true => { log(s); }, _ if (x == 0) => { log(\"d1\"); } }; }, false => { log(\"f\"); }, _ if (x == 0) => { let u = s; log(\"d2\"); } }; i = i + 1; } }\nf(true, 0); f(false, 0);\n";
+
+    const MERGE: &str = "import std::log;\nimport std::panic;\nfunction f(flag: bool): void { let s = \"x\"; if (flag) { log(\"y\"); } else { panic(\"no\"); } }\n";
+
+    const UNREACHED: &str =
+        "function used(): void { }\nfunction unused(): void { let s = \"x\"; }\nused();\n";
+
+    fn with_program(
+        name: &str,
+        source: &str,
+        f: impl FnOnce(&loader::Graph, &TypedReport<'_>, &loader::Module),
+    ) {
+        if let Some(root) = probe_root() {
+            let graph = loader::load_installed(InstalledRequest {
+                entry: root.join("main.rill"),
+                target: env!("RILL_ANALYSIS_TARGET").into(),
+                options: Default::default(),
+                test_mode: false,
+                limits: Default::default(),
+            })
+            .unwrap();
+            let typed = analyze_typed(&graph, AnalysisLimits::default())
+                .finished()
+                .expect("the default limits finish");
+            assert!(typed.receipt().is_some(), "{:?}", typed.completion());
+            let module = graph
+                .modules()
+                .iter()
+                .find(|m| m.key.origin == Origin::Application)
+                .unwrap();
+            f(&graph, &typed, module);
+            return;
+        }
+        installed_probe(module_path!(), name, source);
+    }
+
+    fn declaration<'a>(module: &'a loader::Module, name: &str) -> &'a loader::Declaration {
+        module
+            .declarations
+            .iter()
+            .find(|d| d.name.as_deref() == Some(name))
+            .unwrap()
+    }
+
+    fn graph<'g>(typed: &TypedReport<'g>) -> crate::analysis::ownership::graph::GraphReport<'g> {
+        use crate::analysis::ownership::analyze_ownership;
+        let receipt = typed.receipt().expect("a checked report grants a receipt");
+        analyze_ownership(&receipt, AnalysisLimits::default())
+            .expect_finished("the graph analysis finishes")
+    }
+
+    fn root_of<'a, 'g>(
+        graph_report: &'a crate::analysis::ownership::graph::GraphReport<'g>,
+        node: usize,
+    ) -> &'a crate::analysis::ownership::graph::RootReport<'g> {
+        graph_report
+            .roots()
+            .iter()
+            .find(|root| root.site().node == node)
+            .expect("the declaration has a root")
+    }
+
+    fn internal<'r, 'g>(report: &'r Report<'g>) -> &'r Finding<'g> {
+        assert_eq!(report.completion(), Completion::SourceRejected);
+        let [finding] = report.findings() else {
+            panic!("one finding, got {:?}", report.findings().len())
+        };
+        assert_eq!(finding.code(), "R9000");
+        finding
+    }
+
+    fn body_report<'g>(
+        typed: &TypedReport<'g>,
+        module: &'g loader::Module,
+        name: &str,
+    ) -> Report<'g> {
+        let receipt = typed.receipt().expect("a checked report grants a receipt");
+        let f = declaration(module, name);
+        lower_body(&receipt, module, &f.id, AnalysisLimits::default())
+            .unwrap()
+            .expect_finished("the body lowering finishes")
+    }
+
+    #[test]
+    fn a_forgotten_cleanup_at_a_return_is_an_internal_failure() {
+        with_program(
+            "a_forgotten_cleanup_at_a_return_is_an_internal_failure",
+            RETURN,
+            |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let report = body_report(typed, module, "f");
+                let finding = internal(&report);
+                assert_eq!(finding.internal_function(), Some("f"));
+                assert_eq!(finding.site.span.bytes(), b"s");
+            },
+        );
+    }
+
+    #[test]
+    fn a_forgotten_cleanup_at_the_end_of_startup_is_an_internal_failure() {
+        with_program(
+            "a_forgotten_cleanup_at_the_end_of_startup_is_an_internal_failure",
+            STARTUP,
+            |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let receipt = typed.receipt().expect("a checked report grants a receipt");
+                let report = lower_root(
+                    &receipt,
+                    module,
+                    BodyOwner::Startup,
+                    AnalysisLimits::default(),
+                )
+                .unwrap()
+                .expect_finished("the startup lowering finishes");
+                let finding = internal(&report);
+                assert_eq!(finding.site.span.bytes(), b"s");
+            },
+        );
+    }
+
+    #[test]
+    fn an_internal_failure_reached_through_an_expectation_is_reported_at_that_root() {
+        with_program(
+            "an_internal_failure_reached_through_an_expectation_is_reported_at_that_root",
+            EXPECT,
+            |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let receipt = typed.receipt().expect("a checked report grants a receipt");
+                let expect = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.id.kind == DeclarationKind::Expectation)
+                    .expect("the source declares an expectation");
+                let report = lower_root(
+                    &receipt,
+                    module,
+                    BodyOwner::Declaration(&expect.id),
+                    AnalysisLimits::default(),
+                )
+                .unwrap()
+                .expect_finished("the expectation lowering finishes");
+                let finding = internal(&report);
+                assert_eq!(finding.internal_function(), Some("two"));
+            },
+        );
+    }
+
+    #[test]
+    fn a_forgotten_cleanup_beside_a_panic_path_is_an_internal_failure() {
+        with_program(
+            "a_forgotten_cleanup_beside_a_panic_path_is_an_internal_failure",
+            PANIC_BESIDE,
+            |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let f = declaration(module, "f");
+                let report = graph(typed);
+                assert_eq!(
+                    root_of(&report, f.node).ordinary_completion(),
+                    Completion::SourceRejected
+                );
+                let finding = report
+                    .findings()
+                    .iter()
+                    .find(|finding| finding.code() == "R9000")
+                    .expect("the internal failure is reported");
+                assert_eq!(finding.internal_function(), Some("f"));
+            },
+        );
+    }
+
+    #[test]
+    fn a_panic_path_that_owns_nothing_gives_up_is_accepted() {
+        with_program(
+            "a_panic_path_that_owns_nothing_gives_up_is_accepted",
+            PANIC_PATH,
+            |_graph, typed, module| {
+                let f = declaration(module, "f");
+                let report = graph(typed);
+                assert_eq!(
+                    root_of(&report, f.node).ordinary_completion(),
+                    Completion::Checked
+                );
+                assert!(
+                    report
+                        .findings()
+                        .iter()
+                        .all(|finding| finding.code() != "R9000"),
+                    "no internal failure: {:?}",
+                    report.findings()
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn a_never_call_path_that_gives_up_is_accepted() {
+        with_program(
+            "a_never_call_path_that_gives_up_is_accepted",
+            NEVER_PATH,
+            |_graph, typed, module| {
+                let f = declaration(module, "f");
+                let report = graph(typed);
+                assert_eq!(
+                    root_of(&report, f.node).ordinary_completion(),
+                    Completion::Checked
+                );
+                assert!(
+                    report
+                        .findings()
+                        .iter()
+                        .all(|finding| finding.code() != "R9000"),
+                    "no internal failure: {:?}",
+                    report.findings()
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn a_dead_arm_lowered_to_a_sink_is_accepted() {
+        with_program(
+            "a_dead_arm_lowered_to_a_sink_is_accepted",
+            DEAD_ARM,
+            |_graph, typed, module| {
+                let f = declaration(module, "f");
+                let report = graph(typed);
+                assert_eq!(
+                    root_of(&report, f.node).ordinary_completion(),
+                    Completion::Checked
+                );
+                assert!(
+                    report
+                        .findings()
+                        .iter()
+                        .all(|finding| finding.code() != "R9000"),
+                    "no internal failure: {:?}",
+                    report.findings()
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn a_forgotten_cleanup_on_a_path_returning_beside_a_panic_path_is_caught() {
+        with_program(
+            "a_forgotten_cleanup_on_a_path_returning_beside_a_panic_path_is_caught",
+            MERGE,
+            |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let report = body_report(typed, module, "f");
+                let finding = internal(&report);
+                assert_eq!(finding.internal_function(), Some("f"));
+            },
+        );
+    }
+
+    #[test]
+    fn an_unreached_function_with_a_forgotten_cleanup_is_an_internal_failure() {
+        with_program(
+            "an_unreached_function_with_a_forgotten_cleanup_is_an_internal_failure",
+            UNREACHED,
+            |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let report = body_report(typed, module, "unused");
+                let finding = internal(&report);
+                assert_eq!(finding.internal_function(), Some("unused"));
+            },
+        );
     }
 }

@@ -5,6 +5,7 @@ use compiler::analysis::compilable::{
 };
 #[cfg(feature = "llvm")]
 use compiler::analysis::compilable::{CompilableProgram, TestProgram};
+use compiler::analysis::ownership::Finding;
 use compiler::analysis::scalars::Site;
 use compiler::analysis::typed::{TypedReport, analyze_typed};
 use compiler::analysis::{AnalysisLimits, Run, Statistics};
@@ -289,7 +290,11 @@ fn blocked(
                 .into_iter()
                 .map(|finding| Diagnostic {
                     code: finding.code(),
-                    message: messages::ownership(finding.code()).into(),
+                    message: if finding.code() == INTERNAL_FAILURE {
+                        internal_failure_message(finding)
+                    } else {
+                        messages::ownership(finding.code()).into()
+                    },
                     help: None,
                     severity: Severity::Error,
                     span: Some(finding.site.span.clone()),
@@ -402,6 +407,20 @@ fn located_message(mut message: String, path: Option<PathBuf>) -> String {
         let _ = write!(message, ": {}", path.display());
     }
     message
+}
+
+fn internal_failure_message(finding: &Finding<'_>) -> String {
+    let value = String::from_utf8_lossy(finding.site.span.bytes())
+        .trim()
+        .to_string();
+    match finding.internal_function() {
+        Some(name) => format!(
+            "the lowering of {name} returned with the owned value {value:?} still initialised and no cleanup emitted; this is a compiler failure, not a source error"
+        ),
+        None => format!(
+            "the lowering left the owned value {value:?} initialised where a body ends with no cleanup emitted; this is a compiler failure, not a source error"
+        ),
+    }
 }
 
 fn reject(mut diagnostics: Vec<Diagnostic>, observer: &mut dyn Observer) -> ExitCode {

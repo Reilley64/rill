@@ -49,6 +49,7 @@ pub struct Finding<'g> {
     /// The backedge or suspended call at which an intrinsic exit exposes the store.
     pub cancellation_delivery: Option<Site<'g>>,
     kind: Conflict,
+    internal_function: Option<&'g str>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -57,8 +58,11 @@ enum Conflict {
     Access,
     ForbiddenMove,
     Escape,
-    CancellationEscape { delivery: NodeId },
+    CancellationEscape {
+        delivery: NodeId,
+    },
     Release,
+    Internal,
 }
 
 impl Finding<'_> {
@@ -69,7 +73,14 @@ impl Finding<'_> {
             Conflict::ForbiddenMove => "R0501",
             Conflict::Escape | Conflict::CancellationEscape { .. } => "R0202",
             Conflict::Release => "R0203",
+            Conflict::Internal => "R9000",
         }
+    }
+
+    /// Set for an `Internal` finding only: the name of the declaration whose
+    /// lowering left the value at `site` initialised.
+    pub fn internal_function(&self) -> Option<&str> {
+        self.internal_function
     }
 }
 
@@ -1571,6 +1582,17 @@ fn report<'g>(
             Some(site_at(module, node)),
             None,
         ),
+        Err((module, Stop::Internal { site, function })) => (
+            Completion::SourceRejected,
+            vec![finding(
+                module,
+                site,
+                function.unwrap_or(module.syntax.root),
+                Conflict::Internal,
+            )],
+            None,
+            None,
+        ),
         Err((_, Stop::Limit)) => return Run::ResourceLimit(LimitedBody { statistics }),
     };
     Run::Finished(Report {
@@ -1591,8 +1613,27 @@ fn finding<'g>(module: &'g Module, site: NodeId, related: NodeId, kind: Conflict
             Conflict::CancellationEscape { delivery } => Some(site_at(module, delivery)),
             _ => None,
         },
+        internal_function: match kind {
+            Conflict::Internal => declaration_name(module, related),
+            _ => None,
+        },
         kind,
     }
+}
+
+fn declaration_name(module: &Module, node: NodeId) -> Option<&str> {
+    let signature = module.syntax.nodes[node].children.first()?;
+    let name = module.syntax.nodes[*signature]
+        .children
+        .iter()
+        .map(|&child| &module.syntax.nodes[child])
+        .find(|node| {
+            matches!(
+                node.kind,
+                crate::parser::NodeKind::Name | crate::parser::NodeKind::QualifiedName
+            )
+        })?;
+    std::str::from_utf8(name.span.bytes()).ok()
 }
 
 enum RootPlan<'a, 'g> {
@@ -2156,7 +2197,18 @@ fn lower<'a, 'g>(
         && module.syntax.nodes[body].kind == crate::parser::NodeKind::Block
         && module.syntax.nodes[body].children.is_empty())
     .then(|| site_at(module, body));
-    let mut lowered = flow::run(build, entry, params, active, collect_trace, cache)?;
+    let mut lowered = flow::run(build, entry, params, active, collect_trace, cache).map_err(
+        |stop| match stop {
+            Stop::Internal {
+                site,
+                function: None,
+            } => Stop::Internal {
+                site,
+                function: Some(header.declaration.node),
+            },
+            other => other,
+        },
+    )?;
     lowered.empty_entry = empty_entry;
     Ok(lowered)
 }
@@ -2273,7 +2325,16 @@ fn lower_expectation_body<'a, 'g>(
 ) -> ResultOf<Lowered<'a, 'g>> {
     let mut build = Build::new(typed, module, root, None, facts, cache.as_deref(), budget)?;
     let entry = build.expectation(result)?;
-    flow::run(build, entry, Vec::new(), None, false, cache)
+    flow::run(build, entry, Vec::new(), None, false, cache).map_err(|stop| match stop {
+        Stop::Internal {
+            site,
+            function: None,
+        } => Stop::Internal {
+            site,
+            function: Some(root),
+        },
+        other => other,
+    })
 }
 
 fn lower_startup<'a, 'g>(
@@ -2548,6 +2609,10 @@ enum Stop {
     },
     Pending(NodeId),
     Limit,
+    Internal {
+        site: NodeId,
+        function: Option<NodeId>,
+    },
 }
 impl From<()> for Stop {
     fn from((): ()) -> Self {
