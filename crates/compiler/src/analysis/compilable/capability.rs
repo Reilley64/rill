@@ -1386,7 +1386,12 @@ fn operation<'g>(
         Operation::Copy {
             from,
             into: Some(into),
-        } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::CopyInto),
+        } => (
+            plain_or_field(from)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?)
+        )
+        .then_some(Shape::CopyInto),
         Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
         Operation::Dereference { from, path, into } => {
             if into.as_ref().is_none_or(plain_or_field)
@@ -1401,28 +1406,51 @@ fn operation<'g>(
         Operation::Move {
             from,
             into: Some(into),
-        } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::MoveInto),
+        } => (
+            plain_or_field(from)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?)
+        )
+        .then_some(Shape::MoveInto),
         Operation::CheckedI32Add { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
+            (plain_or_field(left)
+                && plain_or_field(right)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?))
                 .then_some(Shape::CheckedAddI32)
         }
         Operation::CheckedI32Mul { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
+            (plain_or_field(left)
+                && plain_or_field(right)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?))
                 .then_some(Shape::CheckedMulI32)
         }
         Operation::CheckedI32Multiply { left, into, .. } => {
-            (plain_or_field(left) && plain_or_field(into)).then_some(Shape::CheckedMulI32)
+            (plain_or_field(left)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?))
+                .then_some(Shape::CheckedMulI32)
         }
         Operation::CheckedI32Sub { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
+            (plain_or_field(left)
+                && plain_or_field(right)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?))
                 .then_some(Shape::CheckedSubI32)
         }
         Operation::CheckedI32Div { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
+            (plain_or_field(left)
+                && plain_or_field(right)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?))
                 .then_some(Shape::CheckedDivI32)
         }
         Operation::CheckedI32Rem { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
+            (plain_or_field(left)
+                && plain_or_field(right)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?))
                 .then_some(Shape::CheckedRemI32)
         }
         Operation::NegateI32 { operand, into } => {
@@ -1452,7 +1480,10 @@ fn operation<'g>(
         | Operation::LessEqI32 { left, right, into }
         | Operation::GreaterI32 { left, right, into }
         | Operation::GreaterEqI32 { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
+            (plain_or_field(left)
+                && plain_or_field(right)
+                && (plain_or_field(into)
+                    || facts.place_is_variant_payload(slots, into, budget)?))
                 .then_some(Shape::EqualI32)
         }
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
