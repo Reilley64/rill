@@ -324,7 +324,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         }
         for binder in &arm.pattern.binders {
-            let Some((variant, index)) = binder_member(&binder.projections, *id, &record_members)
+            let Some((variant, index)) = binder_member(&binder.projections, id, &record_members)
             else {
                 return Ok(false);
             };
@@ -338,7 +338,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         for (index, child) in sub.iter().enumerate() {
             let bound = arm.pattern.binders.iter().any(|binder| {
-                binder_member(&binder.projections, *id, &record_members)
+                binder_member(&binder.projections, id, &record_members)
                     .is_some_and(|(variant, at)| std::ptr::eq(variant, *id) && at == index)
             });
             match child.as_ref() {
@@ -413,7 +413,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Err(Stop::Pending(site));
                 };
                 let Some((member_variant, index)) =
-                    binder_member(&binder.projections, *variant, &record_members)
+                    binder_member(&binder.projections, variant, &record_members)
                 else {
                     return Err(Stop::Pending(site));
                 };
