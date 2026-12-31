@@ -927,12 +927,11 @@ fn admitted_enum_inventory(
     if variants.len() > ENUM_VARIANT_LIMIT {
         return Ok(false);
     }
-    budget.reserve(variants.len())?;
     budget.step(1 + variants.len())?;
     for variant in variants {
-        if inventory.custom_dispose(&variant.declaration.id) {
-            return Ok(false);
-        }
+        // A disposer cannot be implemented for a variant itself (R0400: the
+        // family target is the type), so only records inside payloads carry
+        // disposers; those are checked by the walk below.
         match &variant.payload {
             Payload::Unit => {}
             Payload::Tuple(types) => {
@@ -1001,7 +1000,6 @@ fn admitted_payload_record(
     let DeclarationShape::Record { fields } = &facts.shape else {
         return Ok(false);
     };
-    budget.reserve(fields.len())?;
     budget.step(1 + fields.len())?;
     for field in fields {
         if !enum_payload_inventory(inventory, &field.ty, depth + 1, budget)? {

@@ -641,9 +641,10 @@ impl<'a, 'g> Facts<'a, 'g> {
         node: NodeId,
         budget: &mut Budget,
     ) -> Work<bool> {
-        Ok(slots
-            .get(node, budget)?
-            .is_some_and(|ty| matches!(self.admitted_enum(ty, 0, budget), Ok(true))))
+        match slots.get(node, budget)? {
+            Some(ty) => self.admitted_enum(ty, 0, budget),
+            None => Ok(false),
+        }
     }
 
     fn header(

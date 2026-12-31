@@ -202,7 +202,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         self.budget.reserve(variants.len())?;
         let mut seen: Vec<&'g DeclarationId> = Vec::with_capacity(variants.len());
         for arm in &matched.arms {
-            self.budget.step(1)?;
+            self.budget.step(1 + variants.len() + seen.len())?;
             if arm.guard.is_some() || !arm.pattern.binders.is_empty() {
                 return Ok(None);
             }
