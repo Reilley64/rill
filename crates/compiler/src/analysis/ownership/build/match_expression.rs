@@ -209,11 +209,25 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if dead {
                 continue;
             }
-            if arm.guard.is_some() || !arm.pattern.binders.is_empty() {
+            if arm.guard.is_some() {
+                return Ok(None);
+            }
+            let binders_ok = match arm.pattern.pattern.as_ref() {
+                Pattern::Any => arm.pattern.binders.len() == 1,
+                _ => arm.pattern.binders.is_empty(),
+            };
+            if !binders_ok {
                 return Ok(None);
             }
             match arm.pattern.pattern.as_ref() {
                 Pattern::Wildcard => wild = true,
+                Pattern::Any if arm.pattern.binders.len() == 1 => {
+                    let binder = &arm.pattern.binders[0];
+                    if !binder.projections.is_empty() || binder.mutable || &binder.ty != &carrier {
+                        return Ok(None);
+                    }
+                    wild = true;
+                }
                 Pattern::Constructor(Constructor::Variant(id), sub, _) if sub.is_empty() => {
                     let Some(at) = variants
                         .iter()
@@ -255,10 +269,38 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let mut fail_end: Option<Pc> = None;
         for arm in live.iter().rev() {
             self.budget.step(1)?;
-            let body = self.arm_body(arm, into, next, depth + 1)?;
+            let binder = match arm.pattern.pattern.as_ref() {
+                Pattern::Any => {
+                    let [binder] = arm.pattern.binders.as_slice() else {
+                        return Err(Stop::Pending(node));
+                    };
+                    Some((binder.declaration, binder.ty.clone()))
+                }
+                _ => None,
+            };
+            let binder_slot = match &binder {
+                Some((id, ty)) => Some(self.local(id, arm.site.node, ty)?),
+                None => None,
+            };
+            let mut after_body = next;
+            if let Some(slot) = binder_slot {
+                after_body = self.emit(node, Action::End(slot), Edges::Next(next))?;
+            }
+            let body = self.arm_body(arm, into, after_body, depth + 1)?;
             let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
-            fail_end = Some(match fail_end {
+            let entry = match binder_slot {
+                Some(slot) => self.emit(
+                    node,
+                    Action::Read {
+                        from: scratch,
+                        into: Some(slot),
+                    },
+                    Edges::Next(end),
+                )?,
                 None => end,
+            };
+            fail_end = Some(match fail_end {
+                None => entry,
                 Some(previous) => {
                     let success = match arm.pattern.pattern.as_ref() {
                         Pattern::Constructor(Constructor::Variant(id), _, _) => *id,
@@ -271,7 +313,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             success,
                         },
                         Edges::Branch {
-                            yes: end,
+                            yes: entry,
                             no: previous,
                         },
                     )?
