@@ -2999,7 +2999,7 @@ fn a_call_of_an_option_returning_function_is_refused_so_an_i32_propagation_in_it
     )]);
 }
 
-const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 51] = [
+const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 57] = [
     (
         "enum-staged-arg-return",
         r#"import std::log;
@@ -3657,6 +3657,67 @@ function f(c: C): i32 { let r = mk(); let q = R { ...r, c: match (c) { C.Red => 
 if (f(C.Red) == 5i32) { log("exit"); } if (f(C.Blue) == 10i32) { log("flow"); }
 "#,
         b"exit\nflow\n",
+    ),
+    (
+        "payload-enum-staged-return",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+function h(a: string, b: i32): i32 { return b; }
+function f(s: S): i32 { return h("a string that is long enough to be on the heap for sure", match (s) { S.Circle(r) => { return r; }, _ => 0i32 }); }
+if (f(S.Circle(8i32)) == 8i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "payload-enum-staged-loop-break",
+        r#"import std::log;
+enum S { Circle(i32), Empty }
+function h(a: string, b: i32): i32 { return b; }
+function f(b: S): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (b) { S.Empty => { break; }, S.Circle(r) => r }); return v * 10i32 + n; } return n; }
+if (f(S.Empty) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "payload-enum-staged-loop-continue",
+        r#"import std::log;
+enum S { Circle(i32), Empty }
+function h(a: string, b: i32): i32 { return b; }
+function f(b: S): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (b) { S.Empty => { continue; }, S.Circle(r) => r }); t = t + v; } return t + n; }
+if (f(S.Empty) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "payload-argument-staged-exit",
+        r#"import std::log;
+enum C { Red, Blue }
+enum S { Circle(i32), Empty }
+function h(a: S, b: i32): i32 { return b; }
+function f(c: C): i32 { return h(S.Circle(1i32), match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "bool-argument-staged-exit",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: bool, b: i32): i32 { return b; }
+function f(c: C): i32 { return h(true, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "i32-argument-staged-exit",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: i32, b: i32): i32 { return b; }
+function f(c: C): i32 { return h(7i32, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
     ),
 ];
 
