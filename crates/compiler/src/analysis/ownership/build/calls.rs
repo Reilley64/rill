@@ -1084,7 +1084,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let produced = self.value(producer)?;
         if produced.access != Access::Owned
             || produced.ty != *referent
-            || !self.scalar_record(&produced.ty)?
+            || !(self.scalar_record(&produced.ty)?
+                || crate::analysis::typed::admitted_enum(
+                    self.types.typed, &produced.ty, 0, self.budget
+                )?)
         {
             return Ok(None);
         }
