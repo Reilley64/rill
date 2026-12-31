@@ -154,7 +154,7 @@ impl Edges {
             Self::Next(pc) => (Some(pc), None),
             Self::Branch { yes, no } => (Some(yes), Some(no)),
             Self::BranchOn { yes, no, .. } => (Some(yes), Some(no)),
-            Self::End | Self::FinishStartup | Self::FinishExpectation => (None, None),
+            Self::End | Self::Sink | Self::FinishStartup | Self::FinishExpectation => (None, None),
         };
         first.into_iter().chain(second)
     }
@@ -2540,20 +2540,14 @@ pub(super) fn run<'a, 'g>(
             edges,
             Edges::End | Edges::FinishStartup | Edges::FinishExpectation
         ) {
-            let sink = matches!(edges, Edges::End)
-                && matches!(action, Action::None)
-                && node != body
-                && module.syntax.nodes[node].kind == crate::parser::NodeKind::Match;
-            if !sink {
-                for (index, slot) in slots.iter().enumerate() {
-                    budget.step(1)?;
-                    if let (Some(State::Initialized(held)), Some((_, ty))) =
-                        (state.get(index), slot_types.get(index))
-                        && end_slot_owns(slot, held, ty)
-                    {
-                        end_live.push((blocks.len(), slot.node));
-                        break;
-                    }
+            for (index, slot) in slots.iter().enumerate() {
+                budget.step(1)?;
+                if let (Some(State::Initialized(held)), Some((_, ty))) =
+                    (state.get(index), slot_types.get(index))
+                    && storage_is_owned(slot, held, ty)
+                {
+                    end_live.push((blocks.len(), slot.node));
+                    break;
                 }
             }
         }
@@ -2593,7 +2587,7 @@ pub(super) fn run<'a, 'g>(
                     no: no_pc,
                 }
             }
-            Edges::End => Terminator::Return,
+            Edges::End | Edges::Sink => Terminator::Return,
             Edges::FinishStartup => Terminator::FinishStartup,
             Edges::FinishExpectation => Terminator::FinishExpectation,
         };
@@ -2732,7 +2726,17 @@ fn drop_first_owned_cleanup<'g>(
         .collect()
 }
 
-fn end_slot_owns(slot: &Local<'_>, held: &Held, ty: &Type<'_>) -> bool {
+fn storage_is_owned(slot: &Local<'_>, held: &Held, ty: &Type<'_>) -> bool {
+    if held
+        .callable_owner
+        .and_then(CallableOwner::transport_cleanup)
+        .is_some()
+    {
+        return true;
+    }
+    if held.capture_drops.iter().any(Option::is_some) {
+        return true;
+    }
     match slot.cleanup {
         StorageCleanup::Drop
         | StorageCleanup::DropOptionPayload(_)
@@ -3179,6 +3183,42 @@ mod end_owned {
                 let report = body_report(typed, module, "f");
                 let finding = internal(&report);
                 assert_eq!(finding.internal_function(), Some("f"));
+            },
+        );
+    }
+
+    #[test]
+    fn the_reachability_pass_is_charged_per_block_and_edge() {
+        fn sized(count: usize) -> String {
+            let parameters: Vec<String> = (0..count).map(|i| format!("b{i}: bool")).collect();
+            let mut body = String::new();
+            for i in 0..count {
+                body.push_str(&format!("if (b{i}) {{}} "));
+            }
+            format!(
+                "function f{count}({}): void {{ let s = \"x\"; {body}}}\n",
+                parameters.join(", "),
+                count = count
+            )
+        }
+        with_program(
+            "the_reachability_pass_is_charged_per_block_and_edge",
+            &format!("{}{}{}", sized(8), sized(9), sized(10)),
+            |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let mut work = [0usize; 3];
+                for (index, count) in [8usize, 9, 10].into_iter().enumerate() {
+                    let report = body_report(typed, module, &format!("f{count}"));
+                    assert_eq!(report.completion(), Completion::SourceRejected, "f{count}");
+                    work[index] = report.statistics().work;
+                }
+                assert!(
+                    work[1] > work[0] && work[2] > work[1],
+                    "the pass is charged per block and edge the program adds (work {} {} {})",
+                    work[0],
+                    work[1],
+                    work[2]
+                );
             },
         );
     }

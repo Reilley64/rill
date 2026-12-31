@@ -3133,6 +3133,9 @@ enum Edges {
     Branch { yes: Pc, no: Pc },
     BranchOn { test: Slot, yes: Pc, no: Pc },
     End,
+    /// A dead match arm's end, emitted at the match node; it lowers to the
+    /// same `Terminator::Return` as `End`, so no MIR moves.
+    Sink,
     FinishStartup,
     FinishExpectation,
 }

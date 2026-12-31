@@ -239,7 +239,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         };
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
         let sink = if fall_through > live {
-            self.emit(node, Action::None, Edges::End)?
+            self.emit(node, Action::None, Edges::Sink)?
         } else {
             next
         };
