@@ -886,7 +886,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let root = self.aggregate_root(node, ty, disposer, 0)?;
         for outer in fields {
             self.budget.step(1)?;
-            let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_)) {
+            let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_))
+                || self.types.unit_enum(&outer.ty)
+            {
                 self.slot(node, &outer.ty)?
             } else {
                 let inner_fields = self

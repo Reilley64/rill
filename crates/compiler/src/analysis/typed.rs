@@ -842,19 +842,14 @@ fn field_inventory(
 ) -> Work<bool> {
     match ty.as_ref() {
         TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
-        TypeTerm::Variant { .. } if matches!(admission, RecordAdmission::Payload) => {
-            admitted_enum_inventory(inventory, ty, depth, budget)
-        }
+        TypeTerm::Variant { .. } => admitted_enum_inventory(inventory, ty, depth, budget),
         TypeTerm::Nominal { .. } => {
-            if matches!(admission, RecordAdmission::Payload)
-                && admitted_enum_inventory(inventory, ty, depth, budget)?
-            {
+            if admitted_enum_inventory(inventory, ty, depth, budget)? {
                 return Ok(true);
             }
             record_inventory(inventory, ty, depth, budget, admission)
         }
-        _ if matches!(admission, RecordAdmission::Payload) => Ok(false),
-        _ => record_inventory(inventory, ty, depth, budget, admission),
+        _ => Ok(false),
     }
 }
 

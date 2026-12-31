@@ -674,6 +674,21 @@ impl<'a, 'g> Facts<'a, 'g> {
         }
     }
 
+    fn place_leaf_is_admitted_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        place: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        let Some(leaf) = self.field_leaf_type(root, place.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        self.admitted_enum(&leaf, 0, budget)
+    }
+
     fn test_variant_operand_is_enum(
         &self,
         slots: &mut Slots<'_, 'g>,
@@ -1296,6 +1311,10 @@ fn operation<'g>(
         }
         Operation::ConstructVariant { into, .. } => {
             if plain(into) && facts.place_is_admitted_enum(slots, into.root.node, budget)? {
+                Some(Shape::ConstructVariant)
+            } else if plain_or_field(into)
+                && facts.place_leaf_is_admitted_enum(slots, into, budget)?
+            {
                 Some(Shape::ConstructVariant)
             } else {
                 None

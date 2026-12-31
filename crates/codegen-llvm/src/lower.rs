@@ -434,6 +434,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
     fn admitted_scalar_layout(&self, ty: &Type) -> Result<bool, BackendError> {
         match self.layout(ty)?.repr {
             Repr::Int(_) => Ok(true),
+            Repr::Enum { .. } => Ok(true),
             Repr::Record(members) => {
                 for member in members {
                     if !self.admitted_scalar_layout(&member.ty)? {
