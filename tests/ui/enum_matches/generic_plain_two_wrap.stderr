@@ -1,0 +1,22 @@
+warning[R0702]: the function `mkw` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/generic_plain_two_wrap.rill:6:10
+  |
+6 | function mkw(s: &bool): Wrap<C> { return Wrap<C> { i: Two<C, C> { a: C.Red, b: C.Red }, n: 1 }; }
+  |          ^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/generic_plain_two_wrap.rill:6:42
+  |
+6 | function mkw(s: &bool): Wrap<C> { return Wrap<C> { i: Two<C, C> { a: C.Red, b: C.Red }, n: 1 }; }
+  |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/generic_plain_two_wrap.rill:8:10
+  |
+8 | function f(e: C): i32 { let flag = true; let mut rec = mkw(&flag); rec.i.b = e; return match (&rec) { { i: { a: C.Red, b: C.Red }, n: _ } => 1, _ => 2 }; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/generic_plain_two_wrap.rill:8:12
+  |
+8 | function f(e: C): i32 { let flag = true; let mut rec = mkw(&flag); rec.i.b = e; return match (&rec) { { i: { a: C.Red, b: C.Red }, n: _ } => 1, _ => 2 }; }
+  |            ^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

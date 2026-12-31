@@ -1,0 +1,243 @@
+//@ check-fail
+import std::result::Result;
+import std::option::Option;
+type E = { code: i32 };
+enum C { Red, Green }
+enum T { Ta, Tb, Tz }
+enum W { In(C), Out }
+enum S { Circle(i32), Empty }
+type Hold = { v: C; n: i32; };
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+type F_C = { v: C; n: i32; };
+function pick_C(): C { return C.Red; }
+function opick_C(): Option<C> { return Option.Some(C.Red); }
+function pass_C(x: C): C { return x; }
+function touch_C(x: &mut C): void {}
+function touchf_C(x: &mut F_C): void {}
+function rpick_C(): F_C { return F_C { v: C.Red, n: 1 }; }
+function ref_bool_C(seed: &bool): C { return C.Red; }
+function oref_bool_C(seed: &bool): Option<C> { return Option.Some(C.Red); }
+function rref_bool_C(seed: &bool): F_C { return F_C { v: C.Red, n: 1 }; }
+function mut_bool_C(seed: &mut bool): C { return C.Red; }
+function omut_bool_C(seed: &mut bool): Option<C> { return Option.Some(C.Red); }
+function rmut_bool_C(seed: &mut bool): F_C { return F_C { v: C.Red, n: 1 }; }
+function ref_i32_C(seed: &i32): C { return C.Red; }
+function oref_i32_C(seed: &i32): Option<C> { return Option.Some(C.Red); }
+function rref_i32_C(seed: &i32): F_C { return F_C { v: C.Red, n: 1 }; }
+function mut_i32_C(seed: &mut i32): C { return C.Red; }
+function omut_i32_C(seed: &mut i32): Option<C> { return Option.Some(C.Red); }
+function rmut_i32_C(seed: &mut i32): F_C { return F_C { v: C.Red, n: 1 }; }
+function ref_C_C(seed: &C): C { return C.Red; }
+function oref_C_C(seed: &C): Option<C> { return Option.Some(C.Red); }
+function rref_C_C(seed: &C): F_C { return F_C { v: C.Red, n: 1 }; }
+function mut_C_C(seed: &mut C): C { return C.Red; }
+function omut_C_C(seed: &mut C): Option<C> { return Option.Some(C.Red); }
+function rmut_C_C(seed: &mut C): F_C { return F_C { v: C.Red, n: 1 }; }
+function ref_Hold_C(seed: &Hold): C { return C.Red; }
+function oref_Hold_C(seed: &Hold): Option<C> { return Option.Some(C.Red); }
+function rref_Hold_C(seed: &Hold): F_C { return F_C { v: C.Red, n: 1 }; }
+function mut_Hold_C(seed: &mut Hold): C { return C.Red; }
+function omut_Hold_C(seed: &mut Hold): Option<C> { return Option.Some(C.Red); }
+function rmut_Hold_C(seed: &mut Hold): F_C { return F_C { v: C.Red, n: 1 }; }
+function ref_string_C(seed: &string): C { return C.Red; }
+function oref_string_C(seed: &string): Option<C> { return Option.Some(C.Red); }
+function rref_string_C(seed: &string): F_C { return F_C { v: C.Red, n: 1 }; }
+function mut_string_C(seed: &mut string): C { return C.Red; }
+function omut_string_C(seed: &mut string): Option<C> { return Option.Some(C.Red); }
+function rmut_string_C(seed: &mut string): F_C { return F_C { v: C.Red, n: 1 }; }
+type F_T = { v: T; n: i32; };
+function pick_T(): T { return T.Tb; }
+function opick_T(): Option<T> { return Option.Some(T.Tb); }
+function pass_T(x: T): T { return x; }
+function touch_T(x: &mut T): void {}
+function touchf_T(x: &mut F_T): void {}
+function rpick_T(): F_T { return F_T { v: T.Tb, n: 1 }; }
+function ref_bool_T(seed: &bool): T { return T.Tb; }
+function oref_bool_T(seed: &bool): Option<T> { return Option.Some(T.Tb); }
+function rref_bool_T(seed: &bool): F_T { return F_T { v: T.Tb, n: 1 }; }
+function mut_bool_T(seed: &mut bool): T { return T.Tb; }
+function omut_bool_T(seed: &mut bool): Option<T> { return Option.Some(T.Tb); }
+function rmut_bool_T(seed: &mut bool): F_T { return F_T { v: T.Tb, n: 1 }; }
+function ref_i32_T(seed: &i32): T { return T.Tb; }
+function oref_i32_T(seed: &i32): Option<T> { return Option.Some(T.Tb); }
+function rref_i32_T(seed: &i32): F_T { return F_T { v: T.Tb, n: 1 }; }
+function mut_i32_T(seed: &mut i32): T { return T.Tb; }
+function omut_i32_T(seed: &mut i32): Option<T> { return Option.Some(T.Tb); }
+function rmut_i32_T(seed: &mut i32): F_T { return F_T { v: T.Tb, n: 1 }; }
+function ref_C_T(seed: &C): T { return T.Tb; }
+function oref_C_T(seed: &C): Option<T> { return Option.Some(T.Tb); }
+function rref_C_T(seed: &C): F_T { return F_T { v: T.Tb, n: 1 }; }
+function mut_C_T(seed: &mut C): T { return T.Tb; }
+function omut_C_T(seed: &mut C): Option<T> { return Option.Some(T.Tb); }
+function rmut_C_T(seed: &mut C): F_T { return F_T { v: T.Tb, n: 1 }; }
+function ref_Hold_T(seed: &Hold): T { return T.Tb; }
+function oref_Hold_T(seed: &Hold): Option<T> { return Option.Some(T.Tb); }
+function rref_Hold_T(seed: &Hold): F_T { return F_T { v: T.Tb, n: 1 }; }
+function mut_Hold_T(seed: &mut Hold): T { return T.Tb; }
+function omut_Hold_T(seed: &mut Hold): Option<T> { return Option.Some(T.Tb); }
+function rmut_Hold_T(seed: &mut Hold): F_T { return F_T { v: T.Tb, n: 1 }; }
+function ref_string_T(seed: &string): T { return T.Tb; }
+function oref_string_T(seed: &string): Option<T> { return Option.Some(T.Tb); }
+function rref_string_T(seed: &string): F_T { return F_T { v: T.Tb, n: 1 }; }
+function mut_string_T(seed: &mut string): T { return T.Tb; }
+function omut_string_T(seed: &mut string): Option<T> { return Option.Some(T.Tb); }
+function rmut_string_T(seed: &mut string): F_T { return F_T { v: T.Tb, n: 1 }; }
+type F_W = { v: W; n: i32; };
+function pick_W(): W { return W.In(C.Green); }
+function opick_W(): Option<W> { return Option.Some(W.In(C.Green)); }
+function pass_W(x: W): W { return x; }
+function touch_W(x: &mut W): void {}
+function touchf_W(x: &mut F_W): void {}
+function rpick_W(): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function ref_bool_W(seed: &bool): W { return W.In(C.Green); }
+function oref_bool_W(seed: &bool): Option<W> { return Option.Some(W.In(C.Green)); }
+function rref_bool_W(seed: &bool): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function mut_bool_W(seed: &mut bool): W { return W.In(C.Green); }
+function omut_bool_W(seed: &mut bool): Option<W> { return Option.Some(W.In(C.Green)); }
+function rmut_bool_W(seed: &mut bool): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function ref_i32_W(seed: &i32): W { return W.In(C.Green); }
+function oref_i32_W(seed: &i32): Option<W> { return Option.Some(W.In(C.Green)); }
+function rref_i32_W(seed: &i32): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function mut_i32_W(seed: &mut i32): W { return W.In(C.Green); }
+function omut_i32_W(seed: &mut i32): Option<W> { return Option.Some(W.In(C.Green)); }
+function rmut_i32_W(seed: &mut i32): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function ref_C_W(seed: &C): W { return W.In(C.Green); }
+function oref_C_W(seed: &C): Option<W> { return Option.Some(W.In(C.Green)); }
+function rref_C_W(seed: &C): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function mut_C_W(seed: &mut C): W { return W.In(C.Green); }
+function omut_C_W(seed: &mut C): Option<W> { return Option.Some(W.In(C.Green)); }
+function rmut_C_W(seed: &mut C): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function ref_Hold_W(seed: &Hold): W { return W.In(C.Green); }
+function oref_Hold_W(seed: &Hold): Option<W> { return Option.Some(W.In(C.Green)); }
+function rref_Hold_W(seed: &Hold): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function mut_Hold_W(seed: &mut Hold): W { return W.In(C.Green); }
+function omut_Hold_W(seed: &mut Hold): Option<W> { return Option.Some(W.In(C.Green)); }
+function rmut_Hold_W(seed: &mut Hold): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function ref_string_W(seed: &string): W { return W.In(C.Green); }
+function oref_string_W(seed: &string): Option<W> { return Option.Some(W.In(C.Green)); }
+function rref_string_W(seed: &string): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+function mut_string_W(seed: &mut string): W { return W.In(C.Green); }
+function omut_string_W(seed: &mut string): Option<W> { return Option.Some(W.In(C.Green)); }
+function rmut_string_W(seed: &mut string): F_W { return F_W { v: W.In(C.Green), n: 1 }; }
+type F_OC = { v: Option<C>; n: i32; };
+function pick_OC(): Option<C> { return Option.Some(C.Red); }
+function opick_OC(): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function pass_OC(x: Option<C>): Option<C> { return x; }
+function touch_OC(x: &mut Option<C>): void {}
+function touchf_OC(x: &mut F_OC): void {}
+function rpick_OC(): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function ref_bool_OC(seed: &bool): Option<C> { return Option.Some(C.Red); }
+function oref_bool_OC(seed: &bool): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rref_bool_OC(seed: &bool): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function mut_bool_OC(seed: &mut bool): Option<C> { return Option.Some(C.Red); }
+function omut_bool_OC(seed: &mut bool): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rmut_bool_OC(seed: &mut bool): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function ref_i32_OC(seed: &i32): Option<C> { return Option.Some(C.Red); }
+function oref_i32_OC(seed: &i32): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rref_i32_OC(seed: &i32): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function mut_i32_OC(seed: &mut i32): Option<C> { return Option.Some(C.Red); }
+function omut_i32_OC(seed: &mut i32): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rmut_i32_OC(seed: &mut i32): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function ref_C_OC(seed: &C): Option<C> { return Option.Some(C.Red); }
+function oref_C_OC(seed: &C): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rref_C_OC(seed: &C): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function mut_C_OC(seed: &mut C): Option<C> { return Option.Some(C.Red); }
+function omut_C_OC(seed: &mut C): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rmut_C_OC(seed: &mut C): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function ref_Hold_OC(seed: &Hold): Option<C> { return Option.Some(C.Red); }
+function oref_Hold_OC(seed: &Hold): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rref_Hold_OC(seed: &Hold): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function mut_Hold_OC(seed: &mut Hold): Option<C> { return Option.Some(C.Red); }
+function omut_Hold_OC(seed: &mut Hold): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rmut_Hold_OC(seed: &mut Hold): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function ref_string_OC(seed: &string): Option<C> { return Option.Some(C.Red); }
+function oref_string_OC(seed: &string): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rref_string_OC(seed: &string): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+function mut_string_OC(seed: &mut string): Option<C> { return Option.Some(C.Red); }
+function omut_string_OC(seed: &mut string): Option<Option<C>> { return Option.Some(Option.Some(C.Red)); }
+function rmut_string_OC(seed: &mut string): F_OC { return F_OC { v: Option.Some(C.Red), n: 1 }; }
+type F_OB = { v: Option<bool>; n: i32; };
+function pick_OB(): Option<bool> { return Option.Some(true); }
+function opick_OB(): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function pass_OB(x: Option<bool>): Option<bool> { return x; }
+function touch_OB(x: &mut Option<bool>): void {}
+function touchf_OB(x: &mut F_OB): void {}
+function rpick_OB(): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function ref_bool_OB(seed: &bool): Option<bool> { return Option.Some(true); }
+function oref_bool_OB(seed: &bool): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rref_bool_OB(seed: &bool): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function mut_bool_OB(seed: &mut bool): Option<bool> { return Option.Some(true); }
+function omut_bool_OB(seed: &mut bool): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rmut_bool_OB(seed: &mut bool): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function ref_i32_OB(seed: &i32): Option<bool> { return Option.Some(true); }
+function oref_i32_OB(seed: &i32): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rref_i32_OB(seed: &i32): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function mut_i32_OB(seed: &mut i32): Option<bool> { return Option.Some(true); }
+function omut_i32_OB(seed: &mut i32): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rmut_i32_OB(seed: &mut i32): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function ref_C_OB(seed: &C): Option<bool> { return Option.Some(true); }
+function oref_C_OB(seed: &C): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rref_C_OB(seed: &C): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function mut_C_OB(seed: &mut C): Option<bool> { return Option.Some(true); }
+function omut_C_OB(seed: &mut C): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rmut_C_OB(seed: &mut C): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function ref_Hold_OB(seed: &Hold): Option<bool> { return Option.Some(true); }
+function oref_Hold_OB(seed: &Hold): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rref_Hold_OB(seed: &Hold): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function mut_Hold_OB(seed: &mut Hold): Option<bool> { return Option.Some(true); }
+function omut_Hold_OB(seed: &mut Hold): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rmut_Hold_OB(seed: &mut Hold): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function ref_string_OB(seed: &string): Option<bool> { return Option.Some(true); }
+function oref_string_OB(seed: &string): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rref_string_OB(seed: &string): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function mut_string_OB(seed: &mut string): Option<bool> { return Option.Some(true); }
+function omut_string_OB(seed: &mut string): Option<Option<bool>> { return Option.Some(Option.Some(true)); }
+function rmut_string_OB(seed: &mut string): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+type F_S = { v: S; n: i32; };
+function pick_S(): S { return S.Circle(1); }
+function opick_S(): Option<S> { return Option.Some(S.Circle(1)); }
+function pass_S(x: S): S { return x; }
+function touch_S(x: &mut S): void {}
+function touchf_S(x: &mut F_S): void {}
+function rpick_S(): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function ref_bool_S(seed: &bool): S { return S.Circle(1); }
+function oref_bool_S(seed: &bool): Option<S> { return Option.Some(S.Circle(1)); }
+function rref_bool_S(seed: &bool): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function mut_bool_S(seed: &mut bool): S { return S.Circle(1); }
+function omut_bool_S(seed: &mut bool): Option<S> { return Option.Some(S.Circle(1)); }
+function rmut_bool_S(seed: &mut bool): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function ref_i32_S(seed: &i32): S { return S.Circle(1); }
+function oref_i32_S(seed: &i32): Option<S> { return Option.Some(S.Circle(1)); }
+function rref_i32_S(seed: &i32): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function mut_i32_S(seed: &mut i32): S { return S.Circle(1); }
+function omut_i32_S(seed: &mut i32): Option<S> { return Option.Some(S.Circle(1)); }
+function rmut_i32_S(seed: &mut i32): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function ref_C_S(seed: &C): S { return S.Circle(1); }
+function oref_C_S(seed: &C): Option<S> { return Option.Some(S.Circle(1)); }
+function rref_C_S(seed: &C): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function mut_C_S(seed: &mut C): S { return S.Circle(1); }
+function omut_C_S(seed: &mut C): Option<S> { return Option.Some(S.Circle(1)); }
+function rmut_C_S(seed: &mut C): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function ref_Hold_S(seed: &Hold): S { return S.Circle(1); }
+function oref_Hold_S(seed: &Hold): Option<S> { return Option.Some(S.Circle(1)); }
+function rref_Hold_S(seed: &Hold): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function mut_Hold_S(seed: &mut Hold): S { return S.Circle(1); }
+function omut_Hold_S(seed: &mut Hold): Option<S> { return Option.Some(S.Circle(1)); }
+function rmut_Hold_S(seed: &mut Hold): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function ref_string_S(seed: &string): S { return S.Circle(1); }
+function oref_string_S(seed: &string): Option<S> { return Option.Some(S.Circle(1)); }
+function rref_string_S(seed: &string): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+function mut_string_S(seed: &mut string): S { return S.Circle(1); }
+function omut_string_S(seed: &mut string): Option<S> { return Option.Some(S.Circle(1)); }
+function rmut_string_S(seed: &mut string): F_S { return F_S { v: S.Circle(1), n: 1 }; }
+enum Bx<V> { Has(V), Non }
+type G<V> = { v: V; n: i32; };
+type Out_T = { i: F_T; m: i32; };
+type Tu_T = { t: [T, i32]; n: i32; };
+type Bo_T = { b: Bx<T>; n: i32; };
+type Op_T = { o: Option<T>; n: i32; };
+function mk(seed: &C): G<Option<T>> { return G<Option<T>> { v: Option.Some(T.Tb), n: 1 }; }
+function omk(seed: &C): Option<G<Option<T>>> { return Option.Some(G<Option<T>> { v: Option.Some(T.Tb), n: 1 }); }
+function set_x(slot: &mut T, x: T): void {}
+function f(b: bool, p: F_T, r: Result<i32, E>): i32 { let mut a: i32 = 0; let mut k: C = C.Green; let mut rec = mk(&k); rec.v = Option.Some(p.v); match (&rec) { { v: Option.Some(T.Tb), n: _ } => { a = eat(r); }, _ => {  }, }; rec = mk(&k); match (&rec) { { v: Option.Some(T.Ta), n: _ } => { a = eat(r); }, { v: Option.Some(T.Tz), n: _ } => { a = eat(r); }, _ => {  }, }; return a; }
+//~^ ERROR R0103 a Result is discarded when its scope ends

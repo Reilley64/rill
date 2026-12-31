@@ -1,0 +1,6 @@
+//@ check-fail
+enum C { Red, Green }
+enum H<T> { Zero, Pair(C, T), Rec { p: C; v: T } }
+function mk(s: &bool): H<&C> { return mk(s); }
+function f(): i32 { let flag = true; let k = mk(&flag); return match (k) { H.Pair(_, C.Red) => 1, _ => 2 }; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

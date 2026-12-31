@@ -1,0 +1,143 @@
+warning[R0702]: the function `eat` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:17:10
+   |
+17 | function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:17:14
+   |
+17 | function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+   |              ^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mk` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:19:10
+   |
+19 | function mk(s: &bool): R { return R { c: C.Red, n: 1 }; }
+   |          ^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:19:42
+   |
+19 | function mk(s: &bool): R { return R { c: C.Red, n: 1 }; }
+   |                                          ^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mko` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:21:10
+   |
+21 | function mko(s: &bool): RO { return RO { o: Option.None, n: 1 }; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:21:37
+   |
+21 | function mko(s: &bool): RO { return RO { o: Option.None, n: 1 }; }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkb` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:23:10
+   |
+23 | function mkb(s: &bool): RB { return RB { o: Option.None, n: 1 }; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:23:37
+   |
+23 | function mkb(s: &bool): RB { return RB { o: Option.None, n: 1 }; }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkw` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:25:10
+   |
+25 | function mkw(s: &bool): RW { return RW { w: W.Out, n: 1 }; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:25:37
+   |
+25 | function mkw(s: &bool): RW { return RW { w: W.Out, n: 1 }; }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkres` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:27:10
+   |
+27 | function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
+   |          ^^^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:27:41
+   |
+27 | function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
+   |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkg` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:29:10
+   |
+29 | function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:29:37
+   |
+29 | function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkgc` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:31:10
+   |
+31 | function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
+   |          ^^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:31:40
+   |
+31 | function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
+   |                                        ^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:33:10
+   |
+33 | function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:33:37
+   |
+33 | function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkor` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:35:10
+   |
+35 | function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
+   |          ^^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:35:45
+   |
+35 | function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
+   |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `mkc` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:37:10
+   |
+37 | function mkc(s: &bool): C { return C.Red; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:37:36
+   |
+37 | function mkc(s: &bool): C { return C.Red; }
+   |                                    ^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `setc` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:39:10
+   |
+39 | function setc(slot: &mut C, x: C): void {}
+   |          ^^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:39:29
+   |
+39 | function setc(slot: &mut C, x: C): void {}
+   |                             ^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/marked_plain_root.rill:44:10
+   |
+44 | function f(): i32 { let flag = true; let c = mkc(&flag); return match (c) { C.Red => 1, C.Green => 2 }; }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/marked_plain_root.rill:44:42
+   |
+44 | function f(): i32 { let flag = true; let c = mkc(&flag); return match (c) { C.Red => 1, C.Green => 2 }; }
+   |                                          ^
+   = note: neither the entry file's startup nor an expectation reaches it

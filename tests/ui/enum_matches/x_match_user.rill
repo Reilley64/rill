@@ -1,0 +1,7 @@
+//@ check-pass
+import std::option::Option;
+enum C { Red, Green }
+function g(seed: &bool): C { return C.Red; }
+//~^ WARN R0702 the function `g` was not fully checked, so ownership errors in it may not be reported
+function f(): bool { let flag = true; let saved = g(&flag); return match (saved) { C.Red => true, C.Green => false }; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

@@ -1,0 +1,8 @@
+//@ check-pass
+import std::result::Result;
+type E = { code: i32 };
+enum N { Dead(never), Live }
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+//~^ WARN R0702 the function `eat` was not fully checked, so ownership errors in it may not be reported
+function f(n: N, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (n) { N.Dead(x) => { }, N.Live => { a = eat(r); }, }; return a; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

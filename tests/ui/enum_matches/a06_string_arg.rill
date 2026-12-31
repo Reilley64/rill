@@ -1,0 +1,30 @@
+//@ check-pass
+import std::option::Option;
+enum C { Red, Green }
+enum T { Ta, Tb, Tz }
+type R = { c: C; n: i32; };
+type RO = { o: Option<C>; n: i32; };
+type In = { c: C; };
+type Out = { i: In; n: i32; };
+function mk(seed: &bool): R { return R { c: C.Red, n: 1 }; }
+//~^ WARN R0702 the function `mk` was not fully checked, so ownership errors in it may not be reported
+function mki(seed: &i32): R { return R { c: C.Red, n: 1 }; }
+//~^ WARN R0702 the function `mki` was not fully checked, so ownership errors in it may not be reported
+function mks(seed: &string): R { return R { c: C.Red, n: 1 }; }
+//~^ WARN R0702 the function `mks` was not fully checked, so ownership errors in it may not be reported
+function mkc(seed: &C): R { return R { c: C.Red, n: 1 }; }
+//~^ WARN R0702 the function `mkc` was not fully checked, so ownership errors in it may not be reported
+function mkm(seed: &mut bool): R { return R { c: C.Red, n: 1 }; }
+//~^ WARN R0702 the function `mkm` was not fully checked, so ownership errors in it may not be reported
+function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
+//~^ WARN R0702 the function `mko` was not fully checked, so ownership errors in it may not be reported
+function mkout(seed: &bool): Out { return Out { i: In { c: C.Red }, n: 1 }; }
+//~^ WARN R0702 the function `mkout` was not fully checked, so ownership errors in it may not be reported
+function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+//~^ WARN R0702 the function `mkt` was not fully checked, so ownership errors in it may not be reported
+function pick(): C { return C.Red; }
+//~^ WARN R0702 the function `pick` was not fully checked, so ownership errors in it may not be reported
+function plain(): R { return R { c: C.Red, n: 1 }; }
+//~^ WARN R0702 the function `plain` was not fully checked, so ownership errors in it may not be reported
+function f(c: C): bool { let k = "x"; let mut rec = mks(&k); rec.c = c; return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

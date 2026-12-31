@@ -1,0 +1,5 @@
+error[R0202]: reference escapes the value it borrows
+ --> $DIR/exclusive_option_relay_checks_reached_moves_loans_3.rill:29:5
+   |
+29 |     return Option.Some(view);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^

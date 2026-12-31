@@ -1,0 +1,10 @@
+//@ check-fail
+import std::result::Result;
+type E = { code: i32 };
+enum One { Only(i32) }
+enum U { Solo }
+enum C { Red, Green }
+enum T { A, B, D }
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+function f(o: &U, c: bool, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (o) { U.Solo if c => { a = eat(r); }, _ => { match (o) { U.Solo if c => { }, _ => { a = eat(r); }, }; }, }; return a; }
+//~^ ERROR R0103 a Result is discarded when its scope ends

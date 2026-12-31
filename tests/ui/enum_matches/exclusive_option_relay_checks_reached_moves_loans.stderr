@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/exclusive_option_relay_checks_reached_moves_loans.rill:27:12
+   |
+27 |     return input;
+   |            ^^^^^

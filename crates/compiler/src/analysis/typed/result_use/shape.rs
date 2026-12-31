@@ -6,6 +6,7 @@ struct Seed<'a, 'g> {
     origin: NodeId,
     path: Vec<ResultComponent<'g>>,
     substitution: Option<&'a Substitutions<'a, 'g>>,
+    borrows: bool,
 }
 
 struct Arguments<'a, 'g> {
@@ -13,6 +14,42 @@ struct Arguments<'a, 'g> {
     binders: &'a [Binder<'g>],
     types: &'a [Type<'g>],
     outer: Option<&'a Arguments<'a, 'g>>,
+}
+
+type Resolution<'t, 'e, 's, 'g> = (
+    &'t Type<'g>,
+    Option<&'e Arguments<'e, 'g>>,
+    Option<&'s Substitutions<'s, 'g>>,
+);
+
+fn nominal_frame<'a, 'g>(
+    declaration: &'g DeclarationId,
+    binders: &'a [Binder<'g>],
+    types: &'a [Type<'g>],
+    outer: Option<&'a Arguments<'a, 'g>>,
+) -> Arguments<'a, 'g> {
+    Arguments {
+        nominal: declaration,
+        binders,
+        types,
+        outer,
+    }
+}
+
+pub(super) enum TypeAt<'t, 'g> {
+    Scrutinee(Option<&'t Type<'g>>),
+    Child {
+        parent: &'t TypeAt<'t, 'g>,
+        through_alias: bool,
+        tag: &'t Constructor<'g>,
+        index: usize,
+    },
+}
+
+struct Step<'t, 'g> {
+    through_alias: bool,
+    tag: &'t Constructor<'g>,
+    index: usize,
 }
 
 pub(super) fn text_option(ty: &Type<'_>, option: &DeclarationId) -> bool {
@@ -71,9 +108,180 @@ impl<'a, 'g> Check<'a, 'g> {
                 origin,
                 path: Vec::new(),
                 substitution: self.substitution,
+                borrows: false,
             },
             1,
         )
+    }
+
+    pub(super) fn plain_at(
+        &mut self,
+        mut at: &TypeAt<'_, 'g>,
+        site: NodeId,
+        depth: usize,
+    ) -> Work<bool> {
+        let mut steps = Vec::new();
+        let ty = loop {
+            self.budget.step(1)?;
+            match *at {
+                TypeAt::Scrutinee(ty) => break ty,
+                TypeAt::Child {
+                    parent,
+                    through_alias,
+                    tag,
+                    index,
+                } => {
+                    self.budget.reserve(1)?;
+                    steps.push(Step {
+                        through_alias,
+                        tag,
+                        index,
+                    });
+                    at = parent;
+                }
+            }
+        };
+        match ty {
+            Some(ty) => self.plain_below((ty, None, self.substitution), &steps, site, depth),
+            None => Ok(false),
+        }
+    }
+
+    fn plain_below(
+        &mut self,
+        (mut ty, mut env, mut substitution): (
+            &Type<'g>,
+            Option<&Arguments<'_, 'g>>,
+            Option<&Substitutions<'_, 'g>>,
+        ),
+        steps: &[Step<'_, 'g>],
+        site: NodeId,
+        depth: usize,
+    ) -> Work<bool> {
+        self.depth(depth)?;
+        let mut peel = steps.last().is_some_and(|step| step.through_alias);
+        loop {
+            self.budget.step(1)?;
+            match ty.as_ref() {
+                TypeTerm::Variant { parent, .. } => ty = parent,
+                TypeTerm::Reference { referent, .. } if peel => {
+                    ty = referent;
+                    peel = false;
+                }
+                TypeTerm::Parameter {
+                    declaration,
+                    position,
+                } => {
+                    let Some((resolved, env_after, substitution_after)) =
+                        self.resolve_parameter(declaration, *position, env, substitution)?
+                    else {
+                        break;
+                    };
+                    ty = resolved;
+                    env = env_after;
+                    substitution = substitution_after;
+                }
+                _ => break,
+            }
+        }
+        let Some((step, rest)) = steps.split_last() else {
+            let probe = self.singleton(Residence::default())?;
+            let mut seed = Seed {
+                root: Root::Temporary(site),
+                origin: site,
+                path: Vec::new(),
+                substitution,
+                borrows: false,
+            };
+            let states = self.shape(probe, ty, env, &mut seed, depth + 1)?;
+            return Ok(!seed.borrows && matches!(states.as_slice(), [state] if state.facts() == 0));
+        };
+        match (ty.as_ref(), step.tag) {
+            (TypeTerm::Tuple(types), Constructor::Tuple(_)) => match types.get(step.index) {
+                Some(ty) => self.plain_below((ty, env, substitution), rest, site, depth + 1),
+                None => Ok(false),
+            },
+            (
+                TypeTerm::Nominal {
+                    declaration,
+                    arguments,
+                },
+                tag,
+            ) => {
+                let declarations = &self.inventory.type_facts().declarations;
+                let Some(facts) = declarations.get(declaration) else {
+                    return Ok(false);
+                };
+                let child = match (&facts.shape, tag) {
+                    (DeclarationShape::Record { fields }, Constructor::Record(_)) => {
+                        fields.get(step.index).map(|field| &field.ty)
+                    }
+                    (DeclarationShape::Enum { variants }, Constructor::Variant(tag)) => {
+                        self.budget.step(variants.len())?;
+                        variants
+                            .iter()
+                            .find(|variant| &variant.declaration.id == *tag)
+                            .and_then(|variant| match &variant.payload {
+                                Payload::Unit => None,
+                                Payload::Record(fields) => {
+                                    fields.get(step.index).map(|field| &field.ty)
+                                }
+                                Payload::Tuple(types) => types.get(step.index),
+                            })
+                    }
+                    _ => None,
+                };
+                let env = nominal_frame(declaration, &facts.binders, arguments, env);
+                match child {
+                    Some(ty) => {
+                        self.plain_below((ty, Some(&env), substitution), rest, site, depth + 1)
+                    }
+                    None => Ok(false),
+                }
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn resolve_parameter<'e, 's, 't>(
+        &mut self,
+        declaration: &'g DeclarationId,
+        position: usize,
+        env: Option<&'e Arguments<'e, 'g>>,
+        substitution: Option<&'s Substitutions<'s, 'g>>,
+    ) -> Work<Option<Resolution<'t, 'e, 's, 'g>>>
+    where
+        'e: 't,
+        's: 't,
+    {
+        let mut frame = env;
+        while let Some(arguments) = frame {
+            self.budget.step(1)?;
+            if arguments
+                .binders
+                .get(position)
+                .is_some_and(|b| b.declaration.id == *declaration)
+            {
+                return Ok(Some((
+                    &arguments.types[position],
+                    arguments.outer,
+                    substitution,
+                )));
+            }
+            frame = arguments.outer;
+        }
+        let mut frame = substitution;
+        while let Some(arguments) = frame {
+            self.budget.step(1)?;
+            if let Some(argument) = arguments.arguments.get(position)
+                && argument.binder == declaration
+                && argument.position == position
+            {
+                return Ok(Some((&argument.argument, env, arguments.outer)));
+            }
+            frame = arguments.outer;
+        }
+        Ok(None)
     }
 
     fn opaque_elements(
@@ -114,43 +322,23 @@ impl<'a, 'g> Check<'a, 'g> {
         };
         match ty.as_ref() {
             TypeTerm::Primitive(p) if p.name() == "never" => return Ok(Vec::new()),
-            TypeTerm::Primitive(_) | TypeTerm::Reference { .. } => return Ok(states),
+            TypeTerm::Primitive(_) => return Ok(states),
+            TypeTerm::Reference { .. } => {
+                seed.borrows = true;
+                return Ok(states);
+            }
             TypeTerm::Parameter {
                 declaration,
                 position,
             } => {
-                let mut frame = env;
-                while let Some(arguments) = frame {
-                    self.budget.step(1)?;
-                    if arguments
-                        .binders
-                        .get(*position)
-                        .is_some_and(|b| b.declaration.id == **declaration)
-                    {
-                        return self.shape(
-                            states,
-                            &arguments.types[*position],
-                            arguments.outer,
-                            seed,
-                            depth + 1,
-                        );
-                    }
-                    frame = arguments.outer;
-                }
-                let mut frame = seed.substitution;
-                while let Some(arguments) = frame {
-                    self.budget.step(1)?;
-                    if let Some(argument) = arguments.arguments.get(*position)
-                        && argument.binder == *declaration
-                        && argument.position == *position
-                    {
-                        let previous = seed.substitution;
-                        seed.substitution = arguments.outer;
-                        let result = self.shape(states, &argument.argument, env, seed, depth + 1);
-                        seed.substitution = previous;
-                        return result;
-                    }
-                    frame = arguments.outer;
+                if let Some((resolved, env_after, substitution_after)) =
+                    self.resolve_parameter(declaration, *position, env, seed.substitution)?
+                {
+                    let previous = seed.substitution;
+                    seed.substitution = substitution_after;
+                    let result = self.shape(states, resolved, env_after, seed, depth + 1);
+                    seed.substitution = previous;
+                    return result;
                 }
                 if let Some(binders) = self.open
                     && binders
@@ -197,7 +385,10 @@ impl<'a, 'g> Check<'a, 'g> {
                     self.budget.step(1)?;
                     if repr.declaration.id == **declaration {
                         return match (repr.storage, arguments.as_slice()) {
-                            (CollectionStorage::BorrowedList { .. }, [_]) => Ok(states),
+                            (CollectionStorage::BorrowedList { .. }, [_]) => {
+                                seed.borrows = true;
+                                Ok(states)
+                            }
                             (_, [element]) => {
                                 self.opaque_elements(states, element, env, seed, depth)
                             }
@@ -240,17 +431,19 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
                 let declarations = &self.inventory.type_facts().declarations;
                 if let Some(facts) = declarations.get(declaration) {
-                    let env = Arguments {
-                        nominal: declaration,
-                        binders: &facts.binders,
-                        types: arguments,
-                        outer: env,
-                    };
+                    let env = nominal_frame(declaration, &facts.binders, arguments, env);
                     match &facts.shape {
                         DeclarationShape::Record { fields } => {
                             return self.seed_fields(states, fields, &env, seed, depth);
                         }
                         DeclarationShape::Enum { variants } => {
+                            let mut plain = selected.is_none()
+                                && variants.len() > 1
+                                && self
+                                    .core
+                                    .result
+                                    .is_none_or(|result| *declaration != result.declaration);
+                            let borrowed = std::mem::replace(&mut seed.borrows, false);
                             let mut result = Vec::new();
                             for variant in variants {
                                 self.budget.step(1)?;
@@ -296,9 +489,18 @@ impl<'a, 'g> Check<'a, 'g> {
                                         }
                                     }
                                 }
+                                self.budget.step(states.len())?;
+                                plain = plain
+                                    && branch.len() == states.len()
+                                    && branch
+                                        .iter()
+                                        .zip(&states)
+                                        .all(|(new, old)| new.facts() == old.facts() + 1);
                                 result.extend(branch);
                             }
-                            return Ok(result);
+                            plain &= !seed.borrows;
+                            seed.borrows |= borrowed;
+                            return Ok(if plain { states } else { result });
                         }
                         DeclarationShape::Function { .. } => {}
                     }
