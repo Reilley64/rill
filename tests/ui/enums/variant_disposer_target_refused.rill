@@ -1,0 +1,13 @@
+//@ check-fail
+// A disposer cannot be implemented for a variant: typing refuses the variant
+// type term at R0605 (the family import is correct here - without it the error
+// is a misleading R0400 about the family). This keeps the boundary honest and
+// let admitted_enum_inventory drop the never-firing variant-level disposer
+// exclusion; only records inside payloads carry disposers.
+import std::log;
+import std::core::dispose as release;
+enum V { Hold { n: i32 }, None }
+implement release(value: V.None): void {}
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+function f(v: V): void { let x = v; }
+log("done");
