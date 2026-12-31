@@ -1,0 +1,22 @@
+warning[R0702]: the function `mkw` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/narrow_payload_ref.rill:4:10
+  |
+4 | function mkw(s: &bool): W.In { return mkw(s); }
+  |          ^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/narrow_payload_ref.rill:4:39
+  |
+4 | function mkw(s: &bool): W.In { return mkw(s); }
+  |                                       ^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/narrow_payload_ref.rill:6:10
+  |
+6 | function f(): i32 { let flag = true; let k = mkw(&flag); return match (&k) { W.In(C.Red) => 1, _ => 2 }; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/narrow_payload_ref.rill:6:42
+  |
+6 | function f(): i32 { let flag = true; let k = mkw(&flag); return match (&k) { W.In(C.Red) => 1, _ => 2 }; }
+  |                                          ^
+  = note: neither the entry file's startup nor an expectation reaches it

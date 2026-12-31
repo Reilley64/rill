@@ -1,0 +1,5 @@
+error[R0001]: expected identifier
+ --> $DIR/a08_tuple.rill:19:69
+   |
+19 | function f(c: C): bool { let flag = true; let mut t = mkt(&flag); t.0 = c; return match (t) { [C.Red, _] => true, [C.Green, _] => false }; }
+   |                                                                     ^

@@ -151,12 +151,14 @@ impl<'a, 'g> Check<'a, 'g> {
         }
         for state in states {
             if let Some(entry) = self.parametric {
-                self.input_variant = state.test(
-                    Root::Local(&entry.input.id),
-                    &[],
-                    &Constructor::Variant(entry.container.success),
-                    self.budget,
-                )?;
+                self.input_variant = state
+                    .test(
+                        Root::Local(&entry.input.id),
+                        &[],
+                        &Constructor::Variant(entry.container.success),
+                        self.budget,
+                    )?
+                    .value;
             }
             for state in self.statement(body, state, depth + 1)? {
                 self.exit(state, body)?;
@@ -224,12 +226,14 @@ impl<'a, 'g> Check<'a, 'g> {
             let [input, callback] = call.arguments.as_slice() else {
                 return Ok(false);
             };
-            let success = state.test(
-                Root::Temporary(*input),
-                &[],
-                &Constructor::Variant(entry.container.success),
-                self.budget,
-            )?;
+            let success = state
+                .test(
+                    Root::Temporary(*input),
+                    &[],
+                    &Constructor::Variant(entry.container.success),
+                    self.budget,
+                )?
+                .value;
             if !success.map_or(variants[0] || variants[1], |tag| variants[usize::from(tag)]) {
                 return Ok(true);
             }

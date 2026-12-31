@@ -1,0 +1,22 @@
+warning[R0702]: the function `mk` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/plain_erec_val.rill:4:10
+  |
+4 | function mk(s: &bool): H<C> { return mk(s); }
+  |          ^^
+  = note: the ownership check does not support this yet
+ --> $DIR/plain_erec_val.rill:4:38
+  |
+4 | function mk(s: &bool): H<C> { return mk(s); }
+  |                                      ^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/plain_erec_val.rill:6:10
+  |
+6 | function f(): i32 { let flag = true; let k = mk(&flag); return match (k) { H.Rec { p: _, v: C.Red } => 1, _ => 2 }; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/plain_erec_val.rill:6:42
+  |
+6 | function f(): i32 { let flag = true; let k = mk(&flag); return match (k) { H.Rec { p: _, v: C.Red } => 1, _ => 2 }; }
+  |                                          ^
+  = note: neither the entry file's startup nor an expectation reaches it

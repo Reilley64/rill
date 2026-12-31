@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/read2_never.rill:5:112
+  |
+5 | function f(e: Nv): i32 { let x = e; let flag = true; let mut o = mko(&flag); o.k = e; return match (&o) { { k: Nv.Live, n: _ } => 1, _ => 2 }; }
+  |                                                                                                                ^^^^^^^

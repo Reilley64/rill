@@ -1,0 +1,5 @@
+error[R0103]: a Result is discarded when its scope ends
+ --> $DIR/drop_q_l21_00566_a.rill:242:430
+    |
+242 | function f(b: bool, oe: Option<Option<bool>>, r: Result<i32, E>): i32 { let mut a: i32 = 0; let mut k: C = C.Green; let mut rec = mk(&k); match (oe) { Option.Some(z) => { rec.t = [z, 1]; }, Option.None => { }, }; match (&rec) { { t: [Option.Some(false), _], n: _ } => { a = eat(r); }, { t: [Option.Some(true), _], n: _ } => { a = eat(r); }, _ => {  }, }; match (&rec) { { t: [Option.None, _], n: _ } => { a = 7; }, _ => {  }, }; return a; }
+    |                                                                                                                                                                                                                                                                                                                                                                                                                                              ^^^^^^^^^

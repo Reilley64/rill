@@ -1,0 +1,11 @@
+//@ check-pass
+import std::result::Result;
+import std::option::Option;
+type E = { code: i32 };
+enum C { Red, Green }
+type G<T> = { v: T; n: i32; };
+enum Bx<T> { Has(T), Non }
+function mkb(seed: &bool): Bx<Bx<C>> { return Bx.Has(Bx.Has(C.Red)); }
+//~^ WARN R0702 the function `mkb` was not fully checked, so ownership errors in it may not be reported
+function f(): i32 { let flag = true; let mut rec = mkb(&flag); return match (rec) { Bx.Has(Bx.Has(C.Red)) => 1, _ => 2 }; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

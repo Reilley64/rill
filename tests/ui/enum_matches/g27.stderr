@@ -1,0 +1,5 @@
+error[R0103]: a Result is discarded when its scope ends
+ --> $DIR/g27.rill:16:240
+   |
+16 | function f(q: Result<i32, E>, s: Result<i32, E>, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (&q) { Result.Ok(_) => { a = eat(r); }, _ => { }, }; match (&s) { Result.Err(_) => { a = eat(r); }, _ => { }, }; a = a + eat(q) + eat(s); return a; }
+   |                                                                                                                                                                                                                                                ^^^^^^^^^

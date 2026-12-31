@@ -1,0 +1,4 @@
+//@ check-pass
+import std::option::Option;
+function g(seed: &bool): Option<bool> { return Option.Some(true); }
+function f(o: Option<bool>): Option<bool> { let flag = true; let saved = g(&flag); let bit = saved?; return Option.Some(bit); }

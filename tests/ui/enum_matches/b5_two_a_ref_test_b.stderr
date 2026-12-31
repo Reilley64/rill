@@ -1,0 +1,25 @@
+warning[R0702]: the function `mko` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b5_two_a_ref_test_b.rill:7:10
+  |
+7 | function mko<A, B>(s: &bool, w: Two<A, B>): Two<A, B> { return mko(s, w); }
+  |          ^^^
+  = note: the ownership check does not support a declaration of this form yet
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `cb` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b5_two_a_ref_test_b.rill:9:10
+  |
+9 | function cb<A, B>(e: Two<A, B>): i32 { let flag = true; let o = mko(&flag, e); return match (&o) { { a: _, b: Bx.Has(_) } => 1, _ => 2 }; }
+  |          ^^
+  = note: the ownership check does not support a declaration of this form yet
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b5_two_a_ref_test_b.rill:11:10
+   |
+11 | function f(v: Option<Two<&C, C>>): Option<i32> { return map(v, cb); }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/b5_two_a_ref_test_b.rill:11:12
+   |
+11 | function f(v: Option<Two<&C, C>>): Option<i32> { return map(v, cb); }
+   |            ^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it

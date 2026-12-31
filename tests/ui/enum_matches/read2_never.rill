@@ -1,0 +1,6 @@
+//@ check-fail
+enum Nv { Dead(never), Live }
+type Out = { k: Nv; n: i32; };
+function mko(s: &bool): Out { return mko(s); }
+function f(e: Nv): i32 { let x = e; let flag = true; let mut o = mko(&flag); o.k = e; return match (&o) { { k: Nv.Live, n: _ } => 1, _ => 2 }; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

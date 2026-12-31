@@ -62,6 +62,7 @@ impl<'a, 'g> Check<'a, 'g> {
         let input = self.captured_flag_source(capture.path.root)?;
         if state
             .test(input, &[], &Constructor::Boolean(true), self.budget)?
+            .value
             .is_none()
         {
             let output = Root::Temporary(call);
@@ -195,8 +196,9 @@ impl<'a, 'g> Check<'a, 'g> {
         let mut environment = Residence::default();
         if let Some(capture) = plan.capture {
             let source = self.captured_flag_source(capture)?;
-            if let Some(truth) =
-                caller.test(source, &[], &Constructor::Boolean(true), self.budget)?
+            if let Some(truth) = caller
+                .test(source, &[], &Constructor::Boolean(true), self.budget)?
+                .value
             {
                 self.record_boolean(&mut environment, Root::Local(capture), &[], truth)?;
             }
@@ -208,7 +210,10 @@ impl<'a, 'g> Check<'a, 'g> {
         };
         let root = Root::Temporary(plan.expression);
         if let Some(variant) = plan.variant
-            && state.test(root, &[], &Constructor::Variant(variant), proof.budget)? != Some(true)
+            && state
+                .test(root, &[], &Constructor::Variant(variant), proof.budget)?
+                .value
+                != Some(true)
         {
             return Ok(None);
         }

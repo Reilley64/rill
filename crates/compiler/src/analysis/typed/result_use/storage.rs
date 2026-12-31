@@ -215,6 +215,11 @@ pub(super) enum BooleanValue {
     Copy(BooleanCopy),
 }
 
+pub(super) struct TestOutcome {
+    pub(super) value: Option<bool>,
+    pub(super) excluded: usize,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Content<'g> {
     Result(Occurrence<'g>),
@@ -303,6 +308,10 @@ impl<'g> Residence<'g> {
         budget.reserve(1)?;
         self.option_lists.push((parameter, OptionListSource::Fresh));
         Ok(())
+    }
+
+    pub(super) fn facts(&self) -> usize {
+        self.locations.len()
     }
 
     pub(super) fn has_option_lists(&self) -> bool {
@@ -598,8 +607,9 @@ impl<'g> Residence<'g> {
         component: &[ResultComponent<'g>],
         tag: &Constructor<'g>,
         budget: &mut Budget,
-    ) -> Work<Option<bool>> {
+    ) -> Work<TestOutcome> {
         let mut excluded = None;
+        let mut others = 0;
         let mut complement = None;
         for (candidate, value) in &self.locations {
             budget.step(1 + component.len())?;
@@ -610,17 +620,27 @@ impl<'g> Residence<'g> {
                 Content::Test(known, positive) => {
                     budget.step(tag_size(known) + tag_size(tag))?;
                     if known.as_ref() == tag {
-                        return Ok(Some(*positive));
+                        return Ok(TestOutcome {
+                            value: Some(*positive),
+                            excluded: others,
+                        });
                     }
                     if *positive {
-                        return Ok(Some(false));
+                        return Ok(TestOutcome {
+                            value: Some(false),
+                            excluded: others,
+                        });
                     }
                     match (known.as_ref(), tag) {
                         (Constructor::Boolean(_), Constructor::Boolean(_)) => {
-                            return Ok(Some(true));
+                            return Ok(TestOutcome {
+                                value: Some(true),
+                                excluded: others,
+                            });
                         }
                         (Constructor::Variant(other), Constructor::Variant(_)) => {
-                            excluded = Some(*other)
+                            excluded = Some(*other);
+                            others += 1;
                         }
                         _ => {}
                     }
@@ -632,16 +652,22 @@ impl<'g> Residence<'g> {
                         } else if std::ptr::eq(*id, *none) {
                             Some(*some)
                         } else {
-                            return Ok(Some(false));
+                            return Ok(TestOutcome {
+                                value: Some(false),
+                                excluded: others,
+                            });
                         };
                     }
                 }
                 _ => {}
             }
         }
-        Ok(complement
-            .zip(excluded)
-            .and_then(|(a, b)| std::ptr::eq(a, b).then_some(true)))
+        Ok(TestOutcome {
+            value: complement
+                .zip(excluded)
+                .and_then(|(a, b)| std::ptr::eq(a, b).then_some(true)),
+            excluded: others,
+        })
     }
 
     pub(super) fn boolean_value(

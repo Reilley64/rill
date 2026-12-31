@@ -1,0 +1,11 @@
+//@ check-pass
+import std::result::Result;
+type E = { code: i32 };
+enum C { Red, Green }
+type RT = { t: [C, i32]; n: i32; };
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+//~^ WARN R0702 the function `eat` was not fully checked, so ownership errors in it may not be reported
+function mk(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
+//~^ WARN R0702 the function `mk` was not fully checked, so ownership errors in it may not be reported
+function f(e0: C, r: Result<i32, E>): i32 { let mut a: i32 = 0; let mut k: bool = true; let mut rec = mk(&k); let mut i: i32 = 0; while (i < 2) { i = i + 1; rec.t = [e0, 1]; } match (&rec) { { t: [C.Green, _], n: _ } => { a = eat(r); }, _ => {  }, }; match (&rec) { { t: [C.Red, _], n: _ } => { a = eat(r); }, _ => {  }, }; return a; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

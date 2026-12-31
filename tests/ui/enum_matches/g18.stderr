@@ -1,0 +1,5 @@
+error[R0103]: a Result is discarded when its scope ends
+ --> $DIR/g18.rill:16:284
+   |
+16 | function f(z: T, w: T, b: bool, r: Result<i32, E>): i32 { let mut v = z; let mut a: i32 = 0; let mut i: i32 = 0; match (&v) { T.Ta => { return eat(r); }, _ => { }, }; if (b) { match (&v) { T.Tb => { return eat(r); }, _ => { }, }; } match (&v) { T.Tz => { a = eat(r); }, _ => { }, }; return a; }
+   |                                                                                                                                                                                                                                                                                            ^^^^^^^^^

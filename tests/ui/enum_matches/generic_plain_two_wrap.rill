@@ -1,0 +1,9 @@
+//@ check-pass
+import std::option::Option;
+enum C { Red, Green }
+type Two<A, B> = { a: A; b: B; };
+type Wrap<T> = { i: Two<C, T>; n: i32; };
+function mkw(s: &bool): Wrap<C> { return Wrap<C> { i: Two<C, C> { a: C.Red, b: C.Red }, n: 1 }; }
+//~^ WARN R0702 the function `mkw` was not fully checked, so ownership errors in it may not be reported
+function f(e: C): i32 { let flag = true; let mut rec = mkw(&flag); rec.i.b = e; return match (&rec) { { i: { a: C.Red, b: C.Red }, n: _ } => 1, _ => 2 }; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

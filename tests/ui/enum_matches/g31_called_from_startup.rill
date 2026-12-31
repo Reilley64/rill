@@ -1,0 +1,11 @@
+//@ check-fail
+import std::log;
+import std::result::Result;
+type E = { code: i32 };
+enum C { Red, Green }
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+function show(n: i32): void { if (n == 7) { log("seven"); } else { log("other"); } }
+function touch(x: &mut C): void {}
+function f(z: C, r: Result<i32, E>): i32 { let mut v = z; let mut a: i32 = 0; touch(&mut v); match (&v) { C.Red => { a = eat(r); }, _ => { }, }; match (&v) { C.Green => { a = eat(r); }, _ => { }, }; return a; }
+show(f(C.Red, Result.Ok(7))); show(f(C.Green, Result.Ok(7)));
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

@@ -1,0 +1,22 @@
+warning[R0702]: the function `mkb` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/nested_generic_enum_plain.rill:8:10
+  |
+8 | function mkb(seed: &bool): Bx<Bx<C>> { return Bx.Has(Bx.Has(C.Red)); }
+  |          ^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/nested_generic_enum_plain.rill:8:47
+  |
+8 | function mkb(seed: &bool): Bx<Bx<C>> { return Bx.Has(Bx.Has(C.Red)); }
+  |                                               ^^^^^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/nested_generic_enum_plain.rill:10:10
+   |
+10 | function f(): i32 { let flag = true; let mut rec = mkb(&flag); return match (rec) { Bx.Has(Bx.Has(C.Red)) => 1, _ => 2 }; }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/nested_generic_enum_plain.rill:10:46
+   |
+10 | function f(): i32 { let flag = true; let mut rec = mkb(&flag); return match (rec) { Bx.Has(Bx.Has(C.Red)) => 1, _ => 2 }; }
+   |                                              ^^^
+   = note: neither the entry file's startup nor an expectation reaches it
