@@ -2120,6 +2120,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 )
             }),
         )?;
+        let mut after = next;
+        for index in (0..data.arguments.len()).rev() {
+            let child = self.variant_payload_member(node, staging, declaration, index)?;
+            after = self.emit(node, Action::End(child), Edges::Next(after))?;
+        }
         let construct = self.emit(
             node,
             Action::ConstructVariant {
@@ -2128,7 +2133,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 into,
                 fresh_result_ok: false,
             },
-            Edges::Next(next),
+            Edges::Next(after),
         )?;
         let init = self.emit(node, Action::Init(staging), Edges::Next(construct))?;
         let mut tail = init;
