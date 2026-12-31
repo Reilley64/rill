@@ -420,7 +420,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     if !members.is_empty() {
                         let reads: Vec<(&MemberBinder<'g>, Slot)> = members
                             .iter()
-                            .zip(binder_slots[whole_slot.is_some() as usize..].iter().copied())
+                            .zip(
+                                binder_slots[whole_slot.is_some() as usize..]
+                                    .iter()
+                                    .copied(),
+                            )
                             .collect();
                         self.member_reads(
                             node,
@@ -447,16 +451,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     if !members.is_empty() {
                         let reads: Vec<(&MemberBinder<'g>, Slot)> = members
                             .iter()
-                            .zip(binder_slots[whole_slot.is_some() as usize..].iter().copied())
+                            .zip(
+                                binder_slots[whole_slot.is_some() as usize..]
+                                    .iter()
+                                    .copied(),
+                            )
                             .collect();
-                        self.member_reads(
-                            node,
-                            carrier,
-                            scratch,
-                            arm.site.node,
-                            &reads,
-                            end,
-                        )?
+                        self.member_reads(node, carrier, scratch, arm.site.node, &reads, end)?
                     } else if let Some(slot) = whole_slot {
                         self.emit(
                             node,

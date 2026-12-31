@@ -737,7 +737,9 @@ impl<'a, 'g> Facts<'a, 'g> {
         if !(self.scalar_record(root, 0, budget)? || self.admitted_enum(root, 0, budget)?) {
             return Ok(false);
         }
-        Ok(self.field_leaf_type(root, place.path.steps(), budget)?.is_some())
+        Ok(self
+            .field_leaf_type(root, place.path.steps(), budget)?
+            .is_some())
     }
 
     fn test_variant_operand_is_enum(

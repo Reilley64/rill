@@ -2165,7 +2165,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if index > 0 && self.is_exiting_value(*value) {
                 let mut staged = Vec::with_capacity(index);
                 for earlier in 0..index {
-                    staged.push(self.variant_payload_member(node, staging, declaration, earlier)?);
+                    staged.push(self.variant_payload_member(
+                        node,
+                        staging,
+                        declaration,
+                        earlier,
+                    )?);
                 }
                 let wrapped = self.exits_ending_slots(node, &staged, self.statement_exits)?;
                 let parent = std::mem::replace(&mut self.statement_exits, wrapped);
@@ -2199,14 +2204,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.nested_record_region_at(node, member_ty, depth + 1)?
                     .ok_or(Stop::Pending(node))?
             };
-            self.embed_member(
-                root,
-                child,
-                Projection::VariantPayload {
-                    variant,
-                    index,
-                },
-            )?;
+            self.embed_member(root, child, Projection::VariantPayload { variant, index })?;
         }
         self.program.slots[root].members = self.program.slots.len() - root - 1;
         Ok(root)
