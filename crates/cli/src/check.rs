@@ -413,13 +413,46 @@ fn internal_failure_message(finding: &Finding<'_>) -> String {
     let value = String::from_utf8_lossy(finding.site.span.bytes())
         .trim()
         .to_string();
-    match finding.internal_function() {
+    internal_failure_text(&value, finding.internal_function())
+}
+
+fn internal_failure_text(value: &str, function: Option<&str>) -> String {
+    match function {
         Some(name) => format!(
             "the lowering of {name} returned with the owned value {value:?} still initialised and no cleanup emitted; this is a compiler failure, not a source error"
         ),
         None => format!(
             "the lowering left the owned value {value:?} initialised where a body ends with no cleanup emitted; this is a compiler failure, not a source error"
         ),
+    }
+}
+
+#[cfg(test)]
+mod end_owned_report {
+    use super::internal_failure_text;
+
+    #[test]
+    fn an_internal_ownership_failure_names_the_function_and_the_value() {
+        let named = internal_failure_text("s", Some("f"));
+        assert!(
+            named.starts_with(
+                "the lowering of f returned with the owned value \"s\" still initialised"
+            ),
+            "{named}"
+        );
+        assert!(
+            named.ends_with("this is a compiler failure, not a source error"),
+            "{named}"
+        );
+        let anonymous = internal_failure_text("s", None);
+        assert!(
+            anonymous.starts_with("the lowering left the owned value \"s\" initialised"),
+            "{anonymous}"
+        );
+        assert!(
+            anonymous.ends_with("this is a compiler failure, not a source error"),
+            "{anonymous}"
+        );
     }
 }
 
