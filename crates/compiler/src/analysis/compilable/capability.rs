@@ -588,7 +588,10 @@ impl<'a, 'g> Facts<'a, 'g> {
         let mut current = start.clone();
         for step in steps {
             budget.step(1)?;
-            let TypeTerm::Nominal { declaration, .. } = current.as_ref() else {
+            let TypeTerm::Nominal { declaration, .. } = (match current.as_ref() {
+                TypeTerm::Variant { parent, .. } => parent.as_ref(),
+                other => other,
+            }) else {
                 return Ok(None);
             };
             let Some(facts) = self
