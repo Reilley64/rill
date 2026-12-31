@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+function no(): bool { log("guard-no"); return false; }
+function f(s: S): i32 { return match (s) { S.Rect(w, h) if (no()) => 1i32, S.Rect(w, h) if (w > h) => w, S.Rect(a, b) => a * 10i32 + b, _ => 0i32 }; }
+function g(s: S): i32 { return match (s) { S.Circle(r) if (r == 1i32) => 1i32, x if (no()) => 2i32, y => area(y) }; }
+function area(s: S): i32 { return match (s) { S.Circle(r) => r * 3i32, S.Rect(w, h) => w * h, S.Empty => 0i32 }; }
+if (f(S.Rect(2i32, 9i32)) == 29i32 && f(S.Rect(9i32, 2i32)) == 9i32 && g(S.Circle(4i32)) == 12i32) { log("ok"); }
