@@ -157,6 +157,18 @@ struct MemberBinder<'g> {
     site: NodeId,
 }
 
+fn payload_projection<'x, 'g>(
+    projections: &'x [PatternProjection<'g>],
+) -> Option<(&'x &'g DeclarationId, usize)> {
+    match projections {
+        [PatternProjection::Payload { variant, index }]
+        | [PatternProjection::Dereference, PatternProjection::Payload { variant, index }] => {
+            Some((variant, *index))
+        }
+        _ => None,
+    }
+}
+
 impl<'a, 'g> Build<'a, 'g, '_> {
     fn admitted_enum_match<'x>(
         &mut self,
@@ -288,14 +300,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         }
         for binder in &arm.pattern.binders {
-            let [PatternProjection::Payload { variant, index }] = binder.projections.as_slice()
-            else {
+            let Some((variant, index)) = payload_projection(&binder.projections) else {
                 return Ok(false);
             };
             if binder.mutable
                 || !std::ptr::eq(*variant, *id)
-                || *index >= types.len()
-                || binder.ty != types[*index]
+                || index >= types.len()
+                || binder.ty != types[index]
             {
                 return Ok(false);
             }
@@ -303,9 +314,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         for (index, child) in sub.iter().enumerate() {
             let bound = arm.pattern.binders.iter().any(|binder| {
                 matches!(
-                    binder.projections.as_slice(),
-                    [PatternProjection::Payload { variant, index: at }]
-                        if std::ptr::eq(*variant, *id) && *at == index
+                    payload_projection(&binder.projections),
+                    Some((variant, at))
+                        if std::ptr::eq(*variant, *id) && at == index
                 )
             });
             match child.as_ref() {
@@ -332,11 +343,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         let mut out = Vec::new();
         for binder in &arm.pattern.binders {
-            let [PatternProjection::Payload { variant, index }] = binder.projections.as_slice()
-            else {
+            let Some((variant, index)) = payload_projection(&binder.projections) else {
                 return Err(Stop::Pending(arm.site.node));
             };
-            let Some(&site) = nodes[pattern_node].children.get(*index + 1) else {
+            let Some(&site) = nodes[pattern_node].children.get(index + 1) else {
                 return Err(Stop::Pending(arm.site.node));
             };
             if nodes[site].kind != NodeKind::NamePattern {
@@ -347,7 +357,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 declaration: binder.declaration,
                 ty: binder.ty.clone(),
                 variant,
-                index: *index,
+                index,
                 site,
             });
         }
