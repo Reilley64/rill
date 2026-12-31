@@ -1,0 +1,14 @@
+//@ check-fail
+import std::log;
+enum Color { Red, Green }
+function f(c: Color): i32 {
+  let mut r = 0i32;
+  match (c) {
+    Color.Red => { let s = "x"; let t = s; let u = s; r = 1i32; },
+    //~^ ERROR R0200 value used after it was moved
+    Color.Green => { r = 2i32; },
+  };
+  return r;
+}
+let v = f(Color.Red);
+if (v == 1i32) { log("ok"); }

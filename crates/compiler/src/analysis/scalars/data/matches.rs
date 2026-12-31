@@ -33,7 +33,14 @@ pub(in crate::analysis) fn dead_enum_arms(
         .arms
         .iter()
         .map(|arm| {
-            let dead = wild || covered.iter().all(|&slot| slot);
+            let mut dead = wild || covered.iter().all(|&slot| slot);
+            if !dead
+                && let Pattern::Constructor(Constructor::Variant(id), _, _) =
+                    arm.pattern.pattern.as_ref()
+                && let Some(at) = position(id)
+            {
+                dead = covered[at];
+            }
             if !dead && arm.guard.is_none() {
                 match arm.pattern.pattern.as_ref() {
                     Pattern::Any | Pattern::Wildcard => wild = true,

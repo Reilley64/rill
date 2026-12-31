@@ -216,14 +216,21 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if !binders_ok {
                 return Ok(None);
             }
+            let unguarded = arm.guard.is_none();
             match arm.pattern.pattern.as_ref() {
-                Pattern::Wildcard => wild = true,
+                Pattern::Wildcard => {
+                    if unguarded {
+                        wild = true;
+                    }
+                }
                 Pattern::Any if arm.pattern.binders.len() == 1 => {
                     let binder = &arm.pattern.binders[0];
                     if !binder.projections.is_empty() || binder.mutable || &binder.ty != &carrier {
                         return Ok(None);
                     }
-                    wild = true;
+                    if unguarded {
+                        wild = true;
+                    }
                 }
                 Pattern::Constructor(Constructor::Variant(id), sub, _) if sub.is_empty() => {
                     let Some(at) = variants
@@ -232,7 +239,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     else {
                         return Ok(None);
                     };
-                    covered[at] = true;
+                    if unguarded {
+                        covered[at] = true;
+                    }
                 }
                 _ => return Ok(None),
             }
@@ -318,25 +327,24 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 )?,
                 (None, None) => end,
             };
-            fail_end = Some(match fail_end {
-                None => entry,
-                Some(previous) => {
-                    let success = match arm.pattern.pattern.as_ref() {
-                        Pattern::Constructor(Constructor::Variant(id), _, _) => *id,
-                        _ => return Err(Stop::Pending(node)),
-                    };
-                    self.emit(
-                        node,
-                        Action::TestVariant {
-                            operand: scratch,
-                            success,
-                        },
-                        Edges::Branch {
-                            yes: entry,
-                            no: previous,
-                        },
-                    )?
-                }
+            let gate = match arm.pattern.pattern.as_ref() {
+                Pattern::Constructor(Constructor::Variant(id), _, _) => Some(*id),
+                _ => None,
+            };
+            fail_end = Some(match (fail_end, gate) {
+                (None, _) => entry,
+                (Some(previous), Some(success)) => self.emit(
+                    node,
+                    Action::TestVariant {
+                        operand: scratch,
+                        success,
+                    },
+                    Edges::Branch {
+                        yes: entry,
+                        no: previous,
+                    },
+                )?,
+                (Some(_), None) => entry,
             });
         }
         let fail_end = fail_end.ok_or(Stop::Pending(node))?;
