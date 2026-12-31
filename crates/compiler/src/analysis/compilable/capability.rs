@@ -588,9 +588,6 @@ impl<'a, 'g> Facts<'a, 'g> {
         let mut current = start.clone();
         for step in steps {
             budget.step(1)?;
-            let Projection::Field(field) = step else {
-                return Ok(None);
-            };
             let TypeTerm::Nominal { declaration, .. } = current.as_ref() else {
                 return Ok(None);
             };
@@ -603,16 +600,42 @@ impl<'a, 'g> Facts<'a, 'g> {
             else {
                 return Ok(None);
             };
-            let DeclarationShape::Record { fields } = &facts.shape else {
-                return Ok(None);
+            match step {
+                Projection::Field(field) => {
+                    let DeclarationShape::Record { fields } = &facts.shape else {
+                        return Ok(None);
+                    };
+                    let Some(member) = fields
+                        .iter()
+                        .find(|member| member.declaration.id == field.id)
+                    else {
+                        return Ok(None);
+                    };
+                    current = member.ty.clone();
+                }
+                Projection::VariantPayload { variant, index } => {
+                    let DeclarationShape::Enum { variants } = &facts.shape else {
+                        return Ok(None);
+                    };
+                    let Some(found) = variants
+                        .iter()
+                        .find(|entry| entry.declaration.id == **variant)
+                    else {
+                        return Ok(None);
+                    };
+                    let Some(next) = (match &found.payload {
+                        Payload::Tuple(types) => types.get(*index).cloned(),
+                        Payload::Record(members) => {
+                            members.get(*index).map(|member| member.ty.clone())
+                        }
+                        Payload::Unit => None,
+                    }) else {
+                        return Ok(None);
+                    };
+                    current = next;
+                }
+                _ => return Ok(None),
             };
-            let Some(member) = fields
-                .iter()
-                .find(|member| member.declaration.id == field.id)
-            else {
-                return Ok(None);
-            };
-            current = member.ty.clone();
         }
         Ok(Some(current))
     }
