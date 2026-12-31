@@ -2077,65 +2077,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 return Ok(child);
             }
         }
-        let root_ty = self.program.slots.ty(root).clone();
-        let TypeTerm::Variant { parent, .. } = root_ty.as_ref() else {
-            return Err(Stop::Pending(node));
-        };
-        let TypeTerm::Nominal { declaration, .. } = parent.as_ref() else {
-            return Err(Stop::Pending(node));
-        };
-        let headers = &self.types.typed.inventory().type_facts().declarations;
-        let facts = headers.get(declaration).ok_or(Stop::Pending(node))?;
-        let DeclarationShape::Enum { variants } = &facts.shape else {
-            return Err(Stop::Pending(node));
-        };
-        self.budget.step(variants.len())?;
-        let found = variants
-            .iter()
-            .find(|entry| std::ptr::eq(&entry.declaration.id, variant))
-            .ok_or(Stop::Pending(node))?;
-        let member_ty = match &found.payload {
-            Payload::Tuple(types) => types.get(index).cloned(),
-            Payload::Record(members) => members.get(index).map(|member| member.ty.clone()),
-            Payload::Unit => None,
-        }
-        .ok_or(Stop::Pending(node))?;
-        self.budget.step(1)?;
-        let cleanup = if owns_text(&member_ty) || self.types.is_bytes(&member_ty) {
-            StorageCleanup::Drop
-        } else if matches!(member_ty.as_ref(), TypeTerm::Primitive(_))
-            || self.types.unit_enum(&member_ty)
-            || matches!(
-                member_ty.as_ref(),
-                TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-            )
-        {
-            StorageCleanup::End
-        } else {
-            return Err(Stop::Pending(node));
-        };
-        let child_node = self.program.slots[root].node;
-        let child = self.program.slots.push(
-            Local {
-                node: child_node,
-                owner: root,
-                parent: Some(root),
-                projection: Some(Projection::VariantPayload { variant, index }),
-                members: 0,
-                reference_member: false,
-                has_guard_field: false,
-                custom_disposer: None,
-                scalar_borrow_temporary: false,
-                exclusive_field_reborrow: false,
-                exclusive_member: false,
-                reference_option: None,
-                moves: false,
-                cleanup,
-            },
-            member_ty,
-        );
-        self.program.slots[root].members += 1;
-        Ok(child)
+        Err(Stop::Pending(node))
     }
 
     fn construct_variant_payload(
@@ -4027,16 +3969,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
                 return Err(Stop::Pending(node));
             };
-            if data.base.is_none() && data.fields.is_empty() && data.arguments.len() == 1 {
-                return self.construct_variant(
-                    node,
-                    data,
-                    into.ok_or(Stop::Pending(node))?,
-                    next,
-                    depth + 1,
-                );
-            }
-            if data.base.is_none() && data.fields.is_empty() && data.arguments.len() > 1 {
+            if data.base.is_none() && data.fields.is_empty() && !data.arguments.is_empty() {
                 return self.construct_variant_payload(
                     node,
                     data,
