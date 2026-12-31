@@ -2783,7 +2783,7 @@ fn ends_reached(
             Operation::Call { .. } => facts
                 .nodes()
                 .get(&blocks[block].site.node)
-                .is_some_and(|fact| fact.flow.diverges),
+                .is_some_and(|fact| fact.flow.diverges && !fact.flow.normal),
             _ => false,
         };
         if diverges {

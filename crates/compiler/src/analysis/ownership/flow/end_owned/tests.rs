@@ -1,6 +1,6 @@
 use super::*;
 use crate::analysis::installed_probe::{installed_probe, probe_root};
-use crate::analysis::scalars::BodyOwner;
+use crate::analysis::scalars::{BodyOwner, Flow};
 use crate::analysis::typed::{TypedReport, analyze_typed};
 use crate::loader::{self, InstalledRequest, Origin};
 
@@ -22,6 +22,9 @@ const MERGE: &str = "import std::log;\nimport std::panic;\nfunction f(flag: bool
 
 const UNREACHED: &str =
     "function used(): void { }\nfunction unused(): void { let s = \"x\"; }\nused();\n";
+
+const MIXED_CALL: &str =
+    "function k(b: i32): i32 { return b; }\nfunction f(d: bool): void { let u = k(1i32); }\nf(true);\n";
 
 fn with_program(
     name: &str,
@@ -300,6 +303,59 @@ fn the_reachability_pass_is_charged_per_block_and_edge() {
                 work[1],
                 work[2]
             );
+        },
+    );
+}
+
+#[test]
+fn a_call_that_diverges_on_one_path_and_returns_normally_is_crossed() {
+    with_program(
+        "a_call_that_diverges_on_one_path_and_returns_normally_is_crossed",
+        MIXED_CALL,
+        |_graph, typed, module| {
+            let f = declaration(module, "f");
+            let report = graph(typed);
+            let mir = root_of(&report, f.node)
+                .ordinary_mir()
+                .expect("the function lowers to MIR");
+            let call = mir
+                .blocks
+                .iter()
+                .position(|block| matches!(block.operation, Operation::Call { .. }))
+                .expect("the body holds a call");
+            let end = mir
+                .blocks
+                .iter()
+                .rposition(|block| matches!(block.terminator, Terminator::Return))
+                .expect("the body ends");
+            let site = mir.blocks[call].site;
+            for (normal, crossed) in [(true, true), (false, false)] {
+                let fact = NodeFacts {
+                    site,
+                    kind: NodeFactKind::Statement,
+                    flow: Flow {
+                        normal,
+                        diverges: true,
+                        ..Flow::default()
+                    },
+                    callable: None,
+                };
+                let nodes = BTreeMap::from([(site.node, &fact)]);
+                let mut budget = Budget {
+                    limits: AnalysisLimits::default(),
+                    statistics: Statistics::default(),
+                };
+                let Ok(reached) =
+                    ends_reached(&mir.blocks, mir.entry, &BuildFacts::Local(nodes), &mut budget)
+                else {
+                    panic!("the reachability pass finishes");
+                };
+                assert_eq!(
+                    reached[end], crossed,
+                    "the block after the call is {} crossed when its facts carry diverges and normal={normal}",
+                    if crossed { "" } else { "not" }
+                );
+            }
         },
     );
 }
