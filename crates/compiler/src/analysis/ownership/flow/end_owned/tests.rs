@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::analysis::installed_probe::{installed_probe, probe_root};
 use crate::analysis::scalars::BodyOwner;
@@ -315,6 +314,20 @@ fn an_unreached_function_with_a_forgotten_cleanup_is_an_internal_failure() {
             let report = body_report(typed, module, "unused");
             let finding = internal(&report);
             assert_eq!(finding.internal_function(), Some("unused"));
+            let graph = graph(typed);
+            let unused = declaration(module, "unused");
+            assert_eq!(
+                root_of(&graph, unused.node).ordinary_completion(),
+                Completion::SourceRejected
+            );
+            assert!(
+                graph
+                    .findings()
+                    .iter()
+                    .any(|finding| finding.code() == "R9000"),
+                "an unreached function gives R9000, never only the R0702 warning: {:?}",
+                graph.findings()
+            );
         },
     );
 }
