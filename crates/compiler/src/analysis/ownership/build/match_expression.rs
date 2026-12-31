@@ -524,7 +524,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             let mut binder_slots: Vec<Slot> = Vec::new();
             binder_slots.extend(whole_slot);
             for member in &members {
-                binder_slots.push(self.local(member.declaration, member.site, &member.ty)?);
+                let slot = self.local(member.declaration, member.site, &member.ty)?;
+                if self.nested_record_storage(&member.ty)? {
+                    self.budget.reserve(1)?;
+                    self.budget.step(1)?;
+                    self.bindings
+                        .nested_record_values
+                        .insert(member.declaration, slot);
+                }
+                binder_slots.push(slot);
             }
             let mut after_body = next;
             for &slot in binder_slots.iter().rev() {
