@@ -1103,7 +1103,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     }
 
     fn checked_variant_payload(
-        &self,
+        &mut self,
         node: NodeId,
         data: &Construction<'g>,
     ) -> ResultOf<Option<NodeId>> {
@@ -1111,6 +1111,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(Stop::Pending(node));
         };
         let option = self.types.admitted_option(&data.ty).map(|(role, _)| role);
+        let user_variant = crate::analysis::typed::admitted_enum(
+            self.types.typed,
+            &data.ty,
+            0,
+            &mut self.budget,
+        )?;
         match data.arguments.as_slice() {
             [] if option.is_some_and(|role| *declaration == &role.none.id) => Ok(None),
             [value]
@@ -1121,7 +1127,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         .is_some_and(|(role, _)| *declaration == &role.ok.id)
                     || self.types.text_error_result_role(&data.ty).is_some_and(
                         |(role, success)| *declaration == &role.ok.id && !owns_text(success),
-                    ) =>
+                    )
+                    || (user_variant && data.fields.is_empty()) =>
             {
                 Ok(Some(*value))
             }

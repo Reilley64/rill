@@ -3863,6 +3863,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
                 return Err(Stop::Pending(node));
             };
+            if data.base.is_none() && data.fields.is_empty() && data.arguments.len() == 1 {
+                return self.construct_variant(
+                    node,
+                    data,
+                    into.ok_or(Stop::Pending(node))?,
+                    next,
+                    depth + 1,
+                );
+            }
             if !data.arguments.is_empty() || !data.fields.is_empty() || data.base.is_some() {
                 return Err(Stop::Pending(node));
             }
