@@ -4580,10 +4580,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Ok(false);
         };
         self.budget.step(fields.len())?;
-        Ok(fields.iter().all(|field| {
-            (matches!(field.ty.as_ref(), TypeTerm::Primitive(_)) && !owns_text(&field.ty))
+        for field in fields {
+            let flat = (matches!(field.ty.as_ref(), TypeTerm::Primitive(_))
+                && !owns_text(&field.ty))
                 || self.types.unit_enum(&field.ty)
-        }))
+                || self.admitted_enum_member(&field.ty)?;
+            if !flat {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn admitted_condition_projection(&mut self, node: NodeId) -> ResultOf<bool> {
