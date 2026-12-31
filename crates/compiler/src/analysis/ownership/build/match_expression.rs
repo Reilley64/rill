@@ -165,7 +165,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if !crate::analysis::typed::admitted_enum(self.types.typed, &scratch_ty, 0, self.budget)? {
             return Ok(None);
         }
-        let (declaration, required) = match scratch_ty.as_ref() {
+        let (declaration, _required) = match scratch_ty.as_ref() {
             TypeTerm::Nominal {
                 declaration,
                 arguments,
@@ -207,10 +207,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Ok(None);
         }
         self.budget.reserve(variants.len())?;
+        self.budget.step(matched.arms.len() * variants.len())?;
         let verdicts = dead_enum_arms(matched, variants);
         let mut live: Vec<&Arm<'g>> = Vec::new();
-        let mut wild = false;
-        let mut covered = vec![false; variants.len()];
         for (arm, &dead) in matched.arms.iter().zip(&verdicts) {
             self.budget.step(1 + variants.len())?;
             if dead {
@@ -223,31 +222,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if !binders_ok {
                 return Ok(None);
             }
-            let unguarded = arm.guard.is_none();
             match arm.pattern.pattern.as_ref() {
-                Pattern::Wildcard => {
-                    if unguarded {
-                        wild = true;
-                    }
-                }
+                Pattern::Wildcard => (),
                 Pattern::Any if arm.pattern.binders.len() == 1 => {
                     let binder = &arm.pattern.binders[0];
                     if !binder.projections.is_empty() || binder.mutable || &binder.ty != &carrier {
                         return Ok(None);
                     }
-                    if unguarded {
-                        wild = true;
-                    }
                 }
                 Pattern::Constructor(Constructor::Variant(id), sub, _) if sub.is_empty() => {
-                    let Some(at) = variants
+                    if !variants
                         .iter()
-                        .position(|variant| std::ptr::eq(&variant.declaration.id, *id))
-                    else {
+                        .any(|variant| std::ptr::eq(&variant.declaration.id, *id))
+                    {
                         return Ok(None);
-                    };
-                    if unguarded {
-                        covered[at] = true;
                     }
                 }
                 _ => {
@@ -256,15 +244,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             live.push(arm);
         }
-        let complete = wild
-            || match required {
-                Some(variant) => variants
-                    .iter()
-                    .position(|entry| std::ptr::eq(&entry.declaration.id, variant))
-                    .is_some_and(|at| covered[at]),
-                None => covered.iter().all(|&slot| slot),
-            };
-        if !complete {
+        let Some(last) = live.last() else {
+            return Ok(None);
+        };
+        if last.guard.is_some() {
             return Ok(None);
         }
         Ok(Some(live))
@@ -627,6 +610,19 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         if self.module.syntax.nodes[arm.body].kind == NodeKind::Block {
             self.statement(arm.body, next, exits, depth)
+        } else if self.fact(&arm.body).is_some_and(|fact| match &fact.kind {
+            NodeFactKind::Expression(inner) => {
+                matches!(inner.data, Some(DataExpression::Match(_)))
+                    && !fact.flow.pending
+                    && !flows_normally(&fact.flow)
+            }
+            _ => false,
+        }) {
+            let parent = std::mem::replace(&mut self.statement_exits, exits);
+            let facts = self.value(arm.body)?;
+            let out = self.match_expression(arm.body, facts, into, next, depth);
+            self.statement_exits = parent;
+            out
         } else {
             let parent = std::mem::replace(&mut self.statement_exits, exits);
             let out = self.expression(arm.body, into, next, depth);

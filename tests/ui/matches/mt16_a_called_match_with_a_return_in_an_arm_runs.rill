@@ -6,3 +6,5 @@ function f(x: i32): i32 {
 }
 let t = f(0);
 if (t == 99) { log("E"); }
+let u = f(5);
+if (u == 1) { log("F"); }

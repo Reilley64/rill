@@ -648,6 +648,29 @@ impl<'a, 'g> Facts<'a, 'g> {
         }
     }
 
+    fn test_variant_operand_is_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(ty) = slots.get(node, budget)? else {
+            return Ok(false);
+        };
+        Ok(match ty.as_ref() {
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } => self.admitted_enum(referent, 0, budget)?,
+            TypeTerm::Nominal { declaration, .. } => declaration.kind == DeclarationKind::Enum,
+            TypeTerm::Variant { parent, .. } => match parent.as_ref() {
+                TypeTerm::Nominal { declaration, .. } => declaration.kind == DeclarationKind::Enum,
+                _ => false,
+            },
+            _ => false,
+        })
+    }
+
     fn header(
         &self,
         id: &DeclarationId,
@@ -1236,7 +1259,15 @@ fn operation<'g>(
                     .then_some(Shape::InitializeBoolean)
             }
         }
-        Operation::TestVariant { operand, .. } => plain(operand).then_some(Shape::TestVariant),
+        Operation::TestVariant { operand, .. } => {
+            if plain(operand)
+                && facts.test_variant_operand_is_enum(slots, operand.root.node, budget)?
+            {
+                Some(Shape::TestVariant)
+            } else {
+                None
+            }
+        }
         Operation::ConstructVariant { into, .. } => {
             if plain(into) && facts.place_is_admitted_enum(slots, into.root.node, budget)? {
                 Some(Shape::ConstructVariant)

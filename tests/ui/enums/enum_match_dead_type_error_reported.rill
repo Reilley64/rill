@@ -1,0 +1,5 @@
+//@ check-fail
+enum Color { Red, Green }
+function f(c: Color): i32 { let mut r = 0i32; match (c) { Color.Red => { r = 1i32; }, _ => { r = 9i32; }, Color.Green => { let b: bool = 1i32; r = 2i32; } }; return r; }
+//~^ ERROR R0100 the type of this value is not the type expected here
+let v = f(Color.Red);

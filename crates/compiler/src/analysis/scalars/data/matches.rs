@@ -27,13 +27,16 @@ pub(in crate::analysis) fn dead_enum_arms(
             .iter()
             .position(|variant| std::ptr::eq(&variant.declaration.id, id))
     };
-    let narrow = matched
-        .arms
-        .first()
-        .and_then(|arm| match arm.pattern.ty.as_ref() {
+    let narrow = matched.arms.first().and_then(|arm| {
+        let mut ty = arm.pattern.ty.as_ref();
+        if let TypeTerm::Reference { referent, .. } = ty {
+            ty = referent.as_ref();
+        }
+        match ty {
             TypeTerm::Variant { declaration, .. } => Some(*declaration),
             _ => None,
-        });
+        }
+    });
     let mut covered = vec![false; variants.len()];
     let mut remaining = variants.len();
     let mut wild = false;

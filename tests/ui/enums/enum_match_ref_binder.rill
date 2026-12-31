@@ -1,8 +1,8 @@
 //@ run-pass
 import std::log;
 enum Color { Red, Green }
-function h(c: &Color): i32 { return 1i32; }
+function h(c: &Color): i32 { return match (c) { Color.Red => 1i32, Color.Green => 2i32 }; }
 function f(c: &Color, b: bool): i32 { return match (c) { Color.Red if (b) => 7i32, other => h(other) }; }
 let r = Color.Red;
 let g = Color.Green;
-if (f(&r, true) * 100i32 + f(&r, false) * 10i32 + f(&g, true) == 711i32) { log("ok"); }
+if (f(&r, true) * 100i32 + f(&r, false) * 10i32 + f(&g, true) == 712i32) { log("ok"); }

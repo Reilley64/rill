@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/enum_match_dead_type_error_reported.rill:3:138
+  |
+3 | function f(c: Color): i32 { let mut r = 0i32; match (c) { Color.Red => { r = 1i32; }, _ => { r = 9i32; }, Color.Green => { let b: bool = 1i32; r = 2i32; } }; return r; }
+  |                                                                                                                                          ^^^^

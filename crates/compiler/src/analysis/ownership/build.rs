@@ -2373,6 +2373,28 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let binding = self.binding(node, depth + 1)?;
                 let (initializer, initializer_depth) =
                     self.ungroup_expression_at(value, depth + 1)?;
+                if let Binding::Name { declaration, .. } = &binding
+                    && self
+                        .fact(&initializer)
+                        .is_some_and(|fact| match &fact.kind {
+                            NodeFactKind::Expression(inner) => {
+                                matches!(inner.data, Some(DataExpression::Match(_)))
+                                    && !fact.flow.pending
+                                    && !flows_normally(&fact.flow)
+                            }
+                            _ => false,
+                        })
+                {
+                    let facts = self.value(initializer)?;
+                    let into = Some(self.binding_destination(node, declaration)?.0);
+                    return self.match_expression(
+                        initializer,
+                        facts,
+                        into,
+                        next,
+                        initializer_depth,
+                    );
+                }
                 if self.propagates_directly(initializer)? {
                     let into = match binding {
                         Binding::Discard => None,
@@ -3175,12 +3197,29 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.call(expression, facts, None, next, expression_depth, None)
         } else if self.fact(&expression).is_some_and(|fact| match &fact.kind {
             NodeFactKind::Expression(inner) => {
-                matches!(inner.data, Some(DataExpression::Match(_))) && !flows_normally(&fact.flow)
+                matches!(inner.data, Some(DataExpression::Match(_)))
+                    && !fact.flow.pending
+                    && !flows_normally(&fact.flow)
             }
             _ => false,
         }) {
             let facts = self.value(expression)?;
-            self.match_expression(expression, facts, None, next, depth + 1)
+            let void_never = matches!(
+                facts.ty.as_ref(),
+                TypeTerm::Primitive(p) if p.name() == "void" || p.name() == "never"
+            );
+            let (into, arm_next) = if void_never {
+                (None, next)
+            } else {
+                let slot = self.slot(expression, &facts.ty)?;
+                let end = if self.program.slots[slot].needs_boundary_cleanup() {
+                    self.cleanup(expression, &[slot], next)?
+                } else {
+                    self.emit(expression, Action::End(slot), Edges::Next(next))?
+                };
+                (Some(slot), end)
+            };
+            self.match_expression(expression, facts, into, arm_next, expression_depth)
         } else {
             self.discard(node, value, next, depth + 1)
         }

@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+enum Color { Red, Green }
+function f(c: Color): void { let s = "x"; match (c) { Color.Red => { let t = s; }, Color.Green => { } }; log(s); }
+//~^ ERROR R0200 value used after it was moved
+f(Color.Green);
