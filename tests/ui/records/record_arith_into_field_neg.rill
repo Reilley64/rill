@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32; };
+type Q = { p: P; n: i32; };
+function id(a: i32): i32 { return a; }
+function nested(a: i32): Q { return Q { p: P { x: -a, y: -7i32 }, n: a }; }
+function rebuild(q: Q, a: i32): Q { return Q { ...q, n: -a }; }
+if (nested(5i32).p.x == 0i32 - 5i32 && nested(5i32).p.y == 0i32 - 7i32 && nested(5i32).n == 5i32) { log("ok"); }
+let q = Q { p: P { x: 1i32, y: 2i32 }, n: 3i32 };
+if (rebuild(q, 4i32).n == 0i32 - 4i32 && rebuild(q, 4i32).p.y == 2i32 && q.n == 3i32) { log("ok"); }
+let mut r = Q { p: P { x: 1i32, y: 2i32 }, n: 3i32 };
+let a = id(6i32);
+r.p.y = -a;
+if (r.p.y == 0i32 - 6i32 && r.p.x == 1i32 && r.n == 3i32) { log("ok"); }
