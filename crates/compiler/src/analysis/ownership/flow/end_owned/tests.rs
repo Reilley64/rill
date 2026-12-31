@@ -387,3 +387,47 @@ fn an_unreached_function_with_a_forgotten_cleanup_is_an_internal_failure() {
         },
     );
 }
+
+macro_rules! owned_kind_test {
+    ($name:ident, $source:expr, $expected:expr) => {
+        #[test]
+        fn $name() {
+            with_program(stringify!($name), $source, |_graph, typed, module| {
+                drop_an_owned_cleanup();
+                let report = body_report(typed, module, "f");
+                let finding = internal(&report);
+                assert_eq!(finding.site.span.bytes(), $expected, "{}", stringify!($name));
+            });
+        }
+    };
+}
+
+owned_kind_test!(
+    an_owned_option_payload_with_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::option::Option;\nfunction f(): void { let o = Option.Some(\"x\"); }\n",
+    b"o"
+);
+
+owned_kind_test!(
+    an_owned_i32_list_with_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::collection::List;\nfunction f(source: List<i32>): void { }\n",
+    b"source: List<i32>"
+);
+
+owned_kind_test!(
+    an_owned_i32_list_iteration_with_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::collection::List;\nfunction f(source: List<i32>): void { for (let item of source) { return; } }\n",
+    b"for (let item of source) { return; }"
+);
+
+owned_kind_test!(
+    an_owned_text_list_iteration_with_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::collection::List;\nfunction f(source: List<string>): void { for (let item of source) { return; } }\n",
+    b"for (let item of source) { return; }"
+);
+
+owned_kind_test!(
+    a_record_with_a_disposer_and_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::core::dispose as release;\ntype Note = { a: i32; }\nimplement release(value: Note): void { let _ = value.a; }\nfunction f(n: Note): void { }\n",
+    b"n: Note"
+);

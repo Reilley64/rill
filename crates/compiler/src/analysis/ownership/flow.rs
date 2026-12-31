@@ -2689,21 +2689,23 @@ fn drop_first_owned_cleanup<'g>(
     cleanups: &[Vec<Slot>],
 ) -> Vec<Instruction<'g>> {
     let owns = |slot: Slot| {
-        matches!(
-            slots[slot].cleanup,
-            StorageCleanup::Drop
-                | StorageCleanup::DropOptionPayload(_)
-                | StorageCleanup::ReleaseGuard(_)
-                | StorageCleanup::DisposeListI32(_)
-                | StorageCleanup::DisposeList(_)
-                | StorageCleanup::DisposeOwnedListIterI32(_)
-                | StorageCleanup::DisposeListText(_)
-                | StorageCleanup::DisposeOwnedListIterText(_)
-                | StorageCleanup::DisposeListOptionText { .. }
-                | StorageCleanup::DisposeOwnedListIterOptionText(_)
-                | StorageCleanup::DropYieldedOptionText(_)
-                | StorageCleanup::DisposeOwnedListIterRecordText(_)
-        )
+        (matches!(slots[slot].cleanup, StorageCleanup::End)
+            && slots[slot].custom_disposer.is_some())
+            || matches!(
+                slots[slot].cleanup,
+                StorageCleanup::Drop
+                    | StorageCleanup::DropOptionPayload(_)
+                    | StorageCleanup::ReleaseGuard(_)
+                    | StorageCleanup::DisposeListI32(_)
+                    | StorageCleanup::DisposeList(_)
+                    | StorageCleanup::DisposeOwnedListIterI32(_)
+                    | StorageCleanup::DisposeListText(_)
+                    | StorageCleanup::DisposeOwnedListIterText(_)
+                    | StorageCleanup::DisposeListOptionText { .. }
+                    | StorageCleanup::DisposeOwnedListIterOptionText(_)
+                    | StorageCleanup::DropYieldedOptionText(_)
+                    | StorageCleanup::DisposeOwnedListIterRecordText(_)
+            )
     };
     code.iter()
         .map(|instruction| {
