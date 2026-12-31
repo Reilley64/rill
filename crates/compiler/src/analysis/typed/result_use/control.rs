@@ -3,6 +3,7 @@ use crate::analysis::scalars::{
     BooleanSet,
     data::{Pattern, PatternFacts},
 };
+use shape::TypeAt;
 use storage::BooleanValue;
 
 impl<'a, 'g> Check<'a, 'g> {
@@ -278,11 +279,12 @@ impl<'a, 'g> Check<'a, 'g> {
         let root = Root::Temporary(operand);
         let mut success = Vec::new();
         let mut entered_failure = false;
+        let ty = self.expression_facts(operand)?.map(|value| &value.ty);
         for state in self.expression(operand, state, depth + 1)? {
             let mut failed = Vec::new();
             let mut mismatch = Vec::new();
             if let Some(state) =
-                self.split_variant(state, root, container.success, &mut failed, depth + 1)?
+                self.split_variant(state, (root, ty), container.success, &mut failed, depth + 1)?
             {
                 self.guard_success(
                     node,
@@ -349,8 +351,9 @@ impl<'a, 'g> Check<'a, 'g> {
             self.budget.reserve(1)?;
             path.push(ResultComponent::VariantPayload { variant, index: 0 });
             let address = (owner, path);
+            let at = TypeAt::Scrutinee(Some(&pattern.ty));
             let Some(matched) =
-                self.split_pattern(state, &address, &pattern.pattern, mismatch, depth)?
+                self.split_pattern(state, &address, &pattern.pattern, &at, mismatch, depth)?
             else {
                 return Ok(());
             };
@@ -380,7 +383,7 @@ impl<'a, 'g> Check<'a, 'g> {
     pub(super) fn split_variant(
         &mut self,
         state: Residence<'g>,
-        root: Root<'g>,
+        (root, ty): (Root<'g>, Option<&Type<'g>>),
         variant: &'g DeclarationId,
         failed: &mut Alternatives<'g>,
         depth: usize,
@@ -389,6 +392,7 @@ impl<'a, 'g> Check<'a, 'g> {
             state,
             &(root, Vec::new()),
             &Pattern::Constructor(Constructor::Variant(variant), Vec::new(), None),
+            &TypeAt::Scrutinee(ty),
             failed,
             depth,
         )

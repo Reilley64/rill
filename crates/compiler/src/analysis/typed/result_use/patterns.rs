@@ -2,6 +2,7 @@ use super::*;
 use crate::analysis::scalars::data::{
     Arm, Constructor, Match, Pattern, PatternFacts, PatternProjection,
 };
+use shape::TypeAt;
 use storage::{Address, BooleanValue};
 
 enum MatchStorage<'a, 'g> {
@@ -107,6 +108,7 @@ impl<'a, 'g> Check<'a, 'g> {
         mut state: Residence<'g>,
         address: &Address<'g>,
         pattern: &Pattern<'g>,
+        at: &TypeAt<'_, 'g>,
         failed: &mut Alternatives<'g>,
         depth: usize,
     ) -> Work<Option<Residence<'g>>> {
@@ -142,8 +144,11 @@ impl<'a, 'g> Check<'a, 'g> {
                         Root::Local(_) => None,
                     })
                 {
-                    for candidate in state.aliases_under(*root, path, self.budget)? {
-                        self.forget_address(&mut state, &candidate, site)?;
+                    let marked = state.aliases_under(*root, path, self.budget)?;
+                    if !marked.is_empty() && !self.plain_at(at, site, depth)? {
+                        for candidate in marked {
+                            self.forget_address(&mut state, &candidate, site)?;
+                        }
                     }
                 }
                 state.observe(*root, path, self.budget)?;
@@ -186,8 +191,14 @@ impl<'a, 'g> Check<'a, 'g> {
             self.budget.reserve(1 + path.len())?;
             let mut projection = path.clone();
             projection.push(self.pattern_component(tag, index)?);
+            let at = TypeAt::Child {
+                parent: at,
+                through_alias: alias.is_some(),
+                tag,
+                index,
+            };
             let Some(next) =
-                self.split_pattern(state, &(*root, projection), child, failed, depth + 1)?
+                self.split_pattern(state, &(*root, projection), child, &at, failed, depth + 1)?
             else {
                 return Ok(None);
             };
@@ -491,6 +502,7 @@ impl<'a, 'g> Check<'a, 'g> {
                     state,
                     address,
                     &arm.pattern.pattern,
+                    &TypeAt::Scrutinee(Some(&arm.pattern.ty)),
                     &mut failed,
                     depth + 1,
                 )?
