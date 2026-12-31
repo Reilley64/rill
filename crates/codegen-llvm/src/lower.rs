@@ -1694,10 +1694,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         self.store_tag(into.ptr, index as u64)?;
                     }
                     (None, None) => self.store_tag(into.ptr, index as u64)?,
-                    (None, Some(_)) => {
-                        self.store_tag(into.ptr, index as u64)?;
-                    }
-                    (Some(_), None) => {
+                    (None, Some(_)) | (Some(_), None) => {
                         return Err(BackendError::internal(
                             "a variant construction without its payload",
                         ));
