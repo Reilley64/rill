@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Empty }
+function f(s: S): void { match (s) { S.Circle(k) => { return; }, S.Empty => { log("v"); } }; }
+f(S.Circle(1i32)); f(S.Empty); log("ok");
