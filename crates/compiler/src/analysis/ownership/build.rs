@@ -2141,20 +2141,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if member_tys.len() != data.arguments.len() {
             return Err(Stop::Pending(node));
         }
-        let staging = self.aggregate(
-            node,
-            &data.ty.clone(),
-            None,
-            member_tys.iter().enumerate().map(|(index, ty)| {
-                (
-                    Projection::VariantPayload {
-                        variant: declaration,
-                        index,
-                    },
-                    ty,
-                )
-            }),
-        )?;
+        let staging =
+            self.variant_payload_staging(node, declaration, &data.ty.clone(), &member_tys, depth)?;
         let mut after = next;
         for index in (0..data.arguments.len()).rev() {
             let child = self.variant_payload_member(node, staging, declaration, index)?;
@@ -2174,9 +2162,54 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut tail = init;
         for (index, value) in data.arguments.iter().enumerate().rev() {
             let child = self.variant_payload_member(node, staging, declaration, index)?;
-            tail = self.expression(*value, Some(child), tail, depth + 1)?;
+            if index > 0 && self.is_exiting_value(*value) {
+                let mut staged = Vec::with_capacity(index);
+                for earlier in 0..index {
+                    staged.push(self.variant_payload_member(node, staging, declaration, earlier)?);
+                }
+                let wrapped = self.exits_ending_slots(node, &staged, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(*value, Some(child), tail, depth + 1);
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression(*value, Some(child), tail, depth + 1)?;
+            }
         }
         Ok(tail)
+    }
+
+    fn variant_payload_staging(
+        &mut self,
+        node: NodeId,
+        variant: &'g DeclarationId,
+        ty: &Type<'g>,
+        member_tys: &[Type<'g>],
+        depth: usize,
+    ) -> ResultOf<Slot> {
+        let root = self.aggregate_root(node, ty, None, member_tys.len())?;
+        for (index, member_ty) in member_tys.iter().enumerate() {
+            self.budget.step(1)?;
+            let child = if matches!(member_ty.as_ref(), TypeTerm::Primitive(_))
+                || self.types.unit_enum(member_ty)
+                || self.admitted_enum_member(member_ty)?
+            {
+                self.slot(node, member_ty)?
+            } else {
+                self.nested_record_region_at(node, member_ty, depth + 1)?
+                    .ok_or(Stop::Pending(node))?
+            };
+            self.embed_member(
+                root,
+                child,
+                Projection::VariantPayload {
+                    variant,
+                    index,
+                },
+            )?;
+        }
+        self.program.slots[root].members = self.program.slots.len() - root - 1;
+        Ok(root)
     }
 
     fn variant_payload_member_types(

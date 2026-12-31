@@ -725,6 +725,21 @@ impl<'a, 'g> Facts<'a, 'g> {
         self.admitted_enum(root, 0, budget)
     }
 
+    fn place_is_admitted_member(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        place: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        if !(self.scalar_record(root, 0, budget)? || self.admitted_enum(root, 0, budget)?) {
+            return Ok(false);
+        }
+        Ok(self.field_leaf_type(root, place.path.steps(), budget)?.is_some())
+    }
+
     fn test_variant_operand_is_enum(
         &self,
         slots: &mut Slots<'_, 'g>,
@@ -1303,14 +1318,7 @@ fn operation<'g>(
         Operation::None => Some(Shape::Nothing),
         Operation::Initialize(place) => {
             if !plain(place) {
-                let field_member = !place.path.steps().is_empty()
-                    && place
-                        .path
-                        .steps()
-                        .iter()
-                        .all(|step| matches!(step, Projection::Field(_)))
-                    && facts.place_is_admitted_record(slots, place.root.node, budget)?;
-                if field_member || facts.place_is_variant_payload(slots, place, budget)? {
+                if facts.place_is_admitted_member(slots, place, budget)? {
                     if facts.integer_literal(body, site)
                         || facts.pattern_integer_literal(body, site)
                     {
