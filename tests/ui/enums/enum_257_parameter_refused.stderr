@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_257_parameter_refused.rill:5:5
+  |
+5 | let v = V.V0;
+  |     ^

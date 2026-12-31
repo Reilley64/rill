@@ -395,6 +395,9 @@ impl<'a, 'g> Facts<'a, 'g> {
                 let count = match &facts.shape {
                     DeclarationShape::Record { fields } => fields.len(),
                     DeclarationShape::Enum { variants } => {
+                        if variants.len() > crate::analysis::typed::ENUM_VARIANT_LIMIT {
+                            return Ok(false);
+                        }
                         budget.step(variants.len())?;
                         variants
                             .iter()
