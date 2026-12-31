@@ -45,7 +45,7 @@ pub(in crate::analysis) fn dead_enum_arms(
         .iter()
         .map(|arm| {
             let complete = match narrow {
-                Some(required) => position(&required).is_some_and(|at| covered[at]),
+                Some(required) => position(required).is_some_and(|at| covered[at]),
                 None => remaining == 0,
             };
             let mut dead = wild || complete;

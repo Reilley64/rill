@@ -226,7 +226,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 Pattern::Wildcard => (),
                 Pattern::Any if arm.pattern.binders.len() == 1 => {
                     let binder = &arm.pattern.binders[0];
-                    if !binder.projections.is_empty() || binder.mutable || &binder.ty != &carrier {
+                    if !binder.projections.is_empty() || binder.mutable || binder.ty != carrier {
                         return Ok(None);
                     }
                 }
@@ -610,19 +610,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         if self.module.syntax.nodes[arm.body].kind == NodeKind::Block {
             self.statement(arm.body, next, exits, depth)
-        } else if self.fact(&arm.body).is_some_and(|fact| match &fact.kind {
-            NodeFactKind::Expression(inner) => {
-                matches!(inner.data, Some(DataExpression::Match(_)))
-                    && !fact.flow.pending
-                    && !flows_normally(&fact.flow)
-            }
-            _ => false,
-        }) {
-            let parent = std::mem::replace(&mut self.statement_exits, exits);
-            let facts = self.value(arm.body)?;
-            let out = self.match_expression(arm.body, facts, into, next, depth);
-            self.statement_exits = parent;
-            out
         } else {
             let parent = std::mem::replace(&mut self.statement_exits, exits);
             let out = self.expression(arm.body, into, next, depth);

@@ -1404,6 +1404,28 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(facts)
     }
 
+    fn exiting_match(
+        &mut self,
+        node: NodeId,
+        depth: usize,
+    ) -> ResultOf<Option<(NodeId, &'a ExpressionFacts<'g>)>> {
+        let (node, _) = self.ungroup_expression_at(node, depth)?;
+        self.budget.step(1)?;
+        let Some(fact) = self.fact(&node) else {
+            return Ok(None);
+        };
+        let NodeFactKind::Expression(facts) = &fact.kind else {
+            return Ok(None);
+        };
+        if !matches!(facts.data, Some(DataExpression::Match(_)))
+            || fact.flow.pending
+            || flows_normally(&fact.flow)
+        {
+            return Ok(None);
+        }
+        Ok(Some((node, facts)))
+    }
+
     pub(super) fn flows_normally(&self, node: NodeId) -> bool {
         self.fact(&node)
             .is_some_and(|fact| flows_normally(&fact.flow))
@@ -2373,28 +2395,6 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 let binding = self.binding(node, depth + 1)?;
                 let (initializer, initializer_depth) =
                     self.ungroup_expression_at(value, depth + 1)?;
-                if let Binding::Name { declaration, .. } = &binding
-                    && self
-                        .fact(&initializer)
-                        .is_some_and(|fact| match &fact.kind {
-                            NodeFactKind::Expression(inner) => {
-                                matches!(inner.data, Some(DataExpression::Match(_)))
-                                    && !fact.flow.pending
-                                    && !flows_normally(&fact.flow)
-                            }
-                            _ => false,
-                        })
-                {
-                    let facts = self.value(initializer)?;
-                    let into = Some(self.binding_destination(node, declaration)?.0);
-                    return self.match_expression(
-                        initializer,
-                        facts,
-                        into,
-                        next,
-                        initializer_depth,
-                    );
-                }
                 if self.propagates_directly(initializer)? {
                     let into = match binding {
                         Binding::Discard => None,
@@ -3691,6 +3691,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.budget.step(2)?;
         }
         let syntax = &self.module.syntax.nodes[node];
+        if let Some((match_node, facts)) = self.exiting_match(node, depth)? {
+            return self.match_expression(match_node, facts, into, next, depth);
+        }
         let facts = match self.normal_value(node) {
             Err(Stop::Pending(_))
                 if let Some(ExpressionProof::PatternRecord {
