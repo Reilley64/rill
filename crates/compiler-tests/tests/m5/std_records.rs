@@ -493,6 +493,40 @@ fn unsupported_siblings_stay_incomplete_at_their_blocker() {
 }
 
 #[test]
+fn an_admitted_enum_parameter_is_checked_with_mir() {
+    programs(
+        "std_records::an_admitted_enum_parameter_is_checked_with_mir",
+        &["enum Shape { Round, Flat } function g(value: Shape): void {}"],
+        |_index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let root = root(graph, &report, "g");
+            assert_eq!(root.completion(), Completion::Checked);
+            assert!(root.mir().is_some());
+            assert!(root.blocked_at().is_none());
+        },
+    );
+}
+
+#[test]
+fn an_enum_whose_payload_record_holds_a_disposer_never_reaches_ownership() {
+    programs(
+        "std_records::an_enum_whose_payload_record_holds_a_disposer_never_reaches_ownership",
+        &[
+            "import std::core::dispose as release;\ntype Inner = { n: i32 };\nimplement release(value: Inner): void {}\ntype Outer = { inner: Inner };\nenum E { Hold(Outer), None }\nfunction g(value: E): void {}",
+        ],
+        |_index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let root = root(graph, &report, "g");
+            assert_eq!(root.completion(), Completion::Incomplete);
+            assert!(root.mir().is_none());
+            assert_eq!(root.blocked_at().unwrap().span.bytes(), b"value: E",);
+        },
+    );
+}
+
+#[test]
 fn a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership() {
     installed(
         "std_records::a_fieldless_enum_with_a_custom_disposer_never_reaches_ownership",

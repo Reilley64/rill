@@ -1,0 +1,8 @@
+//@ check-fail
+import std::log;
+import std::core::dispose as release;
+enum E { Hold(i32), None }
+implement release(value: E.Hold): void {}
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let x = E.None;
+log("done");

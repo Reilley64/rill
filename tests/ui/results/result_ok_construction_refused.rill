@@ -1,0 +1,11 @@
+//@ check-fail
+import std::log;
+import std::result::Result;
+function make(): Result<i32, i32> { return Result.Ok(1i32); }
+function f(): void {
+    let r = make();
+    match (r) { Result.Ok(v) => { log("ok"); }, Result.Err(_) => { } };
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+}
+f();
+log("done");

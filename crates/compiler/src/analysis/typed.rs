@@ -894,7 +894,6 @@ fn admitted_enum_inventory(
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
-    budget.step(1)?;
     if depth > SCALAR_RECORD_DEPTH {
         return Ok(false);
     }
@@ -928,8 +927,12 @@ fn admitted_enum_inventory(
     if variants.len() > ENUM_VARIANT_LIMIT {
         return Ok(false);
     }
+    budget.reserve(variants.len())?;
+    budget.step(1 + variants.len())?;
     for variant in variants {
-        budget.step(1)?;
+        if inventory.custom_dispose(&variant.declaration.id) {
+            return Ok(false);
+        }
         match &variant.payload {
             Payload::Unit => {}
             Payload::Tuple(types) => {
@@ -960,17 +963,52 @@ fn enum_payload_inventory(
     match ty.as_ref() {
         TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
         TypeTerm::Variant { .. } => admitted_enum_inventory(inventory, ty, depth, budget),
-        TypeTerm::Nominal { declaration, .. } => {
+        TypeTerm::Nominal { .. } => {
             if admitted_enum_inventory(inventory, ty, depth, budget)? {
                 return Ok(true);
             }
-            if !scalar_record_inventory(inventory, ty, depth + 1, budget)? {
-                return Ok(false);
-            }
-            Ok(!inventory.custom_dispose(declaration))
+            admitted_payload_record(inventory, ty, depth, budget)
         }
         _ => Ok(false),
     }
+}
+
+fn admitted_payload_record(
+    inventory: &OrdinaryAnalysis<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    if depth > SCALAR_RECORD_DEPTH {
+        return Ok(false);
+    }
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = ty.as_ref()
+    else {
+        return Ok(false);
+    };
+    if !arguments.is_empty() {
+        return Ok(false);
+    }
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(false);
+    };
+    if inventory.custom_dispose(declaration) {
+        return Ok(false);
+    }
+    let DeclarationShape::Record { fields } = &facts.shape else {
+        return Ok(false);
+    };
+    budget.reserve(fields.len())?;
+    budget.step(1 + fields.len())?;
+    for field in fields {
+        if !enum_payload_inventory(inventory, &field.ty, depth + 1, budget)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 #[cfg(test)]

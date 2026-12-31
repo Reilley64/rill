@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_variant_disposer_refused.rill:5:40
+  |
+5 | implement release(value: E.Hold): void {}
+  |                                        ^^

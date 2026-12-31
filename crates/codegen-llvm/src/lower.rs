@@ -1644,15 +1644,17 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     .position(|entry| entry.declaration == variant.ordinal)
                     .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
                 match (payload, variants[index].payload.first()) {
-                    (None, _) => self.store_tag(into.ptr, index as u64)?,
                     (Some(source), Some(member)) => {
                         let source = self.place(frame, source, site)?;
                         let offset = self.offset(into.ptr, member.offset)?;
                         self.copy_bytes(offset, source.ptr, source.layout.size)?;
                         self.store_tag(into.ptr, index as u64)?;
                     }
-                    (Some(_), None) => {
-                        return Err(BackendError::internal("a payload with no member"));
+                    (None, None) => self.store_tag(into.ptr, index as u64)?,
+                    _ => {
+                        return Err(BackendError::internal(
+                            "a variant construction without its payload",
+                        ));
                     }
                 }
             }

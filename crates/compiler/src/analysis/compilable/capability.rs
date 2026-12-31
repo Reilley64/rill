@@ -635,6 +635,17 @@ impl<'a, 'g> Facts<'a, 'g> {
             .is_some_and(|ty| matches!(self.scalar_record(ty, 0, budget), Ok(true))))
     }
 
+    fn place_is_admitted_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        Ok(slots
+            .get(node, budget)?
+            .is_some_and(|ty| matches!(self.admitted_enum(ty, 0, budget), Ok(true))))
+    }
+
     fn header(
         &self,
         id: &DeclarationId,
@@ -1224,7 +1235,13 @@ fn operation<'g>(
             }
         }
         Operation::TestVariant { operand, .. } => plain(operand).then_some(Shape::TestVariant),
-        Operation::ConstructVariant { into, .. } => plain(into).then_some(Shape::ConstructVariant),
+        Operation::ConstructVariant { into, .. } => {
+            if plain(into) && facts.place_is_admitted_enum(slots, into.root.node, budget)? {
+                Some(Shape::ConstructVariant)
+            } else {
+                None
+            }
+        }
         Operation::TakeOptionPayload { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::TakePayload)
         }
