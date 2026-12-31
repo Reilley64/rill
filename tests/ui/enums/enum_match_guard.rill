@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green, Blue }
+function f(c: Color, b: bool): i32 { return match (c) { Color.Red if (b) => 1i32, Color.Red => 5i32, _ => 9i32 }; }
+if (f(Color.Red, true) * 100i32 + f(Color.Red, false) * 10i32 + f(Color.Blue, true) == 159i32) { log("ok"); }

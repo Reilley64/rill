@@ -1,0 +1,7 @@
+//@ check-fail
+import std::log;
+enum Color { Red, Green }
+function f(c: Color, b: bool): i32 { return match (c) { Color.Red if (b) => 1i32, Color.Green => 2i32 }; }
+//~^ ERROR R0106 the match does not cover every case
+let v = f(Color.Green, true);
+if (v == 2i32) { log("ok"); }

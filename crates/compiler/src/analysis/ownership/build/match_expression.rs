@@ -209,9 +209,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if dead {
                 continue;
             }
-            if arm.guard.is_some() {
-                return Ok(None);
-            }
             let binders_ok = match arm.pattern.pattern.as_ref() {
                 Pattern::Any => arm.pattern.binders.len() == 1,
                 _ => arm.pattern.binders.is_empty(),
@@ -288,8 +285,30 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             let body = self.arm_body(arm, into, after_body, depth + 1)?;
             let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
-            let entry = match binder_slot {
-                Some(slot) => self.emit(
+            let entry = match (arm.guard, binder_slot) {
+                (Some(guard), _) => {
+                    let fail = match fail_end {
+                        Some(previous) => previous,
+                        None => return Err(Stop::Pending(node)),
+                    };
+                    let fail = match binder_slot {
+                        Some(slot) => self.emit(node, Action::End(slot), Edges::Next(fail))?,
+                        None => fail,
+                    };
+                    let guard = self.condition(guard, end, fail, depth + 1)?;
+                    match binder_slot {
+                        Some(slot) => self.emit(
+                            node,
+                            Action::Read {
+                                from: scratch,
+                                into: Some(slot),
+                            },
+                            Edges::Next(guard),
+                        )?,
+                        None => guard,
+                    }
+                }
+                (None, Some(slot)) => self.emit(
                     node,
                     Action::Read {
                         from: scratch,
@@ -297,7 +316,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     },
                     Edges::Next(end),
                 )?,
-                None => end,
+                (None, None) => end,
             };
             fail_end = Some(match fail_end {
                 None => entry,
