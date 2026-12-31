@@ -1389,6 +1389,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !tuple_or_leaf_admitted
                 && !((record_destination || result_call) && shared_record_reference(&ty))
                 && !self.admitted_shared_record_argument(&ty)?
+                && !crate::analysis::typed::admitted_enum(self.types.typed, &ty, 0, self.budget)?
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {
                     return Err(Stop::Pending(arg));

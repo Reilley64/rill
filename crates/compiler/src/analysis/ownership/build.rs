@@ -1048,6 +1048,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
                 (true, StorageCleanup::Unlowered)
             }
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+                if crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? =>
+            {
+                (false, StorageCleanup::End)
+            }
             TypeTerm::Nominal { .. } => {
                 if self.nested_record_storage(ty)? {
                     return self
@@ -3695,6 +3700,29 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 into.ok_or(Stop::Pending(node))?,
                 next,
                 depth + 1,
+            );
+        }
+        if let Some(DataExpression::Construction(data)) = &facts.data
+            && matches!(data.ty.as_ref(), TypeTerm::Variant { .. })
+            && crate::analysis::typed::admitted_enum(self.types.typed, &data.ty, 0, self.budget)?
+        {
+            let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
+                return Err(Stop::Pending(node));
+            };
+            if !data.arguments.is_empty() || !data.fields.is_empty() || data.base.is_some() {
+                return Err(Stop::Pending(node));
+            }
+            let into = into.ok_or(Stop::Pending(node))?;
+            self.budget.step(1)?;
+            return self.emit(
+                node,
+                Action::ConstructVariant {
+                    variant: declaration,
+                    payload: None,
+                    into,
+                    fresh_result_ok: false,
+                },
+                Edges::Next(next),
             );
         }
         if let Some(ExpressionProof::NestedRecordFieldTemporary(temp)) = proof

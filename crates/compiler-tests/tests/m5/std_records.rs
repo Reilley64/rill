@@ -416,7 +416,7 @@ struct Sibling {
     blocker: &'static str,
 }
 
-const SIBLINGS: [Sibling; 11] = [
+const SIBLINGS: [Sibling; 10] = [
     Sibling {
         name: "option_field",
         source: "type Slotless = { value: Option<i32>; } function g(value: Slotless): void {}",
@@ -436,11 +436,6 @@ const SIBLINGS: [Sibling; 11] = [
         name: "bytes_shaped_record",
         source: "enum Storage {} type Lookalike = { storage: Storage; } function g(value: Lookalike): void {}",
         blocker: "value: Lookalike",
-    },
-    Sibling {
-        name: "bare_enum",
-        source: "enum Shape { Round, Flat } function g(value: Shape): void {}",
-        blocker: "value: Shape",
     },
     Sibling {
         name: "i32_list_field",

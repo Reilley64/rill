@@ -77,6 +77,7 @@ declare_shapes! {
     EqualI32,
     TestVariant,
     TakePayload = "Move the payload of an enum's first variant into a place.",
+    ConstructVariant = "Build a value of an enum variant: store its tag and, when it has one, its payload.",
     Export,
     DisposeListText,
     DisposeListBytes,
@@ -466,6 +467,11 @@ impl<'a, 'g> Facts<'a, 'g> {
             TypeTerm::Nominal { .. } if self.scalar_record(ty, 0, budget)? => {
                 Some(Shape::ScalarParameter)
             }
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+                if self.admitted_enum(ty, 0, budget)? =>
+            {
+                Some(Shape::ScalarParameter)
+            }
             _ => None,
         })
     }
@@ -479,6 +485,11 @@ impl<'a, 'g> Facts<'a, 'g> {
                 if !self.is_text(ty, budget)?
                     && self.list_element(ty, budget)?.is_none()
                     && (self.laid_out(ty, 0, budget)? || self.scalar_record(ty, 0, budget)?) =>
+            {
+                Some(Shape::AggregateResult)
+            }
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+                if self.admitted_enum(ty, 0, budget)? =>
             {
                 Some(Shape::AggregateResult)
             }
@@ -607,6 +618,10 @@ impl<'a, 'g> Facts<'a, 'g> {
 
     fn scalar_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
         super::super::typed::scalar_record(self.typed, ty, depth, budget)
+    }
+
+    fn admitted_enum(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
+        super::super::typed::admitted_enum(self.typed, ty, depth, budget)
     }
 
     fn place_is_admitted_record(
@@ -1209,6 +1224,7 @@ fn operation<'g>(
             }
         }
         Operation::TestVariant { operand, .. } => plain(operand).then_some(Shape::TestVariant),
+        Operation::ConstructVariant { into, .. } => plain(into).then_some(Shape::ConstructVariant),
         Operation::TakeOptionPayload { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::TakePayload)
         }
@@ -1371,7 +1387,6 @@ fn operation<'g>(
         | Operation::CallRetainingWithOptionBool { .. }
         | Operation::CopyOptionPayload { .. }
         | Operation::EndEmptyOption(_)
-        | Operation::ConstructVariant { .. }
         | Operation::ConstructResultError { .. }
         | Operation::ForwardResultFailure { .. }
         | Operation::DropResultFailure { .. }

@@ -1627,6 +1627,35 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 }
             }
             Operation::TestVariant { .. } => {}
+            Operation::ConstructVariant {
+                variant,
+                payload,
+                into,
+            } => {
+                let into = self.place(frame, into, site)?;
+                let Repr::Enum { variants, .. } = &into.layout.repr else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a construction of a non-enum",
+                    ));
+                };
+                let index = variants
+                    .iter()
+                    .position(|entry| entry.declaration == variant.ordinal)
+                    .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
+                match (payload, variants[index].payload.first()) {
+                    (None, _) => self.store_tag(into.ptr, index as u64)?,
+                    (Some(source), Some(member)) => {
+                        let source = self.place(frame, source, site)?;
+                        let offset = self.offset(into.ptr, member.offset)?;
+                        self.copy_bytes(offset, source.ptr, source.layout.size)?;
+                        self.store_tag(into.ptr, index as u64)?;
+                    }
+                    (Some(_), None) => {
+                        return Err(BackendError::internal("a payload with no member"));
+                    }
+                }
+            }
             Operation::TakeOptionPayload { operand, into } => {
                 self.take_payload(frame, operand, Some(into), site)?;
             }

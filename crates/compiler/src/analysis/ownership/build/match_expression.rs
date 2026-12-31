@@ -105,6 +105,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return self.scalar_match(node, matched, &info, into, next, depth + 1);
         }
+        if let Some(DataExpression::Match(matched)) = &facts.data
+            && let Some(arm_variants) = self.admitted_unit_enum_match(matched)
+        {
+            return self.unit_enum_match(node, matched, &arm_variants, into, next, depth + 1);
+        }
         let matched = self.admitted_option_match(facts).ok_or_else(pending)?;
         let into = into.ok_or_else(pending)?;
         let role = *self.types.typed.option_role().ok_or_else(pending)?;
@@ -142,6 +147,90 @@ impl<'a, 'g> Build<'a, 'g, '_> {
 struct ScalarMatchInfo {
     scrutinee: NodeId,
     boolean: bool,
+}
+
+impl<'a, 'g> Build<'a, 'g, '_> {
+    fn admitted_unit_enum_match(&mut self, matched: &Match<'g>) -> Option<Vec<&'g DeclarationId>> {
+        let carrier = self.value(matched.scrutinee).ok()?.ty.clone();
+        if !crate::analysis::typed::admitted_enum(self.types.typed, &carrier, 0, self.budget)
+            .ok()?
+        {
+            return None;
+        }
+        let TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } = carrier.as_ref()
+        else {
+            return None;
+        };
+        if !arguments.is_empty() || declaration.kind != DeclarationKind::Enum {
+            return None;
+        }
+        let facts = self
+            .types
+            .typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(declaration)?;
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return None;
+        };
+        let mut seen: Vec<&'g DeclarationId> = Vec::with_capacity(variants.len());
+        for arm in &matched.arms {
+            if arm.guard.is_some() || !arm.pattern.binders.is_empty() {
+                return None;
+            }
+            let id = match arm.pattern.pattern.as_ref() {
+                Pattern::Constructor(Constructor::Variant(id), sub, _) if sub.is_empty() => *id,
+                _ => return None,
+            };
+            if !variants
+                .iter()
+                .any(|variant| std::ptr::eq(&variant.declaration.id, id))
+                || seen.iter().any(|previous| std::ptr::eq(*previous, id))
+            {
+                return None;
+            }
+            seen.push(id);
+        }
+        if seen.len() != variants.len() {
+            return None;
+        }
+        Some(seen)
+    }
+
+    fn unit_enum_match(
+        &mut self,
+        node: NodeId,
+        matched: &Match<'g>,
+        arm_variants: &[&'g DeclarationId],
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let carrier = &self.value(matched.scrutinee)?.ty;
+        let scratch = self.slot(matched.scrutinee, carrier)?;
+        let sink = self.emit(node, Action::None, Edges::End)?;
+        let mut fail_end = sink;
+        for (arm, &variant) in matched.arms.iter().zip(arm_variants).rev() {
+            let body = self.arm_body(arm, into, next, depth + 1)?;
+            let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
+            fail_end = self.emit(
+                node,
+                Action::TestVariant {
+                    operand: scratch,
+                    success: variant,
+                },
+                Edges::Branch {
+                    yes: end,
+                    no: fail_end,
+                },
+            )?;
+        }
+        self.expression(matched.scrutinee, Some(scratch), fail_end, depth + 1)
+    }
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {

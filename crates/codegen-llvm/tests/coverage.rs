@@ -203,6 +203,16 @@ fn programs() -> Vec<Program> {
             stderr: "panic: attempt to divide by zero\n",
             covers: &[Shape::NotBool],
         },
+        Program {
+            test: "an_enum_unit_variant_is_built_and_matched",
+            source: format!(
+                "{LOG}enum Color {{ Red, Green }}\nfunction color_name(c: Color): i32 {{ return match (c) {{ Color.Red => 1i32, Color.Green => 2i32 }}; }}\nlet n = color_name(Color.Red);\nif (n == 1i32) {{ log(\"unit\"); }}\n"
+            ),
+            status: 0,
+            stdout: "unit\n",
+            stderr: "",
+            covers: &[Shape::ConstructVariant],
+        },
     ]
 }
 
@@ -308,6 +318,11 @@ fn lowers(test: &str) {
 #[test]
 fn a_string_literal_is_initialized_and_logged() {
     lowers("a_string_literal_is_initialized_and_logged");
+}
+
+#[test]
+fn an_enum_unit_variant_is_built_and_matched() {
+    lowers("an_enum_unit_variant_is_built_and_matched");
 }
 
 #[test]

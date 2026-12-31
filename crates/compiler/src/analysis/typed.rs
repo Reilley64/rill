@@ -2,7 +2,9 @@ use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
 use super::ordinary::{OrdinaryAnalysis, analyze_typed_inventory};
-use super::{AnalysisLimits, DeclarationShape, Graph, Run, Stage, Statistics, Type, TypeTerm};
+use super::{
+    AnalysisLimits, DeclarationShape, Graph, Payload, Run, Stage, Statistics, Type, TypeTerm,
+};
 
 mod collections;
 mod completion;
@@ -872,6 +874,103 @@ pub(in crate::analysis) fn record_copies_out_of_reference<'g>(
             resolve_outer_disposer(typed, ty, budget)?,
             OuterDisposer::None
         ))
+}
+
+pub(in crate::analysis) const ENUM_VARIANT_LIMIT: usize = 256;
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn admitted_enum(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    admitted_enum_inventory(typed.inventory(), ty, depth, budget)
+}
+
+fn admitted_enum_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    budget.step(1)?;
+    if depth > SCALAR_RECORD_DEPTH {
+        return Ok(false);
+    }
+    let parent = match ty.as_ref() {
+        TypeTerm::Variant { parent, .. } => parent.as_ref(),
+        other @ TypeTerm::Nominal { .. } => other,
+        _ => return Ok(false),
+    };
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = parent
+    else {
+        return Ok(false);
+    };
+    if !arguments.is_empty()
+        || declaration.kind != crate::loader::DeclarationKind::Enum
+        || declaration.module.origin != crate::loader::Origin::Application
+    {
+        return Ok(false);
+    }
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(false);
+    };
+    if !facts.binders.is_empty() || inventory.custom_dispose(declaration) {
+        return Ok(false);
+    }
+    let DeclarationShape::Enum { variants } = &facts.shape else {
+        return Ok(false);
+    };
+    if variants.len() > ENUM_VARIANT_LIMIT {
+        return Ok(false);
+    }
+    for variant in variants {
+        budget.step(1)?;
+        match &variant.payload {
+            Payload::Unit => {}
+            Payload::Tuple(types) => {
+                for ty in types {
+                    if !enum_payload_inventory(inventory, ty, depth + 1, budget)? {
+                        return Ok(false);
+                    }
+                }
+            }
+            Payload::Record(members) => {
+                for member in members {
+                    if !enum_payload_inventory(inventory, &member.ty, depth + 1, budget)? {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn enum_payload_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    match ty.as_ref() {
+        TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
+        TypeTerm::Variant { .. } => admitted_enum_inventory(inventory, ty, depth, budget),
+        TypeTerm::Nominal { declaration, .. } => {
+            if admitted_enum_inventory(inventory, ty, depth, budget)? {
+                return Ok(true);
+            }
+            if !scalar_record_inventory(inventory, ty, depth + 1, budget)? {
+                return Ok(false);
+            }
+            Ok(!inventory.custom_dispose(declaration))
+        }
+        _ => Ok(false),
+    }
 }
 
 #[cfg(test)]
