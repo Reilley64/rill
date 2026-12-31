@@ -125,10 +125,10 @@ function resultCondition(gate: Result<bool, i32>): Result<bool, i32> {
 
 fn place(p: &Place<'_>) -> String {
     let root = p.root.span.bytes().escape_ascii().to_string();
-    match p.projection {
-        None => root,
-        Some(Projection::TupleElement(i)) => format!("{root}.{i}"),
-        Some(other) => panic!("unexpected projection {other:?}"),
+    match p.path.steps() {
+        [] => root,
+        [Projection::TupleElement(i)] => format!("{root}.{i}"),
+        other => panic!("unexpected projection {other:?}"),
     }
 }
 
@@ -198,7 +198,7 @@ fn path(
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
         effects.extend(effect(block, typed));
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => pc = next,
             Terminator::Branch { yes, no } => return (effects, Some([yes, no])),
             Terminator::Return => return (effects, None),

@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function getx(p: &P): i32 { return p.x + p.y; }
+let mut p = mk();
+let a = getx(&P { x: 3i32, y: 4i32 });
+if (a == 7i32) { log("temp-lit"); }
+let b = getx(&mk());
+if (b == 3i32) { log("temp-call"); }
+let c = getx(&P { ...p, x: 9i32 });
+if (c == 11i32) { log("temp-rebuild"); }
+log("done");

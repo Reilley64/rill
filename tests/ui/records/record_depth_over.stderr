@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_depth_over.rill:38:11
+   |
+38 | let l17 = L17 { inner: l16 };
+   |           ^^^^^^^^^^^^^^^^^^

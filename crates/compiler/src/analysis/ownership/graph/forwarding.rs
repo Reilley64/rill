@@ -24,7 +24,7 @@ pub(super) fn check<'g>(
     for (index, block, callee_root) in candidates {
         budget.step(1)?;
         let middle = &work[callee_root];
-        let Some(parameter) = middle.selected_gate else {
+        let Some(parameter) = middle.selected_gate.clone() else {
             continue;
         };
         let (leaf_checkpoint, rejection) =

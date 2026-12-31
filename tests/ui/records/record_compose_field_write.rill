@@ -1,0 +1,16 @@
+//@ run-pass
+import std::log;
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function mi(): I { return I { x: 5i32 }; }
+let mut l = L { a: 1i32, inner: I { x: 2i32 } };
+l.inner = I { x: 6i32 };
+if (l.inner.x == 6i32 && l.a == 1i32) { log("write-ctor"); }
+l.inner = mi();
+if (l.inner.x == 5i32) { log("write-call"); }
+let li = I { x: 7i32 };
+l.inner = li;
+if (l.inner.x == 7i32 && l.a == 1i32) { log("write-named"); }
+let i = l.inner;
+if (i.x == 7i32) { log("read-inner"); }
+log("done");

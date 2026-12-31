@@ -96,9 +96,9 @@ impl<'a, 'g> Facts<'a, 'g> {
             .get(place.root.node)
             .and_then(|term| Type::resolve(term, substitution))
             .ok_or_else(|| BackendError::internal("a place whose type the MIR does not record"))?;
-        match place.projection {
-            None => Ok(root),
-            Some(Projection::Field(field)) => {
+        match place.path.steps() {
+            [] => Ok(root),
+            [Projection::Field(field)] => {
                 let Some(Repr::Record(members)) = self.layout(&root).map(|layout| layout.repr)
                 else {
                     return Err(BackendError::unsupported(
@@ -112,7 +112,7 @@ impl<'a, 'g> Facts<'a, 'g> {
                     .map(|member| member.ty)
                     .ok_or_else(|| BackendError::internal("a field the record does not have"))
             }
-            Some(_) => Err(BackendError::unsupported(place.root, "a projected place")),
+            _ => Err(BackendError::unsupported(place.root, "a projected place")),
         }
     }
 

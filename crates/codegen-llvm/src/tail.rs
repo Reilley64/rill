@@ -33,7 +33,7 @@ pub(crate) fn is_self_tail_call(
                         .get(argument.root.node)
                         .is_none_or(|term| reference_capable(term, substitution))
                 })
-                .copied()
+                .cloned()
                 .collect()
         },
     )

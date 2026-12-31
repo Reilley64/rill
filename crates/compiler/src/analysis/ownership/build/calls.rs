@@ -1018,6 +1018,60 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         )
     }
 
+    fn admitted_shared_record_argument(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = ty.as_ref()
+        else {
+            return Ok(false);
+        };
+        Ok(crate::analysis::typed::scalar_record(
+            self.types.typed,
+            referent,
+            0,
+            self.budget,
+        )?)
+    }
+
+    fn scalar_borrow_temporary_argument(
+        &mut self,
+        arg: NodeId,
+        arg_ty: &Type<'g>,
+    ) -> ResultOf<Option<(NodeId, Slot)>> {
+        let borrow_node = self.ungroup(arg)?;
+        if self.module.syntax.nodes[borrow_node].kind != NodeKind::Prefix("&") {
+            return Ok(None);
+        }
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = arg_ty.as_ref()
+        else {
+            return Ok(None);
+        };
+        let producer = self.ungroup(self.module.syntax.nodes[borrow_node].children[0])?;
+        if !matches!(
+            self.module.syntax.nodes[producer].kind,
+            NodeKind::Call | NodeKind::Construction
+        ) {
+            return Ok(None);
+        }
+        self.budget.step(1)?;
+        let produced = self.value(producer)?;
+        if produced.access != Access::Owned
+            || produced.ty != *referent
+            || !self.scalar_record(&produced.ty)?
+        {
+            return Ok(None);
+        }
+        let backing = self.slot(producer, &produced.ty)?;
+        if self.program.slots[backing].moves {
+            return Err(Stop::Pending(arg));
+        }
+        Ok(Some((producer, backing)))
+    }
+
     pub(super) fn call(
         &mut self,
         node: NodeId,
@@ -1334,6 +1388,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !symbolic(&ty)
                 && !tuple_or_leaf_admitted
                 && !((record_destination || result_call) && shared_record_reference(&ty))
+                && !self.admitted_shared_record_argument(&ty)?
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {
                     return Err(Stop::Pending(arg));
@@ -1381,6 +1436,23 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             (Some(selection), None) if family_store => selection.implementation,
             _ => call.callee,
         };
+        let mut temporary_borrows: Vec<(NodeId, NodeId, Slot)> = Vec::new();
+        let mut call_next = next;
+        if call.pipe_input.is_none() && !borrows_record && !retains_result && destination.is_none()
+        {
+            for &arg in call.arguments.iter() {
+                let ty = self.value(arg)?.ty.clone();
+                if let Some((producer, backing)) =
+                    self.scalar_borrow_temporary_argument(arg, &ty)?
+                {
+                    temporary_borrows.push((arg, producer, backing));
+                }
+            }
+            if !temporary_borrows.is_empty() {
+                let backings: Vec<Slot> = temporary_borrows.iter().map(|t| t.2).collect();
+                call_next = self.cleanup(node, &backings, next)?;
+            }
+        }
         self.program.calls.push(Call {
             callee,
             forwarding_prefix,
@@ -1395,7 +1467,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             },
             destination,
         });
-        let mut next = self.emit(node, Action::Call(index), Edges::Next(next))?;
+        let mut next = self.emit(node, Action::Call(index), Edges::Next(call_next))?;
         for (i, arg) in argument_staging_order(&call.arguments, pipe_formal).rev() {
             self.budget.step(1)?;
             let slot = self.program.calls[index].args[i];
@@ -1438,6 +1510,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     },
                     Edges::Next(next),
                 )?
+            } else if let Some((_, producer, backing)) =
+                temporary_borrows.iter().find(|t| t.0 == arg).copied()
+            {
+                let borrow_pc = self.emit(
+                    arg,
+                    Action::Borrow {
+                        from: backing,
+                        into: slot,
+                        exclusive: false,
+                        retained_target: false,
+                    },
+                    Edges::Next(next),
+                )?;
+                self.expression(producer, Some(backing), borrow_pc, depth + 1)?
             } else {
                 self.expression(arg, Some(slot), next, depth + 1)?
             };

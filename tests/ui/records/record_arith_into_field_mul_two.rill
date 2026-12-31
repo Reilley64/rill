@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+type M = { n: i32; b: bool };
+function f(a: i32, b: i32): i32 { let m = M { n: a * b, b: false }; return m.n; }
+if (f(6i32, 2i32) == 12i32) { log("ok"); }
+log("done");

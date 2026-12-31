@@ -56,7 +56,7 @@ fn walk(mir: &Mir<'_>, success: bool) -> Vec<(&'static str, String)> {
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
         seq.extend(describe(&block.operation));
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => pc = next,
             Terminator::Branch { yes, no } => pc = if success { yes } else { no },
             Terminator::Return => return seq,

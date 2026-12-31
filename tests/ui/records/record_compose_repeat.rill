@@ -1,0 +1,30 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function mi(): I { return I { x: 5i32 }; }
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32 } }; }
+function getx(p: &P): i32 { return p.x + p.y; }
+function ownp(p: P): i32 { return p.x; }
+function owni(i: I): i32 { return i.x; }
+let a = ml();
+if (a.inner.x == 5i32) { log("repeat-1-nested-result"); }
+let b = L { a: 1i32, inner: mi() };
+if (b.inner.x == 5i32) { log("repeat-2-call-field"); }
+let c = ownp(P { ...mk(), x: 3i32 });
+if (c == 3i32) { log("repeat-3-rebuild-arg"); }
+let d = getx(&mk());
+if (d == 3i32) { log("repeat-4-temp-ref"); }
+let e = a.inner;
+if (e.x == 5i32) { log("repeat-5-inner-read"); }
+let mut f = L { a: 0i32, inner: I { x: 0i32 } };
+f.inner = I { x: 6i32 };
+if (f.inner.x == 6i32) { log("repeat-6-field-write"); }
+let g = ml();
+let h = L { ...g, a: 9i32 };
+if (h.a == 9i32 && h.inner.x == 5i32) { log("repeat-7-nested-rebuild"); }
+let k = ml().inner.x + 1i32;
+if (k == 6i32) { log("repeat-8-deep-operand"); }
+log("done");

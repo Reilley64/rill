@@ -1,5 +1,6 @@
 use super::super::CallArguments;
 use super::*;
+use crate::analysis::ownership::PlaceSteps;
 use crate::analysis::scalars::Site;
 use crate::loader::{ModuleKey, Origin};
 use crate::source::Snapshot;
@@ -32,7 +33,7 @@ impl Fixture {
                 node,
                 span: &self.span,
             },
-            projection: None,
+            path: PlaceSteps::root(),
         }
     }
 
@@ -111,16 +112,16 @@ fn the_whole_rule_refuses_a_borrow_whose_cleanup_only_ends_storage() {
         fixture.block(
             Operation::Borrow {
                 source: local,
-                holder,
+                holder: holder.clone(),
                 exclusive: false,
             },
             Terminator::Goto(1),
         ),
         fixture.block(
-            fixture.call(vec![holder], Some(result)),
+            fixture.call(vec![holder.clone()], Some(result.clone())),
             Terminator::Goto(2),
         ),
-        fixture.block(Operation::Export(result), Terminator::Goto(3)),
+        fixture.block(Operation::Export(result.clone()), Terminator::Goto(3)),
         fixture.block(
             Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
             Terminator::Return,
@@ -144,15 +145,15 @@ fn the_whole_rule_accepts_a_forwarded_parameter_with_a_clean_tail() {
         fixture.block(
             Operation::Copy {
                 from: parameter,
-                into: Some(argument),
+                into: Some(argument.clone()),
             },
             Terminator::Goto(1),
         ),
         fixture.block(
-            fixture.call(vec![argument], Some(result)),
+            fixture.call(vec![argument.clone()], Some(result.clone())),
             Terminator::Goto(2),
         ),
-        fixture.block(Operation::Export(result), Terminator::Goto(3)),
+        fixture.block(Operation::Export(result.clone()), Terminator::Goto(3)),
         fixture.block(
             Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
             Terminator::Return,
@@ -179,7 +180,7 @@ fn a_parameter_root_written_by_an_unlisted_producer_is_not_a_tail_call() {
     let blocks = vec![fixture.block(
         Operation::CallRetaining {
             callee: &fixture.callee,
-            destination: super::super::RetainedPlace::Local(parameter),
+            destination: super::super::RetainedPlace::Local(parameter.clone()),
             input,
         },
         Terminator::Return,
@@ -197,7 +198,7 @@ fn a_borrow_of_a_value_with_no_cleanup_is_not_a_tail_call() {
         fixture.block(
             Operation::Borrow {
                 source: local,
-                holder,
+                holder: holder.clone(),
                 exclusive: false,
             },
             Terminator::Goto(1),
@@ -205,7 +206,7 @@ fn a_borrow_of_a_value_with_no_cleanup_is_not_a_tail_call() {
         fixture.block(
             Operation::Copy {
                 from: holder,
-                into: Some(argument),
+                into: Some(argument.clone()),
             },
             Terminator::Goto(2),
         ),
@@ -225,7 +226,7 @@ fn a_borrow_passed_through_a_reborrow_is_not_a_tail_call() {
         fixture.block(
             Operation::Borrow {
                 source: local,
-                holder,
+                holder: holder.clone(),
                 exclusive: false,
             },
             Terminator::Goto(1),
@@ -233,7 +234,7 @@ fn a_borrow_passed_through_a_reborrow_is_not_a_tail_call() {
         fixture.block(
             Operation::Reborrow {
                 parent: holder,
-                holder: reborrowed,
+                holder: reborrowed.clone(),
                 exclusive: false,
             },
             Terminator::Goto(1),
@@ -241,7 +242,7 @@ fn a_borrow_passed_through_a_reborrow_is_not_a_tail_call() {
         fixture.block(
             Operation::Copy {
                 from: reborrowed,
-                into: Some(argument),
+                into: Some(argument.clone()),
             },
             Terminator::Goto(1),
         ),
@@ -258,7 +259,7 @@ fn a_producer_that_is_not_a_borrow_is_not_a_tail_call() {
     let blocks = vec![fixture.block(
         Operation::CopyReferent {
             from: descriptor,
-            into: argument,
+            into: argument.clone(),
         },
         Terminator::Return,
     )];
@@ -271,7 +272,7 @@ fn a_static_literal_borrow_is_eligible() {
     let argument = fixture.place(1);
     let blocks = vec![fixture.block(
         Operation::BorrowStatic {
-            holder: argument,
+            holder: argument.clone(),
             literal: argument.root,
         },
         Terminator::Return,
@@ -288,7 +289,7 @@ fn a_forwarded_reference_parameter_is_eligible() {
         fixture.block(
             Operation::Copy {
                 from: parameter,
-                into: Some(argument),
+                into: Some(argument.clone()),
             },
             Terminator::Return,
         ),
@@ -307,7 +308,7 @@ fn an_exclusive_reborrow_of_a_reference_parameter_is_eligible() {
         fixture.block(
             Operation::Reborrow {
                 parent: parameter,
-                holder,
+                holder: holder.clone(),
                 exclusive: true,
             },
             Terminator::Goto(1),
@@ -315,7 +316,7 @@ fn an_exclusive_reborrow_of_a_reference_parameter_is_eligible() {
         fixture.block(
             Operation::Copy {
                 from: holder,
-                into: Some(argument),
+                into: Some(argument.clone()),
             },
             Terminator::Goto(1),
         ),
@@ -331,11 +332,14 @@ fn a_copy_or_move_of_the_call_s_own_result_is_accepted() {
     let held = fixture.place(2);
     let moved = fixture.place(3);
     let blocks = vec![
-        fixture.block(fixture.call(vec![], Some(result)), Terminator::Goto(1)),
+        fixture.block(
+            fixture.call(vec![], Some(result.clone())),
+            Terminator::Goto(1),
+        ),
         fixture.block(
             Operation::Copy {
                 from: result,
-                into: Some(held),
+                into: Some(held.clone()),
             },
             Terminator::Goto(2),
         ),
@@ -444,10 +448,10 @@ fn another_instance_asks_no_arguments() {
     let argument = fixture.place(2);
     let blocks = vec![
         fixture.block(
-            fixture.call(vec![argument], Some(result)),
+            fixture.call(vec![argument.clone()], Some(result.clone())),
             Terminator::Goto(1),
         ),
-        fixture.block(Operation::Export(result), Terminator::Goto(2)),
+        fixture.block(Operation::Export(result.clone()), Terminator::Goto(2)),
         fixture.block(
             Operation::Cleanup(vec![Cleanup::EndStorage(result)]),
             Terminator::Return,
@@ -479,7 +483,7 @@ fn a_target_error_comes_out_of_the_rule() {
     let destination = fixture.place(3);
     let owed_mir = fixture.mir(vec![
         fixture.block(
-            fixture.call(vec![], Some(result_place)),
+            fixture.call(vec![], Some(result_place.clone())),
             Terminator::Goto(1),
         ),
         fixture.block(
@@ -507,10 +511,10 @@ fn a_target_error_comes_out_of_the_rule() {
 
     let clean_mir = fixture.mir(vec![
         fixture.block(
-            fixture.call(vec![], Some(result_place)),
+            fixture.call(vec![], Some(result_place.clone())),
             Terminator::Goto(1),
         ),
-        fixture.block(Operation::Export(result_place), Terminator::Goto(2)),
+        fixture.block(Operation::Export(result_place.clone()), Terminator::Goto(2)),
         fixture.block(
             Operation::Cleanup(vec![Cleanup::EndStorage(result_place)]),
             Terminator::Return,

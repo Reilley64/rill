@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_refusal_mut_param.rill:3:38
+  |
+3 | function bump(p: &mut Point): void { p.x = 1i32; }
+  |                                      ^^^^^^^^^^^

@@ -113,7 +113,7 @@ pub(super) fn instances(graph: &loader::Graph, root: &RootReport<'_>) -> Vec<Str
         .unwrap()
         .blocks
         .iter()
-        .filter(|block| matches!(block.operation, Operation::Call { .. }))
+        .filter(|block| matches!(&block.operation, Operation::Call { .. }))
         .map(|block| {
             let fact = typed
                 .bodies()

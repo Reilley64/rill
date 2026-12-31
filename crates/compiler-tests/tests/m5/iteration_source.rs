@@ -109,7 +109,7 @@ fn check_paths<'g>(
     assert!(mir.cancellation().is_none() && mir.replacement_cancellation().is_none());
     let option = typed.option_role().unwrap();
     let path = straight_blocks(mir, mir.entry);
-    let mut moves = path.iter().filter_map(|b| match b.operation {
+    let mut moves = path.iter().filter_map(|b| match &b.operation {
         Operation::Move {
             from,
             into: Some(into),
@@ -134,32 +134,32 @@ fn check_paths<'g>(
     } else {
         let test = path.last().unwrap();
         assert!(
-            matches!(test.operation, Operation::TestVariant { operand: tested, success }
-            if same_place(tested, operand) && success == &option.some.id)
+            matches!(&test.operation, Operation::TestVariant { operand: tested, success }
+            if same_place(tested, operand) && *success == &option.some.id)
         );
-        let Terminator::Branch { yes, no } = test.terminator else {
+        let Terminator::Branch { yes, no } = test.terminator.clone() else {
             panic!("split on the source gate")
         };
         (straight_blocks(mir, no), Some(straight_blocks(mir, yes)))
     };
     let failure_export = failure
         .iter()
-        .position(|b| matches!(b.operation, Operation::Export(_)))
+        .position(|b| matches!(&b.operation, Operation::Export(_)))
         .unwrap();
-    let Operation::Export(output) = failure[failure_export].operation else {
+    let Operation::Export(output) = &failure[failure_export].operation else {
         unreachable!()
     };
     assert_eq!(failure[failure_export].site.span.bytes(), b"gate?");
     assert_eq!(failure.last().unwrap().terminator, Terminator::Return);
     assert!(failure.iter().all(|b| {
-        !matches!(b.operation, Operation::CommitListText { .. } | Operation::OpenOwnedListText { .. }
+        !matches!(&b.operation, Operation::CommitListText { .. } | Operation::OpenOwnedListText { .. }
             | Operation::AdvanceOwnedListText { .. } | Operation::TakeOptionPayload { .. })
             && b.site.span.bytes() != b"return Option.Some(true);"
-            && !matches!(b.operation, Operation::Move { from, .. } if from.root.span.bytes() == b"last: string")
+            && !matches!(&b.operation, Operation::Move { from, .. } if from.root.span.bytes() == b"last: string")
     }));
     let variants: Vec<_> = failure
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::ConstructVariant {
                 variant,
                 payload,
@@ -169,7 +169,7 @@ fn check_paths<'g>(
         })
         .collect();
     assert!(
-        matches!(variants.as_slice(), [(variant, None, into)] if *variant == &option.none.id && same_place(*into, output))
+        matches!(variants.as_slice(), [(variant, None, into)] if ***variant == option.none.id && same_place(into, output))
     );
     assert!(
         !obligations(&failure[..failure_export]).any(|c| !matches!(c, Obligation::EndStorage(_)))
@@ -228,8 +228,8 @@ fn check_paths<'g>(
             "source should take, stage the suffix, commit once, open once, and advance: {meaningful:?}"
         );
     };
-    assert!(same_place(*taken, operand));
-    staged.push(*middle);
+    assert!(same_place(taken, operand));
+    staged.push(middle);
     let late_names: Vec<_> = late
         .iter()
         .map(|op| match op {
@@ -237,7 +237,7 @@ fn check_paths<'g>(
                 from,
                 into: Some(into),
             } => {
-                staged.push(*into);
+                staged.push(into);
                 from.root.span.bytes()
             }
             other => panic!("expected a late source element move: {other:?}"),
@@ -252,8 +252,8 @@ fn check_paths<'g>(
         }
     );
     assert_eq!(staged.len(), elements.len());
-    assert!(staged.iter().zip(elements).all(|(a, b)| same_place(*a, *b)));
-    assert!(same_place(*source, *opened) && same_place(*cursor, *advanced));
+    assert!(staged.iter().zip(elements).all(|(a, b)| same_place(a, b)));
+    assert!(same_place(source, opened) && same_place(cursor, advanced));
     assert_eq!(backing.artifact, source_backing.artifact);
     assert_eq!(backing.storage, CollectionStorage::Elements);
     assert_eq!(
@@ -309,7 +309,7 @@ fn check_paths<'g>(
                         bridge: element.bridge
                     })
     );
-    let Terminator::Branch { yes, no } = success.last().unwrap().terminator else {
+    let Terminator::Branch { yes, no } = success.last().unwrap().terminator.clone() else {
         panic!("split on next")
     };
     for (pc, yielded) in [(yes, true), (no, false)] {
@@ -320,18 +320,18 @@ fn check_paths<'g>(
             .collect();
         let suffix = |c| {
             matches!(c, Obligation::DisposeOwnedListIterText { cursor: retired, implementation, bridge, element: e }
-            if same_place(retired, *cursor) && implementation == &release.implementation.id && bridge == &release.bridge.id && e == element)
+            if same_place(&retired, cursor) && implementation == &release.implementation.id && bridge == &release.bridge.id && e == element)
         };
         if yielded {
             assert!(
-                matches!(active.as_slice(), [Obligation::Drop(current), rest] if same_place(*current, *item) && suffix(*rest))
+                matches!(active.as_slice(), [Obligation::Drop(current), rest] if same_place(current, item) && suffix(rest.clone()))
             );
         } else {
-            assert!(matches!(active.as_slice(), [rest] if suffix(*rest)));
+            assert!(matches!(active.as_slice(), [rest] if suffix(rest.clone())));
         }
         assert!(
             path.iter()
-                .any(|b| matches!(b.operation, Operation::Export(_))
+                .any(|b| matches!(&b.operation, Operation::Export(_))
                     && b.site.span.bytes() == b"return Option.Some(true);")
         );
     }

@@ -1,0 +1,4 @@
+//@ check-fail
+type F = { v: f64 };
+let f = F { v: 1.5 };
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

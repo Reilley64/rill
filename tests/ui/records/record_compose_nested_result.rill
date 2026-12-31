@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32 } }; }
+let l = ml();
+if (l.a == 1i32 && l.inner.x == 5i32) { log("nested-result"); }
+log("done");

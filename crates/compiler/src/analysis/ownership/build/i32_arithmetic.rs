@@ -426,7 +426,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         {
             return self.add_through_exclusive_i32(node, next, depth);
         }
-        if syntax[left].kind != NodeKind::ValueReference {
+        if syntax[left].kind != NodeKind::ValueReference && syntax[left].kind != NodeKind::Field {
             return Err(pending);
         }
         self.compound_scalar_i32(node, left, right, next, depth)
@@ -448,7 +448,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(pending);
         };
         if target_ty.name() != "i32"
-            || !path.projections.is_empty()
+            || !path
+                .projections
+                .iter()
+                .all(|projection| matches!(projection, PathProjection::Field(_)))
             || facts.access != Access::Owned
             || facts.place != TypedPlace::Writable
         {
@@ -467,7 +470,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(pending);
         }
         let right_operand = self.arithmetic_operand(right, node, right_depth)?;
-        let target = self.resolve_place(left, path)?;
+        let target = self.read_value_place(left, facts)?;
         let sum = self.slot(node, &facts.ty)?;
         let action = match syntax[node].kind {
             NodeKind::Assignment("+=") => Action::CheckedI32Add {

@@ -1,0 +1,11 @@
+//@ run-pass
+import std::log;
+type I = { x: i32; z: bool };
+type L = { a: i32; inner: I; b: bool };
+function gi(i: I): i32 { if (i.z) { return i.x + 100i32; } return i.x; }
+function f(l: &L): i32 { let mut i = l.inner; i.x = 9i32; if (l.inner.x == 5i32) { log("orig-kept-in-f"); } if (i.z) { log("copy-z"); } return gi(i); }
+let l = L { a: 1i32, inner: I { x: 5i32, z: true }, b: false };
+if (f(&l) == 109i32) { log("ok"); }
+if (l.inner.x == 5i32) { log("caller-kept"); }
+if (l.a == 1i32) { log("a-kept"); }
+log("done");

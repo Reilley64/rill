@@ -1,0 +1,10 @@
+error[R0200]: value used after it was moved
+ --> $DIR/record_rebuild_moved_base.rill:4:76
+  |
+4 | function f1(): string { let s = mks(); let t = S { ...s, n: 2i32 }; return s.name; }
+  |                                                                            ^^^^^^
+error[R0200]: value used after it was moved
+ --> $DIR/record_rebuild_moved_base.rill:6:73
+  |
+6 | function f2(): i32 { let s = mks(); let t = S { ...s, n: 2i32 }; return s.n; }
+  |                                                                         ^^^

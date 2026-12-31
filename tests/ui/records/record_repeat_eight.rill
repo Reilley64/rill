@@ -1,0 +1,22 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; flag: bool; };
+let mut sum = 0i32;
+let p1 = Point { x: 1i32, flag: true };
+sum += p1.x;
+let p2 = Point { x: 2i32, flag: false };
+sum += p2.x;
+let p3 = Point { x: 3i32, flag: true };
+sum += p3.x;
+let p4 = Point { x: 4i32, flag: false };
+sum += p4.x;
+let p5 = Point { x: 5i32, flag: true };
+sum += p5.x;
+let p6 = Point { x: 6i32, flag: false };
+sum += p6.x;
+let p7 = Point { x: 7i32, flag: true };
+sum += p7.x;
+let p8 = Point { x: 8i32, flag: false };
+sum += p8.x;
+if (sum == 36i32) { log("eight-in-a-row"); }
+log("done");

@@ -1,0 +1,20 @@
+//@ run-pass
+import std::log;
+type Inner = { x: i32; };
+type Outer = { inner: Inner; z: i32 };
+type L4 = { v: i32; };
+type L3 = { w: bool; inner: L4; };
+type L2 = { x: i32; mid: L3; };
+type L1 = { y: bool; top: L2; z: i32; };
+function build(flag: bool): void {
+  let made = Outer { inner: Inner { x: 4i32 }, z: 5i32 };
+  if (made.inner.x == 4i32 && made.z == 5i32 && flag) { log("function-inline"); }
+}
+let o = Outer { inner: Inner { x: 9i32 }, z: 2i32 };
+if (o.inner.x == 9i32 && o.z == 2i32) { log("inline-startup"); }
+let two = Outer { inner: Inner { x: 7i32 }, z: 8i32 };
+if (two.inner.x == 7i32) { log("inline-repeat"); }
+let deep = L1 { y: true, top: L2 { x: 11i32, mid: L3 { w: false, inner: L4 { v: 22i32 } } }, z: 33i32 };
+if (deep.y && deep.top.x == 11i32 && !deep.top.mid.w && deep.top.mid.inner.v == 22i32 && deep.z == 33i32) { log("inline-four"); }
+build(true);
+log("done");

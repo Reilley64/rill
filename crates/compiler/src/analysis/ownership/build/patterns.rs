@@ -443,7 +443,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     self.bindings.named.insert(declaration, slot);
                     slot
                 } else {
-                    self.local(declaration, site, ty)?
+                    let slot = self.local(declaration, site, ty)?;
+                    if self.nested_record_storage(ty)? {
+                        self.budget.reserve(1)?;
+                        self.budget.step(1)?;
+                        self.bindings.nested_record_values.insert(declaration, slot);
+                    }
+                    slot
                 };
                 if self.exclusive_field_reborrow(initializer, ty) {
                     self.program.slots[local].exclusive_field_reborrow = true;
@@ -699,9 +705,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             let member = product_member(access, &binder.projections).ok_or(Stop::Pending(site))?;
             let action = if access != Access::Owned {
                 let projection = match member {
-                    ProductMember::TupleElement(position) => Projection::TupleElement(position),
+                    ProductMember::TupleElement(position) => {
+                        self.place_steps(vec![Projection::TupleElement(position)])?
+                    }
                     ProductMember::NestedTupleElement { outer, inner } => {
-                        Projection::NestedTupleElement { outer, inner }
+                        self.place_steps(vec![
+                            Projection::TupleElement(outer),
+                            Projection::TupleElement(inner),
+                        ])?
                     }
                     ProductMember::Field(field) => {
                         let fields = shared_fields.ok_or(Stop::Pending(site))?;
@@ -710,7 +721,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             .iter()
                             .find(|candidate| &candidate.declaration.id == field)
                             .ok_or(Stop::Pending(site))?;
-                        Projection::Field(field.declaration)
+                        self.place_steps(vec![Projection::Field(field.declaration)])?
                     }
                     ProductMember::NestedField { .. } => return Err(Stop::Pending(site)),
                 };
@@ -789,26 +800,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if facts.access != Access::Owned || facts.ty != *expected || elements.len() != types.len() {
             return Err(Stop::Pending(node));
         }
-        let outer = match self.program.slots[into].projection {
-            None => None,
-            Some(Projection::TupleElement(position)) => Some(position),
-            _ => return Err(Stop::Pending(node)),
-        };
         let mut tail = self.emit(node, Action::Init(into), Edges::Next(next))?;
         for (position, (&value, ty)) in elements.iter().zip(types).enumerate().rev() {
-            let target = self.nested_tuple_member_slot(
-                node,
-                into,
-                outer.unwrap_or(position),
-                outer.map(|_| position),
-            )?;
-            tail = match (outer, ty.as_ref()) {
-                (None, TypeTerm::Tuple(_)) => {
+            let target = self.nested_tuple_member_slot(node, into, position, None)?;
+            tail = match ty.as_ref() {
+                TypeTerm::Tuple(_) => {
                     self.initialize_tuple_pattern_literal(value, target, ty, tail, depth + 1)?
                 }
-                (_, TypeTerm::Primitive(_)) => {
-                    self.expression(value, Some(target), tail, depth + 1)?
-                }
+                TypeTerm::Primitive(_) => self.expression(value, Some(target), tail, depth + 1)?,
                 _ => return Err(Stop::Pending(value)),
             };
         }

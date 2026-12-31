@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type O = { inner: P; z: i32 };
+let mut p = P { x: 1i32, y: 2i32 };
+let q = P { x: 3i32, y: 4i32 };
+p = q;
+if (p.x == 3i32 && q.x == 3i32) { log("whole-copy"); }
+let inner0 = P { x: 5i32, y: 6i32 };
+let mut o = O { inner: inner0, z: 9i32 };
+let j = P { x: 7i32, y: 8i32 };
+o.inner = j;
+if (o.inner.x == 7i32 && o.inner.y == 8i32) { log("member-copy"); }
+log("done");

@@ -111,6 +111,7 @@ pub(in crate::analysis::ownership) fn lower_i32_equality<'g>(
         right,
         Action::Dereference {
             from: right_param,
+            path: PlaceSteps::root(),
             into: Some(right_slot),
             explicit_copy: true,
         },
@@ -120,6 +121,7 @@ pub(in crate::analysis::ownership) fn lower_i32_equality<'g>(
         left,
         Action::Dereference {
             from: left_param,
+            path: PlaceSteps::root(),
             into: Some(left_slot),
             explicit_copy: true,
         },

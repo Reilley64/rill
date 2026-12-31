@@ -19,16 +19,16 @@ pub(super) fn test_variant<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::TestVariant { operand, success } = action else {
         unreachable!("dispatched on this action")
     };
     initialized(&state[operand], node)?;
     Ok(Operation::TestVariant {
-        operand: local(operand),
+        operand: place_of(slots, module, operand, budget)?,
         success,
     })
 }
@@ -37,10 +37,10 @@ pub(super) fn copy_option_payload<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::CopyOptionPayload { operand, into } = action else {
         unreachable!("dispatched on this action")
@@ -48,8 +48,8 @@ pub(super) fn copy_option_payload<'a, 'g>(
     initialized(&state[operand], node)?;
     state[into] = State::Initialized(empty.clone());
     Ok(Operation::CopyOptionPayload {
-        operand: local(operand),
-        into: local(into),
+        operand: place_of(slots, module, operand, budget)?,
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -57,10 +57,10 @@ pub(super) fn take_option_payload<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::TakeOptionPayload { operand, into } = action else {
         unreachable!("dispatched on this action")
@@ -76,8 +76,8 @@ pub(super) fn take_option_payload<'a, 'g>(
         State::Initialized(empty.clone())
     };
     Ok(Operation::TakeOptionPayload {
-        operand: local(operand),
-        into: local(into),
+        operand: place_of(slots, module, operand, budget)?,
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -85,26 +85,28 @@ pub(super) fn end_empty_option<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::EndEmptyOption(operand) = action else {
         unreachable!("dispatched on this action")
     };
     initialized(&state[operand], node)?;
     state[operand] = State::Vacant;
-    Ok(Operation::EndEmptyOption(local(operand)))
+    Ok(Operation::EndEmptyOption(place_of(
+        slots, module, operand, budget,
+    )?))
 }
 
 pub(super) fn construct_variant<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::ConstructVariant {
         variant,
@@ -134,8 +136,10 @@ pub(super) fn construct_variant<'a, 'g>(
     }
     Ok(Operation::ConstructVariant {
         variant,
-        payload: payload.map(local),
-        into: local(into),
+        payload: payload
+            .map(|slot| place_of(slots, module, slot, budget))
+            .transpose()?,
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -144,10 +148,10 @@ pub(super) fn construct_result_error<'a, 'g>(
     step: Step<'g>,
     state: &mut [State],
     effects: &mut Effects<'g>,
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::ConstructResultError {
         constructor,
         variant,
@@ -171,8 +175,8 @@ pub(super) fn construct_result_error<'a, 'g>(
         constructor,
         variant,
         wrapper,
-        payload: local(payload),
-        into: local(into),
+        payload: place_of(slots, module, payload, budget)?,
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -180,10 +184,10 @@ pub(super) fn take_result_success<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::TakeResultSuccess { operand, into } = action else {
         unreachable!("dispatched on this action")
@@ -194,8 +198,10 @@ pub(super) fn take_result_success<'a, 'g>(
         state[slots[into].storage(into)].fill(State::Initialized(empty.clone()));
     }
     Ok(Operation::TakeResultSuccess {
-        operand: local(operand),
-        into: into.map(local),
+        operand: place_of(slots, module, operand, budget)?,
+        into: into
+            .map(|slot| place_of(slots, module, slot, budget))
+            .transpose()?,
     })
 }
 
@@ -203,10 +209,10 @@ pub(super) fn forward_result_failure<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::ForwardResultFailure {
         operand,
         into,
@@ -222,8 +228,8 @@ pub(super) fn forward_result_failure<'a, 'g>(
         held.origin = ValueOrigin::Untracked;
     }
     Ok(Operation::ForwardResultFailure {
-        operand: local(operand),
-        into: local(into),
+        operand: place_of(slots, module, operand, budget)?,
+        into: place_of(slots, module, into, budget)?,
         variant,
         wrapper,
     })
@@ -233,10 +239,10 @@ pub(super) fn drop_result_failure<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::DropResultFailure {
         operand,
         variant,
@@ -249,7 +255,7 @@ pub(super) fn drop_result_failure<'a, 'g>(
     initialized(&state[operand], node)?;
     state[operand] = State::Vacant;
     Ok(Operation::DropResultFailure {
-        operand: local(operand),
+        operand: place_of(slots, module, operand, budget)?,
         variant,
         wrapper,
         storage_source,
@@ -260,10 +266,10 @@ pub(super) fn wrap_result_failure<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::WrapResultFailure {
         operand,
         payload,
@@ -284,9 +290,9 @@ pub(super) fn wrap_result_failure<'a, 'g>(
     }
     state[payload] = State::Vacant;
     Ok(Operation::WrapResultFailure {
-        operand: local(operand),
-        payload: local(payload),
-        into: local(into),
+        operand: place_of(slots, module, operand, budget)?,
+        payload: place_of(slots, module, payload, budget)?,
+        into: place_of(slots, module, into, budget)?,
         variant,
         wrapper,
         origin,

@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/record_ref_rebuild_whole.rill:9:38
+  |
+9 | function f(l: &L): L { return L { ...l, a: 9i32 }; }
+  |                                      ^

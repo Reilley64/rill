@@ -87,7 +87,7 @@ impl<'g> CancellationTrace<'_, 'g> {
             entry,
             SuspendedForwardingFrame {
                 argument: CancellationArgument {
-                    staged: self.slots[stage].place(self.module),
+                    staged: place_of(&self.slots, self.module, stage, budget)?,
                     parameter,
                 },
                 caller_cleanup: exit.cleanup,
@@ -140,7 +140,12 @@ impl<'a, 'g> ForwardingCallee<'a, 'g> {
         budget: &mut Budget,
     ) -> Result<Option<Cancellation<'g>>, (&'g Module, Stop)> {
         let middle_error = |stop| (self.trace.module, stop);
-        if !leaf_trace.delivery.forwarding_backedge || leaf_trace.retaining_parameters().is_none() {
+        if !leaf_trace.delivery.forwarding_backedge
+            || leaf_trace
+                .retaining_parameters(budget)
+                .map_err(middle_error)?
+                .is_none()
+        {
             return Ok(None);
         }
         let call = match self.trace.prepare_retaining_call(&self.body, budget) {
@@ -148,7 +153,7 @@ impl<'a, 'g> ForwardingCallee<'a, 'g> {
             Err(Stop::Limit) => return Err(middle_error(Stop::Limit)),
             _ => return Ok(None),
         };
-        let Some(parameter) = call.forwarded_parameter() else {
+        let Some(parameter) = call.forwarded_parameter(budget).map_err(middle_error)? else {
             return Ok(None);
         };
         let (mut entry, suspended) =

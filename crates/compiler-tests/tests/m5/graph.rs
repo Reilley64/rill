@@ -580,7 +580,7 @@ function {caller}(enter: bool): void {{
                     );
                     let block = &caller.ordinary_mir().unwrap().blocks[call.block];
                     assert!(
-                        matches!(block.operation, Operation::CallRetainingWithBool { callee, .. } if callee == edge.declaration)
+                        matches!(&block.operation, Operation::CallRetainingWithBool { callee, .. } if *callee == edge.declaration)
                     );
                     assert_eq!(
                         (call.site.module, call.site.node),

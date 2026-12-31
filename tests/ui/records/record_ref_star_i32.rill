@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+function f(r: &i32): i32 { let c = *r; return c; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let n = 4i32;
+if (f(&n) == 4i32) { log("ok"); }

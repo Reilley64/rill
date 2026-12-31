@@ -1,0 +1,6 @@
+//@ check-fail
+type Big = { v: i64 };
+function use_b(b: &Big): void { }
+let b = Big { v: 1i64 };
+use_b(&b);
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

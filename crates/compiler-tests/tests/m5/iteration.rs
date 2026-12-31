@@ -247,7 +247,7 @@ fn check_paths<'g>(
         cursor,
         backing,
         provider: open_link,
-    } = open.operation
+    } = &open.operation
     else {
         panic!("the consuming source must open a cursor")
     };
@@ -257,7 +257,7 @@ fn check_paths<'g>(
         some,
         none,
         provider: advance_link,
-    } = head.operation
+    } = &head.operation
     else {
         panic!("one selected advance binds the yielded value")
     };
@@ -279,7 +279,7 @@ fn check_paths<'g>(
     );
     if name == "cycles" {
         assert!(
-            matches!(setup[0].operation, Operation::Move { from, into: Some(values) }
+            matches!(&setup[0].operation, Operation::Move { from, into: Some(values) }
             if from.root.span.bytes() == b"xs: Numbers<i32>" && same_place(values, source))
         );
     } else {
@@ -296,7 +296,7 @@ fn check_paths<'g>(
         panic!("original loop handoff")
     };
     assert_eq!(facts.traversal, Some(Owned));
-    assert_eq!((some, none), (facts.some, facts.none));
+    assert_eq!((*some, *none), (facts.some, facts.none));
     assert!(matches!(facts.yielded.as_ref(), TypeTerm::Primitive(p) if p.name() == "i32"));
     assert!(
         matches!(facts.iterator.as_ref(), TypeTerm::Nominal { declaration, arguments }
@@ -304,7 +304,7 @@ fn check_paths<'g>(
     );
     assert_eq!(item.root.node, facts.pattern);
     assert!(!mir.blocks.iter().any(
-        |block| matches!(block.operation, Operation::Initialize(place) if same_place(place, item))
+        |block| matches!(&block.operation, Operation::Initialize(place) if same_place(place, item))
     ));
     for (operation, goal_id, link) in [
         (Iterate(Owned), &facts.iterate, open_link),
@@ -333,14 +333,14 @@ fn check_paths<'g>(
     assert_eq!(
         mir.blocks
             .iter()
-            .filter(|b| matches!(b.operation, Operation::OpenOwnedListI32 { .. }))
+            .filter(|b| matches!(&b.operation, Operation::OpenOwnedListI32 { .. }))
             .count(),
         1
     );
     assert_eq!(
         mir.blocks
             .iter()
-            .filter(|b| matches!(b.operation, Operation::AdvanceOwnedListI32 { .. }))
+            .filter(|b| matches!(&b.operation, Operation::AdvanceOwnedListI32 { .. }))
             .count(),
         1
     );
@@ -349,7 +349,7 @@ fn check_paths<'g>(
         .find(|s| s.operation == DisposeIterator(Owned))
         .unwrap();
     assert_eq!(dispose.coverage, OwnershipCoverage::Clear);
-    let release = dispose.provider.unwrap();
+    let release = dispose.provider.as_ref().unwrap();
     assert_eq!(release.artifact, open_link.artifact);
     for (operation, provider) in [
         (Iterate(Owned), open_link),
@@ -367,7 +367,7 @@ fn check_paths<'g>(
                         })
         );
     }
-    let Terminator::Branch { yes, no } = head.terminator else {
+    let Terminator::Branch { yes, no } = head.terminator.clone() else {
         panic!("Some / None")
     };
     let none_path = straight_blocks(mir, no);
@@ -382,13 +382,13 @@ fn check_paths<'g>(
         },
     );
     let some_path = straight_blocks(mir, yes);
-    assert_eq!(some_path.iter().filter(|block| matches!(block.operation, Operation::Copy { from, .. } if same_place(from, item))).count(), 1);
+    assert_eq!(some_path.iter().filter(|block| matches!(&block.operation, Operation::Copy { from, .. } if same_place(from, item))).count(), 1);
     match name {
         "owned" => check_exit(&some_path, cursor, release, &["item", "cursor"]),
         "returning" => {
             let export = some_path
                 .iter()
-                .position(|b| matches!(b.operation, Operation::Export(_)))
+                .position(|b| matches!(&b.operation, Operation::Export(_)))
                 .unwrap();
             assert!(obligations(&some_path[..export]).next().is_none());
             check_exit(
@@ -408,13 +408,13 @@ fn check_paths<'g>(
                 yes: continuing,
                 no: falling_through,
                 ..
-            }) = some_path.last().unwrap().terminator
+            }) = some_path.last().unwrap().terminator.clone()
             else {
                 panic!("conditional continue")
             };
             for (pc, reads_step) in [(continuing, false), (falling_through, true)] {
                 let path = straight_blocks(mir, pc);
-                assert_eq!(path.iter().any(|b| matches!(b.operation, Operation::Copy { from, .. } if from.root.span.bytes() == b"step")), reads_step);
+                assert_eq!(path.iter().any(|b| matches!(&b.operation, Operation::Copy { from, .. } if from.root.span.bytes() == b"step")), reads_step);
                 check_backedge(&path, head, &["step", "(item)"]);
             }
         }
@@ -422,8 +422,8 @@ fn check_paths<'g>(
     }
 }
 
-fn same_place(a: Place<'_>, b: Place<'_>) -> bool {
-    a.root.node == b.root.node && a.projection.is_none() && b.projection.is_none()
+fn same_place(a: &Place<'_>, b: &Place<'_>) -> bool {
+    a.root.node == b.root.node && a.path.is_root() && b.path.is_root()
 }
 
 fn obligations<'g>(path: &[&Block<'g>]) -> impl Iterator<Item = Obligation<'g>> {
@@ -432,13 +432,13 @@ fn obligations<'g>(path: &[&Block<'g>]) -> impl Iterator<Item = Obligation<'g>> 
             Operation::Cleanup(actions) => actions.as_slice(),
             _ => &[],
         })
-        .copied()
+        .cloned()
 }
 
 fn check_exit(
     path: &[&Block<'_>],
-    cursor: Place<'_>,
-    release: CollectionProvider<'_>,
+    cursor: &Place<'_>,
+    release: &CollectionProvider<'_>,
     expected: &[&str],
 ) {
     assert_eq!(path.last().unwrap().terminator, Terminator::Return);
@@ -449,7 +449,7 @@ fn check_exit(
                 implementation,
                 bridge,
             } => {
-                assert!(same_place(retired, cursor));
+                assert!(same_place(&retired, cursor));
                 assert_eq!(implementation, &release.implementation.id);
                 assert_eq!(bridge, &release.bridge.id);
                 b"cursor".as_slice()

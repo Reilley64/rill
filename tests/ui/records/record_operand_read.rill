@@ -1,0 +1,12 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type L = { a: P; b: P };
+function read_inline(): i32 { return P { x: 6i32, y: 7i32 }.y; }
+let first = P { x: 1i32, y: 2i32 }.x;
+let nested = L { a: P { x: 1i32, y: 2i32 }, b: P { x: 3i32, y: 4i32 } }.b.x;
+let rebuilt = P { ...P { x: 1i32, y: 2i32 }, x: 3i32 }.x;
+if (first == 1i32 && nested == 3i32 && rebuilt == 3i32 && read_inline() == 7i32) { log("operand-reads"); }
+let sum = P { x: 1i32, y: 2i32 }.x + P { x: 3i32, y: 4i32 }.y;
+if (sum == 5i32) { log("operand-sum"); }
+log("done");

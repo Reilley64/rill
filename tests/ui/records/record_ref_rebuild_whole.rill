@@ -1,0 +1,13 @@
+//@ check-fail
+import std::log;
+type I = { x: i32; z: i32 };
+type M = { i: I; k: i32 };
+type L = { a: i32; inner: I; b: i32 };
+type D = { m: M; q: i32 };
+function gi(i: I): i32 { return i.x * 10i32 + i.z; }
+function gr(i: &I): i32 { return i.x * 10i32 + i.z; }
+function f(l: &L): L { return L { ...l, a: 9i32 }; }
+//~^ ERROR R0100 the type of this value is not the type expected here
+let l = L { a: 1i32, inner: I { x: 5i32, z: 6i32 }, b: 7i32 };
+let n = f(&l);
+if (n.a + gi(n.inner) == 65i32) { log("ok"); }
