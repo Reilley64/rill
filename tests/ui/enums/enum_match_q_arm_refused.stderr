@@ -1,0 +1,5 @@
+error[R0110]: no enclosing function can receive the failure this ? passes on
+ --> $DIR/enum_match_q_arm_refused.rill:5:81
+  |
+5 | function f(b: C): i32 { let r = Option::Some(1i32); return match (b) { C.Red => r?, C.Green => 2i32 }; }
+  |                                                                                 ^^

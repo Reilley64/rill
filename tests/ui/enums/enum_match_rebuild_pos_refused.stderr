@@ -1,5 +1,0 @@
-error[R0100]: the type of this value is not the type expected here
- --> $DIR/enum_match_rebuild_pos_refused.rill:5:79
-  |
-5 | function f(b: C, p: P): P { return P { ...p, n: match (b) { C.Red => { return 5i32; }, C.Green => 2i32 } }; }
-  |                                                                               ^^^^

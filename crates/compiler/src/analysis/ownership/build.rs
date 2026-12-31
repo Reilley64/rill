@@ -1428,6 +1428,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
 
     fn exiting_parent(&mut self, node: NodeId, depth: usize) -> ResultOf<bool> {
         let (node, _) = self.ungroup_expression_at(node, depth)?;
+        if !matches!(
+            self.module.syntax.nodes[node].kind,
+            NodeKind::Call | NodeKind::Construction
+        ) {
+            return Ok(false);
+        }
         let Some(fact) = self.fact(&node) else {
             return Ok(false);
         };
@@ -1460,6 +1466,40 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     pub(super) fn flows_normally(&self, node: NodeId) -> bool {
         self.fact(&node)
             .is_some_and(|fact| flows_normally(&fact.flow))
+    }
+
+    fn is_exiting_value(&self, node: NodeId) -> bool {
+        let root = self.written_root(node);
+        self.fact(&root).is_some_and(|fact| match &fact.kind {
+            NodeFactKind::Expression(inner) => {
+                matches!(inner.data, Some(DataExpression::Match(_)))
+                    && !fact.flow.pending
+                    && !flows_normally(&fact.flow)
+            }
+            _ => false,
+        })
+    }
+
+    fn exits_ending_slots(
+        &mut self,
+        node: NodeId,
+        slots: &[Slot],
+        exits: Exits,
+    ) -> ResultOf<Exits> {
+        if slots.is_empty() {
+            return Ok(exits);
+        }
+        let mut out = exits;
+        if let Some(target) = out.returning {
+            out.returning = Some(self.cleanup(node, slots, target)?);
+        }
+        if let Some(looping) = out.looping {
+            out.looping = Some(Loop {
+                breaks: self.cleanup(node, slots, looping.breaks)?,
+                continues: self.cleanup(node, slots, looping.continues)?,
+            });
+        }
+        Ok(out)
     }
 
     fn expression_certainly_refused(&self, node: NodeId) -> bool {
@@ -3722,30 +3762,36 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.budget.step(2)?;
         }
         let syntax = &self.module.syntax.nodes[node];
-        if let Some((match_node, facts)) = self.exiting_match(node, depth)? {
-            return self.match_expression(match_node, facts, into, next, depth);
-        }
         let facts = match self.normal_value(node) {
-            Err(Stop::Pending(_))
+            Ok(facts) => facts,
+            Err(Stop::Pending(_)) => {
+                if let Some((match_node, facts)) = self.exiting_match(node, depth)? {
+                    return self.match_expression(match_node, facts, into, next, depth);
+                }
                 if let Some(ExpressionProof::PatternRecord {
                     constructor,
                     returning,
                     ..
                 }) = proof
-                    && node == constructor =>
-            {
-                return self
-                    .initialize_propagating_record(
-                        node,
-                        into.ok_or(Stop::Pending(node))?,
-                        next,
-                        Some(returning),
-                        depth,
-                    )?
-                    .ok_or(Stop::Pending(node));
+                    && node == constructor
+                {
+                    return self
+                        .initialize_propagating_record(
+                            node,
+                            into.ok_or(Stop::Pending(node))?,
+                            next,
+                            Some(returning),
+                            depth,
+                        )?
+                        .ok_or(Stop::Pending(node));
+                }
+                if self.exiting_parent(node, depth)? {
+                    self.value(node)?
+                } else {
+                    return Err(Stop::Pending(node));
+                }
             }
-            Err(Stop::Pending(_)) if self.exiting_parent(node, depth)? => self.value(node)?,
-            result => result?,
+            Err(error) => return Err(error),
         };
         if syntax.kind == NodeKind::Propagate
             && let Some(ExpressionProof::PatternRecord {
@@ -4432,6 +4478,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 | NodeKind::ValueReference
                 | NodeKind::Call
                 | NodeKind::Construction
+                | NodeKind::Match
                 | NodeKind::Binary("*" | "+" | "-" | "/" | "%")
                 | NodeKind::Prefix("-") => None,
                 NodeKind::Field if facts.path.is_none() && facts.access == Access::Owned => None,
@@ -4514,17 +4561,33 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             },
             Edges::Next(tail),
         )?;
-        for replacement in replacements.into_iter().rev() {
+        for (index, replacement) in replacements.iter().enumerate().rev() {
             let proof = replacement
                 .unlowered_read
                 .map(ExpressionProof::UnloweredRebuildRead);
-            tail = self.expression_with_proof(
-                replacement.value,
-                Some(replacement.incoming),
-                tail,
-                depth,
-                proof,
-            )?;
+            if index > 0 && self.is_exiting_value(replacement.value) {
+                let mut exit_slots: Vec<Slot> = if staged_base { vec![from] } else { Vec::new() };
+                exit_slots.extend(replacements[..index].iter().map(|r| r.incoming));
+                let wrapped = self.exits_ending_slots(node, &exit_slots, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression_with_proof(
+                    replacement.value,
+                    Some(replacement.incoming),
+                    tail,
+                    depth,
+                    proof,
+                );
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression_with_proof(
+                    replacement.value,
+                    Some(replacement.incoming),
+                    tail,
+                    depth,
+                    proof,
+                )?;
+            }
         }
         let end = self.emit(
             base,
@@ -4830,7 +4893,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         source: Option<ExpressionProof<'_, 'g>>,
     ) -> ResultOf<Pc> {
         let mut tail = self.emit(node, Action::Init(into), Edges::Next(next))?;
-        for (projection, value) in initializers.rev() {
+        let initializers: Vec<(Projection<'g>, NodeId)> = initializers.collect();
+        self.budget.reserve(initializers.len())?;
+        for index in (0..initializers.len()).rev() {
+            let (projection, value) = initializers[index];
             let target = self.member(node, into, projection)?;
             let proof = if matches!(source, Some(ExpressionProof::NestedRecordConstruction)) {
                 let initializer = self.ungroup(value)?;
@@ -4839,7 +4905,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else {
                 source.filter(|p| matches!(p, ExpressionProof::PatternRecord { constructor, .. } if *constructor == node))
             };
-            tail = self.expression_with_proof(value, Some(target), tail, depth, proof)?;
+            if index > 0 && self.is_exiting_value(value) {
+                let mut member_slots = Vec::with_capacity(index);
+                for initializer in initializers.iter().take(index) {
+                    member_slots.push(self.member(node, into, initializer.0)?);
+                }
+                let wrapped = self.exits_ending_slots(node, &member_slots, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression_with_proof(value, Some(target), tail, depth, proof);
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression_with_proof(value, Some(target), tail, depth, proof)?;
+            }
         }
         Ok(tail)
     }

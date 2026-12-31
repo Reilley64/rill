@@ -306,6 +306,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 self.stage_propagating_argument(&mut argument_exits, position, slot, entry, depth)?
             {
                 early
+            } else if position > 0 && self.is_exiting_value(arg) {
+                let wrapped =
+                    self.exits_ending_slots(node, &args[..position], self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(arg, Some(slot), entry, depth + 1);
+                self.statement_exits = parent;
+                out?
             } else {
                 self.expression(arg, Some(slot), entry, depth + 1)?
             };
@@ -1486,7 +1493,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             destination,
         });
         let mut next = self.emit(node, Action::Call(index), Edges::Next(call_next))?;
-        for (i, arg) in argument_staging_order(&call.arguments, pipe_formal).rev() {
+        for (position, (i, arg)) in argument_staging_order(&call.arguments, pipe_formal)
+            .enumerate()
+            .rev()
+        {
             self.budget.step(1)?;
             let slot = self.program.calls[index].args[i];
             let root = if destination.is_some() {
@@ -1542,6 +1552,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     Edges::Next(next),
                 )?;
                 self.expression(producer, Some(backing), borrow_pc, depth + 1)?
+            } else if position > 0 && self.is_exiting_value(arg) {
+                let mut prior_slots: Vec<Slot> = Vec::with_capacity(position);
+                for (j, _) in argument_staging_order(&call.arguments, pipe_formal).take(position) {
+                    prior_slots.push(self.program.calls[index].args[j]);
+                }
+                let wrapped = self.exits_ending_slots(node, &prior_slots, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(arg, Some(slot), next, depth + 1);
+                self.statement_exits = parent;
+                out?
             } else {
                 self.expression(arg, Some(slot), next, depth + 1)?
             };

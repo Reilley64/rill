@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+import std::option::Option;
+function f(): i32 { let mut v = 0i32; let r = Option::Some(1i32); v = r?; return v; }
+//~^ ERROR R0110 no enclosing function can receive the failure this ? passes on
+if (f() == 1i32) { log("ok"); }

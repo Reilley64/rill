@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green }
+type R = { a: i32; b: i32; k: i32; };
+function note(v: i32): i32 { log("n"); return v; }
+function f(b: C): R { return R { a: note(1i32), b: note(2i32), k: match (b) { C.Red => { log("exit"); return R { a: 9i32, b: 9i32, k: 9i32 }; }, C.Green => 7i32 } }; }
+let y = f(C.Red); let x = f(C.Green);
+if (x.k == 7i32 && y.a == 9i32 && x.b == 2i32) { log("ok"); }
