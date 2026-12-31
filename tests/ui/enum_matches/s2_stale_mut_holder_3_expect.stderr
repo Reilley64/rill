@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/s2_stale_mut_holder_3_expect.rill:25:10
+   |
+25 | expect f(D.K, Result.Ok(7)) == 0;
+   |          ^^^
