@@ -439,3 +439,242 @@ owned_kind_test!(
     "import std::core::dispose as release;\ntype Note = { a: i32; }\nimplement release(value: Note): void { let _ = value.a; }\nfunction f(n: Note): void { }\n",
     b"n: Note"
 );
+
+fn scratch_graph_probe(name: &str, source: &str, hook: bool) {
+    with_program(name, source, |_graph, typed, _module| {
+        if hook {
+            drop_an_owned_cleanup();
+        }
+        let report = graph(typed);
+        use std::io::Write;
+        let mut line = format!("SCRATCH {name}:\n");
+        for root in report.roots() {
+            line.push_str(&format!(
+                "  root {:?} completion={:?}\n",
+                root.site().span.bytes(),
+                root.ordinary_completion()
+            ));
+        }
+        for finding in report.findings() {
+            line.push_str(&format!(
+                "  finding code={} site={:?} internal_function={:?}\n",
+                finding.code(),
+                finding.site.span.bytes(),
+                finding.internal_function()
+            ));
+        }
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/Users/reilley/.t3/evidence/rill/ci-21t5p/outputs/scratch2.txt")
+            .unwrap()
+            .write_all(line.as_bytes())
+            .unwrap();
+    });
+}
+
+macro_rules! scratch2 {
+    ($name:ident, $source:expr) => {
+        #[test]
+        fn $name() {
+            scratch_graph_probe(stringify!($name), $source, true);
+        }
+    };
+    ($name:ident, $source:expr, nohook) => {
+        #[test]
+        fn $name() {
+            scratch_graph_probe(stringify!($name), $source, false);
+        }
+    };
+}
+
+scratch2!(
+    scratch_guard_alone,
+    "import std::option::Option;\nimport std::panic;\nfunction first(flag: bool): Option<bool> { return Option.Some(true); }\nfunction f(): void { guard let v = first(true) else { panic(\"no\"); } }\n"
+);
+
+fn scratch_diag3(name: &str, source: &str) {
+    with_program(name, source, |_graph, typed, _module| {
+        let report = graph(typed);
+        use std::io::Write;
+        let mut line = format!("SCRATCH {name}:\n");
+        for finding in report.findings() {
+            line.push_str(&format!(
+                "  finding code={} site={:?} internal_function={:?}\n",
+                finding.code(),
+                String::from_utf8_lossy(finding.site.span.bytes())
+                    .as_bytes()
+                    .to_vec(),
+                finding.internal_function()
+            ));
+        }
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/Users/reilley/.t3/evidence/rill/ci-21t5p/outputs/scratch3.txt")
+            .unwrap()
+            .write_all(line.as_bytes())
+            .unwrap();
+    });
+}
+
+fn scratch_tolerant(name: &str, source: &str) {
+    if let Some(root) = probe_root() {
+        let graph = loader::load_installed(InstalledRequest {
+            entry: root.join("main.rill"),
+            target: env!("RILL_ANALYSIS_TARGET").into(),
+            options: Default::default(),
+            test_mode: false,
+            limits: Default::default(),
+        })
+        .unwrap();
+        let typed = analyze_typed(&graph, AnalysisLimits::default());
+        use std::io::Write;
+        let mut line = format!("SCRATCH {name}: ");
+        drop_an_owned_cleanup();
+        let Some(typed) = typed.finished() else {
+            line.push_str("typed=ResourceLimit\n");
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("/Users/reilley/.t3/evidence/rill/ci-21t5p/outputs/scratch3.txt")
+                .unwrap()
+                .write_all(line.as_bytes())
+                .unwrap();
+            return;
+        };
+        let completion = typed.completion();
+        let has_receipt = typed.receipt().is_some();
+        line.push_str(&format!("typed={completion:?} receipt={has_receipt}\n"));
+        if has_receipt {
+            let report = crate::analysis::ownership::analyze_ownership(
+                &typed.receipt().expect("a receipt"),
+                AnalysisLimits::default(),
+            )
+            .expect_finished("the graph analysis finishes");
+            for finding in report.findings() {
+                line.push_str(&format!(
+                    "  finding code={} internal_function={:?}\n",
+                    finding.code(),
+                    finding.internal_function()
+                ));
+            }
+        }
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/Users/reilley/.t3/evidence/rill/ci-21t5p/outputs/scratch3.txt")
+            .unwrap()
+            .write_all(line.as_bytes())
+            .unwrap();
+        return;
+    }
+    installed_probe(module_path!(), name, source);
+}
+
+const PRELUDE: &str = "import std::{List, Result, Err};\nimport std::channel::{Receiver, Sender};\nimport std::convert::{into, tryInto};\nimport std::error::formatError;\nimport std::iter::iterate;\nimport std::mutex::LockGuard;\nimport std::number::ParseError;\nimport std::option::{Option, map as mapOption};\nimport std::result::{isOk, map as mapResult};\nimport std::shared::Shared;\n";
+
+#[test]
+fn scratch_fresh_full() {
+    scratch_tolerant(
+        "scratch_fresh_full",
+        &format!(
+            "{}import std::result::Err as fail;\nfunction exportErr(): Result<bool, i32> {{ let value: Result<bool, i32> = fail<bool, i32>(7i32); return value; }}\nexportErr();\n",
+            PRELUDE
+        ),
+    );
+}
+
+#[test]
+fn scratch_closure_own() {
+    scratch_tolerant(
+        "scratch_closure_own",
+        "function f(): void { let text = \"x\"; let job: once () => string = () => text; let _ = job; }\n",
+    );
+}
+
+#[test]
+fn scratch_closure_called() {
+    scratch_tolerant(
+        "scratch_closure_called",
+        "function f(): void { let text = \"x\"; let job: once () => string = () => text; let _ = job(); }\n",
+    );
+}
+
+#[test]
+fn scratch_expect_pick() {
+    scratch_tolerant(
+        "scratch_expect_pick",
+        "function pick(): string { return \"x\"; }\nexpect pick();\n",
+    );
+}
+
+#[test]
+fn a_panic_block_is_not_crossed_by_the_reachability_pass() {
+    with_program(
+        "a_panic_block_is_not_crossed_by_the_reachability_pass",
+        "function f(): void { }\n",
+        |_graph, typed, module| {
+            let f = declaration(module, "f");
+            let report = graph(typed);
+            let mir = root_of(&report, f.node)
+                .ordinary_mir()
+                .expect("the function lowers to MIR");
+            let site = mir.blocks[0].site;
+            let place = Place {
+                root: site,
+                path: PlaceSteps::of(Vec::new()),
+            };
+            let blocks = vec![
+                Block {
+                    site,
+                    operation: Operation::Panic { message: place },
+                    terminator: Terminator::Goto(1),
+                    fresh_result_storage: None,
+                },
+                Block {
+                    site,
+                    operation: Operation::None,
+                    terminator: Terminator::Return,
+                    fresh_result_storage: None,
+                },
+            ];
+            let facts = BuildFacts::Local(BTreeMap::new());
+            let mut budget = Budget {
+                limits: AnalysisLimits::default(),
+                statistics: Statistics::default(),
+            };
+            let Ok(reached) = ends_reached(&blocks, 0, &facts, &mut budget) else {
+                panic!("the reachability pass finishes");
+            };
+            assert!(
+                !reached[1],
+                "a panic block is marked reached but not crossed"
+            );
+        },
+    );
+}
+
+owned_kind_test!(
+    a_owned_lock_guard_with_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::mutex::LockGuard;\nfunction f(owned: LockGuard<i32>): void { }\n",
+    b"owned: LockGuard<i32>"
+);
+
+owned_kind_test!(
+    a_owned_text_list_with_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::collection::List;\nfunction f(source: List<string>, b: bool): void { if (b) { return; } for (let item of source) { return; } }\n",
+    b"source: List<string>"
+);
+
+owned_kind_test!(
+    an_owned_option_text_list_with_a_forgotten_cleanup_is_an_internal_failure,
+    "import std::collection::List;\nimport std::option::Option;\nfunction f(source: List<Option<string>>, b: bool): void { if (b) { return; } for (let item of source) { return; } }\n",
+    b"source: List<Option<string>>"
+);
+
+owned_kind_test!(
+    scratch_bytes_body_report,
+    "import std::bytes::Bytes;\nimport std::collection::List;\nfunction f(source: List<Bytes>): void { }\n",
+    b"source: List<Bytes>"
+);
