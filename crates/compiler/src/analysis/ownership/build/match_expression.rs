@@ -1,6 +1,6 @@
 // docs/rfcs/0003-expressions-bindings-and-control-flow.md
 use super::*;
-use crate::analysis::scalars::data::{Arm, Match};
+use crate::analysis::scalars::data::{Arm, Match, dead_enum_arms};
 
 struct OptionMatch<'a, 'g> {
     scrutinee: NodeId,
@@ -106,9 +106,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return self.scalar_match(node, matched, &info, into, next, depth + 1);
         }
         if let Some(DataExpression::Match(matched)) = &facts.data
-            && let Some(arm_variants) = self.admitted_unit_enum_match(matched)?
+            && let Some(live) = self.admitted_enum_match(matched)?
         {
-            return self.unit_enum_match(node, matched, &arm_variants, into, next, depth + 1);
+            return self.enum_match(node, matched, &live, into, next, depth + 1);
         }
         let matched = self.admitted_option_match(facts).ok_or_else(pending)?;
         let into = into.ok_or_else(pending)?;
@@ -150,10 +150,10 @@ struct ScalarMatchInfo {
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {
-    fn admitted_unit_enum_match(
+    fn admitted_enum_match<'x>(
         &mut self,
-        matched: &Match<'g>,
-    ) -> ResultOf<Option<Vec<&'g DeclarationId>>> {
+        matched: &'x Match<'g>,
+    ) -> ResultOf<Option<Vec<&'x Arm<'g>>>> {
         let carrier = self.value(matched.scrutinee)?.ty.clone();
         if !crate::analysis::typed::admitted_enum(self.types.typed, &carrier, 0, self.budget)? {
             return Ok(None);
@@ -163,7 +163,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 declaration,
                 arguments,
             } if arguments.is_empty() && declaration.kind == DeclarationKind::Enum => {
-                (declaration, None)
+                (*declaration, None)
             }
             TypeTerm::Variant {
                 parent,
@@ -179,7 +179,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if !arguments.is_empty() || parent_id.kind != DeclarationKind::Enum {
                     return Ok(None);
                 }
-                (parent_id, Some(*declaration))
+                (*parent_id, Some(*declaration))
             }
             _ => return Ok(None),
         };
@@ -200,40 +200,52 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Ok(None);
         }
         self.budget.reserve(variants.len())?;
-        let mut seen: Vec<&'g DeclarationId> = Vec::with_capacity(variants.len());
-        for arm in &matched.arms {
-            self.budget.step(1 + variants.len() + seen.len())?;
+        let verdicts = dead_enum_arms(matched, variants);
+        let mut live: Vec<&Arm<'g>> = Vec::new();
+        let mut wild = false;
+        let mut covered = vec![false; variants.len()];
+        for (arm, &dead) in matched.arms.iter().zip(&verdicts) {
+            self.budget.step(1 + variants.len())?;
+            if dead {
+                continue;
+            }
             if arm.guard.is_some() || !arm.pattern.binders.is_empty() {
                 return Ok(None);
             }
-            let id = match arm.pattern.pattern.as_ref() {
-                Pattern::Constructor(Constructor::Variant(id), sub, _) if sub.is_empty() => *id,
+            match arm.pattern.pattern.as_ref() {
+                Pattern::Wildcard => wild = true,
+                Pattern::Constructor(Constructor::Variant(id), sub, _) if sub.is_empty() => {
+                    let Some(at) = variants
+                        .iter()
+                        .position(|variant| std::ptr::eq(&variant.declaration.id, *id))
+                    else {
+                        return Ok(None);
+                    };
+                    covered[at] = true;
+                }
                 _ => return Ok(None),
-            };
-            if !variants
-                .iter()
-                .any(|variant| std::ptr::eq(&variant.declaration.id, id))
-                || seen.iter().any(|previous| std::ptr::eq(*previous, id))
-            {
-                return Ok(None);
             }
-            seen.push(id);
+            live.push(arm);
         }
-        let complete = match required {
-            Some(variant) => seen.iter().any(|id| std::ptr::eq(*id, variant)),
-            None => seen.len() == variants.len(),
-        };
+        let complete = wild
+            || match required {
+                Some(variant) => variants
+                    .iter()
+                    .position(|entry| std::ptr::eq(&entry.declaration.id, variant))
+                    .is_some_and(|at| covered[at]),
+                None => covered.iter().all(|&slot| slot),
+            };
         if !complete {
             return Ok(None);
         }
-        Ok(Some(seen))
+        Ok(Some(live))
     }
 
-    fn unit_enum_match(
+    fn enum_match(
         &mut self,
         node: NodeId,
         matched: &Match<'g>,
-        arm_variants: &[&'g DeclarationId],
+        live: &[&Arm<'g>],
         into: Option<Slot>,
         next: Pc,
         depth: usize,
@@ -241,23 +253,29 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let carrier = &self.value(matched.scrutinee)?.ty;
         let scratch = self.slot(matched.scrutinee, carrier)?;
         let mut fail_end: Option<Pc> = None;
-        for (arm, &variant) in matched.arms.iter().zip(arm_variants).rev() {
+        for arm in live.iter().rev() {
             self.budget.step(1)?;
             let body = self.arm_body(arm, into, next, depth + 1)?;
             let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
             fail_end = Some(match fail_end {
                 None => end,
-                Some(previous) => self.emit(
-                    node,
-                    Action::TestVariant {
-                        operand: scratch,
-                        success: variant,
-                    },
-                    Edges::Branch {
-                        yes: end,
-                        no: previous,
-                    },
-                )?,
+                Some(previous) => {
+                    let success = match arm.pattern.pattern.as_ref() {
+                        Pattern::Constructor(Constructor::Variant(id), _, _) => *id,
+                        _ => return Err(Stop::Pending(node)),
+                    };
+                    self.emit(
+                        node,
+                        Action::TestVariant {
+                            operand: scratch,
+                            success,
+                        },
+                        Edges::Branch {
+                            yes: end,
+                            no: previous,
+                        },
+                    )?
+                }
             });
         }
         let fail_end = fail_end.ok_or(Stop::Pending(node))?;
