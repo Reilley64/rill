@@ -4268,7 +4268,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if let TypeTerm::Nominal { declaration, .. } = ty.as_ref()
             && matches!(
                 self.types.typed.inventory().field_class(declaration),
-                FieldClass::Text | FieldClass::Other
+                FieldClass::Text
             )
         {
             return Ok(false);
@@ -4278,7 +4278,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         };
         self.budget.step(fields.len())?;
         Ok(fields.iter().all(|field| {
-            matches!(field.ty.as_ref(), TypeTerm::Primitive(_)) && !owns_text(&field.ty)
+            (matches!(field.ty.as_ref(), TypeTerm::Primitive(_)) && !owns_text(&field.ty))
+                || self.types.unit_enum(&field.ty)
         }))
     }
 
@@ -4354,7 +4355,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.types.typed,
                 &facts.ty,
                 self.budget,
-            )?)
+            )?
+            || crate::analysis::typed::admitted_enum(self.types.typed, &facts.ty, 0, self.budget)?)
     }
 
     fn rebuild_base_kind(
@@ -4458,9 +4460,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         self.budget.reserve(data.fields.len())?;
         let mut replacements = Vec::with_capacity(data.fields.len());
+        let mut stage_with: Vec<Type<'g>> = Vec::with_capacity(data.fields.len());
         let first_stage = self.program.slots.len();
         let mut observable = false;
-        for field in &data.fields {
+        for (index, field) in data.fields.iter().enumerate() {
             let value = self.ungroup(field.expression)?;
             self.budget.step(3)?;
             let facts = self.value(value)?;
@@ -4478,9 +4481,23 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &member.ty,
                     0,
                     self.budget,
+                )? && !crate::analysis::typed::admitted_enum(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
                 )? {
                     return Err(Stop::Pending(value));
                 }
+                if let TypeTerm::Variant { parent, .. } = facts.ty.as_ref()
+                    && **parent == *member.ty
+                {
+                    stage_with.push(member.ty.clone());
+                } else {
+                    stage_with.push(facts.ty.clone());
+                }
+            } else {
+                stage_with.push(facts.ty.clone());
             }
             let unlowered_read = match self.module.syntax.nodes[value].kind {
                 NodeKind::Literal
@@ -4524,7 +4541,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if self.program.slots[target].moves && std::mem::replace(&mut observable, true) {
                 return Err(Stop::Pending(node));
             }
-            let incoming = self.slot(field.expression, &facts.ty)?;
+            let incoming = self.slot(field.expression, &stage_with[index])?;
             replacements.push(Replacement {
                 value: field.expression,
                 target,

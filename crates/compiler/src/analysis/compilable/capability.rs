@@ -640,7 +640,8 @@ impl<'a, 'g> Facts<'a, 'g> {
         Ok(matches!(
             leaf.as_ref(),
             TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
-        ) || super::super::typed::record_copies_out_of_reference(self.typed, &leaf, budget)?)
+        ) || super::super::typed::record_copies_out_of_reference(self.typed, &leaf, budget)?
+            || self.admitted_enum(&leaf, 0, budget)?)
     }
 
     fn scalar_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
