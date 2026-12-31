@@ -1,0 +1,4 @@
+//@ run-pass
+import std::log;
+function f(x: i32): i32 { match (x) { 1i32 => { return 5i32; }, _ => { } }; return 0i32; }
+if (f(1i32) * 10i32 + f(2i32) == 50i32) { log("ok"); }

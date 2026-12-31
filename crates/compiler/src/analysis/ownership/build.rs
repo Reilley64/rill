@@ -567,6 +567,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             delivery: ForwardingDelivery::default(),
             in_loop: false,
             in_failure: false,
+            statement_exits: Exits {
+                returning: None,
+                looping: None,
+            },
             result_call: None,
             admitted_results: BTreeMap::new(),
             divergence: BTreeMap::new(),
@@ -2345,6 +2349,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         exits: Exits,
         depth: usize,
     ) -> ResultOf<Pc> {
+        let parent = std::mem::replace(&mut self.statement_exits, exits);
+        let out = self.statement_lower(node, next, exits, depth);
+        self.statement_exits = parent;
+        out
+    }
+
+    fn statement_lower(
+        &mut self,
+        node: NodeId,
+        next: Pc,
+        exits: Exits,
+        depth: usize,
+    ) -> ResultOf<Pc> {
         self.depth(depth)?;
         let syntax = &self.module.syntax.nodes[node];
         let children = &syntax.children;
@@ -3156,6 +3173,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && let Some(facts) = self.diverging_call_statement(expression)
         {
             self.call(expression, facts, None, next, expression_depth, None)
+        } else if self.fact(&expression).is_some_and(|fact| match &fact.kind {
+            NodeFactKind::Expression(inner) => {
+                matches!(inner.data, Some(DataExpression::Match(_))) && !flows_normally(&fact.flow)
+            }
+            _ => false,
+        }) {
+            let facts = self.value(expression)?;
+            self.match_expression(expression, facts, None, next, depth + 1)
         } else {
             self.discard(node, value, next, depth + 1)
         }

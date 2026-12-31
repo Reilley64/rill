@@ -250,7 +250,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         covered[at] = true;
                     }
                 }
-                _ => return Ok(None),
+                _ => {
+                    return Ok(None);
+                }
             }
             live.push(arm);
         }
@@ -299,7 +301,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if let Some(slot) = binder_slot {
                 after_body = self.emit(node, Action::End(slot), Edges::Next(next))?;
             }
-            let body = self.arm_body(arm, into, after_body, depth + 1)?;
+            let mut arm_exits = self.statement_exits;
+            if let Some(slot) = binder_slot {
+                arm_exits = self.end_binder_on_exits(node, slot, arm_exits)?;
+            }
+            let body = self.arm_body(arm, into, after_body, arm_exits, depth + 1)?;
             let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
             let entry = match (arm.guard, binder_slot) {
                 (Some(guard), _) => {
@@ -462,6 +468,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             &matched.arms[fall_through],
             into,
             if fall_through > live { sink } else { next },
+            if fall_through > live {
+                Exits {
+                    returning: None,
+                    looping: None,
+                }
+            } else {
+                self.statement_exits
+            },
             depth + 1,
         )?;
         fail_end = self.emit(node, Action::End(scratch), Edges::Next(fail_end))?;
@@ -469,7 +483,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             fail_end = self.condition(guard, fail_end, fail_end, depth + 1)?;
         }
         for (at, arm) in matched.arms[..fall_through].iter().enumerate().rev() {
-            let body = self.arm_body(arm, into, if at > live { sink } else { next }, depth + 1)?;
+            let body = self.arm_body(
+                arm,
+                into,
+                if at > live { sink } else { next },
+                if at > live {
+                    Exits {
+                        returning: None,
+                        looping: None,
+                    }
+                } else {
+                    self.statement_exits
+                },
+                depth + 1,
+            )?;
             let entry = match arm.guard {
                 Some(guard) => {
                     let end_scratch = self.emit(node, Action::End(scratch), Edges::Next(body))?;
@@ -572,8 +599,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         }
         let (yes, no) = (yes.ok_or_else(pending)?, no.ok_or_else(pending)?);
-        let yes_body = self.arm_body(yes, into, next, depth + 1)?;
-        let no_body = self.arm_body(no, into, next, depth + 1)?;
+        let yes_body = self.arm_body(yes, into, next, self.statement_exits, depth + 1)?;
+        let no_body = self.arm_body(no, into, next, self.statement_exits, depth + 1)?;
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
         let end_yes = self.emit(node, Action::End(scratch), Edges::Next(yes_body))?;
@@ -595,20 +622,30 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         arm: &Arm<'g>,
         into: Option<Slot>,
         next: Pc,
+        exits: Exits,
         depth: usize,
     ) -> ResultOf<Pc> {
         if self.module.syntax.nodes[arm.body].kind == NodeKind::Block {
-            self.statement(
-                arm.body,
-                next,
-                Exits {
-                    returning: None,
-                    looping: None,
-                },
-                depth,
-            )
+            self.statement(arm.body, next, exits, depth)
         } else {
-            self.expression(arm.body, into, next, depth)
+            let parent = std::mem::replace(&mut self.statement_exits, exits);
+            let out = self.expression(arm.body, into, next, depth);
+            self.statement_exits = parent;
+            out
         }
+    }
+
+    fn end_binder_on_exits(&mut self, node: NodeId, slot: Slot, exits: Exits) -> ResultOf<Exits> {
+        let mut out = exits;
+        if let Some(target) = out.returning {
+            out.returning = Some(self.emit(node, Action::End(slot), Edges::Next(target))?);
+        }
+        if let Some(looping) = out.looping {
+            out.looping = Some(Loop {
+                breaks: self.emit(node, Action::End(slot), Edges::Next(looping.breaks))?,
+                continues: self.emit(node, Action::End(slot), Edges::Next(looping.continues))?,
+            });
+        }
+        Ok(out)
     }
 }
