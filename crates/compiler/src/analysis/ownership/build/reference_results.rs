@@ -76,7 +76,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             let mut receiver = |i: usize| -> ResultOf<_> {
                 self.element(node, into, i)?;
-                let (staged, _, _, action) = plans[i];
+                let (staged, _, _, action) = plans[i].clone();
                 let Action::Read { from, .. } = action else {
                     return Err(Stop::Pending(node));
                 };
@@ -97,7 +97,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         invocation: child.invocation,
                         body_site: child.body,
                         source: from,
-                        capture: self.program.slots[staged].place(self.module),
+                        capture: place_of(&self.program.slots, self.module, staged, self.budget)?,
                         body: ArrowBody::Reference(slot.arrow().result.clone()),
                     },
                 ))
@@ -124,8 +124,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         } else {
             (
                 Action::CheckScopedReferenceResults {
-                    entries: plans.map(|p| p.0),
-                    body_depths: plans.map(|p| p.1),
+                    entries: plans.clone().map(|p| p.0),
+                    body_depths: plans.clone().map(|p| p.1),
                 },
                 None,
             )

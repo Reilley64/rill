@@ -2920,13 +2920,7 @@ fn an_i32_sum_that_overflows_panics_with_status_101() {
     }
 }
 
-const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 7] = [
-    (
-        "record-construction",
-        "type Pair = { left: i32; right: i32 };\nfunction bump(pair: Pair): i32 { return pair.left + 1i32; }\nlet v = bump(Pair { left: 1, right: 2 });\n",
-        3,
-        "1",
-    ),
+const STILL_UNSUPPORTED: [(&str, &str, usize, &str); 6] = [
     (
         "shift",
         "import std::log;\nlog(\"ran\");\nlet n = 3i32 << 1;\n",

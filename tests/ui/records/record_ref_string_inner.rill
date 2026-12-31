@@ -1,0 +1,9 @@
+//@ check-fail
+import std::log;
+type S = { s: string; x: i32 };
+type LS = { a: i32; inner: S };
+function gi(v: S): i32 { return v.x; }
+function f(l: &LS): i32 { let i = l.inner; return gi(i); }
+let l = LS { a: 1i32, inner: S { s: "hi", x: 5i32 } };
+if (f(&l) == 5i32) { log("ok"); }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

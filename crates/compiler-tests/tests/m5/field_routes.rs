@@ -116,7 +116,7 @@ fn observes_borrowed_scalar_temporary_within_its_statement() {
                 assert!(
                     [backing, source, holder, dereferenced, observed]
                         .iter()
-                        .all(|place| place.projection.is_none())
+                        .all(|place| place.path.is_root())
                 );
                 assert_eq!(observed.root.span.bytes(), b"observed");
                 assert_eq!(returned.root.node, observed.root.node);
@@ -367,7 +367,7 @@ fn incoming_shared_record_copies_carried_field() {
                 let [
                     Operation::BindBorrowedMember {
                         descriptor,
-                        projection: Projection::Field(field),
+                        projection,
                         into,
                         binding: CopyReference,
                     },
@@ -386,12 +386,15 @@ fn incoming_shared_record_copies_carried_field() {
                 else {
                     panic!("expected a single copy through the incoming descriptor: {ops:?}");
                 };
+                let [Projection::Field(field)] = projection.steps() else {
+                    panic!("expected the incoming descriptor's single member step");
+                };
                 assert_eq!(descriptor.root.span.bytes(), b"x: &Holder");
-                assert!(descriptor.projection.is_none());
+                assert!(descriptor.path.is_root());
                 assert_eq!(field.name.as_deref(), Some("value"));
                 assert_eq!(field.id, fields[0].declaration.id);
                 assert_eq!(output.root.node, into.root.node);
-                assert!(output.projection.is_none() && into.projection.is_none());
+                assert!(output.path.is_root() && into.path.is_root());
                 assert!(
                     !ops.iter().any(|op| matches!(
                         op,
@@ -407,7 +410,7 @@ fn incoming_shared_record_copies_carried_field() {
                 let [
                     Operation::BindBorrowedMember {
                         descriptor,
-                        projection: Projection::Field(slot_field),
+                        projection,
                         into,
                         binding: SharedSlot,
                     },
@@ -426,11 +429,14 @@ fn incoming_shared_record_copies_carried_field() {
                 else {
                     panic!("expected a single slot view through the incoming descriptor: {ops:?}");
                 };
+                let [Projection::Field(slot_field)] = projection.steps() else {
+                    panic!("expected the slot view's single member step");
+                };
                 assert_eq!(descriptor.root.span.bytes(), b"x: &Holder");
-                assert!(descriptor.projection.is_none());
+                assert!(descriptor.path.is_root());
                 assert_eq!(slot_field.id, field.id);
                 assert_eq!(output.root.node, into.root.node);
-                assert!(output.projection.is_none() && into.projection.is_none());
+                assert!(output.path.is_root() && into.path.is_root());
                 assert!(!ops.iter().any(|op| matches!(
                     op,
                     Operation::Borrow { .. } | Operation::Reborrow { .. } | Operation::Copy { .. }
@@ -522,7 +528,7 @@ fn incoming_shared_record_copies_carried_field() {
                     .position(|op| {
                         matches!(op, Operation::Borrow {
                     source, exclusive: false, ..
-                } if source.root.span.bytes() == b"view" && source.projection.is_none())
+                } if source.root.span.bytes() == b"view" && source.path.is_root())
                     })
                     .unwrap();
                 let last_read = ops
@@ -530,7 +536,7 @@ fn incoming_shared_record_copies_carried_field() {
                     .position(|op| {
                         matches!(op, Operation::Copy {
                     from, ..
-                } if from.root.span.bytes() == b"slot" && from.projection.is_none())
+                } if from.root.span.bytes() == b"slot" && from.path.is_root())
                     })
                     .unwrap();
                 let install = ops
@@ -538,7 +544,7 @@ fn incoming_shared_record_copies_carried_field() {
                     .position(|op| {
                         matches!(op, Operation::Install {
                     target, ..
-                } if target.root.span.bytes() == b"view" && target.projection.is_none())
+                } if target.root.span.bytes() == b"view" && target.path.is_root())
                     })
                     .unwrap();
                 assert!(borrow < last_read && last_read < install);
@@ -721,7 +727,7 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                     panic!("expected typed argument evidence");
                 };
                 assert_eq!(actual.ty, formal.ty);
-                assert!(argument.projection.is_none() && into.projection.is_none());
+                assert!(argument.path.is_root() && into.path.is_root());
 
                 let stages: Vec<_> = blocks[..index]
                     .iter()
@@ -777,11 +783,11 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                         panic!("expected a whole shared borrow")
                     };
                     assert_eq!(source.root.span.bytes(), b"x");
-                    assert!(source.projection.is_none());
+                    assert!(source.path.is_root());
                     assert_eq!(into.root.span.bytes(), b"result");
                     let remaining = if target == "project" {
                         assert!(
-                            matches!(&blocks[index + 1].operation, Operation::Dereference(from) if from.root.node == into.root.node)
+                            matches!(&blocks[index + 1].operation, Operation::Dereference { from, .. } if from.root.node == into.root.node)
                         );
                         ended.as_slice()
                     } else {
@@ -797,13 +803,13 @@ fn borrowed_result_calls_forward_and_use_shared_record_inputs() {
                         let (first, rest) =
                             ended.split_first().expect("last must end before result");
                         assert_eq!(first.root.node, last.root.node);
-                        assert!(first.projection.is_none());
+                        assert!(first.path.is_root());
                         rest
                     };
                     assert!(matches!(remaining, [result, member, whole, flag]
                         if result.root.node == into.root.node && member.root.node == source.root.node
-                            && matches!(member.projection, Some(compiler::analysis::ownership::Projection::Field(f)) if f.id == field.declaration.id)
-                            && whole.root.node == source.root.node && whole.projection.is_none()
+                            && matches!(member.path.steps(), [compiler::analysis::ownership::Projection::Field(f)] if f.id == field.declaration.id)
+                            && whole.root.node == source.root.node && whole.path.is_root()
                             && flag.root.span.bytes() == b"flag"));
                 }
                 assert!(path_drops(mir, mir.entry).is_empty());
@@ -1282,13 +1288,13 @@ fn carried_field_and_slot_borrow_differ() {
             let forwarded = lower("forward");
 
             let mir = require_mir(&forwarded, "forward");
-            assert!(mir.blocks.iter().any(|block| matches!(block.operation, Operation::Copy { from, into: Some(_) }
+            assert!(mir.blocks.iter().any(|block| matches!(&block.operation, Operation::Copy { from, into: Some(_) }
                 if from.root.span.bytes() == b"x: Holder" && from.field().is_some_and(|field| field.name.as_deref() == Some("value")))));
-            assert!(mir.blocks.iter().any(|block| matches!(block.operation, Operation::Export(place) if place.root.span.bytes() == b"x.value")));
+            assert!(mir.blocks.iter().any(|block| matches!(&block.operation, Operation::Export(place) if place.root.span.bytes() == b"x.value")));
             assert!(mir.blocks.iter().any(|block| matches!(&block.operation, Operation::Cleanup(cleanup)
                 if matches!(cleanup.as_slice(), [Obligation::EndStorage(field), Obligation::EndStorage(root)]
                     if field.field().is_some_and(|decl| decl.name.as_deref() == Some("value"))
-                        && root.projection.is_none() && root.root.span.bytes() == b"x: Holder"))));
+                        && root.path.is_root() && root.root.span.bytes() == b"x: Holder"))));
             assert!(path_drops(mir, mir.entry).is_empty());
 
             let mixed = lower("forwardAndClean");
@@ -1305,7 +1311,7 @@ fn carried_field_and_slot_borrow_differ() {
             assert!(
                 mir.blocks
                     .iter()
-                    .any(|block| matches!(block.operation, Operation::Call { .. }))
+                    .any(|block| matches!(&block.operation, Operation::Call { .. }))
             );
             assert!(
                 path_drops(mir, mir.entry).is_empty(),
@@ -1315,7 +1321,7 @@ fn carried_field_and_slot_borrow_differ() {
 
             let mir = require_mir(&replacement, "fieldReplacement");
             assert!(mir.blocks.iter().any(
-                |block| matches!(block.operation, Operation::Install { target, .. }
+                |block| matches!(&block.operation, Operation::Install { target, .. }
                 if target.field().is_some_and(|decl| decl.name.as_deref() == Some("value")))
             ));
             let ordered = lower("storageBeforeSource");
@@ -1324,7 +1330,7 @@ fn carried_field_and_slot_borrow_differ() {
             assert!(mir.blocks.iter().any(|block| matches!(&block.operation, Operation::Cleanup(cleanup)
                 if matches!(cleanup.as_slice(), [Obligation::EndStorage(field), Obligation::EndStorage(root), Obligation::EndStorage(source)]
                     if field.field().is_some_and(|decl| decl.name.as_deref() == Some("value"))
-                        && root.projection.is_none() && root.root.span.bytes() == b"x"
+                        && root.path.is_root() && root.root.span.bytes() == b"x"
                         && source.root.span.bytes() == b"local"))));
 
             let looped = lower("loopClears");
@@ -1339,7 +1345,7 @@ fn carried_field_and_slot_borrow_differ() {
 
             let grouped_reborrow = lower("groupedReborrow");
             let mir = require_mir(&grouped_reborrow, "groupedReborrow");
-            assert!(mir.blocks.iter().any(|block| matches!(block.operation, Operation::Reborrow { parent, exclusive: false, .. }
+            assert!(mir.blocks.iter().any(|block| matches!(&block.operation, Operation::Reborrow { parent, exclusive: false, .. }
                 if parent.field().is_some_and(|field| field.name.as_deref() == Some("value")))));
 
             let exclusive = lower("retainsExclusiveRestriction");
@@ -1395,7 +1401,7 @@ fn carried_field_and_slot_borrow_differ() {
                         && place.root.node == x
                     {
                         assert_eq!(block.site.span.bytes(), b"{\n                let mut x = LocalView { owned: true, view: seed };\n                x.view = &x.owned;\n            }");
-                        assert!(place.projection.is_none() || place.field().is_some());
+                        assert!(place.path.is_root() || place.field().is_some());
                         ends.push(place.field().map(|field| &field.id));
                     }
                 }
@@ -1504,7 +1510,7 @@ fn carried_field_and_slot_borrow_differ() {
             let last_use = ops
                 .iter()
                 .position(|op| {
-                    matches!(op, Operation::Dereference(place)
+                    matches!(op, Operation::Dereference { from: place, .. }
                 if place.root.span.bytes() == b"copied")
                 })
                 .expect("use the copied view");

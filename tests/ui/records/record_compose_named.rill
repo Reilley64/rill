@@ -1,0 +1,38 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32 } }; }
+function getx(p: &P): i32 { return p.x + p.y; }
+function ownp(p: P): i32 { return p.x; }
+function rbp(q: P): P { return P { ...q, y: 8i32 }; }
+let p = mk();
+let l = ml();
+let q1 = p;
+if (q1.x == 1i32 && q1.y == 2i32) { log("named-let"); }
+let mut q2 = mk();
+q2 = p;
+if (q2.x == 1i32) { log("named-assign"); }
+let li1 = I { x: 9i32 };
+let mut l1 = L { a: 0i32, inner: I { x: 0i32 } };
+l1.inner = li1;
+if (l1.inner.x == 9i32 && l1.a == 0i32) { log("named-fieldwrite"); }
+let li2 = I { x: 9i32 };
+let l2 = L { a: 2i32, inner: li2 };
+if (l2.inner.x == 9i32 && l2.a == 2i32) { log("named-ctor-field"); }
+let a1 = ownp(p);
+if (a1 == 1i32) { log("named-arg"); }
+let b1 = getx(&p);
+if (b1 == 3i32) { log("named-refarg"); }
+let z1 = rbp(p);
+if (z1.x == 1i32 && z1.y == 8i32) { log("named-ret"); }
+let s1 = p.x + p.y;
+if (s1 == 3i32) { log("named-operand"); }
+if (p.x == 1i32) { log("named-cond"); }
+let r1 = P { ...p, x: 3i32 };
+if (r1.x == 3i32 && r1.y == 2i32) { log("named-rebuild-base"); }
+let m1 = L { ...l, inner: I { x: 9i32 } };
+if (m1.inner.x == 9i32 && m1.a == 1i32) { log("named-rebuild-repl"); }
+log("done");

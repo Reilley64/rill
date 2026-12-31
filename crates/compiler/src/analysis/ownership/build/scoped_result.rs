@@ -82,6 +82,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return Err(Stop::Pending(site));
             }
             self.program.slots[member].owner = root;
+            self.program.slots[member].parent = Some(root);
             self.program.slots[member].projection = Some(Projection::TupleElement(i));
         }
         Ok(Some(root))
@@ -242,7 +243,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         result: Place<'g>,
     ) -> ResultOf<ScopedJoinFrame<'g>> {
         let job = self.scoped_value_job(slot, tuple_depth + 1)?;
-        if environment.root.node != job.origin || environment.projection.is_some() {
+        if environment.root.node != job.origin || !environment.path.is_root() {
             return Err(Stop::Pending(job.origin));
         }
         let arrow = slot.arrow();
@@ -269,9 +270,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Edges::Next(cleanup),
         )?;
         let entry = frame.expression(job.expression, Some(output), export, job.depth)?;
-        let capture = job
-            .capture
-            .map(|_| frame.program.slots[received].place(self.module));
+        let capture = if job.capture.is_some() {
+            Some(place_of(
+                &frame.program.slots,
+                self.module,
+                received,
+                frame.budget,
+            )?)
+        } else {
+            None
+        };
         frame.budget.reserve(1)?;
         let body = flow::run(frame, entry, vec![received], None, false, None)?.mir;
         self.budget.reserve(1)?;

@@ -1,0 +1,9 @@
+//@ test-pass
+type Point = { x: i32; flag: bool; };
+function copy_check(): bool {
+  let p = Point { x: 7i32, flag: true };
+  let mut q = p;
+  q.x = 9i32;
+  return p.x == 7i32 && q.x == 9i32;
+}
+expect copy_check();

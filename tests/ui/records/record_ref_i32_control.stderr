@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_ref_i32_control.rill:2:1
+  |
+2 | function sinki(a: &i32): void { }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -338,12 +338,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
     }
 
-    fn place(
-        &mut self,
-        key: &ModuleKey,
-        node: usize,
-        projection: Option<Projection<'g>>,
-    ) -> String {
+    fn place(&mut self, key: &ModuleKey, node: usize, steps: &[Projection<'g>]) -> String {
         let module = self.module(key);
         let named = matches!(
             module.syntax.nodes[node].kind,
@@ -389,8 +384,8 @@ impl<'g, 'a> Printer<'g, 'a> {
             None
         };
         let mut suffix = String::new();
-        if let Some(projection) = projection {
-            suffix = self.projection(projection);
+        if !steps.is_empty() {
+            suffix = self.steps_text(steps);
         }
         let identity = Identity(module.key.clone(), node);
         let sort = (module.syntax.nodes[node].span.start(), node);
@@ -423,17 +418,19 @@ impl<'g, 'a> Printer<'g, 'a> {
                     field.name.as_deref().expect("a projected field has a name")
                 )
             }
-            Projection::NestedField { outer, inner } => format!(
-                ".{}.{}",
-                outer.name.as_deref().expect("a projected field has a name"),
-                inner.name.as_deref().expect("a projected field has a name")
-            ),
             Projection::TupleElement(element) => format!(".{element}"),
-            Projection::NestedTupleElement { outer, inner } => format!(".{outer}.{inner}"),
             Projection::VariantPayload { variant, index } => {
                 format!(".{}[{}]", self.decl(variant), index)
             }
         }
+    }
+
+    fn steps_text(&mut self, steps: &[Projection<'g>]) -> String {
+        let mut text = String::new();
+        for step in steps {
+            text.push_str(&self.projection(*step));
+        }
+        text
     }
 
     fn finding_function(&self, finding: &Finding<'_>) -> String {
@@ -910,7 +907,7 @@ impl<'g, 'a> Printer<'g, 'a> {
         }
         for (node, ty) in mir.slot_types() {
             if let Some(first) = blocks.first() {
-                let text = self.place(first.site.module, node, None);
+                let text = self.place(first.site.module, node, &[]);
                 let line = format!("slot {text} : {}", self.type_text(ty));
                 self.push(indent, line);
             }
@@ -1181,7 +1178,7 @@ impl<'g, 'a> Printer<'g, 'a> {
     }
 
     fn place_ref(&mut self, place: &Place<'g>) -> String {
-        self.place(place.root.module, place.root.node, place.projection)
+        self.place(place.root.module, place.root.node, place.path.steps())
     }
 
     fn operation(&mut self, operation: &Operation<'g>, indent: usize) {
@@ -1408,9 +1405,10 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::Dereference(place) => {
-                let text = self.place_ref(place);
-                let line = format!("Dereference {text}");
+            Operation::Dereference { from, path, into } => {
+                let (from_text, into_text) = (self.place_ref(from), self.option_place(into));
+                let steps = self.steps_text(path.steps());
+                let line = format!("Dereference from={from_text} path={steps} into={into_text}");
                 self.push(indent, line);
             }
             Operation::ReadListI32 {
@@ -1619,7 +1617,7 @@ impl<'g, 'a> Printer<'g, 'a> {
                 into,
                 binding,
             } => {
-                let projection_text = self.projection(*projection);
+                let projection_text = self.steps_text(projection.steps());
                 let line = format!(
                     "BindBorrowedMember descriptor={} projection={projection_text} into={} binding={binding:?}",
                     self.place_ref(descriptor),

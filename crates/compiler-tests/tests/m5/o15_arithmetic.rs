@@ -819,7 +819,7 @@ fn branch_path<'a, 'g>(mir: &'a Mir<'g>, taken: bool) -> Vec<&'a Operation<'g>> 
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
         ops.push(&block.operation);
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => pc = next,
             Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
                 pc = if taken { yes } else { no }

@@ -1,0 +1,11 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function getx(p: &P): i32 { return p.x; }
+let mut n = 0i32;
+while (n < 3000000) {
+  let a = getx(&mk());
+  if (a == 1i32) { n = n + 1; } else { n = 0 - n; }
+}
+if (n == 3000000) { log("loop-done"); }

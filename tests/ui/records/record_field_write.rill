@@ -1,0 +1,12 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; flag: bool; };
+let mut p = Point { x: 7i32, flag: true };
+p.x = 9i32;
+if (p.x == 9i32) { log("x-written"); }
+p.flag = false;
+if (!p.flag) { log("flag-written"); }
+let mut q = Point { x: 1i32, flag: false };
+q.x += 4i32;
+if (q.x == 5i32) { log("x-compound"); }
+log("done");

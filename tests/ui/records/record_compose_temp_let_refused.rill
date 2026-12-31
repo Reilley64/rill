@@ -1,0 +1,7 @@
+//@ check-fail
+type P = { x: i32; y: i32 };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function getx(p: &P): i32 { return p.x; }
+let v = &mk();
+//~^ ERROR R0203 value released while it is borrowed
+let a = getx(v);

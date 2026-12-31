@@ -522,7 +522,7 @@ fn prove_join<'a, 'g>(
     let path = straight_blocks(mir, mir.entry);
     let at = path
         .iter()
-        .position(|b| b.site.node == node && matches!(b.operation, Operation::ScopedJoin(_)))
+        .position(|b| b.site.node == node && matches!(&b.operation, Operation::ScopedJoin(_)))
         .unwrap();
     let block = path[at];
     let Operation::ScopedJoin(join) = &block.operation else {
@@ -532,11 +532,11 @@ fn prove_join<'a, 'g>(
     let roots = join
         .frames
         .each_ref()
-        .map(|frame| frame.backing.unwrap().root.node);
+        .map(|frame| frame.backing.as_ref().unwrap().root.node);
     assert_eq!(
         join.frames
             .each_ref()
-            .map(|f| f.backing.unwrap().root.span.bytes()),
+            .map(|f| f.backing.as_ref().unwrap().root.span.bytes()),
         reads.map(|(_, backing)| backing.as_bytes()),
     );
     assert_eq!(roots[0] == roots[1], reads[0].1 == reads[1].1);
@@ -562,37 +562,37 @@ fn prove_join<'a, 'g>(
             backing,
             exclusive,
             ..
-        } = frame.body.blocks[frame.body.entry].operation
+        } = &frame.body.blocks[frame.body.entry].operation
         else {
             panic!("expected a checked List read, not a copied descriptor")
         };
-        assert_eq!((index, exclusive), (reads[i].0, frame.exclusive));
-        assert_eq!(view.root.node, frame.capture.unwrap().root.node);
+        assert_eq!((*index, *exclusive), (reads[i].0, frame.exclusive));
+        assert_eq!(view.root.node, frame.capture.as_ref().unwrap().root.node);
         assert_eq!(
             backing.root.node,
-            frame.incoming_list_backing.unwrap().root.node
+            frame.incoming_list_backing.as_ref().unwrap().root.node
         );
         assert_eq!(frame.result.tuple_element(), Some(i));
-        if exclusive {
+        if *exclusive {
             let [acquire, form] = path[..at].windows(2).find(|pair| {
                 matches!(pair[1].operation, Operation::FormClosure { closure, .. } if closure.node == frame.origin.node)
             }).unwrap() else { unreachable!() };
             assert!(
-                matches!(acquire.operation, Operation::Borrow { source, holder, exclusive: true }
-                if source.root.node == frame.backing.unwrap().root.node && holder.root.node == frame.capture.unwrap().root.node)
+                matches!(&acquire.operation, Operation::Borrow { source, holder, exclusive: true }
+                if source.root.node == frame.backing.as_ref().unwrap().root.node && holder.root.node == frame.capture.as_ref().unwrap().root.node)
             );
             assert!(
-                matches!(form.operation, Operation::FormClosure { capture, mode: compiler::analysis::InvocationMode::Mutable, .. }
-                if capture.node == frame.capture.unwrap().root.node)
+                matches!(&form.operation, Operation::FormClosure { capture, mode: compiler::analysis::InvocationMode::Mutable, .. }
+                if capture.node == frame.capture.as_ref().unwrap().root.node)
             );
             let child_path = straight_blocks(&frame.body, frame.body.entry);
             let [_, exported, cleaned, returned] = child_path.as_slice() else {
                 panic!("exact read, export, cleanup, and return")
             };
-            assert!(matches!(exported.operation, Operation::Export(_)));
+            assert!(matches!(&exported.operation, Operation::Export(_)));
             assert!(
                 matches!(&cleaned.operation, Operation::Cleanup(actions) if matches!(actions.as_slice(),
-                [Obligation::EndStorage(place)] if place.root.node == frame.capture.unwrap().root.node))
+                [Obligation::EndStorage(place)] if place.root.node == frame.capture.as_ref().unwrap().root.node))
             );
             assert!(matches!(returned.terminator, Terminator::Return));
         }
@@ -601,36 +601,33 @@ fn prove_join<'a, 'g>(
         for (i, frame) in join.frames.iter().enumerate() {
             let held = matches!(wait.children[i], Entry | Running | Cleaning);
             assert_eq!(
-                wait.environment_backings[i].map(|p| p.root.node),
+                wait.environment_backings[i].as_ref().map(|p| p.root.node),
                 held.then_some(roots[i])
             );
             assert_eq!(
-                wait.exclusive_backings[i].map(|p| p.root.node),
+                wait.exclusive_backings[i].as_ref().map(|p| p.root.node),
                 (held && frame.exclusive).then_some(roots[i])
             );
         }
     }
 
     let step = |state: usize, event| {
-        join.waiting[state]
+        let found = join.waiting[state]
             .successors
             .iter()
             .find(|e| e.0 == event)
-            .unwrap()
-            .1
+            .unwrap();
+        &found.1
     };
-    let waiting = |next| match next {
-        JoinNext::Waiting(id) => id,
+    let waiting = |next: &JoinNext| match next {
+        JoinNext::Waiting(id) => *id,
         _ => panic!("released before both child exits"),
     };
     let entry = |enabled, pending, yielded| {
-        join.entries
-            .iter()
-            .find(|e| {
-                (e.delivery.enabled, e.delivery.pending, e.yielded) == (enabled, pending, yielded)
-            })
-            .unwrap()
-            .next
+        let found = join.entries.iter().find(|e| {
+            (e.delivery.enabled, e.delivery.pending, e.yielded) == (enabled, pending, yielded)
+        });
+        &found.unwrap().next
     };
     assert!(matches!(
         entry(true, true, true),
@@ -673,11 +670,11 @@ fn prove_join<'a, 'g>(
             panic!("no ordered publication")
         };
         assert_eq!(
-            transfers.map(|(_, dest)| dest.tuple_element()),
+            transfers.each_ref().map(|(_, dest)| dest.tuple_element()),
             [Some(0), Some(1)]
         );
         for (i, (export, _)) in transfers.iter().enumerate() {
-            assert!(join.frames[i].body.blocks.iter().any(|b| matches!(b.operation, Operation::Export(place) if place.root.node == export.root.node)));
+            assert!(join.frames[i].body.blocks.iter().any(|b| matches!(&b.operation, Operation::Export(place) if place.root.node == export.root.node)));
         }
         assert!(delivery.enabled && !delivery.pending);
 
@@ -686,7 +683,12 @@ fn prove_join<'a, 'g>(
         let info = &join.waiting[stopped];
         assert!(info.deferred && !info.delivery.pending);
         assert_eq!(info.stop_requested, [0 == second, 1 == second]);
-        assert_eq!(info.retained_backings.map(|p| p.unwrap().root.node), roots);
+        assert_eq!(
+            info.retained_backings
+                .each_ref()
+                .map(|p| p.as_ref().unwrap().root.node),
+            roots
+        );
         let cleaning = waiting(step(
             stopped,
             EnterChild {
@@ -700,9 +702,11 @@ fn prove_join<'a, 'g>(
         assert_eq!(resumed, pending);
         assert!(join.waiting[resumed].delivery.pending && join.waiting[resumed].deferred);
         assert_eq!(
-            join.waiting[resumed]
-                .retained_backings
-                .map(|p| p.unwrap().root.node),
+            join.waiting[resumed].retained_backings.each_ref().map(|p| p
+                .as_ref()
+                .unwrap()
+                .root
+                .node),
             roots
         );
         let at_exit = waiting(step(resumed, EndChildView(second)));
@@ -710,14 +714,17 @@ fn prove_join<'a, 'g>(
         let JoinNext::Cancel { retired } = step(at_exit, FinishChild(second)) else {
             panic!("no terminal exit")
         };
-        assert_eq!(retired.map(|p| p.is_some()), [0 == first, 1 == first]);
+        assert_eq!(
+            retired.each_ref().map(|p| p.is_some()),
+            [0 == first, 1 == first]
+        );
         assert!(
             join.frames[first]
                 .body
                 .blocks
                 .iter()
-                .any(|block| matches!(block.operation, Operation::Export(place)
-                if place.root.node == ended(retired[first].unwrap()).root.node))
+                .any(|block| matches!(&block.operation, Operation::Export(place)
+                if place.root.node == ended(retired[first].clone().unwrap()).root.node))
         );
     }
     let inherited = waiting(entry(false, true, true));
@@ -1084,7 +1091,7 @@ fn installed_join_publication_interns_the_actual_caller_state() {
                             .into_iter()
                             .find(|b| {
                                 b.site.node == second
-                                    && matches!(b.operation, Operation::ScopedJoin(_))
+                                    && matches!(&b.operation, Operation::ScopedJoin(_))
                             })
                             .unwrap();
                         let Operation::ScopedJoin(later) = &later.operation else {
@@ -1548,11 +1555,11 @@ function joined(input: List<i32>, extra: List<i32>): [i32, i32] {{
                         };
                         assert_eq!(first.frames.each_ref().map(|f| f.exclusive), [false, true]);
                         assert_eq!(second.frames.each_ref().map(|f| f.exclusive), [true, true]);
-                        let other = first.frames[1].backing.unwrap().root.node;
-                        assert_eq!(second.frames[0].backing.unwrap().root.node, other);
-                        assert!(path[first_at + 1..*second_at].iter().any(|b| matches!(b.operation,
+                        let other = first.frames[1].backing.as_ref().unwrap().root.node;
+                        assert_eq!(second.frames[0].backing.as_ref().unwrap().root.node, other);
+                        assert!(path[first_at + 1..*second_at].iter().any(|b| matches!(&b.operation,
                             Operation::Borrow { source, holder, exclusive: true }
-                            if source.root.node == other && holder.root.node == second.frames[0].capture.unwrap().root.node)));
+                            if source.root.node == other && holder.root.node == second.frames[0].capture.as_ref().unwrap().root.node)));
                     }
                 }
             }
@@ -1627,16 +1634,20 @@ fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2])
     let Operation::ScopedJoin(join) = &call.operation else {
         panic!("selected call must use the checked join transitions")
     };
-    let Operation::Export(result) = export.operation else {
+    let Operation::Export(result) = &export.operation else {
         panic!("ordinary successor exports the published tuple")
     };
-    let places = |places: [Option<Place<'_>>; 2]| places.map(|place| place.map(|p| p.root.node));
+    let places = |places: &[Option<Place<'_>>; 2]| {
+        places
+            .each_ref()
+            .map(|place| place.as_ref().map(|p| p.root.node))
+    };
     let export_roots = std::array::from_fn(|i| {
         let frame = &join.frames[i];
         let Operation::Copy {
             from,
             into: Some(staged),
-        } = [copy_a, copy_b][i].operation
+        } = &[copy_a, copy_b][i].operation
         else {
             panic!("capture formation copies the incoming descriptor, not its address")
         };
@@ -1645,8 +1656,8 @@ fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2])
             format!("{}: &i32", sources[i]).as_bytes()
         );
         assert!(std::ptr::eq(from.root.module, &module.key));
-        assert_eq!(from.root.node, frame.backing.unwrap().root.node);
-        assert_eq!(staged.root.node, frame.capture.unwrap().root.node);
+        assert_eq!(from.root.node, frame.backing.as_ref().unwrap().root.node);
+        assert_eq!(staged.root.node, frame.capture.as_ref().unwrap().root.node);
         assert!(
             matches!([form_a, form_b][i].operation, Operation::FormClosure { closure, capture, .. }
             if closure.node == frame.environment.root.node && capture.node == staged.root.node)
@@ -1661,14 +1672,14 @@ fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2])
         let Operation::Copy {
             from,
             into: Some(output),
-        } = copy.operation
+        } = &copy.operation
         else {
             panic!("no child descriptor copy")
         };
-        assert_eq!(from.root.node, frame.capture.unwrap().root.node);
+        assert_eq!(from.root.node, frame.capture.as_ref().unwrap().root.node);
         assert_ne!(from.root.node, output.root.node);
         assert!(
-            matches!(export.operation, Operation::Export(p) if p.root.node == output.root.node)
+            matches!(&export.operation, Operation::Export(p) if p.root.node == output.root.node)
         );
         assert!(matches!(&cleanup.operation, Operation::Cleanup(actions)
             if matches!(actions.as_slice(), [Obligation::EndStorage(p)] if p.root.node == from.root.node)));
@@ -1678,7 +1689,7 @@ fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2])
     let keys = join
         .frames
         .each_ref()
-        .map(|frame| Some(frame.backing.unwrap().root.node));
+        .map(|frame| Some(frame.backing.as_ref().unwrap().root.node));
     assert!(
         matches!(join.before_commit.as_slice(), [Obligation::EndStorage(b), Obligation::EndStorage(a)]
         if [a.root.node, b.root.node] == join.frames.each_ref().map(|frame| frame.environment.root.node))
@@ -1694,8 +1705,8 @@ fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2])
         let environments = std::array::from_fn(|i| {
             keys[i].filter(|_| matches!(wait.children[i], Entry | Running | Cleaning))
         });
-        assert_eq!(places(wait.retained_results), stages);
-        assert_eq!(places(wait.environment_backings), environments);
+        assert_eq!(places(&wait.retained_results), stages);
+        assert_eq!(places(&wait.environment_backings), environments);
         for (event, next) in &wait.successors {
             match next {
                 JoinNext::Publish {
@@ -1709,10 +1720,13 @@ fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2])
                     assert!(!wait.deferred);
                     assert_eq!(wait.children[1 - i], Complete);
                     assert_eq!(wait.children[i], AtNormalReturn);
-                    assert_eq!(places(*retained_results), keys);
-                    assert_eq!(transfers.map(|(from, _)| from.root.node), export_roots);
+                    assert_eq!(places(retained_results), keys);
                     assert_eq!(
-                        transfers.map(|(_, into)| into.tuple_element()),
+                        transfers.each_ref().map(|(from, _)| from.root.node),
+                        export_roots
+                    );
+                    assert_eq!(
+                        transfers.each_ref().map(|(_, into)| into.tuple_element()),
                         [Some(0), Some(1)]
                     );
                     publish_last[i] = true;
@@ -1725,7 +1739,11 @@ fn check_reference_lifecycle(module: &Module, mir: &Mir<'_>, sources: [&str; 2])
                     assert_eq!(wait.children[1 - i], Complete);
                     assert!(matches!(wait.children[i], AtNormalReturn | AtDeliveredExit));
                     assert_eq!(
-                        places(retired.map(|action| action.map(ended))),
+                        places(
+                            &retired
+                                .each_ref()
+                                .map(|action| action.as_ref().map(|c| ended(c.clone())))
+                        ),
                         std::array::from_fn(
                             |i| wait.initialized_results[i].then_some(export_roots[i])
                         )
@@ -2187,7 +2205,7 @@ fn installed_join_does_not_weaken_the_callers_retained_alias() {
                     } else {
                         assert_eq!(owned.completion(), GraphCompletion::Incomplete);
                         for mir in [target.mir().unwrap(), root.mir().unwrap()] {
-                            assert!(mir.blocks.iter().any(|block| matches!(block.operation, Operation::Call { callee, .. } if callee == joined)));
+                            assert!(mir.blocks.iter().any(|block| matches!(&block.operation, Operation::Call { callee, .. } if *callee == joined)));
                             assert!(
                                 !mir.blocks.iter().any(|block| matches!(
                                     block.operation,
@@ -2274,14 +2292,14 @@ fn prove_ordered_join(
             backing,
             into: Some(result),
             ..
-        } = read.operation
+        } = &read.operation
         else {
             panic!("the actual List index runs first")
         };
-        assert_eq!(view.root.node, frame.capture.unwrap().root.node);
+        assert_eq!(view.root.node, frame.capture.as_ref().unwrap().root.node);
         assert_eq!(
             backing.root.node,
-            frame.incoming_list_backing.unwrap().root.node
+            frame.incoming_list_backing.as_ref().unwrap().root.node
         );
         let (result, tail) = if reads[i].0 == 1 {
             let [compare, tail @ ..] = tail else {
@@ -2291,11 +2309,11 @@ fn prove_ordered_join(
                 from,
                 literal: rhs,
                 into,
-            } = compare.operation
+            } = &compare.operation
             else {
                 panic!("the Boolean result is computed, not initialized from its type")
             };
-            assert_eq!(rhs, literal);
+            assert_eq!(*rhs, literal);
             assert_eq!(from.root.node, result.root.node);
             assert_ne!(from.root.node, into.root.node);
             assert_eq!(compare.site.node, into.root.node);
@@ -2307,20 +2325,20 @@ fn prove_ordered_join(
             panic!("stage, clean, terminate")
         };
         assert!(
-            matches!(export.operation, Operation::Export(from) if from.root.node == result.root.node)
+            matches!(&export.operation, Operation::Export(from) if from.root.node == result.root.node)
         );
         assert!(matches!(&cleanup.operation, Operation::Cleanup(actions)
-            if matches!(actions.as_slice(), [Obligation::EndStorage(view)] if view.root.node == frame.capture.unwrap().root.node)));
+            if matches!(actions.as_slice(), [Obligation::EndStorage(view)] if view.root.node == frame.capture.as_ref().unwrap().root.node)));
         assert!(matches!(terminal.terminator, Terminator::Return));
     }
     let path = straight_blocks(mir, mir.entry);
     let suffix = path
         .iter()
-        .skip_while(|b| b.site.node != node || !matches!(b.operation, Operation::ScopedJoin(_)))
+        .skip_while(|b| b.site.node != node || !matches!(&b.operation, Operation::ScopedJoin(_)))
         .skip(1);
     let copies: Vec<_> = suffix
         .clone()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::Copy {
                 from,
                 into: Some(into),
@@ -2345,17 +2363,20 @@ fn prove_ordered_join(
         );
         assert_eq!(returned.tuple_element(), Some(i));
         assert!(suffix.clone().any(
-            |b| matches!(b.operation, Operation::Export(p) if p.root.node == returned.root.node)
+            |b| matches!(&b.operation, Operation::Export(p) if p.root.node == returned.root.node)
         ));
     }
     for state in &join.waiting {
         use compiler::analysis::ownership::JoinChildState::{Cleaning, Entry, Running};
         for i in 0..2 {
-            let root = join.frames[i].backing.unwrap().root.node;
-            assert_eq!(state.retained_backings[i].unwrap().root.node, root);
-            assert_eq!(state.retained_results[i].map(|p| p.root.node), None);
+            let root = join.frames[i].backing.as_ref().unwrap().root.node;
+            assert_eq!(state.retained_backings[i].as_ref().unwrap().root.node, root);
             assert_eq!(
-                state.environment_backings[i].map(|p| p.root.node),
+                state.retained_results[i].as_ref().map(|p| p.root.node),
+                None
+            );
+            assert_eq!(
+                state.environment_backings[i].as_ref().map(|p| p.root.node),
                 matches!(state.children[i], Entry | Running | Cleaning).then_some(root)
             );
         }

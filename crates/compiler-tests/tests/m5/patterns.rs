@@ -52,7 +52,7 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                 panic!("expected two distinct Text variant declarations")
             };
             assert_ne!(text.id, scalar.id);
-            let payload = |place: &Place<'_>, variant| matches!(place.projection, Some(Projection::VariantPayload { variant: id, index: 0 }) if id == variant);
+            let payload = |place: &Place<'_>, variant| matches!(place.path.steps(), [Projection::VariantPayload { variant: id, index: 0 }] if *id == variant);
             let verify = |name, mir: &Mir<'_>| {
                 let ops = linear(mir, mir.entry);
                 assert!(
@@ -77,12 +77,12 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                             Operation::Move { from: leaf, into: Some(local) },
                             Operation::Move { from: giving, into: Some(result) },
                             Operation::Export(export),
-                        ] if input.root.span.bytes() == b"input: Parcel.Text" && input.projection.is_none()
-                            && stage.projection.is_none() && stage.root.node != input.root.node
+                        ] if input.root.span.bytes() == b"input: Parcel.Text" && input.path.is_root()
+                            && stage.path.is_root() && stage.root.node != input.root.node
                             && leaf.root.node == stage.root.node && payload(leaf, &text.id)
-                            && local.root.span.bytes() == b"text" && local.projection.is_none()
-                            && local.root.node == giving.root.node && giving.projection.is_none()
-                            && result.root.node == export.root.node && export.projection.is_none()));
+                            && local.root.span.bytes() == b"text" && local.path.is_root()
+                            && local.root.node == giving.root.node && giving.path.is_root()
+                            && result.root.node == export.root.node && export.path.is_root()));
                         assert!(drops.is_empty());
                     }
                     "discard" => {
@@ -142,7 +142,7 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                         assert_eq!(local.root.span.bytes(), b"text");
                         assert_eq!(after.root.span.bytes(), b"after: bool");
                         assert!(
-                            matches!(drops.as_slice(), [Obligation::Drop(drop)] if drop.root.node == local.root.node && drop.projection.is_none())
+                            matches!(drops.as_slice(), [Obligation::Drop(drop)] if drop.root.node == local.root.node && drop.path.is_root())
                         );
                         let suffix = ops
                             .iter()
@@ -159,9 +159,9 @@ fn owned_narrow_variant_exports_the_lexical_payload() {
                             Operation::Copy { from: leaf2, into: Some(second) },
                             Operation::Copy { from: giving, into: Some(result) },
                             Operation::Export(export),
-                        ] if input.root.span.bytes() == b"input: ScalarParcel.Text" && input.projection.is_none()
-                            && input.root.node == reuse.root.node && reuse.projection.is_none()
-                            && stage1.root.node != stage2.root.node && stage1.projection.is_none() && stage2.projection.is_none()
+                        ] if input.root.span.bytes() == b"input: ScalarParcel.Text" && input.path.is_root()
+                            && input.root.node == reuse.root.node && reuse.path.is_root()
+                            && stage1.root.node != stage2.root.node && stage1.path.is_root() && stage2.path.is_root()
                             && leaf1.root.node == stage1.root.node && payload(leaf1, &scalar.id)
                             && leaf2.root.node == stage2.root.node && payload(leaf2, &scalar.id)
                             && first.root.span.bytes() == b"first" && second.root.span.bytes() == b"second"
@@ -336,10 +336,10 @@ fn narrow_variant_early_exit_keeps_only_the_reached_owner() {
                         .expect("both exits have exactly one initialized owner");
                     let (yes, no) = branch_targets(mir);
                     assert!(
-                        matches!(path_drops(mir,yes).as_slice(), [Obligation::Drop(p)] if p.root.span.bytes()==b"input: Parcel.Text" && matches!(p.projection, Some(Projection::VariantPayload{variant:id,index:0}) if std::ptr::eq(id,&variant.id)))
+                        matches!(path_drops(mir,yes).as_slice(), [Obligation::Drop(p)] if p.root.span.bytes()==b"input: Parcel.Text" && matches!(p.path.steps(), [Projection::VariantPayload{variant:id,index:0}] if std::ptr::eq(*id,&variant.id)))
                     );
                     assert!(
-                        matches!(path_drops(mir,no).as_slice(), [Obligation::Drop(p)] if p.root.span.bytes()==b"text" && p.projection.is_none())
+                        matches!(path_drops(mir,no).as_slice(), [Obligation::Drop(p)] if p.root.span.bytes()==b"text" && p.path.is_root())
                     );
                     let stats = result.statistics();
                     if width == 1 {
@@ -540,9 +540,7 @@ fn constructed_nested_record_pattern_cleans_named_binding_on_option_exits() {
                 )
             });
             let whole = |place: &Place<'_>, root: &Place<'_>| {
-                place.root.node == root.root.node
-                    && place.projection.is_none()
-                    && root.projection.is_none()
+                place.root.node == root.root.node && place.path.is_root() && root.path.is_root()
             };
             let member = |place: &Place<'_>, root: &Place<'_>, name| {
                 place.root.node == root.root.node
@@ -550,13 +548,13 @@ fn constructed_nested_record_pattern_cleans_named_binding_on_option_exits() {
             };
             let leaf = |place: &Place<'_>, root: &Place<'_>, child| {
                 place.root.node == root.root.node
-                    && matches!(place.projection, Some(Projection::NestedField { outer, inner })
+                    && matches!(place.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == field(child) && &inner.id == field("text"))
             };
             let prefix = straight_blocks(mir, mir.entry);
             let (test, setup) = prefix.split_last().unwrap();
             let (Operation::TestVariant { operand, success }, Terminator::Branch { yes, no }) =
-                (&test.operation, test.terminator)
+                (&test.operation, test.terminator.clone())
             else {
                 panic!("postfix Option must test a variant with two feasible exits");
             };
@@ -603,7 +601,7 @@ fn constructed_nested_record_pattern_cleans_named_binding_on_option_exits() {
                 (input, b"input: Option<bool>"),
             ] {
                 assert_eq!(place.root.span.bytes(), span);
-                assert!(place.projection.is_none());
+                assert!(place.path.is_root());
             }
             assert_ne!(owner.root.node, scratch.root.node);
             assert!(member(second, owner, "second") && member(first, owner, "first"));
@@ -632,7 +630,7 @@ fn constructed_nested_record_pattern_cleans_named_binding_on_option_exits() {
                 Operation::Cleanup(locals),
                 Operation::Cleanup(parameters),
             ] if whole(operand, staged) && whole(from, selected)
-                && tail.root.span.bytes() == b"tail" && tail.projection.is_none()
+                && tail.root.span.bytes() == b"tail" && tail.path.is_root()
                 && bit.root.span.bytes() == b"bit" && whole(result, bit) && whole(value, payload)
                 && *variant == &role.some.id && whole(export, output)
                 && matches!(locals.as_slice(), [Obligation::Drop(bound), Obligation::EndStorage(flag)]
@@ -1039,14 +1037,15 @@ fn shared_record_binding_uses_canonical_fields_and_retains_backing() {
                 .collect();
             assert!(matches!(route.as_slice(), [
                 Operation::Copy { from: incoming, into: Some(staged) },
-                Operation::BindBorrowedMember { descriptor: first, projection: Projection::Field(text), into: label, binding: SharedView },
-                Operation::BindBorrowedMember { descriptor: second, projection: Projection::Field(bit), into: flag, binding: CopyScalar },
+                Operation::BindBorrowedMember { descriptor: first, projection: projection_text, into: label, binding: SharedView },
+                Operation::BindBorrowedMember { descriptor: second, projection: projection_bit, into: flag, binding: CopyScalar },
                 Operation::Copy { from: used, .. },
                 Operation::Copy { from: view, into: Some(result) },
                 Operation::Export(output),
             ] if incoming.root.span.bytes() == b"value: &Packet"
                 && staged.root.node == first.root.node && staged.root.node == second.root.node
-                && text.id == field("text").id && bit.id == field("flag").id
+                && matches!(projection_text.steps(), [Projection::Field(text)] if text.id == field("text").id)
+                && matches!(projection_bit.steps(), [Projection::Field(bit)] if bit.id == field("flag").id)
                 && label.root.span.bytes() == b"label" && label.root.node == view.root.node
                 && flag.root.span.bytes() == b"flag" && flag.root.node == used.root.node
                 && result.root.node == output.root.node));
@@ -1229,7 +1228,7 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
                     }
                     _ => {}
                 }
-                match step.terminator {
+                match step.terminator.clone() {
                     Terminator::Goto(next) => block = next,
                     Terminator::Return => break,
                     other => panic!("unexpected {other:?}"),
@@ -1285,7 +1284,7 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
                 .mir()
                 .unwrap_or_else(|| panic!("grouped: {:?}", grouped.completion()));
             assert!(mir.blocks.iter().any(
-                |b| matches!(b.operation, Operation::Move { from, into: Some(to) }
+                |b| matches!(&b.operation, Operation::Move { from, into: Some(to) }
                 if from.tuple_element() == Some(0) && to.root.span.bytes() == b"first")
             ));
             assert!(
@@ -1315,7 +1314,7 @@ fn owned_tuple_binding_transfers_and_cleans_initialized_elements() {
             let report = lower("copyPair");
             let mir = report.mir().expect("copyable tuple stays initialized");
             assert!(mir.blocks.iter().any(
-                |b| matches!(b.operation, Operation::Copy { from, into: Some(to) }
+                |b| matches!(&b.operation, Operation::Copy { from, into: Some(to) }
                 if from.tuple_element() == Some(0) && to.root.span.bytes() == b"first")
             ));
             let report = lower("forward");
@@ -1464,15 +1463,17 @@ fn fresh_exclusive_tuple_pattern_keeps_the_original_restriction() {
                 .collect();
             assert!(matches!(route.as_slice(), [
                 Operation::Borrow { source, holder, exclusive: true },
-                Operation::BindBorrowedMember { descriptor: a, projection: Projection::TupleElement(0), into: first, binding: CopyScalar },
-                Operation::BindBorrowedMember { descriptor: b, projection: Projection::TupleElement(1), into: second, binding: CopyScalar },
+                Operation::BindBorrowedMember { descriptor: a, projection: projection_a, into: first, binding: CopyScalar },
+                Operation::BindBorrowedMember { descriptor: b, projection: projection_b, into: second, binding: CopyScalar },
                 Operation::Move { from: owner, .. },
                 Operation::Copy { from: read, into: Some(result) },
                 Operation::Export(output),
-            ] if source.projection.is_none() && source.root.node == owner.root.node
+            ] if source.path.is_root() && source.root.node == owner.root.node
                 && holder.root.node == a.root.node && holder.root.node == b.root.node
                 && first.root.span.bytes() == b"first" && second.root.span.bytes() == b"second"
-                && read.root.node == second.root.node && output.root.node == result.root.node));
+                && read.root.node == second.root.node && output.root.node == result.root.node
+                && matches!(projection_a.steps(), [Projection::TupleElement(0)])
+                && matches!(projection_b.steps(), [Projection::TupleElement(1)])));
             let resumes = check("resumes");
             let mir = resumes
                 .mir()
@@ -1497,12 +1498,13 @@ fn fresh_exclusive_tuple_pattern_keeps_the_original_restriction() {
                 .unwrap();
             assert!(matches!(route.as_slice(), [
                 Operation::Borrow { source, holder, exclusive: true },
-                Operation::BindBorrowedMember { descriptor, projection: Projection::TupleElement(1), into: view, binding: ExclusiveView },
+                Operation::BindBorrowedMember { descriptor, projection, into: view, binding: ExclusiveView },
                 Operation::Reborrow { parent, exclusive: true, .. },
                 Operation::Call { callee, .. },
                 Operation::Install { target, .. },
-            ] if source.projection.is_none() && source.root.node == target.root.node && target.tuple_element() == Some(1)
-                && holder.root.node == descriptor.root.node && parent.root.node == view.root.node && **callee == touch.id));
+            ] if source.path.is_root() && source.root.node == target.root.node && target.tuple_element() == Some(1)
+                && holder.root.node == descriptor.root.node && parent.root.node == view.root.node && **callee == touch.id
+                && matches!(projection.steps(), [Projection::TupleElement(1)])));
             assert!(
                 matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(old), Obligation::Drop(replacement)]
                 if old.root.node == replacement.root.node && old.root.span.bytes() == b"owner"
@@ -1683,16 +1685,18 @@ fn explicit_exclusive_tuple_pattern_reborrow_suspends_the_named_parent() {
             assert!(matches!(route.as_slice(), [
                 Operation::Borrow { source: owner, holder: parent, exclusive: true },
                 Operation::Reborrow { parent: before, holder: staged, exclusive: true },
-                Operation::BindBorrowedMember { descriptor, projection: Projection::TupleElement(1), into: view, binding: ExclusiveView },
+                Operation::BindBorrowedMember { descriptor, projection: projection_view, into: view, binding: ExclusiveView },
                 Operation::Reborrow { parent: used, exclusive: true, .. },
                 Operation::Call { callee, .. },
                 Operation::Reborrow { parent: resumed, holder: scalar_stage, exclusive: true },
-                Operation::BindBorrowedMember { descriptor: scalar, projection: Projection::TupleElement(0), binding: CopyScalar, .. },
+                Operation::BindBorrowedMember { descriptor: scalar, projection: projection_scalar, binding: CopyScalar, .. },
                 Operation::Install { target, .. },
-            ] if owner.projection.is_none() && owner.root.node == target.root.node && target.tuple_element() == Some(1)
+            ] if owner.path.is_root() && owner.root.node == target.root.node && target.tuple_element() == Some(1)
                 && before.root.node == parent.root.node && resumed.root.node == parent.root.node
                 && staged.root.node == descriptor.root.node && scalar_stage.root.node == scalar.root.node
-                && used.root.node == view.root.node && **callee == touch.id));
+                && used.root.node == view.root.node && **callee == touch.id
+                && matches!(projection_view.steps(), [Projection::TupleElement(1)])
+                && matches!(projection_scalar.steps(), [Projection::TupleElement(0)])));
             let incoming = check("incoming");
             let mir = incoming
                 .mir()
@@ -1712,11 +1716,12 @@ fn explicit_exclusive_tuple_pattern_reborrow_suspends_the_named_parent() {
                 .collect();
             assert!(matches!(route.as_slice(), [
                 Operation::Reborrow { parent, holder: staged, exclusive: true },
-                Operation::BindBorrowedMember { descriptor, projection: Projection::TupleElement(1), into: view, binding: ExclusiveView },
+                Operation::BindBorrowedMember { descriptor, projection, into: view, binding: ExclusiveView },
                 Operation::Move { from, into: Some(result) },
                 Operation::Export(output),
             ] if parent.root.span.bytes() == b"parent: &mut [bool, string]" && staged.root.node == descriptor.root.node
-                && view.root.node == from.root.node && result.root.node == output.root.node));
+                && view.root.node == from.root.node && result.root.node == output.root.node
+                && matches!(projection.steps(), [Projection::TupleElement(1)])));
             let holder_ends = check("holderEnds");
             assert!(
                 holder_ends.mir().is_some(),
@@ -1919,7 +1924,7 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
                             },
                         ],
                     ) => {
-                        assert!(matches!(projection, Projection::TupleElement(0)));
+                        assert!(matches!(projection.steps(), [Projection::TupleElement(0)]));
                         assert_eq!(source.root.span.bytes(), b"pair");
                         assert_eq!(alias.root.node, holder.root.node);
                         assert_eq!(staged.root.node, descriptor.root.node);
@@ -1964,7 +1969,7 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
                 };
                 if name != "tupleForward" {
                     assert!(
-                        matches!(projection, Projection::Field(declaration) if declaration.id == field("saved").id)
+                        matches!(projection.steps(), [Projection::Field(declaration)] if declaration.id == field("saved").id)
                     );
                 }
                 let rest = if let Some(owner) = owner {
@@ -2011,7 +2016,7 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
                 .into_iter()
                 .filter(|op| match op {
                     Operation::BindBorrowedMember { .. }
-                    | Operation::Dereference(_)
+                    | Operation::Dereference { .. }
                     | Operation::Export(_) => true,
                     Operation::Move {
                         into: Some(into), ..
@@ -2022,7 +2027,7 @@ fn shared_product_binding_copies_carried_references_not_container_access() {
             assert!(matches!(route.as_slice(), [
                 Operation::BindBorrowedMember { into: view, binding: CopyReference, .. },
                 Operation::Move { from, into: Some(owner) },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
                 Operation::Export(_),
             ] if view.root.node == read.root.node && from.root.span.bytes() == b"pair" && owner.root.span.bytes() == b"moved"));
             for (name, code, site, related) in [
@@ -2184,7 +2189,7 @@ fn nested_exclusive_patterns_keep_the_incoming_parent_suspended() {
                 },
                 Operation::BindBorrowedMember {
                     descriptor,
-                    projection: Projection::NestedTupleElement { outer: 1, inner: 1 },
+                    projection,
                     into: view,
                     binding: ExclusiveView,
                 },
@@ -2197,6 +2202,10 @@ fn nested_exclusive_patterns_keep_the_incoming_parent_suspended() {
             else {
                 panic!("unexpected nested return route")
             };
+            assert!(matches!(
+                projection.steps(),
+                [Projection::TupleElement(1), Projection::TupleElement(1)]
+            ));
             assert_eq!(
                 parent.root.span.bytes(),
                 b"parent: &mut [bool, [i32, string]]"
@@ -2224,19 +2233,22 @@ fn nested_exclusive_patterns_keep_the_incoming_parent_suspended() {
                 .collect();
             assert!(matches!(route.as_slice(), [
                 Operation::Reborrow { parent, holder, exclusive: true },
-                Operation::BindBorrowedMember { descriptor: view_stage, projection: Projection::NestedTupleElement { outer: 0, inner: 1 }, into: view, binding: ExclusiveView },
+                Operation::BindBorrowedMember { descriptor: view_stage, projection: projection_view, into: view, binding: ExclusiveView },
                 Operation::Reborrow { parent: passed, exclusive: true, .. },
                 Operation::Call { callee, .. },
                 Operation::Reborrow { parent: resumed, holder: scalar_stage, exclusive: true },
-                Operation::BindBorrowedMember { descriptor: scalar_a, projection: Projection::NestedTupleElement { outer: 1, inner: 0 }, into: bit, binding: CopyScalar },
-                Operation::BindBorrowedMember { descriptor: scalar_b, projection: Projection::NestedTupleElement { outer: 1, inner: 1 }, binding: CopyScalar, .. },
+                Operation::BindBorrowedMember { descriptor: scalar_a, projection: projection_scalar_a, into: bit, binding: CopyScalar },
+                Operation::BindBorrowedMember { descriptor: scalar_b, projection: projection_scalar_b, binding: CopyScalar, .. },
                 Operation::Move { from: original, into: Some(moved) },
                 Operation::Copy { from: returned, into: Some(result) },
                 Operation::Export(export),
             ] if holder.root.node == view_stage.root.node && passed.root.node == view.root.node && *callee == id("touch")
                 && parent.root.node == resumed.root.node && parent.root.node == original.root.node
                 && scalar_stage.root.node == scalar_a.root.node && scalar_stage.root.node == scalar_b.root.node
-                && moved.root.span.bytes() == b"moved" && bit.root.node == returned.root.node && result.root.node == export.root.node));
+                && moved.root.span.bytes() == b"moved" && bit.root.node == returned.root.node && result.root.node == export.root.node
+                && matches!(projection_view.steps(), [Projection::TupleElement(0), Projection::TupleElement(1)])
+                && matches!(projection_scalar_a.steps(), [Projection::TupleElement(1), Projection::TupleElement(0)])
+                && matches!(projection_scalar_b.steps(), [Projection::TupleElement(1), Projection::TupleElement(1)])));
             let wildcards = lower("allWildcards", default);
             let mir = wildcards
                 .mir()
@@ -2409,10 +2421,10 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
                 b"value: [[string, bool, string], string, [string, string], string]"
             );
             assert_eq!(scratch.root.span.bytes(), b"(value)");
-            assert!(value.projection.is_none() && scratch.projection.is_none());
+            assert!(value.path.is_root() && scratch.path.is_root());
             let nested = |place: &compiler::analysis::ownership::Place<'_>, a, b| {
                 place.root.node == scratch.root.node
-                    && matches!(place.projection, Some(Projection::NestedTupleElement { outer, inner }) if (outer, inner) == (a, b))
+                    && matches!(place.path.steps(), [Projection::TupleElement(outer), Projection::TupleElement(inner)] if (*outer, *inner) == (a, b))
             };
             assert!(nested(flag, 0, 1) && nested(leaf, 0, 2));
             assert_eq!(sibling.root.node, scratch.root.node);
@@ -2427,12 +2439,12 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
                 if last.root.node == scratch.root.node && last.tuple_element() == Some(3)
                     && nested(right, 2, 1) && nested(left, 2, 0) && second.root.node == scratch.root.node && second.tuple_element() == Some(2)
                     && nested(flag, 0, 1) && nested(first, 0, 0) && child.root.node == scratch.root.node && child.tuple_element() == Some(0)
-                    && root.root.node == scratch.root.node && root.projection.is_none())
+                    && root.root.node == scratch.root.node && root.path.is_root())
             );
             assert!(
                 matches!(lexical.as_slice(), [Obligation::Drop(name), Obligation::EndStorage(flag)]
                 if name.root.node == tail.root.node && flag.root.node == bit.root.node
-                    && name.projection.is_none() && flag.projection.is_none())
+                    && name.path.is_root() && flag.path.is_root())
             );
             assert!(parameters.is_empty());
             let untouched = lower("untouched", default);
@@ -2465,12 +2477,13 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
                     );
                     (
                         drop,
-                        match place.projection {
-                            None => (None, None),
-                            Some(Projection::TupleElement(outer)) => (Some(outer), None),
-                            Some(Projection::NestedTupleElement { outer, inner }) => {
-                                (Some(outer), Some(inner))
-                            }
+                        match place.path.steps() {
+                            [] => (None, None),
+                            [Projection::TupleElement(outer)] => (Some(*outer), None),
+                            [
+                                Projection::TupleElement(outer),
+                                Projection::TupleElement(inner),
+                            ] => (Some(*outer), Some(*inner)),
                             _ => panic!("expected a tuple position"),
                         },
                     )
@@ -2507,13 +2520,13 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
                 panic!("expected just the wildcard temporary move")
             };
             assert_eq!(from.root.span.bytes(), b"value: [[string, string], string]");
-            assert!(from.projection.is_none() && scratch.projection.is_none());
+            assert!(from.path.is_root() && scratch.path.is_root());
             assert!(
                 matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(last), Obligation::Drop(right), Obligation::Drop(left)]
                 if [last, right, left].iter().all(|place| place.root.node == scratch.root.node)
                     && last.tuple_element() == Some(1)
-                    && matches!(right.projection, Some(Projection::NestedTupleElement { outer: 0, inner: 1 }))
-                    && matches!(left.projection, Some(Projection::NestedTupleElement { outer: 0, inner: 0 })))
+                    && matches!(right.path.steps(), [Projection::TupleElement(0), Projection::TupleElement(1)])
+                    && matches!(left.path.steps(), [Projection::TupleElement(0), Projection::TupleElement(0)]))
             );
             let reused = lower("reuse", default);
             assert_eq!(reused.completion(), Completion::SourceRejected);
@@ -2542,8 +2555,8 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
                 matches!(copies.as_slice(), [(source, first), (leaf, binder), (peer, other), (reused, second), (sibling, again), (returned, _)]
                 if source.root.span.bytes() == b"value: [[bool, bool], bool, [bool, bool]]" && source.root.node == reused.root.node
                     && first.root.node != second.root.node && first.root.node == leaf.root.node && first.root.node == peer.root.node
-                    && matches!(leaf.projection, Some(Projection::NestedTupleElement { outer: 0, inner: 1 }))
-                    && matches!(peer.projection, Some(Projection::NestedTupleElement { outer: 2, inner: 1 }))
+                    && matches!(leaf.path.steps(), [Projection::TupleElement(0), Projection::TupleElement(1)])
+                    && matches!(peer.path.steps(), [Projection::TupleElement(2), Projection::TupleElement(1)])
                     && binder.root.span.bytes() == b"first" && other.root.span.bytes() == b"other"
                     && second.root.node == sibling.root.node && sibling.tuple_element() == Some(1)
                     && again.root.span.bytes() == b"again" && again.root.node == returned.root.node)
@@ -2565,7 +2578,7 @@ fn owned_nested_tuple_patterns_transfer_leaves_and_clean_the_temporary() {
             assert!(
                 matches!(route.as_slice(), [Operation::Copy { from, into: Some(staged) }, Operation::Export(output)]
                 if from.root.span.bytes() == b"value: [[bool, bool], bool]" && from.tuple_element() == Some(1)
-                    && staged.root.node == output.root.node && staged.projection.is_none() && output.projection.is_none())
+                    && staged.root.node == output.root.node && staged.path.is_root() && output.path.is_root())
             );
             assert!(path_drops(mir, mir.entry).is_empty());
             let child = lower("child", default);
@@ -2639,11 +2652,11 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
         "#,
         |request, module, receipt| {
             let whole = |a: &Place<'_>, b: &Place<'_>| {
-                a.root.node == b.root.node && a.projection.is_none() && b.projection.is_none()
+                a.root.node == b.root.node && a.path.is_root() && b.path.is_root()
             };
             let nested = |leaf: &Place<'_>, stage: &Place<'_>, inner| {
                 leaf.root.node == stage.root.node
-                    && matches!(leaf.projection, Some(Projection::NestedTupleElement { outer: 0, inner: i }) if i == inner)
+                    && matches!(leaf.path.steps(), [Projection::TupleElement(0), Projection::TupleElement(i)] if *i == inner)
             };
             let load = if request.test_mode { "test" } else { "normal" };
             for name in [
@@ -2748,7 +2761,7 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
                 let saved_from = |incoming: &Place<'_>, saved: &Place<'_>, ty: &[u8]| {
                     assert_eq!(incoming.root.span.bytes(), ty);
                     assert_eq!(saved.root.span.bytes(), b"saved");
-                    assert!(incoming.projection.is_none() && saved.projection.is_none());
+                    assert!(incoming.path.is_root() && saved.path.is_root());
                 };
                 let pattern_stage = |saved: &Place<'_>,
                                      read: &Place<'_>,
@@ -2758,9 +2771,9 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
                     assert!(whole(saved, read));
                     assert_ne!(stage.root.node, saved.root.node);
                     assert_eq!(stage.root.span.bytes(), b"saved");
-                    assert!(stage.projection.is_none() && nested(leaf, stage, 0));
+                    assert!(stage.path.is_root() && nested(leaf, stage, 0));
                     assert_eq!(text.root.span.bytes(), b"text");
-                    assert!(text.projection.is_none());
+                    assert!(text.path.is_root());
                 };
                 match (name, transfers.as_slice()) {
                     ("control", [(_, incoming, saved), (_, read, _)]) => {
@@ -2782,7 +2795,7 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
                     }
                     ("literal", [(_, seed, initialized), (_, leaf, text), (_, returned, _)]) => {
                         assert_eq!(seed.root.span.bytes(), b"seed: string");
-                        assert!(seed.projection.is_none());
+                        assert!(seed.path.is_root());
                         assert_eq!(leaf.root.span.bytes(), b"[[seed,true],false]");
                         assert!(nested(leaf, initialized, 0) && nested(initialized, leaf, 0));
                         assert_eq!(text.root.span.bytes(), b"text");
@@ -2837,11 +2850,11 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
                     ) => {
                         saved_from(incoming, saved, b"incoming: [[bool, bool], bool]");
                         assert!(whole(saved, source) && whole(saved, reused));
-                        assert!(stage.projection.is_none() && next.projection.is_none());
+                        assert!(stage.path.is_root() && next.path.is_root());
                         assert_ne!(stage.root.node, next.root.node);
                         assert!(nested(leaf, stage, 0));
                         assert_eq!(first.root.span.bytes(), b"first");
-                        assert!(first.projection.is_none());
+                        assert!(first.path.is_root());
                         assert!(
                             sibling.root.node == next.root.node
                                 && sibling.tuple_element() == Some(1)
@@ -2855,6 +2868,88 @@ fn nested_tuple_pattern_sources_stage_owned_leaves() {
         },
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn nested_tuple_pattern_distinguishes_outer_index_from_inner_collision() {
+    use compiler::analysis::ownership::{Place, Projection};
+
+    probe(
+        "patterns::nested_tuple_pattern_distinguishes_outer_index_from_inner_collision",
+        r#"
+            function outer_leaf(incoming: [[i32, i32], i32]): i32 {
+                let saved = incoming;
+                let [[first, second], outer] = saved;
+                return outer;
+            }
+            function inner_leaf(incoming: [[i32, i32], i32]): i32 {
+                let saved = incoming;
+                let [[first, second], outer] = saved;
+                return second;
+            }
+            function literal_collision(): i32 {
+                let [[first, second], outer]: [[i32, i32], i32] = [[1, 2], 3];
+                return outer;
+            }
+        "#,
+        |request, module, receipt| {
+            let outer_route =
+                |place: &Place<'_>| place.path.steps() == [Projection::TupleElement(1)];
+            let inner_second_route = |place: &Place<'_>| {
+                place.path.steps() == [Projection::TupleElement(0), Projection::TupleElement(1)]
+            };
+            let stages = |name: &str, route: fn(&Place<'_>) -> bool| {
+                let declaration = module
+                    .declarations
+                    .iter()
+                    .find(|d| d.name.as_deref() == Some(name))
+                    .unwrap();
+                let report =
+                    lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                        .unwrap()
+                        .expect_finished("the body lowering finishes");
+                let mir = report.mir().unwrap_or_else(|| {
+                    panic!(
+                        "{name}: {:?} at {:?}",
+                        report.completion(),
+                        report.blocked_at()
+                    )
+                });
+                let ops = linear(mir, mir.entry);
+                assert!(
+                    ops.iter().any(|op| match op {
+                        Operation::Copy {
+                            from,
+                            into: Some(into),
+                        } => route(from) || route(into),
+                        Operation::Move {
+                            from,
+                            into: Some(into),
+                        } => route(from) || route(into),
+                        _ => false,
+                    }),
+                    "{name}: no transfer stages the addressed leaf"
+                );
+            };
+            let _ = request.test_mode;
+            stages("outer_leaf", outer_route);
+            stages("inner_leaf", inner_second_route);
+            let declaration = module
+                .declarations
+                .iter()
+                .find(|d| d.name.as_deref() == Some("literal_collision"))
+                .unwrap();
+            let report = lower_body(receipt, module, &declaration.id, AnalysisLimits::default())
+                .unwrap()
+                .expect_finished("the literal body lowering finishes");
+            assert!(
+                report.completion() == Completion::Checked,
+                "literal_collision: {:?} at {:?}",
+                report.completion(),
+                report.blocked_at()
+            );
+        },
+    );
 }
 
 #[test]
@@ -2935,16 +3030,15 @@ fn named_owned_record_pattern_transfers_whole_child() {
                     .id
             };
             let root = |a: &Place<'_>, b: &Place<'_>| a.root.node == b.root.node;
-            let whole = |a: &Place<'_>, b: &Place<'_>| {
-                root(a, b) && a.projection.is_none() && b.projection.is_none()
-            };
+            let whole =
+                |a: &Place<'_>, b: &Place<'_>| root(a, b) && a.path.is_root() && b.path.is_root();
             let direct = |p: &Place<'_>, base: &Place<'_>, record, name| {
                 root(p, base) && p.field().is_some_and(|f| &f.id == field(record, name))
             };
             let nested = |p: &Place<'_>, base: &Place<'_>, outer_record, inner_record, name| {
                 root(p, base)
-                    && matches!(p.projection, Some(Projection::NestedField { outer, inner })
-                    if &outer.id == field(outer_record, "sibling") && &inner.id == field(inner_record, name))
+                    && matches!(p.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
+                        if &outer.id == field(outer_record, "sibling") && &inner.id == field(inner_record, name))
             };
             for (name, expected) in [
                 ("leaves", Completion::Checked),
@@ -3028,9 +3122,9 @@ fn named_owned_record_pattern_transfers_whole_child() {
                         (_, Operation::Copy { from: child_leaf, into: Some(result) }),
                         (_, Operation::Export(out)),
                     ] if incoming.root.span.bytes() == b"incoming: Flags" && whole(saved, source)
-                        && saved.root.span.bytes() == b"saved" && stage.projection.is_none() && !root(saved, stage)
+                        && saved.root.span.bytes() == b"saved" && stage.path.is_root() && !root(saved, stage)
                         && direct(child, stage, "Flags", "child") && pair.root.span.bytes() == b"pair"
-                        && pair.projection.is_none() && !root(pair, stage)
+                        && pair.path.is_root() && !root(pair, stage)
                         && nested(marker, stage, "Flags", "Bits", "marked") && marked.root.span.bytes() == b"marked"
                         && direct(reused, saved, "Flags", "ready") && after.root.span.bytes() == b"after"
                         && direct(child_leaf, pair, "Bits", "marked") && whole(result, out)),
@@ -3081,18 +3175,18 @@ fn named_owned_record_pattern_transfers_whole_child() {
                     panic!("{mode}: {transfers:?}");
                 };
                 assert_eq!(incoming.root.span.bytes(), b"incoming: Outer");
-                assert!(incoming.projection.is_none() && whole(saved, source));
+                assert!(incoming.path.is_root() && whole(saved, source));
                 assert_eq!(saved.root.span.bytes(), b"saved");
-                assert!(stage.projection.is_none() && !root(saved, stage));
+                assert!(stage.path.is_root() && !root(saved, stage));
                 assert!(direct(child, stage, "Outer", "child"));
                 assert_eq!(bound.root.span.bytes(), b"whole");
-                assert!(bound.projection.is_none() && !root(bound, stage));
+                assert!(bound.path.is_root() && !root(bound, stage));
                 assert!(nested(leaf, stage, "Outer", "Inner", "text"));
                 assert_eq!(kept.root.span.bytes(), b"kept");
                 assert!(whole(kept, returned) && whole(result, out));
 
                 let after = ops.iter().position(|op| {
-                    matches!(op, Operation::Initialize(p) if p.root.span.bytes() == b"after" && p.projection.is_none())
+                    matches!(op, Operation::Initialize(p) if p.root.span.bytes() == b"after" && p.path.is_root())
                 }).unwrap();
                 let mut early = Vec::new();
                 let mut late = Vec::new();
@@ -3100,9 +3194,11 @@ fn named_owned_record_pattern_transfers_whole_child() {
                     let actions = if at < after { &mut early } else { &mut late };
                     match op {
                         Operation::Cleanup(cleanup) => {
-                            actions.extend(cleanup.iter().map(|action| (at, *action)))
+                            actions.extend(cleanup.iter().map(|action| (at, action.clone())))
                         }
-                        Operation::Drop(place) => actions.push((at, Obligation::Drop(*place))),
+                        Operation::Drop(place) => {
+                            actions.push((at, Obligation::Drop(place.clone())))
+                        }
                         _ => {}
                     }
                 }
@@ -3277,10 +3373,10 @@ fn named_owned_tuple_pattern_transfers_whole_child() {
                         Operation::Copy { from: side, .. },
                         Operation::Copy { from: reused, into: Some(flag) },
                         Operation::Copy { from: leaf, .. },
-                    ] if input.projection.is_none() && stage.projection.is_none()
+                    ] if input.path.is_root() && stage.path.is_root()
                         && child.root.node == stage.root.node && child.tuple_element() == Some(0)
                         && side.root.node == stage.root.node && side.tuple_element() == Some(2)
-                        && bound.root.span.bytes() == b"child" && bound.projection.is_none()
+                        && bound.root.span.bytes() == b"child" && bound.path.is_root()
                         && reused.root.node == input.root.node && reused.tuple_element() == Some(1)
                         && flag.root.span.bytes() == b"flag" && leaf.root.node == bound.root.node
                         && leaf.tuple_element() == Some(0)),
@@ -3325,7 +3421,7 @@ fn named_owned_tuple_pattern_transfers_whole_child() {
                         input, saved, source, stage, bound, tail, giving, result, out
                     ]
                     .iter()
-                    .all(|place| place.projection.is_none())
+                    .all(|place| place.path.is_root())
                 );
                 assert_eq!(source.root.node, saved.root.node);
                 assert_ne!(source.root.node, stage.root.node);
@@ -3344,8 +3440,8 @@ fn named_owned_tuple_pattern_transfers_whole_child() {
                 assert!(
                     matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(last), Obligation::Drop(first), Obligation::Drop(end)]
                     if last.root.node == stage.root.node && last.tuple_element() == Some(3)
-                    && first.root.node == stage.root.node && matches!(first.projection, Some(Projection::NestedTupleElement { outer: 0, inner: 1 }))
-                    && end.root.node == tail.root.node && end.projection.is_none())
+                    && first.root.node == stage.root.node && matches!(first.path.steps(), [Projection::TupleElement(0), Projection::TupleElement(1)])
+                    && end.root.node == tail.root.node && end.path.is_root())
                 );
                 let after = ops.iter().position(|op| matches!(op, Operation::Initialize(place) if place.root.span.bytes() == b"after")).unwrap();
                 let last_bind = ops.iter().position(|op| matches!(op, Operation::Move { into: Some(dest), .. } if dest.root.node == tail.root.node)).unwrap();
@@ -3457,12 +3553,13 @@ fn grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreacha
                 panic!("unexpected literal transfers {moves:?}");
             };
             let key = |place: &Place<'_>| {
-                let route = match place.projection {
-                    None => None,
-                    Some(Projection::TupleElement(outer)) => Some((outer, None)),
-                    Some(Projection::NestedTupleElement { outer, inner }) => {
-                        Some((outer, Some(inner)))
-                    }
+                let route = match place.path.steps() {
+                    [] => None,
+                    [Projection::TupleElement(outer)] => Some((*outer, None)),
+                    [
+                        Projection::TupleElement(outer),
+                        Projection::TupleElement(inner),
+                    ] => Some((*outer, Some(*inner))),
                     _ => panic!("unexpected tuple projection: {place:?}"),
                 };
                 (place.root.node, route)
@@ -3526,7 +3623,7 @@ fn grouped_tuple_pattern_literal_stages_unless_the_path_is_structurally_unreacha
                 .collect();
             assert!(
                 matches!(values.as_slice(), [Operation::Move { from, into: Some(result) }, Operation::Export(out)]
-                if from.root.span.bytes() == b"seed: string" && from.projection.is_none() && key(result) == key(out))
+                if from.root.span.bytes() == b"seed: string" && from.path.is_root() && key(result) == key(out))
             );
             assert!(path_drops(mir, mir.entry).is_empty());
 
@@ -3658,9 +3755,9 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
                             matches!(route.as_slice(), [
                             Operation::Copy { from, into: Some(staged) },
                             Operation::BindBorrowedMember { descriptor: first,
-                                projection: Projection::NestedTupleElement { outer: 0, inner: 0 }, into: flag, binding: CopyScalar },
+                                projection: projection_first, into: flag, binding: CopyScalar },
                             Operation::BindBorrowedMember { descriptor: second,
-                                projection: Projection::NestedTupleElement { outer: 0, inner: 1 }, into: text, binding: SharedView },
+                                projection: projection_second, into: text, binding: SharedView },
                             Operation::Copy { from: bit, .. },
                             Operation::Copy { from: returned, into: Some(result) },
                             Operation::Export(output),
@@ -3668,7 +3765,9 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
                             && staged.root.node == first.root.node && staged.root.node == second.root.node
                             && flag.root.span.bytes() == b"flag" && text.root.span.bytes() == b"text"
                             && flag.root.node == bit.root.node && text.root.node == returned.root.node
-                            && output.root.node == result.root.node),
+                            && output.root.node == result.root.node
+                            && matches!(projection_first.steps(), [Projection::TupleElement(0), Projection::TupleElement(0)])
+                            && matches!(projection_second.steps(), [Projection::TupleElement(0), Projection::TupleElement(1)])),
                             "{route:?}"
                         );
                     }
@@ -3683,20 +3782,17 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
                                     routes.as_slice(),
                                     [
                                         Operation::BindBorrowedMember {
-                                            projection: Projection::TupleElement(0),
+                                            projection: projection_first,
                                             binding: CopyScalar,
                                             ..
                                         },
                                         Operation::BindBorrowedMember {
-                                            projection: Projection::NestedTupleElement {
-                                                outer: 1,
-                                                inner: 1
-                                            },
+                                            projection: projection_second,
                                             binding: CopyScalar,
                                             ..
                                         },
-                                    ]
-                                ),
+                                    ] if matches!(projection_first.steps(), [Projection::TupleElement(0)])
+                                        && matches!(projection_second.steps(), [Projection::TupleElement(1), Projection::TupleElement(1)])),
                                 "{routes:?}"
                             );
                         } else {
@@ -3704,11 +3800,10 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
                                 matches!(
                                     routes.as_slice(),
                                     [Operation::BindBorrowedMember {
-                                        projection: Projection::TupleElement(1),
+                                        projection,
                                         binding: CopyScalar,
                                         ..
-                                    }]
-                                ),
+                                    }] if matches!(projection.steps(), [Projection::TupleElement(1)])),
                                 "{routes:?}"
                             );
                         }
@@ -3729,13 +3824,14 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
                         assert!(
                             matches!(transfer.as_slice(), [
                             Operation::BindBorrowedMember {
-                                projection: Projection::NestedTupleElement { outer: 0, inner: 1 },
+                                projection,
                                 into: text, binding: SharedView, ..
                             },
                             Operation::Copy { from, into: Some(staged) },
                             Operation::Install { target, incoming },
                         ] if text.root.node == from.root.node && staged.root.node == incoming.root.node
-                            && target.root.span.bytes() == b"out"),
+                            && target.root.span.bytes() == b"out"
+                            && matches!(projection.steps(), [Projection::TupleElement(0), Projection::TupleElement(1)])),
                             "{transfer:?}"
                         );
                         assert!(
@@ -3753,7 +3849,7 @@ fn shared_nested_tuple_patterns_keep_exact_leaf_routes() {
                 .expect("the previous storage-boundary witness now reaches its pattern");
             assert!(
                 matches!(path_drops(mir, mir.entry).as_slice(), [Obligation::Drop(text)]
-                if text.root.span.bytes() == b"value" && matches!(text.projection, Some(Projection::NestedTupleElement { outer: 0, inner: 1 })))
+                if text.root.span.bytes() == b"value" && matches!(text.path.steps(), [Projection::TupleElement(0), Projection::TupleElement(1)]))
             );
             for (name, site) in [
                 ("nestedName", "pair"),
@@ -3867,8 +3963,8 @@ fn shared_tuple_binding_copies_scalars_and_borrows_string_members() {
                 .collect();
             assert!(matches!(route.as_slice(), [
                 Operation::Copy { from: incoming, into: Some(staged) },
-                Operation::BindBorrowedMember { descriptor: first, projection: Projection::TupleElement(0), into: flag, binding: CopyScalar },
-                Operation::BindBorrowedMember { descriptor: second, projection: Projection::TupleElement(1), into: text, binding: SharedView },
+                Operation::BindBorrowedMember { descriptor: first, projection: projection_first, into: flag, binding: CopyScalar },
+                Operation::BindBorrowedMember { descriptor: second, projection: projection_second, into: text, binding: SharedView },
                 Operation::Copy { from: bit, .. },
                 Operation::Copy { from: view, into: Some(result) },
                 Operation::Export(output),
@@ -3876,7 +3972,9 @@ fn shared_tuple_binding_copies_scalars_and_borrows_string_members() {
                 && staged.root.node == first.root.node && staged.root.node == second.root.node
                 && flag.root.span.bytes() == b"flag" && flag.root.node == bit.root.node
                 && text.root.span.bytes() == b"text" && text.root.node == view.root.node
-                && result.root.node == output.root.node));
+                && result.root.node == output.root.node
+                && matches!(projection_first.steps(), [Projection::TupleElement(0)])
+                && matches!(projection_second.steps(), [Projection::TupleElement(1)])));
             let ignored = check("ignores");
             let mir = ignored.mir().expect("wildcards observe no member");
             let significant: Vec<_> = linear(mir, mir.entry)

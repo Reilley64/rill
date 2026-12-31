@@ -1,16 +1,20 @@
 use super::generic_calls::instances;
 use super::output::{programs, startup};
 use super::*;
-use compiler::analysis::ownership::{GraphReport, Place, analyze_ownership, lower_root};
+use compiler::analysis::ownership::{
+    GraphReport, Place, Projection, analyze_ownership, lower_root,
+};
 use compiler::analysis::scalars::BodyOwner;
 use std::collections::BTreeMap;
 
 fn text(place: &Place<'_>) -> String {
     let root = String::from_utf8_lossy(place.root.span.bytes()).into_owned();
-    match (place.projection, place.field()) {
-        (None, _) => root,
-        (Some(_), Some(field)) => format!("{root}.{}", field.name.as_deref().unwrap()),
-        (Some(projection), None) => panic!("unexpected projection {projection:?}"),
+    match (place.path.steps(), place.field()) {
+        ([], _) => root,
+        ([Projection::Field(_)], Some(field)) => {
+            format!("{root}.{}", field.name.as_deref().unwrap())
+        }
+        (steps, _) => panic!("unexpected projection {steps:?}"),
     }
 }
 

@@ -8,7 +8,6 @@ pub(super) fn init<'a, 'g>(
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::Init(slot) = action else {
         unreachable!("dispatched on this action")
@@ -18,24 +17,26 @@ pub(super) fn init<'a, 'g>(
         initialized(&state[field], node)?;
     }
     state[slot] = State::Initialized(empty.clone());
-    Ok(Operation::Initialize(local(slot)))
+    Ok(Operation::Initialize(place_of(
+        slots, module, slot, budget,
+    )?))
 }
 
 pub(super) fn borrow_static<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::BorrowStatic { into, literal } = action else {
         unreachable!("dispatched on this action")
     };
     state[into] = State::Initialized(empty.clone());
     Ok(Operation::BorrowStatic {
-        holder: local(into),
+        holder: place_of(slots, module, into, budget)?,
         literal: site_at(module, literal),
     })
 }
@@ -55,7 +56,6 @@ pub(super) fn read_or_move<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let (Action::Read { from, into } | Action::Move { from, into }) = action else {
         unreachable!("dispatched on this action")
     };
@@ -105,13 +105,17 @@ pub(super) fn read_or_move<'a, 'g>(
     }
     Ok(if moves {
         Operation::Move {
-            from: local(from),
-            into: into.map(local),
+            from: place_of(slots, module, from, budget)?,
+            into: into
+                .map(|slot| place_of(slots, module, slot, budget))
+                .transpose()?,
         }
     } else {
         Operation::Copy {
-            from: local(from),
-            into: into.map(local),
+            from: place_of(slots, module, from, budget)?,
+            into: into
+                .map(|slot| place_of(slots, module, slot, budget))
+                .transpose()?,
         }
     })
 }

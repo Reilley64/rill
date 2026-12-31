@@ -169,3 +169,11 @@ The owner did not decide these. Nothing above decides them.
 - Whether the checked MIR can leave a place possibly initialised at a join, which would need a drop flag.
 - Whether a Rust panic inside the collection crate, such as an index past the end in `Index`, is turned into a Rill panic. The shims above use `get`, which does not panic.
 - Whether the C convention carries over to the runtime's calls, as ADR 0034 also leaves open. The measurements show it does for scalars and pointers.
+
+## Note (2026-12-30): plain records are laid out as a variant payload (ri-qlh.191.2)
+
+Decision 10 of spec ri-qlh.191 makes the layout above the layout for records too: a plain record is laid out the way a variant's payload is, fields in declaration order, each at its natural alignment, the size rounded up to the largest field alignment. The slice 4 records of i32, bool and such records build with that layout, one admitted-layout predicate decides both what the rule admits and what the backend lowers for them, and a record that owns a string waits for the cleanup of ri-qlh.191.4. This note does not change the text above.
+
+## Note (2026-12-30): every result returns through the out-pointer today, scalars included (ri-qlh.191.2)
+
+The lowering gives every function a result an out-pointer: the generated signature is void with `ptr sret(<type>)` as its first parameter for every result type, scalars included, and the export of a body copies the whole value into it. The scalar-by-value line in section 2 is the goal, not what codegen emits today; the aggregate rule of section 2 already covers strings and views, and the records of slice 4 return through the same pointer. This note does not change the text above.

@@ -1,0 +1,15 @@
+//@ run-pass
+import std::log;
+type L4 = { v: i32; };
+type L3 = { w: bool; inner: L4; };
+type L2 = { x: i32; mid: L3; };
+type L1 = { y: bool; top: L2; z: i32; };
+let l4 = L4 { v: 22i32 };
+let l3 = L3 { w: false, inner: l4 };
+let l2 = L2 { x: 11i32, mid: l3 };
+let p = L1 { y: true, top: l2, z: 33i32 };
+if (p.y) { log("y"); }
+if (p.top.x == 11i32) { log("x"); }
+if (!p.top.mid.w) { log("w"); }
+if (p.top.mid.inner.v == 22i32) { log("v"); }
+if (p.z == 33i32) { log("z"); }

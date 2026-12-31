@@ -1,0 +1,4 @@
+//@ test-pass
+type Marker = {};
+function check_marker(): bool { let m = Marker {}; return true; }
+expect check_marker();

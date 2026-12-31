@@ -2790,6 +2790,30 @@ impl<'r, 'g> Checker<'r, 'g> {
                         Local | Field | Literal | Product | Sum | Difference | Negation | Call
                     )
                 };
+                let over_built_source = |node: NodeId| -> bool {
+                    let mut node = node;
+                    for _ in 0..=crate::analysis::typed::SCALAR_RECORD_DEPTH {
+                        let mut cur = node;
+                        while module.syntax.nodes[cur].kind == NodeKind::Group {
+                            let [child] = module.syntax.nodes[cur].children.as_slice() else {
+                                return false;
+                            };
+                            cur = *child;
+                        }
+                        if module.syntax.nodes[cur].kind == NodeKind::Construction
+                            || module.syntax.nodes[cur].kind == NodeKind::Call
+                        {
+                            return true;
+                        }
+                        let Some(data::DataExpression::Projection(field)) =
+                            inference.data.get(&cur).map(|prepared| &prepared.fact)
+                        else {
+                            return false;
+                        };
+                        node = field.base;
+                    }
+                    false
+                };
                 let normal_i32 = slot.ty.as_ref().and_then(primitive_name) == Some("i32")
                     && !blocked
                     && !slot.blocked
@@ -2815,20 +2839,41 @@ impl<'r, 'g> Checker<'r, 'g> {
                     {
                         Local
                     }
-                    _ if slot.access == data::Access::Owned
-                        && matches!(
-                            inference.data.get(&node).map(|prepared| &prepared.fact),
-                            Some(data::DataExpression::Projection(_))
-                        )
-                        && slot.path.as_ref().is_some_and(|path| {
-                            matches!(
-                                path.projections.as_slice(),
-                                [data::PathProjection::Field(_)]
-                            ) && matches!(
-                                path.root.kind,
-                                DeclarationKind::Parameter | DeclarationKind::Binding
-                            )
-                        }) =>
+                    _ if matches!(
+                        inference.data.get(&node).map(|prepared| &prepared.fact),
+                        Some(data::DataExpression::Projection(_))
+                    ) && slot.path.as_ref().is_some_and(|path| {
+                        matches!(
+                            path.root.kind,
+                            DeclarationKind::Parameter | DeclarationKind::Binding
+                        ) && match (slot.access, path.projections.as_slice()) {
+                            (data::Access::Owned, projections) => {
+                                !projections.is_empty()
+                                    && projections.iter().all(|projection| {
+                                        matches!(projection, data::PathProjection::Field(_))
+                                    })
+                            }
+                            (
+                                data::Access::ReadOnly,
+                                [data::PathProjection::Dereference, members @ ..],
+                            ) => {
+                                !members.is_empty()
+                                    && members.iter().all(|projection| {
+                                        matches!(projection, data::PathProjection::Field(_))
+                                    })
+                            }
+                            _ => false,
+                        }
+                    }) =>
+                    {
+                        Field
+                    }
+                    _ if matches!(
+                        inference.data.get(&node).map(|prepared| &prepared.fact),
+                        Some(data::DataExpression::Projection(field))
+                            if over_built_source(field.base)
+                    ) && slot.access == data::Access::Owned
+                        && slot.path.is_none() =>
                     {
                         Field
                     }
@@ -3001,10 +3046,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                             inference.slots.get(&operand).is_some_and(|slot| {
                                 slot.ty.as_ref().and_then(primitive_name) == Some("i32")
                                     && (module.syntax.nodes[operand].kind == NodeKind::Call
-                                        || !matches!(
-                                            slot.i32_operand,
-                                            I32Operand::Other | I32Operand::Field
-                                        )
+                                        || !matches!(slot.i32_operand, I32Operand::Other)
                                         || field_of_call(&module.syntax.nodes, operand))
                             })
                         })

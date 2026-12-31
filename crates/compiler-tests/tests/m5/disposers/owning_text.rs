@@ -66,12 +66,12 @@ fn text(place: &Place<'_>, epilogue: Option<usize>) -> String {
         String::from_utf8_lossy(place.root.span.bytes()).into_owned()
     };
     let name = |field: &loader::Declaration| field.name.clone().unwrap();
-    match place.projection {
-        None => root,
-        Some(Projection::NestedField { outer, inner }) => {
+    match place.path.steps() {
+        [] => root,
+        [Projection::Field(outer), Projection::Field(inner)] => {
             format!("{root}.{}.{}", name(outer), name(inner))
         }
-        Some(_) => format!("{root}.{}", name(place.field().unwrap())),
+        _ => format!("{root}.{}", name(place.field().unwrap())),
     }
 }
 
@@ -97,7 +97,7 @@ fn sequence_from(mir: &Mir<'_>, pc: usize) -> Vec<(&'static str, String)> {
             Operation::None => {}
             Operation::Initialize(place) => events.push(("init", text(place, epilogue))),
             Operation::Copy { from, into } | Operation::Move { from, into } => events.push((
-                if matches!(block.operation, Operation::Copy { .. }) {
+                if matches!(&block.operation, Operation::Copy { .. }) {
                     "copy"
                 } else {
                     "move"

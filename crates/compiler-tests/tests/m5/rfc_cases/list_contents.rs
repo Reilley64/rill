@@ -1849,7 +1849,7 @@ pub(super) fn sequence(mir: &Mir<'_>) -> Vec<String> {
                 place(&inputs[0]),
                 place(&inputs[1])
             ),
-            Operation::Dereference(value) => format!("deref {}", place(value)),
+            Operation::Dereference { from: value, .. } => format!("deref {}", place(value)),
             Operation::Export(value) => format!("export {}", place(value)),
             Operation::Cleanup(actions) => {
                 let ends: Vec<_> = actions

@@ -1,0 +1,41 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function mi(): I { return I { x: 5i32 }; }
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32 } }; }
+function getx(p: &P): i32 { return p.x + p.y; }
+function ownp(p: P): i32 { return p.x; }
+let a1 = mk();
+if (a1.x == 1i32 && a1.y == 2i32) { log("call-let"); }
+let mut a2 = mk();
+a2 = mk();
+if (a2.x == 1i32) { log("call-assign"); }
+let a3 = ownp(mk());
+if (a3 == 1i32) { log("call-arg"); }
+function retcall(): P { return mk(); }
+let a4 = retcall();
+if (a4.x == 1i32) { log("call-ret"); }
+let a5 = P { ...mk(), x: 3i32 };
+if (a5.x == 3i32 && a5.y == 2i32) { log("call-rebuild-base"); }
+let a6 = mk().x + 1i32;
+if (a6 == 2i32) { log("call-operand"); }
+if (mk().x == 1i32) { log("call-cond"); }
+expect mk().x == 1;
+log("call-expect-ran");
+let a7 = ml().inner.x + 4i32;
+if (a7 == 9i32) { log("call-operand-deep"); }
+if (ml().inner.x == 5i32) { log("call-cond-deep"); }
+expect ml().inner.x == 5;
+log("call-expect-deep-ran");
+let a8 = L { a: 1i32, inner: mi() };
+if (a8.inner.x == 5i32) { log("call-inner-from-call"); }
+function opfn(): i32 { let a = mk().x; return a; }
+let a9 = opfn();
+if (a9 == 1i32) { log("call-operand-fn"); }
+let al = ml();
+let a10 = L { ...al, inner: mi() };
+if (a10.inner.x == 5i32 && a10.a == 1i32) { log("call-rebuild-repl"); }
+log("done");

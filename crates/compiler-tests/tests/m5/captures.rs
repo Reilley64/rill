@@ -127,7 +127,7 @@ fn canonical_copy_of_owned_text_uses_the_pinned_effect_and_cleans_both_owners() 
                 let path = straight_blocks(mir, mir.entry);
                 let [block] = path
                     .iter()
-                    .filter(|block| matches!(block.operation, Operation::CopyClosure { .. }))
+                    .filter(|block| matches!(&block.operation, Operation::CopyClosure { .. }))
                     .copied()
                     .collect::<Vec<_>>()[..]
                 else {
@@ -448,7 +448,7 @@ function discard(flag: bool, a: bool, b: bool): void {
         |_, module, receipt| {
             let report = lower_capture_root(module, receipt, "discard");
             let mir = report.mir().unwrap();
-            assert_eq!(mir.blocks.iter().filter(|b|matches!(b.operation, Operation::Move{from,..} if from.root.span.bytes()==b"job")).count(),1,"uncopied scalar environments need not split the final discard");
+            assert_eq!(mir.blocks.iter().filter(|b|matches!(&b.operation, Operation::Move{from,..} if from.root.span.bytes()==b"job")).count(),1,"uncopied scalar environments need not split the final discard");
         },
     );
 }
@@ -1096,7 +1096,7 @@ fn assert_local_exclusive_route(
     assert!(path_drops(mir, mir.entry).is_empty());
     let origin = straight_blocks(mir, mir.entry)
         .into_iter()
-        .find(|block| matches!(block.operation, Operation::FormClosure { .. }))
+        .find(|block| matches!(&block.operation, Operation::FormClosure { .. }))
         .unwrap()
         .site;
     assert!(std::ptr::eq(origin.module, &module.key));
@@ -1350,15 +1350,15 @@ fn private_callable_transfer_keeps_backing_and_owns_string_cleanup() {
                                 .unwrap()
                                 .id
                         );
-                        Some((i, *argument, *into, body))
+                        Some((i, argument.clone(), into.clone(), body))
                     }
                     _ => None,
                 })
                 .expect("a real named transfer");
-            let same = |a: Place<'_>, b: Place<'_>| {
-                a.root.node == b.root.node && a.projection.is_none() && b.projection.is_none()
+            let same = |a: &Place<'_>, b: &Place<'_>| {
+                a.root.node == b.root.node && a.path.is_root() && b.path.is_root()
             };
-            assert!(!same(argument, result));
+            assert!(!same(&argument, &result));
             assert_eq!(
                 ops[..call_pos]
                     .iter()
@@ -1395,7 +1395,7 @@ fn private_callable_transfer_keeps_backing_and_owns_string_cleanup() {
                 panic!("expected only formal move, epilogue, and export")
             };
             assert_eq!(from.root.span.bytes(), b"job: once () => [&bool, string]");
-            assert!(same(*stage, *output));
+            assert!(same(stage, output));
             assert!(
                 matches!(epilogue.as_slice(), [Obligation::Drop(note)] if note.root.span.bytes() == b"note")
             );
@@ -1409,7 +1409,7 @@ fn private_callable_transfer_keeps_backing_and_owns_string_cleanup() {
                                 layout: bound,
                             } => {
                                 assert_eq!(*bound, layout);
-                                consumed.push((i, *operand));
+                                consumed.push((i, operand.clone()));
                             }
                             Obligation::Drop(_) | Obligation::DropCapture { .. } => {
                                 panic!("duplicate caller drop")
@@ -1427,7 +1427,7 @@ fn private_callable_transfer_keeps_backing_and_owns_string_cleanup() {
                 panic!("consume returned owner once")
             };
             assert!(ops[call_pos + 1..*cleanup_pos].iter().any(|op| matches!(op,
-                Operation::Move { from, into: Some(stage) } if same(*from, result) && same(*stage, *discarded)
+                Operation::Move { from, into: Some(stage) } if same(from, &result) && same(stage, discarded)
             )));
             assert!(
                 ops[*cleanup_pos + 1..]
@@ -2652,7 +2652,7 @@ fn read_only_pair_results<'g>(
             receiver,
             origin,
             into,
-        } = block.operation
+        } = &block.operation
         else {
             panic!("expected a nonconsuming invocation")
         };
@@ -2699,7 +2699,7 @@ fn read_only_pair_results<'g>(
             assert!(fact.path.projections.is_empty());
             let source = path
                 .iter()
-                .find_map(|step| match step.operation {
+                .find_map(|step| match &step.operation {
                     Operation::Copy {
                         from,
                         into: Some(stage),
@@ -2725,10 +2725,10 @@ fn read_only_pair_results<'g>(
                 &declaration_at(source, name.trim_start_matches('&')).id
             );
         }
-        into
+        into.clone()
     });
     assert_ne!(results[0].root.node, results[1].root.node);
-    assert!(path.iter().all(|step| !matches!(step.operation,
+    assert!(path.iter().all(|step| !matches!(&step.operation,
         Operation::Move { from, .. } if from.root.node == closure.node
     )));
     assert!(path_drops(mir, entry).is_empty());
@@ -2859,7 +2859,7 @@ fn invokes_a_known_mutable_scalar_cell_twice() {
             let Operation::Copy {
                 from: initial,
                 into: Some(stage),
-            } = path[formed_at - 1].operation
+            } = &path[formed_at - 1].operation
             else {
                 panic!("expected formation to copy the outer scalar");
             };
@@ -2876,14 +2876,14 @@ fn invokes_a_known_mutable_scalar_cell_twice() {
                         field,
                         addend,
                         into,
-                    } = block.operation
+                    } = &block.operation
                     else {
                         return None;
                     };
                     assert_eq!(receiver.root.node, closure.node);
                     assert_eq!((actual.module, actual.node), (origin.module, origin.node));
                     assert_eq!((field.module, field.node), (capture.module, capture.node));
-                    assert_eq!(addend, 1);
+                    assert_eq!(*addend, 1);
                     let call = fact(block.site.node);
                     let invocation = call.callable.as_ref().unwrap().invocation.as_ref().unwrap();
                     assert_eq!(invocation.mode, InvocationMode::Mutable);
@@ -2906,14 +2906,14 @@ fn invokes_a_known_mutable_scalar_cell_twice() {
             assert_eq!(second.root.span.bytes(), b"second");
             let output = path
                 .iter()
-                .find_map(|block| match block.operation {
+                .find_map(|block| match &block.operation {
                     Operation::Export(output) => Some(output),
                     _ => None,
                 })
                 .unwrap();
             let members: Vec<_> = path
                 .iter()
-                .filter_map(|block| match block.operation {
+                .filter_map(|block| match &block.operation {
                     Operation::Copy {
                         from,
                         into: Some(into),
@@ -2931,9 +2931,9 @@ fn invokes_a_known_mutable_scalar_cell_twice() {
                     (initial.root.node, 2)
                 ]
             );
-            assert!(path.iter().all(|block| !matches!(block.operation,
+            assert!(path.iter().all(|block| !matches!(&block.operation,
                 Operation::Move { from, .. } if [closure.node, initial.root.node].contains(&from.root.node)
-            ) && !matches!(block.operation,
+            ) && !matches!(&block.operation,
                 Operation::Install { target, .. } if target.root.node == initial.root.node
             )));
             let ends = path.iter().flat_map(|block| match &block.operation {
@@ -3117,7 +3117,7 @@ fn mutable_cell_receiver_checks() {
                 let expected = new.unwrap_or(first);
                 let updates: Vec<_> = path
                     .iter()
-                    .filter_map(|b| match b.operation {
+                    .filter_map(|b| match &b.operation {
                         Operation::InvokeMutableI32Cell {
                             receiver,
                             origin,
@@ -3126,7 +3126,7 @@ fn mutable_cell_receiver_checks() {
                             ..
                         } => {
                             assert_eq!(receiver.root.span.bytes(), b"job");
-                            Some(((origin.node, field.node), addend))
+                            Some(((origin.node, field.node), *addend))
                         }
                         _ => None,
                     })
@@ -3158,14 +3158,14 @@ fn mutable_cell_receiver_checks() {
             assert_ne!(original, replacement);
             let calls: Vec<_> = path
                 .iter()
-                .filter_map(|block| match block.operation {
+                .filter_map(|block| match &block.operation {
                     Operation::InvokeMutableI32Cell {
                         receiver,
                         origin,
                         field,
                         addend,
                         ..
-                    } => Some((receiver.root.node, origin.node, field.node, addend)),
+                    } => Some((receiver.root.node, origin.node, field.node, *addend)),
                     _ => None,
                 })
                 .collect();
@@ -3177,7 +3177,7 @@ fn mutable_cell_receiver_checks() {
             assert_eq!(*first, (*source, *original, *original_field, 3));
             assert_eq!(*second, (destination, *original, *original_field, 3));
             assert_eq!(*third, (destination, *replacement, *replacement_field, 5));
-            assert!(path.iter().any(|block| matches!(block.operation,
+            assert!(path.iter().any(|block| matches!(&block.operation,
                 Operation::Move { from, into: Some(into) } if from.root.node == *source && into.root.node == destination
             )));
 
@@ -3371,13 +3371,13 @@ fn repeated_descriptor_pairs_keep_backing_through_last_use() {
             );
             let last_use = |mir: &Mir<'_>, entry, result: Place<'_>, position| {
                 let path = straight_blocks(mir, entry);
-                let read = path.iter().position(|step| matches!(step.operation,
-                    Operation::Dereference(from) if from.root.node == result.root.node && from.tuple_element() == Some(position)
+                let read = path.iter().position(|step| matches!(&step.operation,
+                    Operation::Dereference { from, .. } if from.root.node == result.root.node && from.tuple_element() == Some(position)
                 )).expect("dereference the written result position");
                 let write = path
                     .iter()
                     .position(|step| {
-                        matches!(step.operation,
+                        matches!(&step.operation,
                             Operation::Install { target, .. } if target.root.span.bytes() == b"flag"
                         )
                     })
@@ -3471,7 +3471,7 @@ function retainsAfterJoin(choose: bool, seed: &bool, bit: bool): bool {
                 let origin = replacement.unwrap_or(original);
                 let calls: Vec<_> = path
                     .iter()
-                    .filter_map(|block| match block.operation {
+                    .filter_map(|block| match &block.operation {
                         Operation::InvokeReadOnlyClosurePair {
                             receiver,
                             origin: actual,
@@ -3485,7 +3485,7 @@ function retainsAfterJoin(choose: bool, seed: &bool, bit: bool): bool {
                     .collect();
                 assert_eq!(calls.len(), 2);
                 assert_ne!(calls[0], calls[1]);
-                assert!(path.iter().any(|block| matches!(block.operation, Operation::Export(place) if place.root.node == calls[1])));
+                assert!(path.iter().any(|block| matches!(&block.operation, Operation::Export(place) if place.root.node == calls[1])));
             }
             let bad = lower("retainsAfterJoin");
             assert_eq!(bad.completion(), Completion::SourceRejected);
@@ -3608,7 +3608,7 @@ function after(bit: bool): bool {
             let ops = linear(mir, mir.entry);
             assert!(ops.iter().any(|op| matches!(op, Operation::Copy { from, into: Some(binding) } if from.root.node == scalar.root.node && from.tuple_element() == Some(1) && binding.root.span.bytes() == b"saved")));
             assert!(ops.iter().any(|op| matches!(op, Operation::Copy { from, into: Some(binding) } if from.root.node == descriptor.root.node && from.tuple_element() == Some(0) && binding.root.span.bytes() == b"view")));
-            let read = ops.iter().position(|op| matches!(op, Operation::Dereference(from) if from.root.span.bytes() == b"view")).unwrap();
+            let read = ops.iter().position(|op| matches!(op, Operation::Dereference { from, .. } if from.root.span.bytes() == b"view")).unwrap();
             let write = ops.iter().position(|op| matches!(op, Operation::Install { target, .. } if target.root.span.bytes() == b"flag")).unwrap();
             let returned = ops.iter().position(|op| matches!(op, Operation::Copy { from, into: Some(_) } if from.root.span.bytes() == b"saved")).unwrap();
             assert!(read < write && write < returned);
@@ -4147,11 +4147,11 @@ fn assert_declared_once_frame<'g>(
     assert_eq!(invocation.span.bytes(), b"job()");
     assert!(formal.span.end() < invocation.span.start());
     assert_eq!(argument.root.node, closure.node);
-    assert!(argument.projection.is_none());
+    assert!(argument.path.is_root());
     assert_eq!(origin.node, closure.node);
     assert_eq!(into.root.node, output.root.node);
     assert!(path_drops(mir, mir.entry).is_empty());
-    *into
+    into.clone()
 }
 
 #[test]

@@ -15,7 +15,6 @@ pub(super) fn exit<'a, 'g>(
         ..
     } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let (Action::CheckCallableReturn(slot) | Action::Export(slot) | Action::StageScopedValue(slot)) =
         action
     else {
@@ -75,11 +74,11 @@ pub(super) fn exit<'a, 'g>(
             return Err(Stop::Pending(node));
         }
         Operation::StageScopedValue {
-            from: local(slot),
-            retirement: cleanup_of(cleanup_context, slots[slot], held, node, budget)?,
+            from: place_of(slots, module, slot, budget)?,
+            retirement: cleanup_of(cleanup_context, slots, slot, held, node, budget)?,
         }
     } else {
-        Operation::Export(local(slot))
+        Operation::Export(place_of(slots, module, slot, budget)?)
     };
     let region = slots[slot].storage(slot);
     budget.step(region.len())?;

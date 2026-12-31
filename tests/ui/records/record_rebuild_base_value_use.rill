@@ -1,0 +1,15 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function in_function(p: P): void {
+    let q = P { ...p, x: 9i32 };
+    if (p.x == 1i32 && p.y == 2i32) { log("function-base"); }
+    if (q.x == 9i32 && q.y == 2i32) { log("function-result"); }
+}
+let p = mk();
+let q = P { ...p, x: 3i32 };
+if (p.x == 1i32 && p.y == 2i32) { log("startup-base"); }
+if (q.x == 3i32 && q.y == 2i32) { log("startup-result"); }
+in_function(mk());
+log("done");

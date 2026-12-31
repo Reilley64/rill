@@ -431,6 +431,21 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
     }
 
+    fn admitted_scalar_layout(&self, ty: &Type) -> Result<bool, BackendError> {
+        match self.layout(ty)?.repr {
+            Repr::Int(_) => Ok(true),
+            Repr::Record(members) => {
+                for member in members {
+                    if !self.admitted_scalar_layout(&member.ty)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     fn layout(&self, ty: &Type) -> Result<Layout, BackendError> {
         self.facts
             .layout(ty)
@@ -578,7 +593,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     .copied()
                     .ok_or_else(|| BackendError::internal("a jump to an unreached block"))
             };
-            match block.terminator {
+            match block.terminator.clone() {
                 Terminator::Goto(next) => {
                     built(self.builder.build_unconditional_branch(target(next)?))?;
                 }
@@ -890,24 +905,37 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         site: Site<'_>,
     ) -> Result<Slot<'ctx>, BackendError> {
         let root = self.slot(frame, place.root.node)?;
-        match place.projection {
-            None => Ok(root),
-            Some(Projection::Field(field)) => {
-                let Repr::Record(members) = &root.layout.repr else {
-                    return Err(BackendError::unsupported(site, "a field of a non-record"));
-                };
-                let member = members
-                    .iter()
-                    .find(|member| member.declaration == Some(field.id.ordinal))
-                    .ok_or_else(|| BackendError::internal("a field the record does not have"))?;
-                Ok(Slot {
-                    ptr: self.offset(root.ptr, member.offset)?,
-                    layout: self.layout(&member.ty)?,
-                    ty: member.ty.clone(),
-                })
+        self.walk_members(root, place.path.steps(), site)
+    }
+
+    fn walk_members(
+        &self,
+        start: Slot<'ctx>,
+        steps: &[Projection<'_>],
+        site: Site<'_>,
+    ) -> Result<Slot<'ctx>, BackendError> {
+        let mut current = start;
+        for step in steps {
+            match step {
+                Projection::Field(field) => {
+                    let Repr::Record(members) = &current.layout.repr else {
+                        return Err(BackendError::unsupported(site, "a field of a non-record"));
+                    };
+                    let member = members
+                        .iter()
+                        .find(|member| member.declaration == Some(field.id.ordinal))
+                        .ok_or_else(|| {
+                            BackendError::internal("a field the record does not have")
+                        })?;
+                    let ptr = self.offset(current.ptr, member.offset)?;
+                    let layout = self.layout(&member.ty)?;
+                    let ty = member.ty.clone();
+                    current = Slot { ptr, layout, ty };
+                }
+                _ => return Err(BackendError::unsupported(site, "a projected place")),
             }
-            Some(_) => Err(BackendError::unsupported(site, "a projected place")),
         }
+        Ok(current)
     }
 
     fn offset(
@@ -968,6 +996,16 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                                 .build_store(slot.ptr, ty.const_int(value as u64, false)),
                         )?;
                     }
+                    Repr::Record(members) => {
+                        for member in members {
+                            if !self.admitted_scalar_layout(&member.ty)? {
+                                return Err(BackendError::unsupported(
+                                    site,
+                                    "an initialization of this type",
+                                ));
+                            }
+                        }
+                    }
                     _ => {
                         return Err(BackendError::unsupported(
                             site,
@@ -1012,6 +1050,40 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         built(self.builder.build_store(holder.ptr, source.ptr))?;
                     }
                     _ => return Err(BackendError::unsupported(site, "a borrow of this type")),
+                }
+            }
+            Operation::Dereference { from, path, into } => {
+                let from = self.place(frame, from, site)?;
+                let Type::Reference {
+                    mutable: false,
+                    referent,
+                } = &from.ty
+                else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a dereference of something but a shared reference",
+                    ));
+                };
+                let pointer = self.load_pointer(from.ptr)?;
+                let layout = self.layout(referent)?;
+                let walked = self.walk_members(
+                    Slot {
+                        ptr: pointer,
+                        layout,
+                        ty: (**referent).clone(),
+                    },
+                    path.steps(),
+                    site,
+                )?;
+                if let Some(into) = into {
+                    let into = self.place(frame, into, site)?;
+                    if walked.ty != into.ty {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "a dereference between places of different types",
+                        ));
+                    }
+                    self.copy_bytes(into.ptr, walked.ptr, into.layout.size)?;
                 }
             }
             Operation::Reborrow {
@@ -1068,10 +1140,20 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     self.place(frame, target, site)?,
                     self.place(frame, incoming, site)?,
                 );
-                let value = match incoming.layout.repr {
+                match incoming.layout.repr {
                     Repr::Int(bits) => {
                         let ty = self.int(bits);
-                        built(self.builder.build_load(ty, incoming.ptr, "install"))?
+                        let value = built(self.builder.build_load(ty, incoming.ptr, "install"))?;
+                        built(self.builder.build_store(target.ptr, value))?;
+                    }
+                    Repr::Record(_) => {
+                        if target.ty != incoming.ty {
+                            return Err(BackendError::unsupported(
+                                site,
+                                "an installation of this type",
+                            ));
+                        }
+                        self.copy_bytes(target.ptr, incoming.ptr, target.layout.size)?;
                     }
                     _ => {
                         return Err(BackendError::unsupported(
@@ -1079,8 +1161,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             "an installation of this type",
                         ));
                     }
-                };
-                built(self.builder.build_store(target.ptr, value))?;
+                }
             }
             Operation::Call {
                 callee,

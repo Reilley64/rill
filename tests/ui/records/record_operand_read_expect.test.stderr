@@ -1,0 +1,5 @@
+$DIR/record_operand_read_expect.rill:3:8: pass
+$DIR/record_operand_read_expect.rill:5:8: pass
+$DIR/record_operand_read_expect.rill:6:8: pass
+$DIR/record_operand_read_expect.rill:8:8: pass
+rill: 4 discovered, 4 evaluated, 4 passed, 0 failed

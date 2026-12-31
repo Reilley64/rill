@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; flag: bool; };
+function show(p: &Point): i32 { return p.x; }
+function mid(q: &Point): i32 { return show(q); }
+let p = Point { x: 7i32, flag: true };
+if (show(&p) == 7i32) { log("fresh-ref"); }
+if (mid(&p) == 7i32) { log("forwarded-ref"); }
+if (p.x == 7i32) { log("owner-after"); }
+log("done");

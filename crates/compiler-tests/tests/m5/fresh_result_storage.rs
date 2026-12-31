@@ -144,11 +144,11 @@ fn assert_retained(mir: &Mir<'_>, body: &RootReport<'_>, role: &ResultRole<'_>) 
         variant,
         wrapper,
         ..
-    } = inner.operation
+    } = &inner.operation
     else {
         panic!("the cause must be the original wrapper");
     };
-    assert_eq!((variant, wrapper), (&role.err.id, &role.wrapper.id));
+    assert_eq!((*variant, *wrapper), (&role.err.id, &role.wrapper.id));
     assert_eq!(inner.site.span.bytes(), b"fail<bool, i32>(7i32)");
     let Operation::WrapResultFailure {
         operand,
@@ -156,19 +156,19 @@ fn assert_retained(mir: &Mir<'_>, body: &RootReport<'_>, role: &ResultRole<'_>) 
         origin,
         cause_display,
         ..
-    } = outer.operation
+    } = &outer.operation
     else {
         panic!("the outer wrapper must retain the cause");
     };
-    let same_whole = |left: Place<'_>, right: Place<'_>| {
-        left.projection.is_none()
-            && right.projection.is_none()
+    let same_whole = |left: &Place<'_>, right: &Place<'_>| {
+        left.path.is_root()
+            && right.path.is_root()
             && left.root.node == right.root.node
             && left.root.module == right.root.module
     };
-    assert!(mir.blocks.iter().any(|block| matches!(block.operation,
+    assert!(mir.blocks.iter().any(|block| matches!(&block.operation,
         Operation::Move { from, into: Some(to) } if same_whole(from, into) && same_whole(to, operand))));
-    assert!(mir.blocks.iter().any(|block| matches!(block.operation,
+    assert!(mir.blocks.iter().any(|block| matches!(&block.operation,
         Operation::Export(place) if same_whole(place, output))));
     assert_eq!(origin.snapshot(), inner.site.span.snapshot());
     assert_eq!(origin.bytes(), b"?");
@@ -190,7 +190,7 @@ fn assert_retained(mir: &Mir<'_>, body: &RootReport<'_>, role: &ResultRole<'_>) 
     };
     assert_constructor(constructor, inner.site, role);
     assert_eq!(display.contract, DependencyContract::RetainedErrorDisplay);
-    assert_eq!(display.declaration, cause_display);
+    assert_eq!(display.declaration, *cause_display);
     assert_eq!(body.blocked_at().unwrap().node, display.site.node);
     assert_eq!(display.site.span.bytes(), b"input ? (8i32)");
 }
@@ -253,7 +253,7 @@ fn residence<'g>(mir: &Mir<'g>, err: bool, export: bool, role: &ResultRole<'_>) 
         .unwrap();
     let moves: Vec<_> = blocks
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::Move {
                 from,
                 into: Some(into),
@@ -268,7 +268,7 @@ fn residence<'g>(mir: &Mir<'g>, err: bool, export: bool, role: &ResultRole<'_>) 
     assert_eq!(staged.root.span.bytes(), b"staged");
     assert_eq!(moved.root.node, staged.root.node);
     let origin = constructor.site;
-    let into = match constructor.operation {
+    let into = match &constructor.operation {
         Operation::ConstructResultError {
             into,
             variant,
@@ -276,7 +276,7 @@ fn residence<'g>(mir: &Mir<'g>, err: bool, export: bool, role: &ResultRole<'_>) 
             ..
         } if err => {
             assert_eq!(origin.span.bytes(), b"fail<bool, i32>(7i32)");
-            assert_eq!((variant, wrapper), (&role.err.id, &role.wrapper.id));
+            assert_eq!((*variant, *wrapper), (&role.err.id, &role.wrapper.id));
             into
         }
         Operation::ConstructVariant {
@@ -285,7 +285,7 @@ fn residence<'g>(mir: &Mir<'g>, err: bool, export: bool, role: &ResultRole<'_>) 
             payload: Some(_),
         } if !err => {
             assert_eq!(origin.span.bytes(), b"Result.Ok(true)");
-            assert_eq!(variant, &role.ok.id);
+            assert_eq!(*variant, &role.ok.id);
             into
         }
         _ => panic!("unexpected Result construction"),
@@ -298,11 +298,11 @@ fn residence<'g>(mir: &Mir<'g>, err: bool, export: bool, role: &ResultRole<'_>) 
             Operation::Drop(_) | Operation::DropResultFailure { .. } => panic!("wrong cleanup"),
             _ => &[],
         })
-        .copied()
+        .cloned()
         .collect();
     let exports: Vec<_> = blocks
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::Export(place) => Some(place.root.node),
             _ => None,
         })
@@ -341,12 +341,12 @@ fn retired<'g>(
             assert_eq!(built.span.start(), origin.span.start());
             assert_eq!((*variant, *wrapper), (&role.err.id, &role.wrapper.id));
             assert_eq!(*storage_source, role.representation.unwrap().storage_source);
-            *operand
+            operand.clone()
         }
-        [Obligation::EndStorage(place)] if !err => *place,
+        [Obligation::EndStorage(place)] if !err => place.clone(),
         other => panic!("unexpected retirement: {other:?}"),
     };
-    assert!(place.projection.is_none());
+    assert!(place.path.is_root());
     place
 }
 

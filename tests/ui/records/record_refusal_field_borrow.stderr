@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_refusal_field_borrow.rill:4:9
+  |
+4 | let r = &p.x;
+  |         ^^^^

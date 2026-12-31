@@ -238,30 +238,30 @@ fn assert_initialized(
     let Operation::Move {
         from,
         into: Some(current),
-    } = old.operation
+    } = &old.operation
     else {
         panic!("old must move to current")
     };
     assert_eq!(from.root.span.bytes(), b"old: Bag");
     assert_eq!(current.root.span.bytes(), b"current");
-    assert_same_place(current, proof.installed);
-    let staged = &mir.blocks[goto(old.terminator)];
+    assert_same_place(current, &proof.installed);
+    let staged = &mir.blocks[goto(old.terminator.clone())];
     let Operation::Move {
         from,
         into: Some(stage),
-    } = staged.operation
+    } = &staged.operation
     else {
         panic!("RHS must be staged separately")
     };
     assert_eq!(from.root.span.bytes(), b"incoming: Bag");
-    assert_same_place(stage, proof.staged);
+    assert_same_place(stage, &proof.staged);
     assert_ne!(stage.root.node, current.root.node);
     assert_eq!(staged.terminator, Terminator::Goto(proof.displacement));
     let displace = &mir.blocks[proof.displacement];
     assert_dispose(&displace.operation, current, proof.implementation);
     assert_eq!(displace.terminator, Terminator::Goto(proof.installation));
     let install = &mir.blocks[proof.installation];
-    let Operation::Install { target, incoming } = install.operation else {
+    let Operation::Install { target, incoming } = &install.operation else {
         panic!("pending state ends only after installation")
     };
     assert_same_place(target, current);
@@ -271,22 +271,23 @@ fn assert_initialized(
         Terminator::Goto(proof.post_install_call)
     );
     let post_install = &mir.blocks[proof.post_install_call];
-    assert!(matches!(post_install.operation, Operation::Call { callee: id, .. } if id == leaf));
+    assert!(matches!(&post_install.operation, Operation::Call { callee: id, .. } if *id == leaf));
 
     let masked = &proof.deferred;
     let call = &body.blocks[masked.call];
-    assert!(matches!(call.operation, Operation::Call { callee: id, .. } if id == leaf));
+    assert!(matches!(&call.operation, Operation::Call { callee: id, .. } if *id == leaf));
     assert_ne!(call.site.node, post_install.site.node);
     assert_eq!(call.terminator, Terminator::Goto(masked.resume));
     assert_eq!(masked.operand.root.span.bytes(), b"value: Bag");
     let saved = &body.blocks[body.entry];
-    let saved_local = assert_field_move(&saved.operation, masked.operand, b"transferred", b"saved");
+    let saved_local =
+        assert_field_move(&saved.operation, &masked.operand, b"transferred", b"saved");
     assert_eq!(saved.terminator, Terminator::Goto(masked.call));
     let resume = &body.blocks[masked.resume];
-    assert!(matches!(resume.operation, Operation::None));
-    let manual = &body.blocks[goto(resume.terminator)];
-    let manual_local = assert_field_move(&manual.operation, masked.operand, b"manual", b"manual");
-    let locals = &body.blocks[goto(manual.terminator)];
+    assert!(matches!(&resume.operation, Operation::None));
+    let manual = &body.blocks[goto(resume.terminator.clone())];
+    let manual_local = assert_field_move(&manual.operation, &masked.operand, b"manual", b"manual");
+    let locals = &body.blocks[goto(manual.terminator.clone())];
     assert!(matches!(&locals.operation, Operation::Cleanup(actions)
         if matches!(actions.as_slice(), [MirCleanup::Drop(m), MirCleanup::Drop(s)]
             if m.root.node == manual_local && s.root.node == saved_local)));
@@ -298,9 +299,9 @@ fn assert_initialized(
     let [MirCleanup::DeferDisposerFields { from, into }] = actions.as_slice() else {
         panic!("active operand must not recursively dispose")
     };
-    assert_same_place(*from, masked.operand);
-    assert_same_place(*into, masked.remainder);
-    let epilogue = &body.blocks[goto(defer.terminator)];
+    assert_same_place(from, &masked.operand);
+    assert_same_place(into, &masked.remainder);
+    let epilogue = &body.blocks[goto(defer.terminator.clone())];
     let Operation::Cleanup(actions) = &epilogue.operation else {
         panic!("epilogue cleanup")
     };
@@ -319,9 +320,9 @@ fn assert_initialized(
             field
         );
     }
-    assert_same_place(*remainder, masked.remainder);
+    assert_same_place(remainder, &masked.remainder);
     assert_eq!(
-        body.blocks[goto(epilogue.terminator)].terminator,
+        body.blocks[goto(epilogue.terminator.clone())].terminator,
         Terminator::Return
     );
 
@@ -362,7 +363,7 @@ fn assert_initialized(
         assert_dispose_actions(cleanup, target, proof.implementation);
         assert!(std::ptr::eq(deferred, masked));
     }
-    let suffix = goto(post_install.terminator);
+    let suffix = goto(post_install.terminator.clone());
     for (next, expected) in [
         (check(resumed.request, false).advance(false, true), Pending),
         (check(resumed.request, false).advance(true, true), Pending),
@@ -382,9 +383,9 @@ fn assert_vacant(mir: &Mir<'_>, implementation: &DeclarationId) {
     let install = mir
         .blocks
         .iter()
-        .position(|b| matches!(b.operation, Operation::Install { .. }))
+        .position(|b| matches!(&b.operation, Operation::Install { .. }))
         .unwrap();
-    let Operation::Install { target, .. } = mir.blocks[install].operation else {
+    let Operation::Install { target, .. } = &mir.blocks[install].operation else {
         unreachable!()
     };
     let assignment = &mir.blocks[install - 1];
@@ -405,18 +406,18 @@ fn assert_vacant(mir: &Mir<'_>, implementation: &DeclarationId) {
     assert!(
         mir.blocks[..install]
             .iter()
-            .any(|block| matches!(block.operation,
+            .any(|block| matches!(&block.operation,
         Operation::Move { from, into: Some(into) }
         if from.root.node == target.root.node && into.root.node == prior.root.node))
     );
     assert_export(mir, target);
 }
 
-fn assert_export(mir: &Mir<'_>, current: Place<'_>) {
+fn assert_export(mir: &Mir<'_>, current: &Place<'_>) {
     let [export] = mir
         .blocks
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::Export(place) => Some(place),
             _ => None,
         })
@@ -425,14 +426,14 @@ fn assert_export(mir: &Mir<'_>, current: Place<'_>) {
         panic!("ordinary path exports exactly once")
     };
     assert!(mir.blocks.iter().any(
-        |b| matches!(b.operation, Operation::Move { from, into: Some(stage) }
+        |b| matches!(&b.operation, Operation::Move { from, into: Some(stage) }
         if from.root.node == current.root.node && stage.root.node == export.root.node)
     ));
 }
 
 fn assert_field_move(
     op: &Operation<'_>,
-    operand: Place<'_>,
+    operand: &Place<'_>,
     field: &[u8],
     binding: &[u8],
 ) -> NodeId {
@@ -452,7 +453,7 @@ fn assert_field_move(
     into.root.node
 }
 
-fn assert_dispose(op: &Operation<'_>, owner: Place<'_>, implementation: &DeclarationId) {
+fn assert_dispose(op: &Operation<'_>, owner: &Place<'_>, implementation: &DeclarationId) {
     let Operation::Cleanup(actions) = op else {
         panic!("expected cleanup")
     };
@@ -461,7 +462,7 @@ fn assert_dispose(op: &Operation<'_>, owner: Place<'_>, implementation: &Declara
 
 fn assert_dispose_actions(
     actions: &[MirCleanup<'_>],
-    owner: Place<'_>,
+    owner: &Place<'_>,
     implementation: &DeclarationId,
 ) {
     let [
@@ -474,13 +475,13 @@ fn assert_dispose_actions(
         panic!("expected exactly one canonical disposer")
     };
     assert_eq!(*selected, implementation);
-    assert_same_place(*operand, owner);
+    assert_same_place(operand, owner);
 }
 
-fn assert_same_place(actual: Place<'_>, expected: Place<'_>) {
+fn assert_same_place(actual: &Place<'_>, expected: &Place<'_>) {
     assert_eq!(actual.root.module, expected.root.module);
     assert_eq!(actual.root.node, expected.root.node);
-    assert!(actual.projection.is_none() && expected.projection.is_none());
+    assert!(actual.path.is_root() && expected.path.is_root());
 }
 
 fn goto(terminator: Terminator) -> usize {

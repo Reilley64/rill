@@ -1,0 +1,43 @@
+//@ run-pass
+import std::log;
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32 } }; }
+function mi(): I { return I { x: 5i32 }; }
+function owni(i: I): i32 { return i.x; }
+function ic_let(): void { let i = ml().inner; if (i.x == 5i32) { log("inner-call-let"); } }
+function ic_assign(): void { let mut i = I { x: 1i32 }; i = ml().inner; if (i.x == 5i32) { log("inner-call-assign"); } }
+function ic_fieldwrite(): void { let mut l = L { a: 0i32, inner: I { x: 0i32 } }; l.inner = ml().inner; if (l.inner.x == 5i32) { log("inner-call-fieldwrite"); } }
+function ic_ctor_field(): void { let l = L { a: 2i32, inner: ml().inner }; if (l.inner.x == 5i32 && l.a == 2i32) { log("inner-call-ctor-field"); } }
+function ic_arg(): void { let a = owni(ml().inner); if (a == 5i32) { log("inner-call-arg"); } }
+function ic_ret(): I { return ml().inner; }
+function in_reb_base(): void { let r = I { ...ml().inner, x: 9i32 }; if (r.x == 9i32) { log("inner-call-rebuild-base"); } }
+function in_reb_repl(): void { let l = L { a: 1i32, inner: I { x: 0i32 } }; let m = L { ...l, inner: ml().inner }; if (m.inner.x == 5i32) { log("inner-call-rebuild-repl"); } }
+function in_operand(): void { let s = ml().inner.x + 1i32; if (s == 6i32) { log("inner-call-operand"); } }
+function in_cond(): void { if (ml().inner.x == 5i32) { log("inner-call-cond"); } }
+function first(): I { log("first-run"); return I { x: 1i32 }; }
+function second(): I { log("second-run"); return I { x: 2i32 }; }
+function order_pin(): void {
+  let r = I { ...first(), x: second().x };
+  if (r.x == 2i32) { log("order-pin"); }
+}
+function count_pin(): void {
+  let a = mi().x + mi().x;
+  if (a == 10i32) { log("count-pin"); }
+}
+ic_let();
+ic_assign();
+ic_fieldwrite();
+ic_ctor_field();
+ic_arg();
+let z = ic_ret();
+if (z.x == 5i32) { log("inner-call-ret"); }
+in_reb_base();
+in_reb_repl();
+in_operand();
+in_cond();
+expect ml().inner.x == 5;
+log("inner-call-expect-ran");
+order_pin();
+count_pin();
+log("done");

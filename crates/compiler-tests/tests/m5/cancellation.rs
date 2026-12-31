@@ -275,7 +275,7 @@ fn installed_guard_release_on_budget_delivery() {
                     panic!("expected one guard release before the flag ends: {cleanup:?}");
                 };
                 assert_eq!(operand.root.span.bytes(), name);
-                assert!(operand.projection.is_none());
+                assert!(operand.path.is_root());
                 assert!(std::ptr::eq(*implementation, &provider.implementation.id));
                 assert!(std::ptr::eq(*entry, &provider.entry.id));
                 assert_eq!(flag.root.span.bytes(), b"again: bool");
@@ -879,7 +879,7 @@ function callerOfNestedBody(enter: bool): void {
                 };
                 assert_eq!(call.callee, &callee.id);
                 assert_eq!(*selected, call.callee);
-                assert_place(call.destination, slot.root.node, module);
+                assert_place(&call.destination, slot.root.node, module);
                 let signature = nodes[callee.node].children[0];
                 let parameters = nodes[signature]
                     .children
@@ -890,8 +890,8 @@ function callerOfNestedBody(enter: bool): void {
                 for ((transfer, actual), &formal) in
                     call.arguments.iter().zip(arguments).zip(parameters)
                 {
-                    assert_place(transfer.staged, actual.root.node, module);
-                    assert_place(transfer.parameter, formal, module);
+                    assert_place(&transfer.staged, actual.root.node, module);
+                    assert_place(&transfer.parameter, formal, module);
                 }
 
                 let body = &call.body;
@@ -900,7 +900,7 @@ function callerOfNestedBody(enter: bool): void {
                 let at_entry = &callee_proof.on_entry_delivery;
                 assert_parameter_ends(&at_entry.cleanup, parameters, module);
                 let retained = at_entry.retained.as_ref().unwrap();
-                assert_place(retained.parameter, parameters[0], module);
+                assert_place(&retained.parameter, parameters[0], module);
                 assert!(
                     retained.last_store.is_none(),
                     "entry preserves old contents"
@@ -923,7 +923,7 @@ function callerOfNestedBody(enter: bool): void {
                 };
                 assert_eq!(backedge.site.span.bytes(), loop_site);
                 let retained = on_delivery.retained.as_ref().unwrap();
-                assert_place(retained.parameter, parameters[0], module);
+                assert_place(&retained.parameter, parameters[0], module);
                 let repair = retained.last_store.unwrap();
                 assert_eq!(repair.span.bytes(), b"*slot = input;");
                 assert!(repair.span.start() < backedge.site.span.start());
@@ -938,7 +938,11 @@ function callerOfNestedBody(enter: bool): void {
                     panic!("expected callee owners and parameters");
                 };
                 assert_eq!(flag.root.span.bytes(), b"flag");
-                assert_parameter_ends(&[*param_2, *param_1, *param_0], parameters, module);
+                assert_parameter_ends(
+                    &[param_2.clone(), param_1.clone(), param_0.clone()],
+                    parameters,
+                    module,
+                );
 
                 let backing = call
                     .possible_backing
@@ -981,7 +985,7 @@ function callerOfNestedBody(enter: bool): void {
                     assert!(
                         normal
                             .iter()
-                            .any(|block| matches!(block.operation, Operation::Export(_)))
+                            .any(|block| matches!(&block.operation, Operation::Export(_)))
                     );
                     assert!(
                         matches!(path_drops(mir, next).as_slice(), [Obligation::Drop(suffix), Obligation::Drop(text)]
@@ -1069,7 +1073,7 @@ fn assert_forwarded_cleanup(receipt: &TypedReceipt<'_, '_>, module: &loader::Mod
             (&module.key, nodes[decl.node].children[1])
         );
     }
-    let parameter = call.suspended.argument.parameter;
+    let parameter = call.suspended.argument.parameter.clone();
     assert_eq!(parameter.root.span.bytes(), b"enter: bool");
     assert_eq!(call.suspended.argument.staged.root.span.bytes(), b"enter");
     assert!(matches!(
@@ -1224,7 +1228,7 @@ function repairsBeforeCallAfterReturn(slot: &mut &bool, input: &bool, enter: boo
                 assert_eq!(
                     mir.blocks
                         .iter()
-                        .any(|block| matches!(block.operation, Operation::Call { .. })),
+                        .any(|block| matches!(&block.operation, Operation::Call { .. })),
                     !covered,
                     "{name}"
                 );
@@ -1580,7 +1584,7 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                 let entry_exit = &proof.on_entry_delivery;
                 let retained = entry_exit.retained.as_ref().unwrap();
                 assert!(retained.last_store.is_none());
-                assert_place(retained.parameter, parameters[0], module);
+                assert_place(&retained.parameter, parameters[0], module);
                 assert_parameter_ends(&entry_exit.cleanup, parameters, module);
                 let [(block, edge)] = mir
                     .blocks
@@ -1654,10 +1658,10 @@ fn check_pair(test: &str, source: &str, checkpoint: &[u8]) {
                 assert_repaired_exit(exit, repair, parameters, module);
                 assert!(straight_blocks(mir, mir.entry).iter().any(|block| {
                     block.site.node == repair
-                        && matches!(block.operation, Operation::InstallThrough { .. })
+                        && matches!(&block.operation, Operation::InstallThrough { .. })
                 }));
                 assert!(straight_blocks(mir, normal_suffix).iter().any(|block| {
-                    block.site.node == suffix && matches!(block.operation, Operation::Export(_))
+                    block.site.node == suffix && matches!(&block.operation, Operation::Export(_))
                 }));
                 assert!(
                     matches!(path_drops(mir, normal_suffix).as_slice(), [Obligation::Drop(place)] if place.root.span.bytes() == b"text")
@@ -1700,7 +1704,7 @@ fn assert_repaired_exit(
     module: &loader::Module,
 ) {
     let retained = exit.retained.as_ref().unwrap();
-    assert_place(retained.parameter, params[0], module);
+    assert_place(&retained.parameter, params[0], module);
     let written = retained.last_store.unwrap();
     assert_eq!(written.module, &module.key);
     assert_eq!(written.node, repair);
@@ -1727,19 +1731,19 @@ fn assert_parameter_ends(cleanup: &[MirCleanup<'_>], params: &[NodeId], module: 
         let MirCleanup::EndStorage(place) = action else {
             panic!("expected parameter descriptor storage, got {action:?}");
         };
-        assert_place(*place, param, module);
+        assert_place(place, param, module);
     }
 }
 
 fn assert_place(
-    place: compiler::analysis::ownership::Place<'_>,
+    place: &compiler::analysis::ownership::Place<'_>,
     node: NodeId,
     module: &loader::Module,
 ) {
     assert_eq!(place.root.module, &module.key);
     assert_eq!(place.root.node, node);
     assert_eq!(place.root.span, &module.syntax.nodes[node].span);
-    assert!(place.projection.is_none());
+    assert!(place.path.is_root());
 }
 
 #[test]

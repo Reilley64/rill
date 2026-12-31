@@ -1,0 +1,18 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; flag: bool; };
+function local_copy(): void {
+  let a = Point { x: 1i32, flag: false };
+  let mut b = a;
+  b.x = 2i32;
+  if (a.x == 1i32) { log("fn-original"); }
+  if (b.x == 2i32) { log("fn-copy"); }
+}
+let p = Point { x: 7i32, flag: true };
+let mut q = p;
+q.x = 9i32;
+if (p.x == 7i32) { log("original-unchanged"); }
+if (q.x == 9i32) { log("copy-written"); }
+if (q.flag) { log("copy-flag"); }
+local_copy();
+log("done");

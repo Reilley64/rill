@@ -139,18 +139,18 @@ fn grouped_cursor_postfix_retains_the_two_real_edges() {
                 let path = straight_blocks(mir, yielded);
                 let branch = path.last().unwrap();
                 assert!(
-                    matches!(branch.operation,Operation::TestVariant{success,..} if success==&opt.some.id)
+                    matches!(&branch.operation,Operation::TestVariant{success,..} if *success==&opt.some.id)
                 );
-                let Terminator::Branch { yes, no } = branch.terminator else {
+                let Terminator::Branch { yes, no } = branch.terminator.clone() else {
                     panic!("Option branches")
                 };
                 for (edge, tag) in [(yes, &opt.some.id), (no, &opt.none.id)] {
                     let suffix = straight_blocks(mir, edge);
                     let export = suffix
                         .iter()
-                        .position(|b| matches!(b.operation, Operation::Export(_)))
+                        .position(|b| matches!(&b.operation, Operation::Export(_)))
                         .unwrap();
-                    assert!(suffix[..export].iter().any(|b|matches!(b.operation,Operation::ConstructVariant{variant,..} if variant==tag)));
+                    assert!(suffix[..export].iter().any(|b|matches!(&b.operation,Operation::ConstructVariant{variant,..} if *variant==tag)));
                     assert!(
                         obligations(&suffix[export + 1..])
                             .any(|c| matches!(c, Obligation::DisposeOwnedListIterText { .. }))
@@ -331,7 +331,7 @@ pub(super) fn check_edges<'g>(
     name: &str,
     mir: &Mir<'g>,
     head: &Block<'g>,
-    (item, cursor): (Place<'g>, Place<'g>),
+    (item, cursor): (&Place<'g>, &Place<'g>),
     (some, none): (&DeclarationId, &DeclarationId),
     (release, element): (CollectionProvider<'g>, TextElementDisposal<'g>),
 ) {
@@ -344,7 +344,7 @@ pub(super) fn check_edges<'g>(
                     bridge,
                     element: callback,
                 } => {
-                    assert!(same_place(retired, cursor));
+                    assert!(same_place(&retired, cursor));
                     assert_eq!(
                         (implementation, bridge, callback),
                         (&release.implementation.id, &release.bridge.id, element)
@@ -358,7 +358,7 @@ pub(super) fn check_edges<'g>(
                         b"item" | b"owner" | b"outer: string" | b"moved" | b"suffix"
                     ));
                     if name == b"item" {
-                        assert!(same_place(place, item));
+                        assert!(same_place(&place, item));
                     }
                     name
                 }
@@ -390,7 +390,7 @@ pub(super) fn check_edges<'g>(
         )));
         let [(constructed, payload, output)] = path
             .iter()
-            .filter_map(|b| match b.operation {
+            .filter_map(|b| match &b.operation {
                 Operation::ConstructVariant {
                     variant,
                     payload,
@@ -402,12 +402,12 @@ pub(super) fn check_edges<'g>(
         else {
             panic!("exactly one returned variant")
         };
-        assert_eq!(constructed, variant);
+        assert_eq!(*constructed, variant);
         assert_eq!(payload.is_some(), variant == some);
         let [(index, exported)] = path
             .iter()
             .enumerate()
-            .filter_map(|(index, b)| match b.operation {
+            .filter_map(|(index, b)| match &b.operation {
                 Operation::Export(value) => Some((index, value)),
                 _ => None,
             })
@@ -419,7 +419,7 @@ pub(super) fn check_edges<'g>(
         assert_eq!(path[index].site.span.bytes(), origin);
         index
     };
-    let Terminator::Branch { yes, no } = head.terminator else {
+    let Terminator::Branch { yes, no } = head.terminator.clone() else {
         panic!("next Some/None")
     };
     let empty = straight_blocks(mir, no);
@@ -439,7 +439,7 @@ pub(super) fn check_edges<'g>(
     let prefix = straight_blocks(mir, yes);
     let [stage] = prefix
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::Copy {
                 from,
                 into: Some(into),
@@ -453,7 +453,7 @@ pub(super) fn check_edges<'g>(
     let consumes_current = name == "afterMove";
     let moves: Vec<_> = prefix
         .iter()
-        .filter_map(|b| match b.operation {
+        .filter_map(|b| match &b.operation {
             Operation::Move {
                 from,
                 into: Some(into),
@@ -469,12 +469,12 @@ pub(super) fn check_edges<'g>(
     } else {
         assert!(moves.is_empty());
     }
-    let (success, failure) = match prefix.last().unwrap().operation {
+    let (success, failure) = match &prefix.last().unwrap().operation {
         Operation::TestVariant { operand, success } => {
             assert!(!matches!(name, "knownSome" | "knownNone"));
             assert!(same_place(operand, stage));
-            assert_eq!(success, some);
-            let Terminator::Branch { yes, no } = prefix.last().unwrap().terminator else {
+            assert_eq!(*success, some);
+            let Terminator::Branch { yes, no } = prefix.last().unwrap().terminator.clone() else {
                 panic!("mixed gate must branch")
             };
             (
@@ -511,17 +511,17 @@ pub(super) fn check_edges<'g>(
             let backedge = success.last().unwrap();
             assert_eq!(backedge.site.node, head.site.node);
             assert!(
-                matches!(backedge.operation, Operation::AdvanceOwnedListText { cursor: used, into, .. }
+                matches!(&backedge.operation, Operation::AdvanceOwnedListText { cursor: used, into, .. }
                 if same_place(used, cursor) && same_place(into, item))
             );
             assert!(
                 !success
                     .iter()
-                    .any(|b| matches!(b.operation, Operation::Export(_)))
+                    .any(|b| matches!(&b.operation, Operation::Export(_)))
             );
             assert_eq!(clean(&success), [b"suffix".as_slice(), b"owner", b"moved"]);
         } else {
-            assert!(success.iter().any(|b| matches!(b.operation,
+            assert!(success.iter().any(|b| matches!(&b.operation,
                 Operation::CopyOptionPayload { operand, into }
                 if same_place(operand, stage) && into.root.span.bytes() == b"success")));
             let exported = checked_export(&success, some, b"return Option.Some(success);");

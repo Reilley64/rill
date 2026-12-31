@@ -1,0 +1,4 @@
+//@ check-fail
+type G<T> = { v: T };
+let g = G { v: 1i32 };
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

@@ -212,7 +212,7 @@ fn explicit_disposal_in_an_owning_text_loop_has_a_checked_element_edge() {
                 assert!(
                     !path
                         .iter()
-                        .any(|b| matches!(b.operation, Operation::OpenOwnedListText { .. }))
+                        .any(|b| matches!(&b.operation, Operation::OpenOwnedListText { .. }))
                 );
             }
             for (name, expected) in [
@@ -242,7 +242,7 @@ fn explicit_disposal_in_an_owning_text_loop_has_a_checked_element_edge() {
                     for mir in [local.mir().unwrap(), root.mir().unwrap()] {
                         let (yes, _) = branch_targets(mir);
                         let path = straight_blocks(mir, yes);
-                        let text=path.iter().position(|b|matches!(b.operation,Operation::DisposeText {operand,element} if operand.root.span.bytes()==b"item" && std::ptr::eq(element.implementation,&role.implementation.id) && std::ptr::eq(element.bridge,bridge))).unwrap();
+                        let text=path.iter().position(|b|matches!(&b.operation,Operation::DisposeText {operand,element} if operand.root.span.bytes()==b"item" && std::ptr::eq(element.implementation,&role.implementation.id) && std::ptr::eq(element.bridge,bridge))).unwrap();
                         assert!(
                             obligations(&path[text + 1..]).any(|op| matches!(
                                 op,
@@ -430,12 +430,13 @@ fn check_paths<'g>(
     let setup = straight_blocks(mir, mir.entry);
     let setup = if name == "bypass" {
         let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
-            setup.last().unwrap().terminator
+            setup.last().unwrap().terminator.clone()
         else {
             panic!("early return split")
         };
         let before_open = straight_blocks(mir, yes);
         assert_eq!(before_open.last().unwrap().terminator, Terminator::Return);
+        let open_obligations = obligations(&before_open).collect::<Vec<_>>();
         let [
             Obligation::EndStorage(skip),
             Obligation::DisposeListText {
@@ -444,7 +445,7 @@ fn check_paths<'g>(
                 bridge,
                 element: callback,
             },
-        ] = obligations(&before_open).collect::<Vec<_>>()[..]
+        ] = open_obligations.as_slice()
         else {
             panic!("bypassing the loop must drop the whole list once")
         };
@@ -453,9 +454,9 @@ fn check_paths<'g>(
         assert_eq!(
             (implementation, bridge, callback),
             (
-                &dispose_list.implementation.id,
-                &dispose_list.bridge.id,
-                element
+                &&dispose_list.implementation.id,
+                &&dispose_list.bridge.id,
+                &element
             )
         );
         check_dependency(DisposeList, dispose_list);
@@ -472,7 +473,7 @@ fn check_paths<'g>(
         source_backing,
         cursor_backing,
         provider: open_link,
-    } = open.operation
+    } = &open.operation
     else {
         panic!("consume the source once")
     };
@@ -482,7 +483,7 @@ fn check_paths<'g>(
         some,
         none,
         provider: advance_link,
-    } = head.operation
+    } = &head.operation
     else {
         panic!("bind only a successful yield")
     };
@@ -522,10 +523,10 @@ fn check_paths<'g>(
     };
     assert_eq!(facts.traversal, Some(Owned));
     let option = typed.option_role().unwrap();
-    assert_eq!((some, none), (&option.some.id, &option.none.id));
+    assert_eq!((*some, *none), (&option.some.id, &option.none.id));
     assert_eq!(
         (facts.some, facts.none, facts.pattern),
-        (some, none, item.root.node)
+        (*some, *none, item.root.node)
     );
     assert!(matches!(facts.yielded.as_ref(), TypeTerm::Primitive(p) if p.name() == "string"));
     assert!(
@@ -552,12 +553,12 @@ fn check_paths<'g>(
             (link.artifact, &link.implementation.id, &link.bridge.id),
             (pin.artifact, &pin.implementation.id, &pin.bridge.id)
         );
-        check_dependency(operation, link);
+        check_dependency(operation, *link);
     }
     assert_eq!(
         mir.blocks
             .iter()
-            .filter(|b| matches!(b.operation, Operation::OpenOwnedListText { .. }))
+            .filter(|b| matches!(&b.operation, Operation::OpenOwnedListText { .. }))
             .count(),
         1
     );
@@ -567,7 +568,7 @@ fn check_paths<'g>(
             mir,
             head,
             (item, cursor),
-            (some, none),
+            (*some, *none),
             (release, element),
         );
         return;
@@ -576,7 +577,7 @@ fn check_paths<'g>(
         assert!(
             !path
                 .iter()
-                .any(|b| matches!(b.operation, Operation::Drop(_)))
+                .any(|b| matches!(&b.operation, Operation::Drop(_)))
         );
         obligations(path)
             .map(|action| match action {
@@ -586,7 +587,7 @@ fn check_paths<'g>(
                     bridge,
                     element: callback,
                 } => {
-                    assert!(same_place(retired, cursor));
+                    assert!(same_place(&retired, cursor));
                     assert_eq!(
                         (implementation, bridge, callback),
                         (&release.implementation.id, &release.bridge.id, element)
@@ -596,7 +597,7 @@ fn check_paths<'g>(
                 Obligation::Drop(place) => match place.root.span.bytes() {
                     b"outer: string" => "drop outer",
                     b"item" | b"(word)" => {
-                        assert!(same_place(place, item));
+                        assert!(same_place(&place, item));
                         "drop item"
                     }
                     b"consumed" => "drop consumed",
@@ -621,16 +622,18 @@ fn check_paths<'g>(
         let next = path.last().unwrap();
         assert_eq!(next.site.node, head.site.node);
         assert!(
-            matches!(next.operation, Operation::AdvanceOwnedListText { cursor: same, into, .. } if same_place(same, cursor) && same_place(into, item))
+            matches!(&next.operation, Operation::AdvanceOwnedListText { cursor: same, into, .. } if same_place(same, cursor) && same_place(into, item))
         );
         assert_eq!(clean(path), expected);
-        let (Terminator::Branch { yes, .. } | Terminator::BranchOn { yes, .. }) = next.terminator
+        let (Terminator::Branch { yes, .. } | Terminator::BranchOn { yes, .. }) =
+            next.terminator.clone()
         else {
             panic!("next visit")
         };
         yes
     };
-    let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) = head.terminator
+    let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
+        head.terminator.clone()
     else {
         panic!("Some / None")
     };
@@ -652,7 +655,7 @@ fn check_paths<'g>(
         "bypass" => exit(&some_path, &["drop item", "suffix", "end control"]),
         "onReturn" => {
             let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
-                some_path.last().unwrap().terminator
+                some_path.last().unwrap().terminator.clone()
             else {
                 panic!("return choices")
             };
@@ -660,10 +663,10 @@ fn check_paths<'g>(
                 let path = straight_blocks(mir, target);
                 let exported = path
                     .iter()
-                    .position(|b| matches!(b.operation, Operation::Export(_)))
+                    .position(|b| matches!(&b.operation, Operation::Export(_)))
                     .unwrap();
                 assert!(clean(&path[..exported]).is_empty());
-                assert_eq!(path.iter().any(|b| matches!(b.operation, Operation::Move { from, .. } if same_place(from, item))), take_item);
+                assert_eq!(path.iter().any(|b| matches!(&b.operation, Operation::Move { from, .. } if same_place(from, item))), take_item);
                 exit(
                     &path,
                     if take_item {
@@ -676,14 +679,14 @@ fn check_paths<'g>(
         }
         "stopAfterSecond" => {
             let (Terminator::Branch { yes, .. } | Terminator::BranchOn { yes, .. }) =
-                some_path.last().unwrap().terminator
+                some_path.last().unwrap().terminator.clone()
             else {
                 panic!("first visit")
             };
             let second = next(&straight_blocks(mir, yes), &["end view", "drop item"]);
             let second_path = straight_blocks(mir, second);
             let (Terminator::Branch { no, .. } | Terminator::BranchOn { no, .. }) =
-                second_path.last().unwrap().terminator
+                second_path.last().unwrap().terminator.clone()
             else {
                 panic!("second visit")
             };
@@ -694,15 +697,15 @@ fn check_paths<'g>(
         }
         "cycles" => {
             let (Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. }) =
-                some_path.last().unwrap().terminator
+                some_path.last().unwrap().terminator.clone()
             else {
                 panic!("continue / fallthrough")
             };
             let continuing = straight_blocks(mir, yes);
-            assert!(continuing.iter().any(|b| matches!(b.operation, Operation::Move { from, into: Some(consumed) } if same_place(from, item) && consumed.root.span.bytes() == b"consumed")));
+            assert!(continuing.iter().any(|b| matches!(&b.operation, Operation::Move { from, into: Some(consumed) } if same_place(from, item) && consumed.root.span.bytes() == b"consumed")));
             next(&continuing, &["drop consumed"]);
             let falling = straight_blocks(mir, no);
-            assert!(falling.iter().any(|b| matches!(b.operation, Operation::Move { from, into: Some(saved) } if same_place(from, item) && saved.root.span.bytes() == b"saved")));
+            assert!(falling.iter().any(|b| matches!(&b.operation, Operation::Move { from, into: Some(saved) } if same_place(from, item) && saved.root.span.bytes() == b"saved")));
             next(&falling, &["drop saved"]);
         }
         _ => unreachable!(),

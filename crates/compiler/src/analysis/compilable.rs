@@ -1239,7 +1239,7 @@ fn top_level_comparison<'g>(
             }
             _ => continue,
         };
-        if into.root.node != exported.root.node || into.projection.is_some() {
+        if into.root.node != exported.root.node || !into.path.is_root() {
             continue;
         }
         return Some(Comparison {

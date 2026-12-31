@@ -1,0 +1,20 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; y: i32; };
+type Flag = { flag: bool; n: i32; };
+function sum(p: &Point): i32 { return p.x + p.y; }
+function is_one(p: &Flag): bool { return p.n == 1i32; }
+function flag_on(p: &Flag): bool { return p.flag; }
+function pair(a: &Point, b: &Point): i32 { return a.x + b.y; }
+function take(n: i32): i32 { return n; }
+let p = Point { x: 1i32, y: 2i32 };
+if (sum(&p) == 3i32) { log("arith"); }
+let f = Flag { flag: true, n: 1i32 };
+if (is_one(&f) && flag_on(&f)) { log("compare"); }
+if (pair(&p, &p) == 3i32) { log("two-refs"); }
+let v = &p;
+if (sum(v) == 3i32) { log("local-ref"); }
+if (take(p.x) == 1i32) { log("read-arg"); }
+let vf = &f;
+if (vf.flag) { log("cond-ref"); }
+log("done");

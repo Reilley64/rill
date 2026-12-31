@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+type Pair = { left: i32; right: i32 };
+function bump(pair: Pair): i32 { return pair.left + 1i32; }
+let v = bump(Pair { left: 1, right: 2 });
+if (v == 2i32) { log("constructed-in-argument"); }
+log("done");
