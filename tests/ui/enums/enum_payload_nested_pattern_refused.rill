@@ -1,0 +1,5 @@
+//@ check-fail
+enum M { Pair(bool, i32), None }
+function f(m: M): i32 { return match (m) { M.Pair(true, k) => k, M.Pair(false, j) => 0i32 - j, M.None => 0i32 }; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let y = f(M.Pair(true, 1i32));
