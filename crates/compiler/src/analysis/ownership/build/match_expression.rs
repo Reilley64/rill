@@ -400,7 +400,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     .first()
                     .is_some_and(|&child| nodes[child].kind == NodeKind::PatternPath),
             );
-            let mut binders = arm.pattern.binders.iter();
             for &field in nodes[pattern_node].children[first..].iter() {
                 self.budget.step(1)?;
                 let NodeKind::PatternField { shorthand } = nodes[field].kind else {
@@ -415,25 +414,28 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         return Err(Stop::Pending(site));
                     }
                 }
-                let Some(binder) = binders.next() else {
+                let spelling = nodes[nodes[field].children[0]].span.bytes();
+                let Some(index) = record_members.iter().position(|member| {
+                    member.name.as_ref().is_some_and(|name| name.as_bytes() == spelling)
+                }) else {
                     return Err(Stop::Pending(site));
                 };
-                let Some((member_variant, index)) =
-                    binder_member(&binder.projections, variant, &record_members)
-                else {
+                let Some(binder) = arm.pattern.binders.iter().find(|candidate| {
+                    binder_member(&candidate.projections, variant, &record_members)
+                        .is_some_and(|(member_variant, at)| {
+                            std::ptr::eq(member_variant, *variant) && at == index
+                        })
+                }) else {
                     return Err(Stop::Pending(site));
                 };
                 self.budget.step(1)?;
                 out.push(MemberBinder {
                     declaration: binder.declaration,
                     ty: binder.ty.clone(),
-                    variant: member_variant,
+                    variant: *variant,
                     index,
                     site,
                 });
-            }
-            if binders.next().is_some() {
-                return Err(Stop::Pending(arm.site.node));
             }
         } else {
             for binder in &arm.pattern.binders {
