@@ -149,6 +149,25 @@ struct ScalarMatchInfo {
     boolean: bool,
 }
 
+enum InnerTestKind {
+    Boolean(bool, NodeId),
+    Integer(NodeId),
+}
+
+struct ArmReads<'a, 'g> {
+    tests: &'a [InnerTest<'g>],
+    fail_end: Option<Pc>,
+    boolean_ty: Option<&'a Type<'g>>,
+    reads: &'a [(&'a ArmBinder<'g>, Slot)],
+}
+
+struct InnerTest<'g> {
+    path: Vec<Projection<'g>>,
+    ty: Type<'g>,
+    slot_node: NodeId,
+    kind: InnerTestKind,
+}
+
 struct ArmBinder<'g> {
     declaration: &'g DeclarationId,
     ty: Type<'g>,
@@ -158,7 +177,23 @@ struct ArmBinder<'g> {
 
 struct WalkedArm<'x, 'g> {
     arm: &'x Arm<'g>,
+    tests: Vec<InnerTest<'g>>,
     binders: Vec<ArmBinder<'g>>,
+}
+
+struct WalkState<'a, 'g> {
+    binders: &'a [PatternBinder<'g>],
+    used: Vec<bool>,
+    tests: Vec<InnerTest<'g>>,
+    members: Vec<ArmBinder<'g>>,
+}
+
+struct WalkPosition<'a, 'g> {
+    child: &'a Pattern<'g>,
+    site: NodeId,
+    ty: &'a Type<'g>,
+    path: Vec<Projection<'g>>,
+    slot_node: NodeId,
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {
@@ -227,10 +262,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if dead {
                 continue;
             }
-            let Some(binders) = self.walk_arm_pattern(arm, &carrier, variants)? else {
+            let Some((tests, binders)) = self.walk_arm_pattern(arm, &carrier, variants)? else {
                 return Ok(None);
             };
-            live.push(WalkedArm { arm, binders });
+            live.push(WalkedArm {
+                arm,
+                tests,
+                binders,
+            });
         }
         let Some(last) = live.last() else {
             return Ok(None);
@@ -246,23 +285,28 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         arm: &'x Arm<'g>,
         carrier: &Type<'g>,
         variants: &[crate::analysis::VariantFacts<'g>],
-    ) -> ResultOf<Option<Vec<ArmBinder<'g>>>> {
+    ) -> ResultOf<Option<(Vec<InnerTest<'g>>, Vec<ArmBinder<'g>>)>> {
         let nodes = &self.module.syntax.nodes;
         self.budget.step(1)?;
         match arm.pattern.pattern.as_ref() {
-            Pattern::Wildcard if arm.pattern.binders.is_empty() => Ok(Some(Vec::new())),
+            Pattern::Wildcard if arm.pattern.binders.is_empty() => {
+                Ok(Some((Vec::new(), Vec::new())))
+            }
             Pattern::Any if arm.pattern.binders.len() == 1 => {
                 let binder = &arm.pattern.binders[0];
                 if !binder.projections.is_empty() || binder.mutable || binder.ty != *carrier {
                     return Ok(None);
                 }
                 self.budget.reserve(1)?;
-                Ok(Some(vec![ArmBinder {
-                    declaration: binder.declaration,
-                    ty: binder.ty.clone(),
-                    site: arm.site.node,
-                    path: Vec::new(),
-                }]))
+                Ok(Some((
+                    Vec::new(),
+                    vec![ArmBinder {
+                        declaration: binder.declaration,
+                        ty: binder.ty.clone(),
+                        site: arm.site.node,
+                        path: Vec::new(),
+                    }],
+                )))
             }
             Pattern::Constructor(Constructor::Variant(id), sub, _) => {
                 let Some(found) = variants
@@ -275,7 +319,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     if !arm.pattern.binders.is_empty() {
                         return Ok(None);
                     }
-                    return Ok(Some(Vec::new()));
+                    return Ok(Some((Vec::new(), Vec::new())));
                 }
                 let (types, members): (Vec<Type<'g>>, Vec<&'g Declaration>) = match &found.payload {
                     Payload::Tuple(types) => (types.clone(), Vec::new()),
@@ -292,47 +336,36 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if sub.len() != types.len() {
                     return Ok(None);
                 }
-                let mut cursor = 0usize;
-                let mut out: Vec<ArmBinder<'g>> = Vec::new();
-                match nodes[pattern_node].kind {
+                let mut state = WalkState {
+                    binders: &arm.pattern.binders,
+                    used: vec![false; arm.pattern.binders.len()],
+                    tests: Vec::new(),
+                    members: Vec::new(),
+                };
+                let slot_node = pattern_node;
+                let walked = match nodes[pattern_node].kind {
                     NodeKind::PayloadPattern => {
+                        let mut ok = true;
                         for (index, child) in sub.iter().enumerate() {
                             let Some(&site) = nodes[pattern_node].children.get(index + 1) else {
-                                return Ok(None);
+                                ok = false;
+                                break;
                             };
                             let site = self.ungroup(site)?;
-                            match child.as_ref() {
-                                Pattern::Any => {
-                                    if nodes[site].kind != NodeKind::NamePattern {
-                                        return Ok(None);
-                                    }
-                                    let Some(binder) = arm.pattern.binders.get(cursor) else {
-                                        return Ok(None);
-                                    };
-                                    if binder.mutable || binder.ty != types[index] {
-                                        return Ok(None);
-                                    }
-                                    cursor += 1;
-                                    self.budget.reserve(1)?;
-                                    self.budget.step(1)?;
-                                    out.push(ArmBinder {
-                                        declaration: binder.declaration,
-                                        ty: binder.ty.clone(),
-                                        site,
-                                        path: vec![Projection::VariantPayload {
-                                            variant: id,
-                                            index,
-                                        }],
-                                    });
-                                }
-                                Pattern::Wildcard => {
-                                    if nodes[site].kind != NodeKind::Wildcard {
-                                        return Ok(None);
-                                    }
-                                }
-                                _ => return Ok(None),
+                            let path = vec![Projection::VariantPayload { variant: id, index }];
+                            let position = WalkPosition {
+                                child: child.as_ref(),
+                                site,
+                                ty: &types[index],
+                                path,
+                                slot_node,
+                            };
+                            if !self.walk_member_pattern(&position, &mut state)? {
+                                ok = false;
+                                break;
                             }
                         }
+                        ok
                     }
                     NodeKind::RecordPattern => {
                         let first = usize::from(
@@ -342,18 +375,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                 .is_some_and(|&child| nodes[child].kind == NodeKind::PatternPath),
                         );
                         let mut seen = vec![false; types.len()];
+                        let mut ok = true;
                         for &field in nodes[pattern_node].children[first..].iter() {
                             self.budget.step(1)?;
                             let NodeKind::PatternField { shorthand } = nodes[field].kind else {
-                                return Ok(None);
+                                ok = false;
+                                break;
                             };
                             let Some(&site) = nodes[field].children.get(usize::from(!shorthand))
                             else {
-                                return Ok(None);
+                                ok = false;
+                                break;
                             };
                             let site = self.ungroup(site)?;
                             let Some(&spelling) = nodes[field].children.first() else {
-                                return Ok(None);
+                                ok = false;
+                                break;
                             };
                             let spelling = nodes[spelling].span.bytes();
                             let Some(index) = members.iter().position(|member| {
@@ -362,69 +399,143 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                     .as_ref()
                                     .is_some_and(|name| name.as_bytes() == spelling)
                             }) else {
-                                return Ok(None);
+                                ok = false;
+                                break;
                             };
                             if seen[index] {
-                                return Ok(None);
+                                ok = false;
+                                break;
                             }
                             seen[index] = true;
                             let Some(child) = sub.get(index) else {
-                                return Ok(None);
+                                ok = false;
+                                break;
                             };
-                            match child.as_ref() {
-                                Pattern::Any => {
-                                    let named = if shorthand {
-                                        NodeKind::Name
-                                    } else {
-                                        NodeKind::NamePattern
-                                    };
-                                    if nodes[site].kind != named {
-                                        return Ok(None);
-                                    }
-                                    let Some(binder) = arm.pattern.binders.get(cursor) else {
-                                        return Ok(None);
-                                    };
-                                    if binder.mutable || binder.ty != types[index] {
-                                        return Ok(None);
-                                    }
-                                    cursor += 1;
-                                    self.budget.reserve(1)?;
-                                    self.budget.step(1)?;
-                                    out.push(ArmBinder {
-                                        declaration: binder.declaration,
-                                        ty: binder.ty.clone(),
-                                        site,
-                                        path: vec![Projection::VariantPayload {
-                                            variant: id,
-                                            index,
-                                        }],
-                                    });
-                                }
-                                Pattern::Wildcard => {
-                                    if nodes[site].kind != NodeKind::Wildcard {
-                                        return Ok(None);
-                                    }
-                                }
-                                _ => return Ok(None),
+                            let path = vec![Projection::VariantPayload { variant: id, index }];
+                            let position = WalkPosition {
+                                child: child.as_ref(),
+                                site,
+                                ty: &types[index],
+                                path,
+                                slot_node,
+                            };
+                            if !self.walk_member_pattern(&position, &mut state)? {
+                                ok = false;
+                                break;
                             }
                         }
-                        for (index, child) in sub.iter().enumerate() {
-                            if !seen[index] && !matches!(child.as_ref(), Pattern::Wildcard) {
-                                return Ok(None);
+                        if ok {
+                            for (index, child) in sub.iter().enumerate() {
+                                if !seen[index] && !matches!(child.as_ref(), Pattern::Wildcard) {
+                                    ok = false;
+                                    break;
+                                }
                             }
                         }
+                        ok
                     }
-                    _ => return Ok(None),
-                }
-                if cursor != arm.pattern.binders.len() {
+                    _ => false,
+                };
+                if !walked || state.used.iter().any(|paired| !paired) {
                     return Ok(None);
                 }
-                Ok(Some(out))
+                Ok(Some((state.tests, state.members)))
             }
             _ => Ok(None),
         }
     }
 
+    fn binding_declaration(&mut self, site: NodeId) -> ResultOf<Option<&'g DeclarationId>> {
+        let nodes = &self.module.syntax.nodes;
+        let mut node = site;
+        for _ in 0..4 {
+            self.budget.step(1)?;
+            if let Some(NodeFactKind::Binding(binding)) = self.fact(&node).map(|fact| &fact.kind) {
+                return Ok(Some(binding.declaration));
+            }
+            let unwrappable = matches!(
+                nodes[node].kind,
+                NodeKind::NamePattern | NodeKind::Group | NodeKind::GroupPattern
+            );
+            if !unwrappable && nodes[node].children.len() != 1 {
+                return Ok(None);
+            }
+            let Some(&child) = nodes[node].children.first() else {
+                return Ok(None);
+            };
+            node = child;
+        }
+        Ok(None)
+    }
+
+    fn walk_member_pattern(
+        &mut self,
+        position: &WalkPosition<'_, 'g>,
+        state: &mut WalkState<'_, 'g>,
+    ) -> ResultOf<bool> {
+        self.budget.step(1)?;
+        if position.path.len() > 64 {
+            return Ok(false);
+        }
+        let nodes = &self.module.syntax.nodes;
+        match position.child {
+            Pattern::Any => {
+                let Some(declaration) = self.binding_declaration(position.site)? else {
+                    return Ok(false);
+                };
+                let binders = state.binders;
+                let Some(position_at) = binders
+                    .iter()
+                    .position(|binder| std::ptr::eq(binder.declaration, declaration))
+                else {
+                    return Ok(false);
+                };
+                let binder = &binders[position_at];
+                if state.used[position_at] || binder.mutable || binder.ty != *position.ty {
+                    return Ok(false);
+                }
+                state.used[position_at] = true;
+                self.budget.reserve(1)?;
+                self.budget.step(1)?;
+                state.members.push(ArmBinder {
+                    declaration: binder.declaration,
+                    ty: binder.ty.clone(),
+                    site: position.site,
+                    path: position.path.clone(),
+                });
+                Ok(true)
+            }
+            Pattern::Wildcard => Ok(nodes[position.site].kind == NodeKind::Wildcard),
+            Pattern::Constructor(Constructor::Boolean(found), sub, Some(literal))
+                if sub.is_empty()
+                    && matches!(position.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool") =>
+            {
+                self.budget.reserve(1)?;
+                self.budget.step(1)?;
+                state.tests.push(InnerTest {
+                    path: position.path.clone(),
+                    ty: position.ty.clone(),
+                    slot_node: position.slot_node,
+                    kind: InnerTestKind::Boolean(*found, *literal),
+                });
+                Ok(true)
+            }
+            Pattern::Constructor(Constructor::Integer { .. }, sub, Some(literal))
+                if sub.is_empty() && scalar::scalar(position.ty) == Some(Primitive::I32) =>
+            {
+                self.budget.reserve(1)?;
+                self.budget.step(1)?;
+                state.tests.push(InnerTest {
+                    path: position.path.clone(),
+                    ty: position.ty.clone(),
+                    slot_node: position.slot_node,
+                    kind: InnerTestKind::Integer(*literal),
+                });
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
     fn enum_match(
         &mut self,
         node: NodeId,
@@ -476,10 +587,31 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let DeclarationShape::Enum { .. } = &facts.shape else {
             return Err(Stop::Pending(node));
         };
+        let boolean_ty = if live.iter().any(|walked| {
+            walked
+                .tests
+                .iter()
+                .any(|test| matches!(test.kind, InnerTestKind::Integer(_)))
+        }) {
+            let intrinsics = &self.types.typed.inventory().graph().prelude().intrinsics;
+            self.budget.step(intrinsics.len())?;
+            let intrinsic = intrinsics
+                .iter()
+                .find(|candidate| candidate.name() == "bool")
+                .ok_or(Stop::Pending(node))?;
+            Some(Arc::new(TypeTerm::Primitive(intrinsic)))
+        } else {
+            None
+        };
         let mut fail_end: Option<Pc> = None;
         for walked in live.iter().rev() {
             let arm = walked.arm;
             self.budget.step(1)?;
+            let tests: &[InnerTest<'g>] = if fail_end.is_none() {
+                &[]
+            } else {
+                &walked.tests
+            };
             let whole_slot = match walked.binders.iter().find(|binder| binder.path.is_empty()) {
                 Some(binder) => Some(self.local(binder.declaration, binder.site, &binder.ty)?),
                 None => None,
@@ -523,7 +655,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         fail = self.emit(node, Action::End(slot), Edges::Next(fail))?;
                     }
                     let continuation = self.condition(guard, end, fail, depth + 1)?;
-                    if !members.is_empty() {
+                    if !members.is_empty() || !tests.is_empty() {
                         let reads: Vec<(&ArmBinder<'g>, Slot)> = members
                             .iter()
                             .copied()
@@ -538,7 +670,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             carrier,
                             scratch,
                             arm.site.node,
-                            &reads,
+                            &ArmReads {
+                                tests,
+                                fail_end,
+                                boolean_ty: boolean_ty.as_ref(),
+                                reads: &reads,
+                            },
                             continuation,
                         )?
                     } else if let Some(slot) = whole_slot {
@@ -555,7 +692,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     }
                 }
                 None => {
-                    if !members.is_empty() {
+                    if !members.is_empty() || !tests.is_empty() {
                         let reads: Vec<(&ArmBinder<'g>, Slot)> = members
                             .iter()
                             .copied()
@@ -565,7 +702,19 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                     .copied(),
                             )
                             .collect();
-                        self.member_reads(node, carrier, scratch, arm.site.node, &reads, end)?
+                        self.member_reads(
+                            node,
+                            carrier,
+                            scratch,
+                            arm.site.node,
+                            &ArmReads {
+                                tests,
+                                fail_end,
+                                boolean_ty: boolean_ty.as_ref(),
+                                reads: &reads,
+                            },
+                            end,
+                        )?
                     } else if let Some(slot) = whole_slot {
                         self.emit(
                             node,
@@ -610,7 +759,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         carrier: &Type<'g>,
         scratch: Slot,
         desc_node: NodeId,
-        reads: &[(&ArmBinder<'g>, Slot)],
+        arm_reads: &ArmReads<'_, 'g>,
         continuation: Pc,
     ) -> ResultOf<Pc> {
         let by_ref = matches!(carrier.as_ref(), TypeTerm::Reference { mutable: false, .. });
@@ -627,7 +776,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if !by_ref {
             head = self.emit(node, Action::End(desc), Edges::Next(head))?;
         }
-        for &(member, slot) in reads.iter().rev() {
+        for &(member, slot) in arm_reads.reads.iter().rev() {
             let path = self.place_steps(member.path.clone())?;
             head = self.emit(
                 node,
@@ -639,6 +788,18 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 },
                 Edges::Next(head),
             )?;
+        }
+        if !arm_reads.tests.is_empty() {
+            let mut fail = match arm_reads.fail_end {
+                Some(target) => target,
+                None => return Err(Stop::Pending(node)),
+            };
+            if !by_ref {
+                fail = self.emit(node, Action::End(desc), Edges::Next(fail))?;
+            }
+            for test in arm_reads.tests.iter().rev() {
+                head = self.inner_test(node, desc, test, arm_reads.boolean_ty, head, fail)?;
+            }
         }
         if !by_ref {
             head = self.emit(
@@ -653,6 +814,88 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             )?;
         }
         Ok(head)
+    }
+
+    fn inner_test(
+        &mut self,
+        node: NodeId,
+        desc: Slot,
+        test: &InnerTest<'g>,
+        boolean_ty: Option<&Type<'g>>,
+        yes: Pc,
+        no: Pc,
+    ) -> ResultOf<Pc> {
+        let path = self.place_steps(test.path.clone())?;
+        match &test.kind {
+            InnerTestKind::Boolean(polarity, site) => {
+                let temp = self.slot(*site, &test.ty)?;
+                let end_yes = self.emit(*site, Action::End(temp), Edges::Next(yes))?;
+                let end_no = self.emit(*site, Action::End(temp), Edges::Next(no))?;
+                let (yes_edge, no_edge) = if *polarity {
+                    (end_yes, end_no)
+                } else {
+                    (end_no, end_yes)
+                };
+                let branch = self.emit(
+                    *site,
+                    Action::None,
+                    Edges::BranchOn {
+                        test: temp,
+                        yes: yes_edge,
+                        no: no_edge,
+                    },
+                )?;
+                self.emit(
+                    node,
+                    Action::Dereference {
+                        from: desc,
+                        path,
+                        into: Some(temp),
+                        explicit_copy: false,
+                    },
+                    Edges::Next(branch),
+                )
+            }
+            InnerTestKind::Integer(site) => {
+                let literal = self.slot(*site, &test.ty)?;
+                let operand = self.slot(test.slot_node, &test.ty)?;
+                let boolean = self.slot(node, boolean_ty.ok_or(Stop::Pending(node))?)?;
+                let end_test_yes = self.emit(*site, Action::End(boolean), Edges::Next(yes))?;
+                let end_test_no = self.emit(*site, Action::End(boolean), Edges::Next(no))?;
+                let branch = self.emit(
+                    *site,
+                    Action::None,
+                    Edges::BranchOn {
+                        test: boolean,
+                        yes: end_test_yes,
+                        no: end_test_no,
+                    },
+                )?;
+                let end_literal = self.emit(*site, Action::End(literal), Edges::Next(branch))?;
+                let end_operand =
+                    self.emit(*site, Action::End(operand), Edges::Next(end_literal))?;
+                let compare = self.emit(
+                    *site,
+                    Action::EqualI32 {
+                        left: operand,
+                        right: literal,
+                        into: boolean,
+                    },
+                    Edges::Next(end_operand),
+                )?;
+                let read = self.emit(
+                    *site,
+                    Action::Dereference {
+                        from: desc,
+                        path,
+                        into: Some(operand),
+                        explicit_copy: false,
+                    },
+                    Edges::Next(compare),
+                )?;
+                self.emit(*site, Action::Init(literal), Edges::Next(read))
+            }
+        }
     }
 }
 
