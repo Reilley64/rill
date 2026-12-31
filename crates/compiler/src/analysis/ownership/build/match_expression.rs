@@ -162,9 +162,10 @@ fn payload_projection<'x, 'g>(
 ) -> Option<(&'x &'g DeclarationId, usize)> {
     match projections {
         [PatternProjection::Payload { variant, index }]
-        | [PatternProjection::Dereference, PatternProjection::Payload { variant, index }] => {
-            Some((variant, *index))
-        }
+        | [
+            PatternProjection::Dereference,
+            PatternProjection::Payload { variant, index },
+        ] => Some((variant, *index)),
         _ => None,
     }
 }
@@ -250,9 +251,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     {
                         return Ok(None);
                     }
-                    if !sub.is_empty()
-                        && !self.admitted_member_pattern(arm, id, sub, variants)?
-                    {
+                    if !sub.is_empty() && !self.admitted_member_pattern(arm, id, sub, variants)? {
                         return Ok(None);
                     }
                     if sub.is_empty() && !arm.pattern.binders.is_empty() {
@@ -375,7 +374,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         let carrier = &self.value(matched.scrutinee)?.ty;
         let scratch = self.slot(matched.scrutinee, carrier)?;
-        let by_ref = matches!(carrier.as_ref(), TypeTerm::Reference { mutable: false, .. });
         let mut fail_end: Option<Pc> = None;
         for arm in live.iter().rev() {
             self.budget.step(1)?;
@@ -420,14 +418,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     }
                     let continuation = self.condition(guard, end, fail, depth + 1)?;
                     if !members.is_empty() {
+                        let reads: Vec<(&MemberBinder<'g>, Slot)> = members
+                            .iter()
+                            .zip(binder_slots[whole_slot.is_some() as usize..].iter().copied())
+                            .collect();
                         self.member_reads(
                             node,
                             carrier,
-                            by_ref,
                             scratch,
                             arm.site.node,
-                            &members,
-                            &binder_slots[whole_slot.is_some() as usize..],
+                            &reads,
                             continuation,
                         )?
                     } else if let Some(slot) = whole_slot {
@@ -445,14 +445,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 }
                 None => {
                     if !members.is_empty() {
+                        let reads: Vec<(&MemberBinder<'g>, Slot)> = members
+                            .iter()
+                            .zip(binder_slots[whole_slot.is_some() as usize..].iter().copied())
+                            .collect();
                         self.member_reads(
                             node,
                             carrier,
-                            by_ref,
                             scratch,
                             arm.site.node,
-                            &members,
-                            &binder_slots[whole_slot.is_some() as usize..],
+                            &reads,
                             end,
                         )?
                     } else if let Some(slot) = whole_slot {
@@ -497,13 +499,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         &mut self,
         node: NodeId,
         carrier: &Type<'g>,
-        by_ref: bool,
         scratch: Slot,
         desc_node: NodeId,
-        members: &[MemberBinder<'g>],
-        binder_slots: &[Slot],
+        reads: &[(&MemberBinder<'g>, Slot)],
         continuation: Pc,
     ) -> ResultOf<Pc> {
+        let by_ref = matches!(carrier.as_ref(), TypeTerm::Reference { mutable: false, .. });
         let desc = if by_ref {
             scratch
         } else {
@@ -517,7 +518,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if !by_ref {
             head = self.emit(node, Action::End(desc), Edges::Next(head))?;
         }
-        for (member, &slot) in members.iter().zip(binder_slots).rev() {
+        for &(member, slot) in reads.iter().rev() {
             let path = self.place_steps(vec![Projection::VariantPayload {
                 variant: member.variant,
                 index: member.index,

@@ -1391,11 +1391,8 @@ fn operation<'g>(
         Operation::Copy {
             from,
             into: Some(into),
-        } => (
-            plain_or_field(from)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?)
-        )
+        } => (plain_or_field(from)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
         .then_some(Shape::CopyInto),
         Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
         Operation::Dereference { from, path, into } => {
@@ -1411,53 +1408,32 @@ fn operation<'g>(
         Operation::Move {
             from,
             into: Some(into),
-        } => (
-            plain_or_field(from)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?)
-        )
+        } => (plain_or_field(from)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
         .then_some(Shape::MoveInto),
-        Operation::CheckedI32Add { left, right, into } => {
-            (plain_or_field(left)
-                && plain_or_field(right)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?))
-                .then_some(Shape::CheckedAddI32)
-        }
-        Operation::CheckedI32Mul { left, right, into } => {
-            (plain_or_field(left)
-                && plain_or_field(right)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?))
-                .then_some(Shape::CheckedMulI32)
-        }
-        Operation::CheckedI32Multiply { left, into, .. } => {
-            (plain_or_field(left)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?))
-                .then_some(Shape::CheckedMulI32)
-        }
-        Operation::CheckedI32Sub { left, right, into } => {
-            (plain_or_field(left)
-                && plain_or_field(right)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?))
-                .then_some(Shape::CheckedSubI32)
-        }
-        Operation::CheckedI32Div { left, right, into } => {
-            (plain_or_field(left)
-                && plain_or_field(right)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?))
-                .then_some(Shape::CheckedDivI32)
-        }
-        Operation::CheckedI32Rem { left, right, into } => {
-            (plain_or_field(left)
-                && plain_or_field(right)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?))
-                .then_some(Shape::CheckedRemI32)
-        }
+        Operation::CheckedI32Add { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+        .then_some(Shape::CheckedAddI32),
+        Operation::CheckedI32Mul { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+        .then_some(Shape::CheckedMulI32),
+        Operation::CheckedI32Multiply { left, into, .. } => (plain_or_field(left)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+        .then_some(Shape::CheckedMulI32),
+        Operation::CheckedI32Sub { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+        .then_some(Shape::CheckedSubI32),
+        Operation::CheckedI32Div { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+        .then_some(Shape::CheckedDivI32),
+        Operation::CheckedI32Rem { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+        .then_some(Shape::CheckedRemI32),
         Operation::NegateI32 { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NegateI32)
         }
@@ -1484,13 +1460,10 @@ fn operation<'g>(
         | Operation::LessI32 { left, right, into }
         | Operation::LessEqI32 { left, right, into }
         | Operation::GreaterI32 { left, right, into }
-        | Operation::GreaterEqI32 { left, right, into } => {
-            (plain_or_field(left)
-                && plain_or_field(right)
-                && (plain_or_field(into)
-                    || facts.place_is_variant_payload(slots, into, budget)?))
-                .then_some(Shape::EqualI32)
-        }
+        | Operation::GreaterEqI32 { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+        .then_some(Shape::EqualI32),
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
         Operation::WriteLine { text } => plain(text).then_some(Shape::WriteLine),
         Operation::Panic { message } => plain(message).then_some(Shape::Panic),

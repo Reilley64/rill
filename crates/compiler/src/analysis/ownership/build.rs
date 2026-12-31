@@ -888,9 +888,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.budget.step(1)?;
             let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_))
                 || self.types.unit_enum(&outer.ty)
-                || (crate::analysis::typed::admitted_enum(
-                    self.types.typed, &outer.ty, 0, self.budget,
-                )? && self.types.admitted_option(&outer.ty).is_none())
+                || self.admitted_enum_member(&outer.ty)?
             {
                 self.slot(node, &outer.ty)?
             } else {
@@ -1320,6 +1318,28 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(root)
     }
 
+    fn admitted_enum_member(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        if self.types.unit_enum(ty) {
+            return Ok(true);
+        }
+        let TypeTerm::Nominal { declaration, .. } = ty.as_ref() else {
+            return Ok(false);
+        };
+        if !crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)?
+            || self.types.admitted_option(ty).is_some()
+        {
+            return Ok(false);
+        }
+        let headers = &self.types.typed.inventory().type_facts().declarations;
+        let Some(facts) = headers.get(declaration) else {
+            return Ok(false);
+        };
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return Ok(false);
+        };
+        Ok(!variants.is_empty())
+    }
+
     fn aggregate<'t>(
         &mut self,
         node: NodeId,
@@ -1364,11 +1384,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else if matches!(
                 projection,
                 Projection::Field(_) | Projection::VariantPayload { .. }
-            ) && matches!(ty.as_ref(), TypeTerm::Nominal { .. } | TypeTerm::Variant { .. })
-                && crate::analysis::typed::admitted_enum(
-                    self.types.typed, ty, 0, self.budget,
-                )?
-                && self.types.admitted_option(ty).is_none()
+            ) && matches!(
+                ty.as_ref(),
+                TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+            ) && self.admitted_enum_member(ty)?
             {
                 StorageCleanup::End
             } else {
