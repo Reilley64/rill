@@ -16,6 +16,12 @@ struct Arguments<'a, 'g> {
     outer: Option<&'a Arguments<'a, 'g>>,
 }
 
+type Resolution<'t, 'e, 's, 'g> = (
+    &'t Type<'g>,
+    Option<&'e Arguments<'e, 'g>>,
+    Option<&'s Substitutions<'s, 'g>>,
+);
+
 fn nominal_frame<'a, 'g>(
     declaration: &'g DeclarationId,
     binders: &'a [Binder<'g>],
@@ -243,13 +249,7 @@ impl<'a, 'g> Check<'a, 'g> {
         position: usize,
         env: Option<&'e Arguments<'e, 'g>>,
         substitution: Option<&'s Substitutions<'s, 'g>>,
-    ) -> Work<
-        Option<(
-            &'t Type<'g>,
-            Option<&'e Arguments<'e, 'g>>,
-            Option<&'s Substitutions<'s, 'g>>,
-        )>,
-    >
+    ) -> Work<Option<Resolution<'t, 'e, 's, 'g>>>
     where
         'e: 't,
         's: 't,
@@ -277,11 +277,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 && argument.binder == declaration
                 && argument.position == position
             {
-                return Ok(Some((
-                    &argument.argument,
-                    env,
-                    arguments.outer,
-                )));
+                return Ok(Some((&argument.argument, env, arguments.outer)));
             }
             frame = arguments.outer;
         }

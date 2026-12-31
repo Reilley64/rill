@@ -338,7 +338,9 @@ fn marked_call_results_matched_in_sequence_grow_with_their_match_count() {
     assert!(
         inc2 <= inc1 * 2 && inc3 <= inc2 * 2,
         "each further four marked call results matched in sequence add {} then {} then {} entries: the entries grow with the number of matches, not with the mark each call result carries",
-        inc1, inc2, inc3
+        inc1,
+        inc2,
+        inc3
     )
 }
 
