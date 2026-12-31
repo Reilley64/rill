@@ -31,80 +31,69 @@ warning[R0702]: the function `mkb` was not fully checked, so ownership errors in
 22 | function mkb(s: &bool): RB { return RB { o: Option.None, n: 1 }; }
    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `mkw` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/gen_root.rill:24:10
-   |
-24 | function mkw(s: &bool): RW { return RW { w: W.Out, n: 1 }; }
-   |          ^^^
-   = note: the ownership check does not support this yet
- --> $DIR/gen_root.rill:24:37
-   |
-24 | function mkw(s: &bool): RW { return RW { w: W.Out, n: 1 }; }
-   |                                     ^^^^^^^^^^^^^^^^^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `mkres` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/gen_root.rill:26:10
+ --> $DIR/gen_root.rill:25:10
    |
-26 | function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
+25 | function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
    |          ^^^^^
    = note: the ownership check does not support this yet
- --> $DIR/gen_root.rill:26:41
+ --> $DIR/gen_root.rill:25:41
    |
-26 | function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
+25 | function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `mkg` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/gen_root.rill:28:10
+ --> $DIR/gen_root.rill:27:10
    |
-28 | function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
+27 | function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
    |          ^^^
    = note: the ownership check does not support this yet
- --> $DIR/gen_root.rill:28:37
+ --> $DIR/gen_root.rill:27:37
    |
-28 | function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
+27 | function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `mkgc` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/gen_root.rill:30:10
+ --> $DIR/gen_root.rill:29:10
    |
-30 | function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
+29 | function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
    |          ^^^^
    = note: the ownership check does not support this yet
- --> $DIR/gen_root.rill:30:40
+ --> $DIR/gen_root.rill:29:40
    |
-30 | function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
+29 | function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
    |                                        ^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/gen_root.rill:32:10
+ --> $DIR/gen_root.rill:31:10
    |
-32 | function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
+31 | function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
    |          ^^^
    = note: the ownership check does not support this yet
- --> $DIR/gen_root.rill:32:37
+ --> $DIR/gen_root.rill:31:37
    |
-32 | function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
+31 | function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `mkor` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/gen_root.rill:34:10
+ --> $DIR/gen_root.rill:33:10
    |
-34 | function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
+33 | function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
    |          ^^^^
    = note: the ownership check does not support this yet
- --> $DIR/gen_root.rill:34:45
+ --> $DIR/gen_root.rill:33:45
    |
-34 | function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
+33 | function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/gen_root.rill:41:10
+ --> $DIR/gen_root.rill:40:10
    |
-41 | function f(c: C): i32 { let flag = true; let mut rec = mkgc(&flag); rec.v = c; return match (rec) { { v: C.Red, n: _ } => 1, { v: C.Green, n: _ } => 2 }; }
+40 | function f(c: C): i32 { let flag = true; let mut rec = mkgc(&flag); rec.v = c; return match (rec) { { v: C.Red, n: _ } => 1, { v: C.Green, n: _ } => 2 }; }
    |          ^
    = note: the ownership check does not support this yet
- --> $DIR/gen_root.rill:41:50
+ --> $DIR/gen_root.rill:40:50
    |
-41 | function f(c: C): i32 { let flag = true; let mut rec = mkgc(&flag); rec.v = c; return match (rec) { { v: C.Red, n: _ } => 1, { v: C.Green, n: _ } => 2 }; }
+40 | function f(c: C): i32 { let flag = true; let mut rec = mkgc(&flag); rec.v = c; return match (rec) { { v: C.Red, n: _ } => 1, { v: C.Green, n: _ } => 2 }; }
    |                                                  ^^^
    = note: neither the entry file's startup nor an expectation reaches it

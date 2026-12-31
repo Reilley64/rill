@@ -1345,7 +1345,9 @@ fn operation<'g>(
             }
         }
         Operation::ConstructVariant { into, .. } => {
-            if plain_or_field(into) && facts.place_leaf_is_admitted_enum(slots, into, budget)? {
+            if (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?)
+                && facts.place_leaf_is_admitted_enum(slots, into, budget)?
+            {
                 Some(Shape::ConstructVariant)
             } else {
                 None

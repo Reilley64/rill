@@ -888,6 +888,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             self.budget.step(1)?;
             let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_))
                 || self.types.unit_enum(&outer.ty)
+                || (crate::analysis::typed::admitted_enum(
+                    self.types.typed, &outer.ty, 0, self.budget,
+                )? && self.types.admitted_option(&outer.ty).is_none())
             {
                 self.slot(node, &outer.ty)?
             } else {
@@ -1341,7 +1344,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 StorageCleanup::Drop
             } else if reference_member
                 || matches!(ty.as_ref(), TypeTerm::Primitive(_))
-                || matches!(projection, Projection::Field(_)) && self.types.unit_enum(ty)
+                || matches!(
+                    projection,
+                    Projection::Field(_) | Projection::VariantPayload { .. }
+                ) && self.types.unit_enum(ty)
             {
                 StorageCleanup::End
             } else if matches!(projection, Projection::Field(_)) && self.types.is_bytes_list(ty) {
@@ -1355,6 +1361,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.program.slots[root].has_guard_field = true;
                 StorageCleanup::ReleaseGuard(release)
+            } else if matches!(
+                projection,
+                Projection::Field(_) | Projection::VariantPayload { .. }
+            ) && matches!(ty.as_ref(), TypeTerm::Nominal { .. } | TypeTerm::Variant { .. })
+                && crate::analysis::typed::admitted_enum(
+                    self.types.typed, ty, 0, self.budget,
+                )?
+                && self.types.admitted_option(ty).is_none()
+            {
+                StorageCleanup::End
             } else {
                 return Err(Stop::Pending(node));
             };

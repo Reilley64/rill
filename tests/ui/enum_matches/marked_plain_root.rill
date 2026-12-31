@@ -22,7 +22,6 @@ function mko(s: &bool): RO { return RO { o: Option.None, n: 1 }; }
 function mkb(s: &bool): RB { return RB { o: Option.None, n: 1 }; }
 //~^ WARN R0702 the function `mkb` was not fully checked, so ownership errors in it may not be reported
 function mkw(s: &bool): RW { return RW { w: W.Out, n: 1 }; }
-//~^ WARN R0702 the function `mkw` was not fully checked, so ownership errors in it may not be reported
 function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
 //~^ WARN R0702 the function `mkres` was not fully checked, so ownership errors in it may not be reported
 function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
