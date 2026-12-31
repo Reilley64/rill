@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/generic_not_plain_outer_inner.rill:7:132
+  |
+7 | function f(e: Option<&C>): i32 { let x = e; let flag = true; let mut rec = mk(&flag); rec.i.v = e; return match (&rec) { { i: { v: Option.None, n: _ }, p: _ } => 1, _ => 2 }; }
+  |                                                                                                                                    ^^^^^^^^^^^

@@ -1,0 +1,8 @@
+//@ check-fail
+import std::option::Option;
+enum C { Red, Green }
+type Inner<T> = { v: T; n: i32; };
+type Outer<T> = { i: Inner<Option<&C>>; p: T; };
+function mk(s: &bool): Outer<C> { return Outer<C> { i: Inner<Option<&C>> { v: Option.None, n: 1 }, p: C.Red }; }
+function f(e: Option<&C>): i32 { let x = e; let flag = true; let mut rec = mk(&flag); rec.i.v = e; return match (&rec) { { i: { v: Option.None, n: _ }, p: _ } => 1, _ => 2 }; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

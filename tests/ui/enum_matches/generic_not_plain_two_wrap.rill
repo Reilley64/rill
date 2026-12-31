@@ -1,0 +1,8 @@
+//@ check-fail
+import std::option::Option;
+enum C { Red, Green }
+type Two<A, B> = { a: A; b: B; };
+type Wrap<T> = { i: Two<C, T>; n: i32; };
+function mkw(s: &bool): Wrap<Option<&C>> { return Wrap<Option<&C>> { i: Two<C, Option<&C>> { a: C.Red, b: Option.None }, n: 1 }; }
+function f(e: Option<&C>): i32 { let x = e; let flag = true; let mut rec = mkw(&flag); rec.i.b = e; return match (&rec) { { i: { a: C.Red, b: Option.None }, n: _ } => 1, _ => 2 }; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
