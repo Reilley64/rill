@@ -170,6 +170,25 @@ fn payload_projection<'x, 'g>(
     }
 }
 
+fn binder_member<'g>(
+    projections: &[PatternProjection<'g>],
+    variant: &'g DeclarationId,
+    record_members: &[&'g Declaration],
+) -> Option<(&'g DeclarationId, usize)> {
+    match projections {
+        [PatternProjection::Payload { variant, index }]
+        | [
+            PatternProjection::Dereference,
+            PatternProjection::Payload { variant, index },
+        ] => Some((*variant, *index)),
+        [PatternProjection::Field(field)] => record_members
+            .iter()
+            .position(|member| member.id == **field)
+            .map(|index| (variant, index)),
+        _ => None,
+    }
+}
+
 impl<'a, 'g> Build<'a, 'g, '_> {
     fn admitted_enum_match<'x>(
         &mut self,
@@ -286,8 +305,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         else {
             return Ok(false);
         };
-        let Payload::Tuple(types) = &found.payload else {
-            return Ok(false);
+        let types: Vec<Type<'g>> = match &found.payload {
+            Payload::Tuple(types) => types.clone(),
+            Payload::Record(members) => members.iter().map(|member| member.ty.clone()).collect(),
+            Payload::Unit => return Ok(false),
+        };
+        let record_members: Vec<&'g Declaration> = match &found.payload {
+            Payload::Record(members) => members.iter().map(|member| member.declaration).collect(),
+            _ => Vec::new(),
         };
         self.budget.step(sub.len() + arm.pattern.binders.len())?;
         if sub.len() != types.len() {
@@ -299,11 +324,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         }
         for binder in &arm.pattern.binders {
-            let Some((variant, index)) = payload_projection(&binder.projections) else {
+            let Some((variant, index)) = binder_member(&binder.projections, *id, &record_members)
+            else {
                 return Ok(false);
             };
             if binder.mutable
-                || !std::ptr::eq(*variant, *id)
+                || !std::ptr::eq(variant, *id)
                 || index >= types.len()
                 || binder.ty != types[index]
             {
@@ -312,11 +338,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         for (index, child) in sub.iter().enumerate() {
             let bound = arm.pattern.binders.iter().any(|binder| {
-                matches!(
-                    payload_projection(&binder.projections),
-                    Some((variant, at))
-                        if std::ptr::eq(*variant, *id) && at == index
-                )
+                binder_member(&binder.projections, *id, &record_members)
+                    .is_some_and(|(variant, at)| std::ptr::eq(variant, *id) && at == index)
             });
             match child.as_ref() {
                 Pattern::Any if !bound => return Ok(false),
@@ -327,7 +350,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         Ok(true)
     }
 
-    fn member_binders(&mut self, arm: &Arm<'g>) -> ResultOf<Vec<MemberBinder<'g>>> {
+    fn member_binders(
+        &mut self,
+        arm: &Arm<'g>,
+        variants: &[crate::analysis::VariantFacts<'g>],
+    ) -> ResultOf<Vec<MemberBinder<'g>>> {
         if !matches!(arm.pattern.pattern.as_ref(), Pattern::Constructor(..))
             || arm.pattern.binders.is_empty()
         {
@@ -337,28 +364,91 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let Some(&pattern_node) = nodes[arm.site.node].children.first() else {
             return Err(Stop::Pending(arm.site.node));
         };
-        if nodes[pattern_node].kind != NodeKind::PayloadPattern {
+        if nodes[pattern_node].kind != NodeKind::PayloadPattern
+            && nodes[pattern_node].kind != NodeKind::RecordPattern
+        {
             return Err(Stop::Pending(arm.site.node));
         }
+        let Pattern::Constructor(Constructor::Variant(variant), _, _) =
+            arm.pattern.pattern.as_ref()
+        else {
+            return Err(Stop::Pending(arm.site.node));
+        };
+        self.budget.step(variants.len())?;
+        let record_members: Vec<&'g Declaration> = variants
+            .iter()
+            .find(|entry| std::ptr::eq(&entry.declaration.id, *variant))
+            .and_then(|entry| match &entry.payload {
+                Payload::Record(members) => Some(
+                    members
+                        .iter()
+                        .map(|member| member.declaration)
+                        .collect::<Vec<&'g Declaration>>(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default();
         let mut out = Vec::new();
-        for binder in &arm.pattern.binders {
-            let Some((variant, index)) = payload_projection(&binder.projections) else {
-                return Err(Stop::Pending(arm.site.node));
-            };
-            let Some(&site) = nodes[pattern_node].children.get(index + 1) else {
-                return Err(Stop::Pending(arm.site.node));
-            };
-            if nodes[site].kind != NodeKind::NamePattern {
-                return Err(Stop::Pending(site));
+        if nodes[pattern_node].kind == NodeKind::RecordPattern {
+            let first = usize::from(
+                nodes[pattern_node]
+                    .children
+                    .first()
+                    .is_some_and(|&child| nodes[child].kind == NodeKind::PatternPath),
+            );
+            let mut binders = arm.pattern.binders.iter();
+            for &field in nodes[pattern_node].children[first..].iter() {
+                self.budget.step(1)?;
+                let NodeKind::PatternField { shorthand } = nodes[field].kind else {
+                    return Err(Stop::Pending(field));
+                };
+                let site = self.ungroup(nodes[field].children[usize::from(!shorthand)])?;
+                if nodes[site].kind == NodeKind::Wildcard {
+                    continue;
+                }
+                if nodes[site].kind != NodeKind::NamePattern {
+                    return Err(Stop::Pending(site));
+                }
+                let Some(binder) = binders.next() else {
+                    return Err(Stop::Pending(site));
+                };
+                let Some((member_variant, index)) =
+                    binder_member(&binder.projections, *variant, &record_members)
+                else {
+                    return Err(Stop::Pending(site));
+                };
+                self.budget.step(1)?;
+                out.push(MemberBinder {
+                    declaration: binder.declaration,
+                    ty: binder.ty.clone(),
+                    variant: member_variant,
+                    index,
+                    site,
+                });
             }
-            self.budget.step(1)?;
-            out.push(MemberBinder {
-                declaration: binder.declaration,
-                ty: binder.ty.clone(),
-                variant,
-                index,
-                site,
-            });
+            if binders.next().is_some() {
+                return Err(Stop::Pending(arm.site.node));
+            }
+        } else {
+            for binder in &arm.pattern.binders {
+                let Some((member_variant, index)) = payload_projection(&binder.projections) else {
+                    return Err(Stop::Pending(arm.site.node));
+                };
+                let Some(&site) = nodes[pattern_node].children.get(index + 1) else {
+                    return Err(Stop::Pending(arm.site.node));
+                };
+                if nodes[site].kind != NodeKind::NamePattern {
+                    return Err(Stop::Pending(site));
+                }
+                self.budget.step(1)?;
+                out.push(MemberBinder {
+                    declaration: binder.declaration,
+                    ty: binder.ty.clone(),
+                    variant: member_variant,
+                    index,
+                    site,
+                });
+            }
         }
         Ok(out)
     }
@@ -374,6 +464,46 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     ) -> ResultOf<Pc> {
         let carrier = &self.value(matched.scrutinee)?.ty;
         let scratch = self.slot(matched.scrutinee, carrier)?;
+        let scratch_ty = match carrier.as_ref() {
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } => referent.clone(),
+            _ => carrier.clone(),
+        };
+        let declaration = match scratch_ty.as_ref() {
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } if arguments.is_empty() && declaration.kind == DeclarationKind::Enum => *declaration,
+            TypeTerm::Variant { parent, .. } => {
+                let TypeTerm::Nominal {
+                    declaration: parent_id,
+                    arguments,
+                } = parent.as_ref()
+                else {
+                    return Err(Stop::Pending(node));
+                };
+                if !arguments.is_empty() || parent_id.kind != DeclarationKind::Enum {
+                    return Err(Stop::Pending(node));
+                }
+                *parent_id
+            }
+            _ => return Err(Stop::Pending(node)),
+        };
+        let Some(facts) = self
+            .types
+            .typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(declaration)
+        else {
+            return Err(Stop::Pending(node));
+        };
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return Err(Stop::Pending(node));
+        };
         let mut fail_end: Option<Pc> = None;
         for arm in live.iter().rev() {
             self.budget.step(1)?;
@@ -386,7 +516,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 }
                 _ => None,
             };
-            let members = self.member_binders(arm)?;
+            let members = self.member_binders(arm, variants)?;
             let whole_slot = match &whole {
                 Some((id, ty)) => Some(self.local(id, arm.site.node, ty)?),
                 None => None,

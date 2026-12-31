@@ -2210,6 +2210,114 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(root)
     }
 
+    fn variant_payload_record_members(
+        &mut self,
+        node: NodeId,
+        parent_id: &'g DeclarationId,
+        variant: &'g DeclarationId,
+    ) -> ResultOf<Vec<(&'g Declaration, Type<'g>)>> {
+        let headers = &self.types.typed.inventory().type_facts().declarations;
+        let facts = headers.get(parent_id).ok_or(Stop::Pending(node))?;
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return Err(Stop::Pending(node));
+        };
+        self.budget.step(variants.len())?;
+        let found = variants
+            .iter()
+            .find(|entry| std::ptr::eq(&entry.declaration.id, variant))
+            .ok_or(Stop::Pending(node))?;
+        match &found.payload {
+            Payload::Record(members) => Ok(members
+                .iter()
+                .map(|member| (member.declaration, member.ty.clone()))
+                .collect()),
+            _ => Err(Stop::Pending(node)),
+        }
+    }
+
+    fn construct_variant_record_fields(
+        &mut self,
+        node: NodeId,
+        data: &Construction<'g>,
+        into: Slot,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let TypeTerm::Variant {
+            parent,
+            declaration,
+        } = data.ty.as_ref()
+        else {
+            return Err(Stop::Pending(node));
+        };
+        let TypeTerm::Nominal {
+            declaration: parent_id,
+            ..
+        } = parent.as_ref()
+        else {
+            return Err(Stop::Pending(node));
+        };
+        let members = self.variant_payload_record_members(node, parent_id, declaration)?;
+        if members.len() != data.fields.len() {
+            return Err(Stop::Pending(node));
+        }
+        let mut positions: Vec<(usize, NodeId)> = Vec::with_capacity(data.fields.len());
+        self.budget.reserve(data.fields.len())?;
+        for written in &data.fields {
+            self.budget.step(1)?;
+            let index = members
+                .iter()
+                .position(|member| member.0.id == written.field.id)
+                .ok_or(Stop::Pending(node))?;
+            if positions.iter().any(|(taken, _)| *taken == index) {
+                return Err(Stop::Pending(node));
+            }
+            positions.push((index, written.expression));
+        }
+        let member_tys: Vec<Type<'g>> = members.iter().map(|(_, ty)| ty.clone()).collect();
+        let staging =
+            self.variant_payload_staging(node, declaration, &data.ty.clone(), &member_tys, depth)?;
+        let mut after = next;
+        for index in (0..member_tys.len()).rev() {
+            let child = self.variant_payload_member(node, staging, declaration, index)?;
+            after = self.emit(node, Action::End(child), Edges::Next(after))?;
+        }
+        let construct = self.emit(
+            node,
+            Action::ConstructVariant {
+                variant: declaration,
+                payload: Some(staging),
+                into,
+                fresh_result_ok: false,
+            },
+            Edges::Next(after),
+        )?;
+        let init = self.emit(node, Action::Init(staging), Edges::Next(construct))?;
+        let mut tail = init;
+        for (written_index, &(member_index, value)) in positions.iter().enumerate().rev() {
+            let child = self.variant_payload_member(node, staging, declaration, member_index)?;
+            if written_index > 0 && self.is_exiting_value(value) {
+                let mut staged = Vec::with_capacity(written_index);
+                for &(earlier_index, _) in positions.iter().take(written_index) {
+                    staged.push(self.variant_payload_member(
+                        node,
+                        staging,
+                        declaration,
+                        earlier_index,
+                    )?);
+                }
+                let wrapped = self.exits_ending_slots(node, &staged, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(value, Some(child), tail, depth + 1);
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression(value, Some(child), tail, depth + 1)?;
+            }
+        }
+        Ok(tail)
+    }
+
     fn variant_payload_member_types(
         &mut self,
         node: NodeId,
@@ -4042,6 +4150,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             if data.base.is_none() && data.fields.is_empty() && !data.arguments.is_empty() {
                 return self.construct_variant_payload(
+                    node,
+                    data,
+                    into.ok_or(Stop::Pending(node))?,
+                    next,
+                    depth + 1,
+                );
+            }
+            if data.base.is_none() && data.arguments.is_empty() && !data.fields.is_empty() {
+                return self.construct_variant_record_fields(
                     node,
                     data,
                     into.ok_or(Stop::Pending(node))?,
