@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_match_nested_call_refused.rill:6:32
+  |
+6 | function g(c: C): i32 { return h("a string that is long enough to be on the heap for sure", n(1i32, match (c) { C.Red => { return 5i32; }, _ => 1i32 })); }
+  |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
