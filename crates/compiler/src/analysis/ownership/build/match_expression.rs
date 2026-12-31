@@ -416,15 +416,19 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 }
                 let spelling = nodes[nodes[field].children[0]].span.bytes();
                 let Some(index) = record_members.iter().position(|member| {
-                    member.name.as_ref().is_some_and(|name| name.as_bytes() == spelling)
+                    member
+                        .name
+                        .as_ref()
+                        .is_some_and(|name| name.as_bytes() == spelling)
                 }) else {
                     return Err(Stop::Pending(site));
                 };
                 let Some(binder) = arm.pattern.binders.iter().find(|candidate| {
-                    binder_member(&candidate.projections, variant, &record_members)
-                        .is_some_and(|(member_variant, at)| {
+                    binder_member(&candidate.projections, variant, &record_members).is_some_and(
+                        |(member_variant, at)| {
                             std::ptr::eq(member_variant, *variant) && at == index
-                        })
+                        },
+                    )
                 }) else {
                     return Err(Stop::Pending(site));
                 };
