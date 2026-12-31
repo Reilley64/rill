@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/boxref_erec_val.rill:5:93
+  |
+5 | function f(): i32 { let flag = true; let k = mk(&flag); return match (k) { H.Rec { p: _, v: C.Red } => 1, _ => 2 }; }
+  |                                                                                             ^^^^^

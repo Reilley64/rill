@@ -1,0 +1,7 @@
+//@ check-fail
+enum C { Red, Green }
+type R = { c: C; n: i32; };
+function mk(s: &bool): R { return R { c: C.Red, n: 1 }; }
+function rrec(x: &R): &R { return x; }
+function f(c: C): i32 { let flag = true; let mut rec = mk(&flag); rec.c = c; let r = rrec(&rec); return match (r) { { c: C.Red, n: _ } => 1, { c: C.Green, n: _ } => 2 }; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

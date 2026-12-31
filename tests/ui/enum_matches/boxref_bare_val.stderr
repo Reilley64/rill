@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/boxref_bare_val.rill:4:76
+  |
+4 | function f(): i32 { let flag = true; let k = mk(&flag); return match (k) { C.Red => 1, _ => 2 }; }
+  |                                                                            ^^^^^

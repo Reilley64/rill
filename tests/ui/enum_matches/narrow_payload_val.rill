@@ -1,0 +1,7 @@
+//@ check-pass
+enum C { Red, Green }
+enum W { In(C), Out }
+function mkw(s: &bool): W.In { return mkw(s); }
+//~^ WARN R0702 the function `mkw` was not fully checked, so ownership errors in it may not be reported
+function f(): i32 { let flag = true; let k = mkw(&flag); return match (k) { W.In(C.Red) => 1, _ => 2 }; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported
