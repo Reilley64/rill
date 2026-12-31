@@ -3138,8 +3138,6 @@ enum Edges {
         no: Pc,
     },
     End,
-    /// A dead match arm's end, emitted at the match node; it lowers to the
-    /// same `Terminator::Return` as `End`, so no MIR moves.
     Sink,
     FinishStartup,
     FinishExpectation,
