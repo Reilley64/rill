@@ -3318,7 +3318,7 @@ fn record_replacements_stage_every_slot_of_the_region() {
             let control_growth = control_large.work.saturating_sub(control_small.work);
             assert!(
                 growth >= control_growth,
-                "the larger replacement must not cost less work than the larger copy control: growth={growth} control_growth={control_growth} small={small:?} large={large:?} control_small={control_small:?} control_large={control_large:?}; the staged slots no longer stand beside it because the end check at a return charges one step per staged slot on both sides, so the control grows by the same per-slot charge the rebuild pays"
+                "the larger replacement must not cost less work than the larger copy control: growth={growth} control_growth={control_growth} small={small:?} large={large:?} control_small={control_small:?} control_large={control_large:?}; the staged slots no longer stand beside it because the end check at a return charges one step per staged slot on both sides, and the control grows by more: 38 slots against the rebuild's 19, because the copy control holds the value twice, as c and as the result"
             );
         },
     );
