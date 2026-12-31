@@ -663,18 +663,6 @@ impl<'a, 'g> Facts<'a, 'g> {
             .is_some_and(|ty| matches!(self.scalar_record(ty, 0, budget), Ok(true))))
     }
 
-    fn place_is_admitted_enum(
-        &self,
-        slots: &mut Slots<'_, 'g>,
-        node: NodeId,
-        budget: &mut Budget,
-    ) -> Work<bool> {
-        match slots.get(node, budget)? {
-            Some(ty) => self.admitted_enum(ty, 0, budget),
-            None => Ok(false),
-        }
-    }
-
     fn place_leaf_is_admitted_enum(
         &self,
         slots: &mut Slots<'_, 'g>,
@@ -1311,11 +1299,7 @@ fn operation<'g>(
             }
         }
         Operation::ConstructVariant { into, .. } => {
-            if plain(into) && facts.place_is_admitted_enum(slots, into.root.node, budget)? {
-                Some(Shape::ConstructVariant)
-            } else if plain_or_field(into)
-                && facts.place_leaf_is_admitted_enum(slots, into, budget)?
-            {
+            if plain_or_field(into) && facts.place_leaf_is_admitted_enum(slots, into, budget)? {
                 Some(Shape::ConstructVariant)
             } else {
                 None
