@@ -208,9 +208,9 @@ fn the_table_rows_that_reach_the_limit_finish() {
 }
 
 #[test]
-fn owned_enum_match_work_increments_stay_proportional_to_the_variant_count() {
+fn owned_enum_match_work_stays_below_a_scan_repeated_for_each_variant() {
     let Some(root) =
-        probe_root("owned_enum_match_work_increments_stay_proportional_to_the_variant_count")
+        probe_root("owned_enum_match_work_stays_below_a_scan_repeated_for_each_variant")
     else {
         return;
     };
@@ -223,11 +223,11 @@ fn owned_enum_match_work_increments_stay_proportional_to_the_variant_count() {
     let third = widest.0 - large.0;
     assert!(
         second <= first * 5,
-        "work rises by {second} over the next 50 variants against {first} over the first 25: the increments stay with the count, not with its square"
+        "work rises by {second} over the next 50 variants against {first} over the first 25: that is the growth of a scan repeated for each variant of the enum"
     );
     assert!(
         third <= first * 6,
-        "work rises by {third} over the last 30 variants against {first} over the first 25"
+        "work rises by {third} over the last 30 variants against {first} over the first 25: that is the growth of a scan repeated for each variant of the enum"
     );
 }
 
