@@ -768,16 +768,31 @@ pub(in crate::analysis) fn scalar_record(
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
-    scalar_record_inventory(typed.inventory(), ty, depth, budget)
+    record_inventory(
+        typed.inventory(),
+        ty,
+        depth,
+        budget,
+        RecordAdmission::Scalar,
+    )
 }
 
-fn scalar_record_inventory(
+#[derive(Clone, Copy)]
+enum RecordAdmission {
+    Scalar,
+    Payload,
+}
+
+fn record_inventory(
     inventory: &OrdinaryAnalysis<'_>,
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
+    admission: RecordAdmission,
 ) -> Work<bool> {
-    budget.step(1)?;
+    if matches!(admission, RecordAdmission::Scalar) {
+        budget.step(1)?;
+    }
     if depth > SCALAR_RECORD_DEPTH {
         return Ok(false);
     }
@@ -794,27 +809,52 @@ fn scalar_record_inventory(
     let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
         return Ok(false);
     };
+    if matches!(admission, RecordAdmission::Payload) && inventory.custom_dispose(declaration) {
+        return Ok(false);
+    }
     let DeclarationShape::Record { fields } = &facts.shape else {
         return Ok(false);
     };
-    for field in fields {
-        budget.step(1)?;
-        if !scalar_field(inventory, &field.ty, depth + 1, budget)? {
-            return Ok(false);
+    if matches!(admission, RecordAdmission::Scalar) {
+        for field in fields {
+            budget.step(1)?;
+            if !field_inventory(inventory, &field.ty, depth + 1, budget, admission)? {
+                return Ok(false);
+            }
+        }
+    } else {
+        budget.step(1 + fields.len())?;
+        for field in fields {
+            if !field_inventory(inventory, &field.ty, depth + 1, budget, admission)? {
+                return Ok(false);
+            }
         }
     }
     Ok(true)
 }
 
-fn scalar_field(
+fn field_inventory(
     inventory: &OrdinaryAnalysis<'_>,
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
+    admission: RecordAdmission,
 ) -> Work<bool> {
     match ty.as_ref() {
         TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
-        _ => scalar_record_inventory(inventory, ty, depth, budget),
+        TypeTerm::Variant { .. } if matches!(admission, RecordAdmission::Payload) => {
+            admitted_enum_inventory(inventory, ty, depth, budget)
+        }
+        TypeTerm::Nominal { .. } => {
+            if matches!(admission, RecordAdmission::Payload)
+                && admitted_enum_inventory(inventory, ty, depth, budget)?
+            {
+                return Ok(true);
+            }
+            record_inventory(inventory, ty, depth, budget, admission)
+        }
+        _ if matches!(admission, RecordAdmission::Payload) => Ok(false),
+        _ => record_inventory(inventory, ty, depth, budget, admission),
     }
 }
 
@@ -933,74 +973,25 @@ fn admitted_enum_inventory(
             Payload::Unit => {}
             Payload::Tuple(types) => {
                 for ty in types {
-                    if !enum_payload_inventory(inventory, ty, depth + 1, budget)? {
+                    if !field_inventory(inventory, ty, depth + 1, budget, RecordAdmission::Payload)?
+                    {
                         return Ok(false);
                     }
                 }
             }
             Payload::Record(members) => {
                 for member in members {
-                    if !enum_payload_inventory(inventory, &member.ty, depth + 1, budget)? {
+                    if !field_inventory(
+                        inventory,
+                        &member.ty,
+                        depth + 1,
+                        budget,
+                        RecordAdmission::Payload,
+                    )? {
                         return Ok(false);
                     }
                 }
             }
-        }
-    }
-    Ok(true)
-}
-
-fn enum_payload_inventory(
-    inventory: &OrdinaryAnalysis<'_>,
-    ty: &Type<'_>,
-    depth: usize,
-    budget: &mut Budget,
-) -> Work<bool> {
-    match ty.as_ref() {
-        TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
-        TypeTerm::Variant { .. } => admitted_enum_inventory(inventory, ty, depth, budget),
-        TypeTerm::Nominal { .. } => {
-            if admitted_enum_inventory(inventory, ty, depth, budget)? {
-                return Ok(true);
-            }
-            admitted_payload_record(inventory, ty, depth, budget)
-        }
-        _ => Ok(false),
-    }
-}
-
-fn admitted_payload_record(
-    inventory: &OrdinaryAnalysis<'_>,
-    ty: &Type<'_>,
-    depth: usize,
-    budget: &mut Budget,
-) -> Work<bool> {
-    if depth > SCALAR_RECORD_DEPTH {
-        return Ok(false);
-    }
-    let TypeTerm::Nominal {
-        declaration,
-        arguments,
-    } = ty.as_ref()
-    else {
-        return Ok(false);
-    };
-    if !arguments.is_empty() {
-        return Ok(false);
-    }
-    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
-        return Ok(false);
-    };
-    if inventory.custom_dispose(declaration) {
-        return Ok(false);
-    }
-    let DeclarationShape::Record { fields } = &facts.shape else {
-        return Ok(false);
-    };
-    budget.step(1 + fields.len())?;
-    for field in fields {
-        if !enum_payload_inventory(inventory, &field.ty, depth + 1, budget)? {
-            return Ok(false);
         }
     }
     Ok(true)
@@ -1091,7 +1082,7 @@ mod scalar_record_tests {
         let g = nominal_of(&graph, "G", vec![dummy.clone()]);
         let tag = nominal_of(&graph, "Tag", vec![dummy.clone()]);
         let mut asks = |ty: &Type, depth: usize| {
-            scalar_record_inventory(&inventory, ty, depth, &mut budget).unwrap()
+            record_inventory(&inventory, ty, depth, &mut budget, RecordAdmission::Scalar).unwrap()
         };
 
         assert!(asks(&p, 0), "a scalar record admits");
