@@ -148,7 +148,7 @@ fn t10_an_expectation_calling_a_function_with_a_match_passes_under_rill_test() {
 }
 
 #[test]
-fn s2_stale_mut_holder_3_called_from_an_expectation_is_r0605_at_its_enum_constructor() {
+fn s2_stale_mut_holder_3_called_from_an_expectation_is_r0605_at_the_result_value() {
     let workspace = Workspace::new("test-stale-holder-expect");
     let source = r#"import std::log;
 import std::result::Result;
@@ -186,8 +186,8 @@ expect f(D.K, Result.Ok(7)) == 0;
     workspace.assert_unsupported_shape(
         &workspace.rill(&["test", &entry]),
         &identity,
-        (site_line + 1, site.find("D.K").unwrap() + 1),
-        (site, "D.K"),
+        (site_line + 1, site.find("Result.Ok(7)").unwrap() + 1),
+        (site, "Result.Ok(7)"),
     );
     assert_eq!(workspace.files(), before);
     workspace.assert_no_scratch();
