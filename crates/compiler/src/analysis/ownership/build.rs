@@ -1426,6 +1426,37 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(Some((node, facts)))
     }
 
+    fn exiting_parent(&mut self, node: NodeId, depth: usize) -> ResultOf<bool> {
+        let (node, _) = self.ungroup_expression_at(node, depth)?;
+        let Some(fact) = self.fact(&node) else {
+            return Ok(false);
+        };
+        let NodeFactKind::Expression(_) = &fact.kind else {
+            return Ok(false);
+        };
+        if flows_normally(&fact.flow) || fact.flow.pending || !fact.flow.normal {
+            return Ok(false);
+        }
+        let mut saw_exiting = false;
+        for &child in &self.module.syntax.nodes[node].children {
+            self.budget.step(1)?;
+            let child = match &self.module.syntax.nodes[child].kind {
+                NodeKind::InitializerField { shorthand: false } => {
+                    self.module.syntax.nodes[child].children[1]
+                }
+                NodeKind::Spread => self.module.syntax.nodes[child].children[0],
+                _ => child,
+            };
+            let is_exiting = self.exiting_match(child, depth + 1)?.is_some();
+            if is_exiting {
+                saw_exiting = true;
+            } else if self.fact(&child).is_some() && !self.flows_normally(child) {
+                return Ok(false);
+            }
+        }
+        Ok(saw_exiting)
+    }
+
     pub(super) fn flows_normally(&self, node: NodeId) -> bool {
         self.fact(&node)
             .is_some_and(|fact| flows_normally(&fact.flow))
@@ -3713,6 +3744,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     )?
                     .ok_or(Stop::Pending(node));
             }
+            Err(Stop::Pending(_)) if self.exiting_parent(node, depth)? => self.value(node)?,
             result => result?,
         };
         if syntax.kind == NodeKind::Propagate

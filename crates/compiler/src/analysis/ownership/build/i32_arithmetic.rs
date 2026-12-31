@@ -721,7 +721,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         node: NodeId,
         depth: usize,
     ) -> ResultOf<Operand> {
-        let facts = self.normal_value(operand)?;
+        let facts = match self.normal_value(operand) {
+            Ok(facts) => facts,
+            Err(Stop::Pending(_)) if self.exiting_match(operand, depth)?.is_some() => {
+                self.value(operand)?
+            }
+            Err(error) => return Err(error),
+        };
         if self.arithmetic_literal(operand, facts).is_some() {
             return Ok(Operand::Literal(
                 self.slot(operand, &facts.ty)?,

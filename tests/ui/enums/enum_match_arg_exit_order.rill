@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green }
+function g(a: i32, b: i32): i32 { return a + b; }
+function mk(): i32 { log("after"); return 7i32; }
+function f(b: C): i32 { return g(match (b) { C.Red => { log("exit"); return 5i32; }, C.Green => 9i32 }, mk()); }
+if (f(C.Red) * 10i32 + f(C.Green) == 66i32) { log("ok"); }
