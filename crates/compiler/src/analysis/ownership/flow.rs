@@ -2709,7 +2709,7 @@ fn drop_first_owned_cleanup<'g>(
         .map(|instruction| {
             let drops_an_owned = match instruction.action {
                 Action::Cleanup(index) | Action::EndScope(index) => {
-                    cleanups[index].iter().copied().any(|slot| owns(slot))
+                    cleanups[index].iter().copied().any(&owns)
                 }
                 Action::End(slot) => owns(slot),
                 _ => false,
