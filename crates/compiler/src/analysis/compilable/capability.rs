@@ -704,27 +704,6 @@ impl<'a, 'g> Facts<'a, 'g> {
         self.admitted_enum(&leaf, 0, budget)
     }
 
-    fn place_is_variant_payload(
-        &self,
-        slots: &mut Slots<'_, 'g>,
-        place: &Place<'_>,
-        budget: &mut Budget,
-    ) -> Work<bool> {
-        if place.path.is_root()
-            || !place
-                .path
-                .steps()
-                .iter()
-                .all(|step| matches!(step, Projection::VariantPayload { .. }))
-        {
-            return Ok(false);
-        }
-        let Some(root) = slots.get(place.root.node, budget)? else {
-            return Ok(false);
-        };
-        self.admitted_enum(root, 0, budget)
-    }
-
     fn place_is_admitted_member(
         &self,
         slots: &mut Slots<'_, 'g>,
@@ -1358,7 +1337,7 @@ fn operation<'g>(
             }
         }
         Operation::ConstructVariant { into, .. } => {
-            if (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?)
+            if (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?)
                 && facts.place_leaf_is_admitted_enum(slots, into, budget)?
             {
                 Some(Shape::ConstructVariant)
@@ -1402,7 +1381,7 @@ fn operation<'g>(
             from,
             into: Some(into),
         } => (plain_or_field(from)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::CopyInto),
         Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
         Operation::Dereference { from, path, into } => {
@@ -1419,34 +1398,34 @@ fn operation<'g>(
             from,
             into: Some(into),
         } => (plain_or_field(from)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::MoveInto),
         Operation::CheckedI32Add { left, right, into } => (plain_or_field(left)
             && plain_or_field(right)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::CheckedAddI32),
         Operation::CheckedI32Mul { left, right, into } => (plain_or_field(left)
             && plain_or_field(right)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::CheckedMulI32),
         Operation::CheckedI32Multiply { left, into, .. } => (plain_or_field(left)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::CheckedMulI32),
         Operation::CheckedI32Sub { left, right, into } => (plain_or_field(left)
             && plain_or_field(right)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::CheckedSubI32),
         Operation::CheckedI32Div { left, right, into } => (plain_or_field(left)
             && plain_or_field(right)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::CheckedDivI32),
         Operation::CheckedI32Rem { left, right, into } => (plain_or_field(left)
             && plain_or_field(right)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::CheckedRemI32),
-        Operation::NegateI32 { operand, into } => {
-            (plain(operand) && plain(into)).then_some(Shape::NegateI32)
-        }
+        Operation::NegateI32 { operand, into } => (plain(operand)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::NegateI32),
         Operation::NotBool { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NotBool)
         }
@@ -1472,7 +1451,7 @@ fn operation<'g>(
         | Operation::GreaterI32 { left, right, into }
         | Operation::GreaterEqI32 { left, right, into } => (plain_or_field(left)
             && plain_or_field(right)
-            && (plain_or_field(into) || facts.place_is_variant_payload(slots, into, budget)?))
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
         .then_some(Shape::EqualI32),
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
         Operation::WriteLine { text } => plain(text).then_some(Shape::WriteLine),
