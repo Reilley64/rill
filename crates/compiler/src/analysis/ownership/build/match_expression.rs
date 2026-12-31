@@ -436,7 +436,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 out.push(MemberBinder {
                     declaration: binder.declaration,
                     ty: binder.ty.clone(),
-                    variant: *variant,
+                    variant,
                     index,
                     site,
                 });
