@@ -605,7 +605,23 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         ));
                     };
                     let operand = self.place(&mut frame, operand, block.site)?;
-                    let Repr::Enum { variants, .. } = &operand.layout.repr else {
+                    let resolved;
+                    let tested = match &operand.ty {
+                        Type::Reference {
+                            mutable: false,
+                            referent,
+                        } => {
+                            let pointer = self.load_pointer(operand.ptr)?;
+                            resolved = Slot {
+                                ptr: pointer,
+                                layout: self.layout(referent)?,
+                                ty: (**referent).clone(),
+                            };
+                            &resolved
+                        }
+                        _ => &operand,
+                    };
+                    let Repr::Enum { variants, .. } = &tested.layout.repr else {
                         return Err(BackendError::unsupported(
                             block.site,
                             "a test of a non-enum",
@@ -617,7 +633,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         .ok_or_else(|| {
                             BackendError::internal("a variant the enum does not have")
                         })?;
-                    let tag = self.load_tag(&operand)?;
+                    let tag = self.load_tag(tested)?;
                     let expected = tag.get_type().const_int(index as u64, false);
                     let condition = built(self.builder.build_int_compare(
                         IntPredicate::EQ,

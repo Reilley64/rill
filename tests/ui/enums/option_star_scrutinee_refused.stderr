@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/option_star_scrutinee_refused.rill:5:5
+  |
+5 | let v: Option<i32> = Option.Some(3i32);
+  |     ^

@@ -155,10 +155,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         matched: &'x Match<'g>,
     ) -> ResultOf<Option<Vec<&'x Arm<'g>>>> {
         let carrier = self.value(matched.scrutinee)?.ty.clone();
-        if !crate::analysis::typed::admitted_enum(self.types.typed, &carrier, 0, self.budget)? {
+        let scratch_ty = match carrier.as_ref() {
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } => referent.clone(),
+            _ => carrier.clone(),
+        };
+        if !crate::analysis::typed::admitted_enum(self.types.typed, &scratch_ty, 0, self.budget)? {
             return Ok(None);
         }
-        let (declaration, required) = match carrier.as_ref() {
+        let (declaration, required) = match scratch_ty.as_ref() {
             TypeTerm::Nominal {
                 declaration,
                 arguments,

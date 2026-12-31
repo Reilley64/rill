@@ -460,7 +460,8 @@ impl<'a, 'g> Facts<'a, 'g> {
             } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
                 && !self.is_text(referent, budget)?
                 && (self.laid_out(ty, 0, budget)?
-                    || self.scalar_record(referent, 0, budget)?) =>
+                    || self.scalar_record(referent, 0, budget)?
+                    || self.admitted_enum(referent, 0, budget)?) =>
             {
                 Some(Shape::ReferenceParameter)
             }

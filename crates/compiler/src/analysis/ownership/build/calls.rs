@@ -1034,6 +1034,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         )?)
     }
 
+    fn admitted_shared_enum_argument(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = ty.as_ref()
+        else {
+            return Ok(false);
+        };
+        Ok(crate::analysis::typed::admitted_enum(
+            self.types.typed,
+            referent,
+            0,
+            self.budget,
+        )?)
+    }
+
     fn scalar_borrow_temporary_argument(
         &mut self,
         arg: NodeId,
@@ -1389,6 +1405,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !tuple_or_leaf_admitted
                 && !((record_destination || result_call) && shared_record_reference(&ty))
                 && !self.admitted_shared_record_argument(&ty)?
+                && !self.admitted_shared_enum_argument(&ty)?
                 && !crate::analysis::typed::admitted_enum(self.types.typed, &ty, 0, self.budget)?
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {

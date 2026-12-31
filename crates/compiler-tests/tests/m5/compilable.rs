@@ -1564,11 +1564,6 @@ refused_scalar!(
     b"a & b"
 );
 
-// rule 2 sibling pins (ri-qlh.191.3): the nearest UNSUPPORTED enum siblings
-// must stay within the graph caps the parent revision measured (163ea121,
-// probe_at). If the admission path spends more work before refusing any of
-// them, these go red. The sources match the probe files verbatim.
-
 fn sibling_cap_probe(test: &str, body: &str, work: usize, entries: usize, depth: usize) {
     fixture_with_main(test, body, &[""], |_, request, _graph, receipt, _typed| {
         if request.test_mode {

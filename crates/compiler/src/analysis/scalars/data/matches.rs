@@ -27,13 +27,25 @@ pub(in crate::analysis) fn dead_enum_arms(
             .iter()
             .position(|variant| std::ptr::eq(&variant.declaration.id, id))
     };
+    let narrow = matched
+        .arms
+        .first()
+        .and_then(|arm| match arm.pattern.ty.as_ref() {
+            TypeTerm::Variant { declaration, .. } => Some(*declaration),
+            _ => None,
+        });
     let mut covered = vec![false; variants.len()];
+    let mut remaining = variants.len();
     let mut wild = false;
     matched
         .arms
         .iter()
         .map(|arm| {
-            let mut dead = wild || covered.iter().all(|&slot| slot);
+            let complete = match narrow {
+                Some(required) => position(&required).is_some_and(|at| covered[at]),
+                None => remaining == 0,
+            };
+            let mut dead = wild || complete;
             if !dead
                 && let Pattern::Constructor(Constructor::Variant(id), _, _) =
                     arm.pattern.pattern.as_ref()
@@ -47,8 +59,11 @@ pub(in crate::analysis) fn dead_enum_arms(
                     Pattern::Constructor(Constructor::Variant(id), sub, _)
                         if sub.iter().all(pattern_covers_whole) =>
                     {
-                        if let Some(at) = position(id) {
+                        if let Some(at) = position(id)
+                            && !covered[at]
+                        {
                             covered[at] = true;
+                            remaining -= 1;
                         }
                     }
                     _ => (),
@@ -62,7 +77,10 @@ pub(in crate::analysis) fn dead_enum_arms(
 fn pattern_covers_whole(pattern: &Arc<Pattern<'_>>) -> bool {
     match pattern.as_ref() {
         Pattern::Any | Pattern::Wildcard => true,
-        Pattern::Constructor(_, sub, _) => sub.iter().all(pattern_covers_whole),
+        Pattern::Constructor(Constructor::Tuple(_) | Constructor::Record(_), sub, _) => {
+            sub.iter().all(pattern_covers_whole)
+        }
+        _ => false,
     }
 }
 impl<'r, 'g> Checker<'r, 'g> {

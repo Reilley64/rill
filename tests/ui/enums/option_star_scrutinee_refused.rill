@@ -1,0 +1,7 @@
+//@ check-fail
+import std::log;
+import std::option::Option;
+function f(o: &Option<i32>): i32 { return match (*o) { Option.Some(n) => n, Option.None => 0i32 }; }
+let v: Option<i32> = Option.Some(3i32);
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+if (f(&v) == 3i32) { log("ok"); }

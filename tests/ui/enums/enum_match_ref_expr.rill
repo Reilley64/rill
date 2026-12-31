@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green }
+let v = Color.Red;
+let n = match (&v) { Color.Red => 1i32, Color.Green => 2i32 };
+if (n == 1i32) { log("ok"); }
