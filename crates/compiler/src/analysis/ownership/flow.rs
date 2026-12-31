@@ -154,7 +154,7 @@ impl Edges {
             Self::Next(pc) => (Some(pc), None),
             Self::Branch { yes, no } => (Some(yes), Some(no)),
             Self::BranchOn { yes, no, .. } => (Some(yes), Some(no)),
-            Self::End | Self::FinishStartup | Self::FinishExpectation => (None, None),
+            Self::End | Self::Sink | Self::FinishStartup | Self::FinishExpectation => (None, None),
         };
         first.into_iter().chain(second)
     }
@@ -2348,7 +2348,9 @@ impl<'g> ReplacementCandidate<'g> {
         ) {
             Ok(exit) => exit,
             Err(Stop::Limit) => return Err(Stop::Limit),
-            Err(Stop::Pending(_) | Stop::Rejected { .. }) => return Ok(None),
+            Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {
+                return Ok(None);
+            }
         };
         let [
             Cleanup::InvokeDisposer {
@@ -2421,6 +2423,13 @@ pub(super) fn run<'a, 'g>(
     let empty = Held::default();
     let mut known = KnownStates::default();
     let mut blocks = Vec::new();
+    #[cfg(test)]
+    let code = if DROP_OWNED_CLEANUP.with(|flag| flag.get()) {
+        drop_first_owned_cleanup(&code, &slots, &cleanups)
+    } else {
+        code
+    };
+    let mut end_live: Vec<(usize, NodeId)> = Vec::new();
     admission.screen_slots(&slots, retained.is_empty());
     for &slot in &params {
         admission.screen_parameter(&slots[slot]);
@@ -2527,6 +2536,21 @@ pub(super) fn run<'a, 'g>(
                 budget.step(slots[item].members)?;
             }
         }
+        if matches!(
+            edges,
+            Edges::End | Edges::FinishStartup | Edges::FinishExpectation
+        ) {
+            for (index, slot) in slots.iter().enumerate() {
+                budget.step(1)?;
+                if let (Some(State::Initialized(held)), Some((_, ty))) =
+                    (state.get(index), slot_types.get(index))
+                    && storage_is_owned(slot, held, ty)
+                {
+                    end_live.push((blocks.len(), slot.node));
+                    break;
+                }
+            }
+        }
         let terminator = match edges {
             Edges::Next(next) => {
                 Terminator::Goto(known.add(effects.join_resume.unwrap_or(next), state, budget)?)
@@ -2563,7 +2587,7 @@ pub(super) fn run<'a, 'g>(
                     no: no_pc,
                 }
             }
-            Edges::End => Terminator::Return,
+            Edges::End | Edges::Sink => Terminator::Return,
             Edges::FinishStartup => Terminator::FinishStartup,
             Edges::FinishExpectation => Terminator::FinishExpectation,
         };
@@ -2579,6 +2603,15 @@ pub(super) fn run<'a, 'g>(
     }
     if callable_frame.is_some() && !callable_exported {
         return Err(Stop::Pending(body));
+    }
+    if !end_live.is_empty() {
+        let reached = ends_reached(&blocks, entry, &facts, budget)?;
+        if let Some(&(_, node)) = end_live.iter().find(|&&(block, _)| reached[block]) {
+            return Err(Stop::Internal {
+                site: node,
+                function: None,
+            });
+        }
     }
     let (trace, replacement) = if let Some(delivery) = admission.delivery() {
         (
@@ -2637,6 +2670,141 @@ pub(super) fn run<'a, 'g>(
         empty_entry: None,
         retains,
     })
+}
+
+#[cfg(test)]
+thread_local! {
+    static DROP_OWNED_CLEANUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(in crate::analysis::ownership) fn drop_an_owned_cleanup() {
+    DROP_OWNED_CLEANUP.with(|flag| flag.set(true));
+}
+
+#[cfg(test)]
+fn drop_first_owned_cleanup<'g>(
+    code: &[Instruction<'g>],
+    slots: &[Local<'g>],
+    cleanups: &[Vec<Slot>],
+) -> Vec<Instruction<'g>> {
+    let owns = |slot: Slot| {
+        (matches!(slots[slot].cleanup, StorageCleanup::End)
+            && slots[slot].custom_disposer.is_some())
+            || matches!(
+                slots[slot].cleanup,
+                StorageCleanup::Drop
+                    | StorageCleanup::DropOptionPayload(_)
+                    | StorageCleanup::ReleaseGuard(_)
+                    | StorageCleanup::DisposeListI32(_)
+                    | StorageCleanup::DisposeList(_)
+                    | StorageCleanup::DisposeOwnedListIterI32(_)
+                    | StorageCleanup::DisposeListText(_)
+                    | StorageCleanup::DisposeOwnedListIterText(_)
+                    | StorageCleanup::DisposeListOptionText { .. }
+                    | StorageCleanup::DisposeOwnedListIterOptionText(_)
+                    | StorageCleanup::DropYieldedOptionText(_)
+                    | StorageCleanup::DisposeOwnedListIterRecordText(_)
+            )
+    };
+    code.iter()
+        .map(|instruction| {
+            let drops_an_owned = match instruction.action {
+                Action::Cleanup(index) | Action::EndScope(index) => {
+                    cleanups[index].iter().copied().any(&owns)
+                }
+                Action::End(slot) => owns(slot),
+                _ => false,
+            };
+            if drops_an_owned {
+                Instruction {
+                    action: Action::None,
+                    ..instruction.clone()
+                }
+            } else {
+                instruction.clone()
+            }
+        })
+        .collect()
+}
+
+fn storage_is_owned(slot: &Local<'_>, held: &Held, ty: &Type<'_>) -> bool {
+    if held
+        .callable_owner
+        .and_then(CallableOwner::transport_cleanup)
+        .is_some()
+    {
+        return true;
+    }
+    if held.capture_drops.iter().any(Option::is_some) {
+        return true;
+    }
+    match slot.cleanup {
+        StorageCleanup::Drop
+        | StorageCleanup::DropOptionPayload(_)
+        | StorageCleanup::ReleaseGuard(_)
+        | StorageCleanup::DisposeListI32(_)
+        | StorageCleanup::DisposeList(_)
+        | StorageCleanup::DisposeOwnedListIterI32(_)
+        | StorageCleanup::DisposeListText(_)
+        | StorageCleanup::DisposeOwnedListIterText(_)
+        | StorageCleanup::DisposeListOptionText { .. }
+        | StorageCleanup::DisposeOwnedListIterOptionText(_)
+        | StorageCleanup::DropYieldedOptionText(_)
+        | StorageCleanup::DisposeOwnedListIterRecordText(_) => true,
+        StorageCleanup::FreshBoolResult(_) => {
+            matches!(held.origin, ValueOrigin::FreshResultErr(_))
+        }
+        StorageCleanup::Unlowered => matches!(
+            ty.as_ref(),
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+        ),
+        StorageCleanup::End => slot.custom_disposer.is_some(),
+    }
+}
+
+fn ends_reached(
+    blocks: &[Block<'_>],
+    entry: usize,
+    facts: &BuildFacts<'_, '_>,
+    budget: &mut Budget,
+) -> ResultOf<Vec<bool>> {
+    budget.reserve(blocks.len())?;
+    let mut reached = vec![false; blocks.len()];
+    let mut pending = Vec::new();
+    budget.reserve(1)?;
+    pending.push(entry);
+    while let Some(block) = pending.pop() {
+        budget.step(1)?;
+        if reached[block] {
+            continue;
+        }
+        reached[block] = true;
+        let diverges = match &blocks[block].operation {
+            Operation::Panic { .. } => true,
+            Operation::Call { .. } => facts
+                .nodes()
+                .get(&blocks[block].site.node)
+                .is_some_and(|fact| fact.flow.diverges && !fact.flow.normal),
+            _ => false,
+        };
+        if diverges {
+            continue;
+        }
+        match &blocks[block].terminator {
+            Terminator::Goto(next) => {
+                budget.reserve(1)?;
+                pending.push(*next);
+            }
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
+                budget.reserve(2)?;
+                pending.push(*yes);
+                pending.push(*no);
+            }
+            Terminator::Return | Terminator::FinishStartup | Terminator::FinishExpectation => {}
+        }
+    }
+    Ok(reached)
 }
 
 #[cfg(test)]
@@ -2744,3 +2912,6 @@ mod tests {
         assert!(access.kind.is_incoming() && !access.kind.borrows_local_storage());
     }
 }
+
+#[cfg(test)]
+mod end_owned;

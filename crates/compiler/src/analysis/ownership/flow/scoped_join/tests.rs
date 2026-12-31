@@ -234,6 +234,7 @@ fn checked<T>(result: ResultOf<T>) -> T {
             related,
             kind,
         } => panic!("rejected at {site}, {related}: {kind:?}"),
+        Stop::Internal { site, .. } => panic!("internal failure at {site}"),
         Stop::Limit => panic!("resource limit"),
     })
 }
