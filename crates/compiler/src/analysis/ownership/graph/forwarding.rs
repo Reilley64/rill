@@ -50,12 +50,13 @@ pub(super) fn check<'g>(
             };
         let trace = work[index].trace.take().unwrap();
         let mir = work[index].ordinary.as_ref().unwrap();
-        let (entry, suspended) = match trace.finish_forwarding_caller(mir, block, parameter, budget)
-        {
-            Ok(Some(proof)) => proof,
-            Err(Stop::Limit) => return Err(()),
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => continue,
-        };
+        let (entry, suspended) =
+            match trace.finish_forwarding_caller(mir, block, parameter, budget) {
+                Ok(Some(proof)) => proof,
+                Err(Stop::Limit) => return Err(()),
+                Ok(None)
+                | Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => continue,
+            };
         budget.reserve(1)?;
         let call = RetainingCallSite {
             block,

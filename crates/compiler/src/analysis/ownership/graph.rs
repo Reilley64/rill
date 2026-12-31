@@ -701,6 +701,21 @@ fn analyze<'g>(
                 record_finding(report, &mut findings, item, site, related, kind, budget)?;
                 work[index].ordinary_completion = Completion::SourceRejected;
             }
+            Err(Stop::Internal { site, function }) => {
+                record_finding(
+                    report,
+                    &mut findings,
+                    item,
+                    site,
+                    function.unwrap_or_else(|| {
+                        item.declaration
+                            .map_or(item.module.syntax.root, |declaration| declaration.node)
+                    }),
+                    Conflict::Internal,
+                    budget,
+                )?;
+                work[index].ordinary_completion = Completion::SourceRejected;
+            }
             Ok(Lowered {
                 mir,
                 trace,
@@ -1054,7 +1069,7 @@ fn check_enabled_frames<'g>(
                     };
                 }
             }
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => {}
+            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {}
         }
         if retaining_block.is_some() {
             work[index].retaining_leaf = retaining_leaf;
@@ -1101,7 +1116,9 @@ fn check_selected_calls<'g>(
         let call = match trace.prepare_retaining_call(mir, budget) {
             Ok(Some(call)) => call,
             Err(Stop::Limit) => return Err(()),
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => continue,
+            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {
+                continue;
+            }
         };
         let site = RetainingCallSite {
             block,
@@ -1132,7 +1149,7 @@ fn check_selected_calls<'g>(
                 }));
             }
             Err(Stop::Limit) => return Err(()),
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => {}
+            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {}
         }
     }
     forwarding::check(work, report, forwarding_candidates, budget)
