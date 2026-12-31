@@ -200,6 +200,18 @@ impl<'a, 'g> Facts<'a, 'g> {
             })
     }
 
+    fn pattern_bool_literal(&self, body: usize, site: Site<'g>) -> bool {
+        self.table(body, site.module)
+            .and_then(|table| table.get(&site.node))
+            .is_some_and(|fact| {
+                matches!(
+                    &fact.kind,
+                    NodeFactKind::PatternLiteral { evidence, .. }
+                        if matches!(evidence.value, LiteralValue::Boolean(_))
+                )
+            })
+    }
+
     fn site_is_bool(&self, body: usize, site: Site<'g>) -> bool {
         self.expression(body, site)
             .is_some_and(|expression| bool_primitive(&expression.ty))
@@ -964,7 +976,8 @@ pub(super) fn first_unadmitted<'g>(
             Terminator::BranchOn { yes, no, test } => {
                 if !plain(&test)
                     || !(facts.site_is_bool(at_body, block.site)
-                        || facts.pattern_integer_literal(at_body, block.site))
+                        || facts.pattern_integer_literal(at_body, block.site)
+                        || facts.pattern_bool_literal(at_body, block.site))
                 {
                     return Ok(Some(block.site));
                 }
