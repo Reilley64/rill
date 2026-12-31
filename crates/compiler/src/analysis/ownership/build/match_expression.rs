@@ -149,9 +149,10 @@ struct ScalarMatchInfo {
     boolean: bool,
 }
 
-enum InnerTestKind {
+enum InnerTestKind<'g> {
     Boolean(bool, NodeId),
     Integer(NodeId),
+    Variant(&'g DeclarationId, NodeId),
 }
 
 struct ArmReads<'a, 'g> {
@@ -165,7 +166,7 @@ struct InnerTest<'g> {
     path: Vec<Projection<'g>>,
     ty: Type<'g>,
     slot_node: NodeId,
-    kind: InnerTestKind,
+    kind: InnerTestKind<'g>,
 }
 
 struct ArmBinder<'g> {
@@ -186,6 +187,7 @@ struct WalkState<'a, 'g> {
     used: Vec<bool>,
     tests: Vec<InnerTest<'g>>,
     members: Vec<ArmBinder<'g>>,
+    slot_node: NodeId,
 }
 
 struct WalkPosition<'a, 'g> {
@@ -341,107 +343,147 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     used: vec![false; arm.pattern.binders.len()],
                     tests: Vec::new(),
                     members: Vec::new(),
+                    slot_node: pattern_node,
                 };
-                let slot_node = pattern_node;
-                let walked = match nodes[pattern_node].kind {
-                    NodeKind::PayloadPattern => {
-                        let mut ok = true;
-                        for (index, child) in sub.iter().enumerate() {
-                            let Some(&site) = nodes[pattern_node].children.get(index + 1) else {
-                                ok = false;
-                                break;
-                            };
-                            let site = self.ungroup(site)?;
-                            let path = vec![Projection::VariantPayload { variant: id, index }];
-                            let position = WalkPosition {
-                                child: child.as_ref(),
-                                site,
-                                ty: &types[index],
-                                path,
-                                slot_node,
-                            };
-                            if !self.walk_member_pattern(&position, &mut state)? {
-                                ok = false;
-                                break;
-                            }
-                        }
-                        ok
-                    }
-                    NodeKind::RecordPattern => {
-                        let first = usize::from(
-                            nodes[pattern_node]
-                                .children
-                                .first()
-                                .is_some_and(|&child| nodes[child].kind == NodeKind::PatternPath),
-                        );
-                        let mut seen = vec![false; types.len()];
-                        let mut ok = true;
-                        for &field in nodes[pattern_node].children[first..].iter() {
-                            self.budget.step(1)?;
-                            let NodeKind::PatternField { shorthand } = nodes[field].kind else {
-                                ok = false;
-                                break;
-                            };
-                            let Some(&site) = nodes[field].children.get(usize::from(!shorthand))
-                            else {
-                                ok = false;
-                                break;
-                            };
-                            let site = self.ungroup(site)?;
-                            let Some(&spelling) = nodes[field].children.first() else {
-                                ok = false;
-                                break;
-                            };
-                            let spelling = nodes[spelling].span.bytes();
-                            let Some(index) = members.iter().position(|member| {
-                                member
-                                    .name
-                                    .as_ref()
-                                    .is_some_and(|name| name.as_bytes() == spelling)
-                            }) else {
-                                ok = false;
-                                break;
-                            };
-                            if seen[index] {
-                                ok = false;
-                                break;
-                            }
-                            seen[index] = true;
-                            let Some(child) = sub.get(index) else {
-                                ok = false;
-                                break;
-                            };
-                            let path = vec![Projection::VariantPayload { variant: id, index }];
-                            let position = WalkPosition {
-                                child: child.as_ref(),
-                                site,
-                                ty: &types[index],
-                                path,
-                                slot_node,
-                            };
-                            if !self.walk_member_pattern(&position, &mut state)? {
-                                ok = false;
-                                break;
-                            }
-                        }
-                        if ok {
-                            for (index, child) in sub.iter().enumerate() {
-                                if !seen[index] && !matches!(child.as_ref(), Pattern::Wildcard) {
-                                    ok = false;
-                                    break;
-                                }
-                            }
-                        }
-                        ok
-                    }
-                    _ => false,
-                };
+                let walked = self.walk_sub_patterns(
+                    pattern_node,
+                    sub,
+                    &types,
+                    &members,
+                    Some(*id),
+                    &[],
+                    &mut state,
+                )?;
                 if !walked || state.used.iter().any(|paired| !paired) {
                     return Ok(None);
                 }
                 Ok(Some((state.tests, state.members)))
             }
             _ => Ok(None),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn walk_sub_patterns(
+        &mut self,
+        pattern_node: NodeId,
+        sub: &[std::sync::Arc<Pattern<'g>>],
+        types: &[Type<'g>],
+        members: &[&'g Declaration],
+        variant: Option<&'g DeclarationId>,
+        prefix: &[Projection<'g>],
+        state: &mut WalkState<'_, 'g>,
+    ) -> ResultOf<bool> {
+        let nodes = &self.module.syntax.nodes;
+        self.budget.step(1 + sub.len())?;
+        if prefix.len() > 64 {
+            return Ok(false);
+        }
+        match nodes[pattern_node].kind {
+            NodeKind::PayloadPattern => {
+                let Some(variant) = variant else {
+                    return Ok(false);
+                };
+                let mut ok = true;
+                for (index, child) in sub.iter().enumerate() {
+                    let Some(&site) = nodes[pattern_node].children.get(index + 1) else {
+                        ok = false;
+                        break;
+                    };
+                    let site = self.ungroup(site)?;
+                    let mut path = prefix.to_vec();
+                    path.push(Projection::VariantPayload { variant, index });
+                    let position = WalkPosition {
+                        child: child.as_ref(),
+                        site,
+                        ty: &types[index],
+                        path,
+                        slot_node: state.slot_node,
+                    };
+                    if !self.walk_member_pattern(&position, state)? {
+                        ok = false;
+                        break;
+                    }
+                }
+                Ok(ok)
+            }
+            NodeKind::RecordPattern => {
+                let first = usize::from(
+                    nodes[pattern_node]
+                        .children
+                        .first()
+                        .is_some_and(|&child| nodes[child].kind == NodeKind::PatternPath),
+                );
+                let mut seen = vec![false; types.len()];
+                let mut ok = true;
+                for &field in nodes[pattern_node].children[first..].iter() {
+                    self.budget.step(1)?;
+                    let NodeKind::PatternField { shorthand } = nodes[field].kind else {
+                        ok = false;
+                        break;
+                    };
+                    let Some(&site) = nodes[field].children.get(usize::from(!shorthand)) else {
+                        ok = false;
+                        break;
+                    };
+                    let site = self.ungroup(site)?;
+                    let Some(&spelling) = nodes[field].children.first() else {
+                        ok = false;
+                        break;
+                    };
+                    let spelling = nodes[spelling].span.bytes();
+                    let Some(index) = members.iter().position(|member| {
+                        member
+                            .name
+                            .as_ref()
+                            .is_some_and(|name| name.as_bytes() == spelling)
+                    }) else {
+                        ok = false;
+                        break;
+                    };
+                    if seen[index] {
+                        ok = false;
+                        break;
+                    }
+                    seen[index] = true;
+                    let Some(child) = sub.get(index) else {
+                        ok = false;
+                        break;
+                    };
+                    let mut path = prefix.to_vec();
+                    match variant {
+                        Some(variant) => path.push(Projection::VariantPayload { variant, index }),
+                        None => path.push(Projection::Field(members[index])),
+                    }
+                    let position = WalkPosition {
+                        child: child.as_ref(),
+                        site,
+                        ty: &types[index],
+                        path,
+                        slot_node: state.slot_node,
+                    };
+                    if !self.walk_member_pattern(&position, state)? {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    for (index, child) in sub.iter().enumerate() {
+                        let omitted = match variant {
+                            Some(_) => matches!(child.as_ref(), Pattern::Wildcard),
+                            None => {
+                                matches!(child.as_ref(), Pattern::Any | Pattern::Wildcard)
+                            }
+                        };
+                        if !seen[index] && !omitted {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                Ok(ok)
+            }
+            _ => Ok(false),
         }
     }
 
@@ -484,17 +526,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Ok(false);
                 };
                 let binders = state.binders;
-                let Some(position_at) = binders
+                let Some(paired_at) = binders
                     .iter()
                     .position(|binder| std::ptr::eq(binder.declaration, declaration))
                 else {
                     return Ok(false);
                 };
-                let binder = &binders[position_at];
-                if state.used[position_at] || binder.mutable || binder.ty != *position.ty {
+                let binder = &binders[paired_at];
+                if state.used[paired_at] || binder.mutable || binder.ty != *position.ty {
                     return Ok(false);
                 }
-                state.used[position_at] = true;
+                state.used[paired_at] = true;
                 self.budget.reserve(1)?;
                 self.budget.step(1)?;
                 state.members.push(ArmBinder {
@@ -533,9 +575,145 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 });
                 Ok(true)
             }
+            Pattern::Constructor(Constructor::Variant(nested), sub, _) => {
+                self.walk_nested_variant(position, state, nested, sub)
+            }
+            Pattern::Constructor(Constructor::Record(record), sub, _) => {
+                self.walk_nested_record(position, state, record, sub)
+            }
             _ => Ok(false),
         }
     }
+
+    fn walk_nested_variant(
+        &mut self,
+        position: &WalkPosition<'_, 'g>,
+        state: &mut WalkState<'_, 'g>,
+        nested: &'g DeclarationId,
+        sub: &[std::sync::Arc<Pattern<'g>>],
+    ) -> ResultOf<bool> {
+        self.budget.step(1)?;
+        let parent = match position.ty.as_ref() {
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } if arguments.is_empty() => *declaration,
+            TypeTerm::Variant { parent, .. } => {
+                let TypeTerm::Nominal {
+                    declaration,
+                    arguments,
+                } = parent.as_ref()
+                else {
+                    return Ok(false);
+                };
+                if !arguments.is_empty() {
+                    return Ok(false);
+                }
+                *declaration
+            }
+            _ => return Ok(false),
+        };
+        let Some(facts) = self
+            .types
+            .typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(parent)
+        else {
+            return Ok(false);
+        };
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return Ok(false);
+        };
+        let Some(found) = variants
+            .iter()
+            .find(|variant| std::ptr::eq(&variant.declaration.id, nested))
+        else {
+            return Ok(false);
+        };
+        let (types, members): (Vec<Type<'g>>, Vec<&'g Declaration>) = match &found.payload {
+            Payload::Tuple(types) => (types.clone(), Vec::new()),
+            Payload::Record(members) => (
+                members.iter().map(|member| member.ty.clone()).collect(),
+                members.iter().map(|member| member.declaration).collect(),
+            ),
+            Payload::Unit => (Vec::new(), Vec::new()),
+        };
+        self.budget.step(sub.len() + 1)?;
+        if sub.len() != types.len() {
+            return Ok(false);
+        }
+        self.budget.reserve(1)?;
+        self.budget.step(1)?;
+        state.tests.push(InnerTest {
+            path: position.path.clone(),
+            ty: position.ty.clone(),
+            slot_node: position.slot_node,
+            kind: InnerTestKind::Variant(nested, position.site),
+        });
+        if sub.is_empty() {
+            return Ok(true);
+        }
+        self.walk_sub_patterns(
+            position.site,
+            sub,
+            &types,
+            &members,
+            Some(nested),
+            &position.path,
+            state,
+        )
+    }
+
+    fn walk_nested_record(
+        &mut self,
+        position: &WalkPosition<'_, 'g>,
+        state: &mut WalkState<'_, 'g>,
+        record: &'g DeclarationId,
+        sub: &[std::sync::Arc<Pattern<'g>>],
+    ) -> ResultOf<bool> {
+        self.budget.step(1)?;
+        let TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } = position.ty.as_ref()
+        else {
+            return Ok(false);
+        };
+        if !arguments.is_empty() || !std::ptr::eq(*declaration, record) {
+            return Ok(false);
+        }
+        let Some(facts) = self
+            .types
+            .typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(declaration)
+        else {
+            return Ok(false);
+        };
+        let DeclarationShape::Record { fields } = &facts.shape else {
+            return Ok(false);
+        };
+        let types: Vec<Type<'g>> = fields.iter().map(|field| field.ty.clone()).collect();
+        let members: Vec<&'g Declaration> = fields.iter().map(|field| field.declaration).collect();
+        self.budget.step(sub.len() + 1)?;
+        if sub.len() != types.len() {
+            return Ok(false);
+        }
+        self.walk_sub_patterns(
+            position.site,
+            sub,
+            &types,
+            &members,
+            None,
+            &position.path,
+            state,
+        )
+    }
+
     fn enum_match(
         &mut self,
         node: NodeId,
@@ -854,6 +1032,32 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         explicit_copy: false,
                     },
                     Edges::Next(branch),
+                )
+            }
+            InnerTestKind::Variant(success, site) => {
+                let temp = self.slot(*site, &test.ty)?;
+                let end_yes = self.emit(*site, Action::End(temp), Edges::Next(yes))?;
+                let end_no = self.emit(*site, Action::End(temp), Edges::Next(no))?;
+                let tested = self.emit(
+                    *site,
+                    Action::TestVariant {
+                        operand: temp,
+                        success,
+                    },
+                    Edges::Branch {
+                        yes: end_yes,
+                        no: end_no,
+                    },
+                )?;
+                self.emit(
+                    *site,
+                    Action::Dereference {
+                        from: desc,
+                        path,
+                        into: Some(temp),
+                        explicit_copy: false,
+                    },
+                    Edges::Next(tested),
                 )
             }
             InnerTestKind::Integer(site) => {

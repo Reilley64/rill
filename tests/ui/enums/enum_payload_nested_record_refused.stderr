@@ -1,5 +1,0 @@
-error[R0605]: valid source whose shape the compiler cannot compile yet
- --> $DIR/enum_payload_nested_record_refused.rill:5:32
-  |
-5 | function f(m: M): i32 { return match (m) { M.Pt({ x: 0i32, y: b }) => b, _ => 9i32 }; }
-  |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

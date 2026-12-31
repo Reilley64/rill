@@ -15,8 +15,8 @@ warning[R0702]: the function `f` was not fully checked, so ownership errors in i
 6 | function f(): i32 { let flag = true; let k = mkw(&flag); return match (k) { W.In(C.Red) => 1, _ => 2 }; }
   |          ^
   = note: the ownership check does not support this yet
- --> $DIR/narrow_payload_val.rill:6:65
+ --> $DIR/narrow_payload_val.rill:6:46
   |
 6 | function f(): i32 { let flag = true; let k = mkw(&flag); return match (k) { W.In(C.Red) => 1, _ => 2 }; }
-  |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |                                              ^^^^^^^^^^
   = note: neither the entry file's startup nor an expectation reaches it
