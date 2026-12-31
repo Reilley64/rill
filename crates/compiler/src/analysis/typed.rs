@@ -929,9 +929,10 @@ fn admitted_enum_inventory(
     }
     budget.step(1 + variants.len())?;
     for variant in variants {
-        // A disposer cannot be implemented for a variant itself (R0400: the
-        // family target is the type), so only records inside payloads carry
-        // disposers; those are checked by the walk below.
+        // A disposer cannot be implemented for a variant itself: typing
+        // refuses the variant type term there (R0605, measured at 036237f0),
+        // so only records inside payloads carry disposers; those are checked
+        // by the walk below.
         match &variant.payload {
             Payload::Unit => {}
             Payload::Tuple(types) => {
