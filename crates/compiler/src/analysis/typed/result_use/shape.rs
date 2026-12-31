@@ -16,9 +16,6 @@ struct Arguments<'a, 'g> {
     outer: Option<&'a Arguments<'a, 'g>>,
 }
 
-/// Builds the frame of a nominal type's arguments, the one way both walks
-/// build it: the declaration's own binders over the instance's types, with
-/// the frame the walk was in as the outer.
 fn nominal_frame<'a, 'g>(
     declaration: &'g DeclarationId,
     binders: &'a [Binder<'g>],
@@ -240,24 +237,17 @@ impl<'a, 'g> Check<'a, 'g> {
         }
     }
 
-    /// Resolves a `Parameter` the one way both walks resolve one: through
-    /// the `Arguments` frames, then through the substitution. A hit returns
-    /// the resolved type with the env and the substitution that remain
-    /// after it — the seeding walk keeps its env and swaps its
-    /// substitution, the plain walk takes both. A miss returns `None`; every
-    /// frame read is charged a step, in the order the seeding walk reads
-    /// them.
-    fn resolve_parameter<'e, 's, 't, 'g2>(
+    fn resolve_parameter<'e, 's, 't>(
         &mut self,
-        declaration: &'g2 DeclarationId,
+        declaration: &'g DeclarationId,
         position: usize,
-        env: Option<&'e Arguments<'e, 'g2>>,
-        substitution: Option<&'s Substitutions<'s, 'g2>>,
+        env: Option<&'e Arguments<'e, 'g>>,
+        substitution: Option<&'s Substitutions<'s, 'g>>,
     ) -> Work<
         Option<(
-            &'t Type<'g2>,
-            Option<&'e Arguments<'e, 'g2>>,
-            Option<&'s Substitutions<'s, 'g2>>,
+            &'t Type<'g>,
+            Option<&'e Arguments<'e, 'g>>,
+            Option<&'s Substitutions<'s, 'g>>,
         )>,
     >
     where
