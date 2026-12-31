@@ -678,6 +678,27 @@ impl<'a, 'g> Facts<'a, 'g> {
         self.admitted_enum(&leaf, 0, budget)
     }
 
+    fn place_is_variant_payload(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        place: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        if place.path.is_root()
+            || !place
+                .path
+                .steps()
+                .iter()
+                .all(|step| matches!(step, Projection::VariantPayload { .. }))
+        {
+            return Ok(false);
+        }
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        self.admitted_enum(root, 0, budget)
+    }
+
     fn test_variant_operand_is_enum(
         &self,
         slots: &mut Slots<'_, 'g>,
@@ -1256,14 +1277,14 @@ fn operation<'g>(
         Operation::None => Some(Shape::Nothing),
         Operation::Initialize(place) => {
             if !plain(place) {
-                if !place.path.steps().is_empty()
+                let field_member = !place.path.steps().is_empty()
                     && place
                         .path
                         .steps()
                         .iter()
                         .all(|step| matches!(step, Projection::Field(_)))
-                    && facts.place_is_admitted_record(slots, place.root.node, budget)?
-                {
+                    && facts.place_is_admitted_record(slots, place.root.node, budget)?;
+                if field_member || facts.place_is_variant_payload(slots, place, budget)? {
                     if facts.integer_literal(body, site)
                         || facts.pattern_integer_literal(body, site)
                     {
@@ -1281,7 +1302,9 @@ fn operation<'g>(
             } else if facts.integer_literal(body, site) || facts.pattern_integer_literal(body, site)
             {
                 Some(Shape::InitializeInteger)
-            } else if facts.place_is_admitted_record(slots, place.root.node, budget)? {
+            } else if facts.place_is_admitted_record(slots, place.root.node, budget)?
+                || facts.place_leaf_is_admitted_enum(slots, place, budget)?
+            {
                 Some(Shape::Nothing)
             } else {
                 facts

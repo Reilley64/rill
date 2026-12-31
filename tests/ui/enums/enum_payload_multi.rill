@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Rect(i32, i32) }
+enum M { Flag(bool), Num(i32), Pair(bool, i32) }
+function discard(s: S): i32 { return 2i32; }
+function discardm(m: M): i32 { return 2i32; }
+let s = S.Rect(2i32, 9i32);
+let m = M.Pair(true, 50i32);
+if (discard(s) + discardm(m) == 4i32) { log("ok"); }

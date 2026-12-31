@@ -2052,8 +2052,172 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         match projection {
             Projection::Field(field) => self.field(node, root, &field.id),
             Projection::TupleElement(position) => self.element(node, root, position),
-            Projection::VariantPayload { .. } => Err(Stop::Pending(node)),
+            Projection::VariantPayload { variant, index } => {
+                self.variant_payload_member(node, root, variant, index)
+            }
         }
+    }
+
+    fn variant_payload_member(
+        &mut self,
+        node: NodeId,
+        root: Slot,
+        variant: &'g DeclarationId,
+        index: usize,
+    ) -> ResultOf<Slot> {
+        for child in self.program.slots[root].storage(root).skip(1) {
+            self.budget.step(1)?;
+            if self.program.slots[child].parent == Some(root)
+                && matches!(
+                    self.program.slots[child].projection,
+                    Some(Projection::VariantPayload { variant: v, index: i })
+                        if std::ptr::eq(v, variant) && i == index
+                )
+            {
+                return Ok(child);
+            }
+        }
+        let root_ty = self.program.slots.ty(root).clone();
+        let TypeTerm::Variant { parent, .. } = root_ty.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
+        let TypeTerm::Nominal { declaration, .. } = parent.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
+        let headers = &self.types.typed.inventory().type_facts().declarations;
+        let facts = headers.get(declaration).ok_or(Stop::Pending(node))?;
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return Err(Stop::Pending(node));
+        };
+        self.budget.step(variants.len())?;
+        let found = variants
+            .iter()
+            .find(|entry| std::ptr::eq(&entry.declaration.id, variant))
+            .ok_or(Stop::Pending(node))?;
+        let member_ty = match &found.payload {
+            Payload::Tuple(types) => types.get(index).cloned(),
+            Payload::Record(members) => members.get(index).map(|member| member.ty.clone()),
+            Payload::Unit => None,
+        }
+        .ok_or(Stop::Pending(node))?;
+        self.budget.step(1)?;
+        let cleanup = if owns_text(&member_ty) || self.types.is_bytes(&member_ty) {
+            StorageCleanup::Drop
+        } else if matches!(member_ty.as_ref(), TypeTerm::Primitive(_))
+            || self.types.unit_enum(&member_ty)
+            || matches!(
+                member_ty.as_ref(),
+                TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+            )
+        {
+            StorageCleanup::End
+        } else {
+            return Err(Stop::Pending(node));
+        };
+        let child_node = self.program.slots[root].node;
+        let child = self.program.slots.push(
+            Local {
+                node: child_node,
+                owner: root,
+                parent: Some(root),
+                projection: Some(Projection::VariantPayload { variant, index }),
+                members: 0,
+                reference_member: false,
+                has_guard_field: false,
+                custom_disposer: None,
+                scalar_borrow_temporary: false,
+                exclusive_field_reborrow: false,
+                exclusive_member: false,
+                reference_option: None,
+                moves: false,
+                cleanup,
+            },
+            member_ty,
+        );
+        self.program.slots[root].members += 1;
+        Ok(child)
+    }
+
+    fn construct_variant_payload(
+        &mut self,
+        node: NodeId,
+        data: &Construction<'g>,
+        into: Slot,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let TypeTerm::Variant {
+            parent,
+            declaration,
+        } = data.ty.as_ref()
+        else {
+            return Err(Stop::Pending(node));
+        };
+        let TypeTerm::Nominal {
+            declaration: parent_id,
+            ..
+        } = parent.as_ref()
+        else {
+            return Err(Stop::Pending(node));
+        };
+        let member_tys = self.variant_payload_member_types(node, parent_id, declaration)?;
+        if member_tys.len() != data.arguments.len() {
+            return Err(Stop::Pending(node));
+        }
+        let staging = self.aggregate(
+            node,
+            &data.ty.clone(),
+            None,
+            member_tys.iter().enumerate().map(|(index, ty)| {
+                (
+                    Projection::VariantPayload {
+                        variant: declaration,
+                        index,
+                    },
+                    ty,
+                )
+            }),
+        )?;
+        let construct = self.emit(
+            node,
+            Action::ConstructVariant {
+                variant: declaration,
+                payload: Some(staging),
+                into,
+                fresh_result_ok: false,
+            },
+            Edges::Next(next),
+        )?;
+        let init = self.emit(node, Action::Init(staging), Edges::Next(construct))?;
+        let mut tail = init;
+        for (index, value) in data.arguments.iter().enumerate().rev() {
+            let child = self.variant_payload_member(node, staging, declaration, index)?;
+            tail = self.expression(*value, Some(child), tail, depth + 1)?;
+        }
+        Ok(tail)
+    }
+
+    fn variant_payload_member_types(
+        &mut self,
+        node: NodeId,
+        parent_id: &'g DeclarationId,
+        variant: &'g DeclarationId,
+    ) -> ResultOf<Vec<Type<'g>>> {
+        let headers = &self.types.typed.inventory().type_facts().declarations;
+        let facts = headers.get(parent_id).ok_or(Stop::Pending(node))?;
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return Err(Stop::Pending(node));
+        };
+        self.budget.step(variants.len())?;
+        let found = variants
+            .iter()
+            .find(|entry| std::ptr::eq(&entry.declaration.id, variant))
+            .ok_or(Stop::Pending(node))?;
+        Ok(match &found.payload {
+            Payload::Tuple(types) => types.to_vec(),
+            Payload::Record(members) => members.iter().map(|member| member.ty.clone()).collect(),
+            Payload::Unit => Vec::new(),
+        })
     }
 
     fn place_steps(&mut self, steps: Vec<Projection<'g>>) -> ResultOf<PlaceSteps<'g>> {
@@ -3865,6 +4029,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             if data.base.is_none() && data.fields.is_empty() && data.arguments.len() == 1 {
                 return self.construct_variant(
+                    node,
+                    data,
+                    into.ok_or(Stop::Pending(node))?,
+                    next,
+                    depth + 1,
+                );
+            }
+            if data.base.is_none() && data.fields.is_empty() && data.arguments.len() > 1 {
+                return self.construct_variant_payload(
                     node,
                     data,
                     into.ok_or(Stop::Pending(node))?,

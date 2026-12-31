@@ -1111,12 +1111,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Err(Stop::Pending(node));
         };
         let option = self.types.admitted_option(&data.ty).map(|(role, _)| role);
-        let user_variant = crate::analysis::typed::admitted_enum(
-            self.types.typed,
-            &data.ty,
-            0,
-            &mut self.budget,
-        )?;
+        let user_variant =
+            crate::analysis::typed::admitted_enum(self.types.typed, &data.ty, 0, self.budget)?;
         match data.arguments.as_slice() {
             [] if option.is_some_and(|role| *declaration == &role.none.id) => Ok(None),
             [value]
@@ -1132,6 +1128,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             {
                 Ok(Some(*value))
             }
+            _ if !data.arguments.is_empty() && data.fields.is_empty() && user_variant => Ok(None),
             _ => Err(Stop::Pending(node)),
         }
     }

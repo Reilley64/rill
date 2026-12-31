@@ -949,6 +949,27 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     let ty = member.ty.clone();
                     current = Slot { ptr, layout, ty };
                 }
+                Projection::VariantPayload { variant, index } => {
+                    let Repr::Enum { variants, .. } = &current.layout.repr else {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "a variant payload of a non-enum",
+                        ));
+                    };
+                    let found = variants
+                        .iter()
+                        .find(|entry| entry.declaration == variant.ordinal)
+                        .ok_or_else(|| {
+                            BackendError::internal("a variant the enum does not have")
+                        })?;
+                    let member = found.payload.get(*index).ok_or_else(|| {
+                        BackendError::internal("a payload member the variant does not have")
+                    })?;
+                    let ptr = self.offset(current.ptr, member.offset)?;
+                    let layout = self.layout(&member.ty)?;
+                    let ty = member.ty.clone();
+                    current = Slot { ptr, layout, ty };
+                }
                 _ => return Err(BackendError::unsupported(site, "a projected place")),
             }
         }
@@ -1023,6 +1044,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             }
                         }
                     }
+                    Repr::Enum { .. } => {}
                     _ => {
                         return Err(BackendError::unsupported(
                             site,
@@ -1663,12 +1685,19 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 match (payload, variants[index].payload.first()) {
                     (Some(source), Some(member)) => {
                         let source = self.place(frame, source, site)?;
-                        let offset = self.offset(into.ptr, member.offset)?;
-                        self.copy_bytes(offset, source.ptr, source.layout.size)?;
+                        if source.ty == into.ty {
+                            self.copy_bytes(into.ptr, source.ptr, into.layout.size)?;
+                        } else {
+                            let offset = self.offset(into.ptr, member.offset)?;
+                            self.copy_bytes(offset, source.ptr, source.layout.size)?;
+                        }
                         self.store_tag(into.ptr, index as u64)?;
                     }
                     (None, None) => self.store_tag(into.ptr, index as u64)?,
-                    _ => {
+                    (None, Some(_)) => {
+                        self.store_tag(into.ptr, index as u64)?;
+                    }
+                    (Some(_), None) => {
                         return Err(BackendError::internal(
                             "a variant construction without its payload",
                         ));
