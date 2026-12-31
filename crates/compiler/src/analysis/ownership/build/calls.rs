@@ -1074,27 +1074,41 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             return Ok(None);
         };
         let producer = self.ungroup(self.module.syntax.nodes[borrow_node].children[0])?;
+        let producer_kind = self.module.syntax.nodes[producer].kind;
         if !matches!(
-            self.module.syntax.nodes[producer].kind,
-            NodeKind::Call | NodeKind::Construction
+            producer_kind,
+            NodeKind::Call | NodeKind::Construction | NodeKind::Field
         ) {
             return Ok(None);
         }
         self.budget.step(1)?;
         let produced = self.value(producer)?;
+        if matches!(producer_kind, NodeKind::Field)
+            && !matches!(produced.ty.as_ref(), TypeTerm::Variant { .. })
+        {
+            return Ok(None);
+        }
+        let stage_ty: &Type<'g> = if produced.ty == *referent {
+            &produced.ty
+        } else if let TypeTerm::Variant { parent, .. } = produced.ty.as_ref()
+            && **parent == **referent
+        {
+            referent
+        } else {
+            return Ok(None);
+        };
         if produced.access != Access::Owned
-            || produced.ty != *referent
-            || !(self.scalar_record(&produced.ty)?
+            || !(self.scalar_record(stage_ty)?
                 || crate::analysis::typed::admitted_enum(
                     self.types.typed,
-                    &produced.ty,
+                    stage_ty,
                     0,
                     self.budget,
                 )?)
         {
             return Ok(None);
         }
-        let backing = self.slot(producer, &produced.ty)?;
+        let backing = self.slot(producer, stage_ty)?;
         if self.program.slots[backing].moves {
             return Err(Stop::Pending(arg));
         }
