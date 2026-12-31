@@ -1083,9 +1083,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         self.budget.step(1)?;
         let produced = self.value(producer)?;
-        if matches!(producer_kind, NodeKind::Field)
-            && !matches!(produced.ty.as_ref(), TypeTerm::Variant { .. })
-        {
+        if matches!(producer_kind, NodeKind::Field) && produced.path.is_some() {
             return Ok(None);
         }
         let stage_ty: &Type<'g> = if produced.ty == *referent {
