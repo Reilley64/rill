@@ -1,0 +1,383 @@
+main.rill#Startup Checked
+L1 (entry)
+  ConstructVariant variant=main.rill#Variant:Red payload=None into=<C.Red>
+  Call callee=main.rill#Function:f1 arguments=[<C.Red>] into=a
+  ConstructVariant variant=main.rill#Variant:Blue payload=None into=<C.Blue>
+  Call callee=main.rill#Function:f1 arguments=[<C.Blue>] into=b
+  ConstructVariant variant=main.rill#Variant:Red payload=None into=<C.Red>#2
+  Call callee=main.rill#Function:mk arguments=[] into=<mk()>
+  Call callee=main.rill#Function:f2 arguments=[<C.Red>#2, <mk()>] into=d
+  ConstructVariant variant=main.rill#Variant:Red payload=None into=<C.Red>#3
+  Call callee=main.rill#Function:mk arguments=[] into=<mk()>#2
+  Call callee=main.rill#Function:f3 arguments=[<C.Red>#3, <mk()>#2] into=e
+  CheckedI32Multiply left=a literal=10 into=<a * 10i32>
+  CheckedI32Add left=<a * 10i32> right=b into=<a * 10i32 + b>
+  None
+  Initialize <52i32>
+  EqualI32 left=<a * 10i32 + b> right=<52i32> into=<a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32>
+  None
+  BranchOn test=<a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32> yes=L2 no=L3
+L2
+  Copy from=d.n into=<d.n>
+  Goto L4
+L3
+  None
+  BranchOn test=<a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32> yes=L5 no=L6
+L4
+  Initialize <5i32>
+  Goto L7
+L5
+  Copy from=e.n into=<e.n>
+  Goto L8
+L6
+  None
+  BranchOn test=<a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32> yes=L9 no=L10
+L7
+  EqualI32 left=<d.n> right=<5i32> into=<a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32>
+  Goto L3
+L8
+  Initialize <5i32>#2
+  Goto L11
+L9
+  Initialize <"ok">
+  Goto L12
+L10
+  Cleanup
+    EndStorage e.k
+    EndStorage e.n
+    EndStorage e
+    EndStorage d.k
+    EndStorage d.n
+    EndStorage d
+    EndStorage b
+    EndStorage a
+  Goto L13
+L11
+  EqualI32 left=<e.n> right=<5i32>#2 into=<a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32>
+  Goto L6
+L12
+  Call callee=std/output.rill#Implementation:log(text: string): void arguments=[<"ok">] into=<log("ok")>
+  Goto L14
+L13
+  None
+  FinishStartup
+L14
+  None
+  Goto L10
+slot a : i32
+slot b : i32
+slot d : main.rill#Record:P
+slot d : i32
+slot d : i32
+slot e : main.rill#Record:P
+slot e : i32
+slot e : i32
+slot <log("ok")> : void
+slot <"ok"> : string
+slot <a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32> : bool
+slot <e.n> : i32
+slot <5i32>#2 : i32
+slot <d.n> : i32
+slot <5i32> : i32
+slot <a * 10i32 + b> : i32
+slot <52i32> : i32
+slot <a * 10i32> : i32
+slot <C.Red>#3 : main.rill#Enum:C.main.rill#Variant:Red
+slot <mk()>#2 : main.rill#Record:P
+slot <mk()>#2 : i32
+slot <mk()>#2 : i32
+slot <C.Red>#2 : main.rill#Enum:C.main.rill#Variant:Red
+slot <mk()> : main.rill#Record:P
+slot <mk()> : i32
+slot <mk()> : i32
+slot <C.Blue> : main.rill#Enum:C.main.rill#Variant:Blue
+slot <C.Red> : main.rill#Enum:C.main.rill#Variant:Red
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:f1 at main.rill f1(C.Red)
+dependency OrdinaryCall main.rill#Function:f1 at main.rill f1(C.Blue)
+dependency OrdinaryCall main.rill#Function:mk at main.rill mk()
+dependency OrdinaryCall main.rill#Function:f2 at main.rill f2(C.Red, mk())
+dependency OrdinaryCall main.rill#Function:mk at main.rill mk()#2
+dependency OrdinaryCall main.rill#Function:f3 at main.rill f3(C.Red, mk())
+dependency OrdinaryCall std/output.rill#Implementation:log(text: string): void at main.rill log("ok")
+
+main.rill#Function:first Checked
+L1 (entry)
+  Initialize <1i32>
+  Export <1i32>
+  None
+  Return
+slot <1i32> : i32
+enabled frame proved
+  cancellation entry at main.rill { return 1i32; }
+  entry delivery retains nothing
+  entry delivery cleans nothing
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:mk Checked
+L1 (entry)
+  Initialize <P { n: 1i32, k: 7i32 }>.n
+  Initialize <P { n: 1i32, k: 7i32 }>.k
+  Initialize <P { n: 1i32, k: 7i32 }>
+  Export <P { n: 1i32, k: 7i32 }>
+  None
+  Return
+slot <P { n: 1i32, k: 7i32 }> : main.rill#Record:P
+slot <P { n: 1i32, k: 7i32 }> : i32
+slot <P { n: 1i32, k: 7i32 }> : i32
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+main.rill#Function:f1 Checked
+L1 (entry)
+  Call callee=main.rill#Function:first arguments=[] into=q.n
+  Copy from=c into=<c>
+  TestVariant operand=<c> success=main.rill#Variant:Red
+  Branch yes=L2 no=L3
+L2
+  None
+  Goto L4
+L3
+  None
+  Goto L5
+L4
+  Initialize <5i32>
+  Goto L6
+L5
+  Initialize q.k
+  Goto L7
+L6
+  Export <5i32>
+  Goto L8
+L7
+  Initialize q
+  Goto L9
+L8
+  Cleanup
+    EndStorage q.n
+  Goto L10
+L9
+  Copy from=q.n into=<q.n>
+  Goto L11
+L10
+  Cleanup []
+  Goto L12
+L11
+  CheckedI32Multiply left=<q.n> literal=10 into=<q.n * 10i32>
+  Goto L13
+L12
+  Cleanup
+    EndStorage c
+  Goto L14
+L13
+  None
+  Goto L15
+L14
+  None
+  Return
+L15
+  Copy from=q.k into=<q.k>
+  CheckedI32Add left=<q.n * 10i32> right=<q.k> into=<q.n * 10i32 + q.k>
+  None
+  None
+  Export <q.n * 10i32 + q.k>
+  Cleanup
+    EndStorage q.k
+    EndStorage q.n
+    EndStorage q
+  Goto L12
+slot c : main.rill#Enum:C
+slot q : main.rill#Record:P
+slot q : i32
+slot q : i32
+slot <q.n * 10i32 + q.k> : i32
+slot <q.k> : i32
+slot <q.n * 10i32> : i32
+slot <q.n> : i32
+slot <c> : main.rill#Enum:C
+slot <5i32> : i32
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:first at main.rill first()
+
+main.rill#Function:f2 Checked
+L1 (entry)
+  Call callee=main.rill#Function:mk arguments=[] into=<mk()>
+  None
+  Copy from=c into=<c>
+  TestVariant operand=<c> success=main.rill#Variant:Red
+  Branch yes=L2 no=L3
+L2
+  None
+  Goto L4
+L3
+  None
+  Goto L5
+L4
+  Initialize <P { n: 5i32, k: 5i32 }>.n
+  Goto L6
+L5
+  Initialize <match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 }>
+  Goto L7
+L6
+  Initialize <P { n: 5i32, k: 5i32 }>.k
+  Goto L8
+L7
+  None
+  Goto L9
+L8
+  Initialize <P { n: 5i32, k: 5i32 }>
+  Goto L10
+L9
+  None
+  Goto L11
+L10
+  Export <P { n: 5i32, k: 5i32 }>
+  Goto L12
+L11
+  Install target=<mk()>.n incoming=<match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 }>
+  Goto L13
+L12
+  Cleanup
+    EndStorage <mk()>.k
+    EndStorage <mk()>.n
+    EndStorage <mk()>
+  Goto L14
+L13
+  Move from=<mk()> into=<P {...mk(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }>
+  Goto L15
+L14
+  Cleanup
+    EndStorage p.k
+    EndStorage p.n
+    EndStorage p
+    EndStorage c
+  Goto L16
+L15
+  Cleanup []
+  Goto L17
+L16
+  None
+  Return
+L17
+  Export <P {...mk(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }>
+  Goto L14
+slot c : main.rill#Enum:C
+slot p : main.rill#Record:P
+slot p : i32
+slot p : i32
+slot <P {...mk(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }> : main.rill#Record:P
+slot <P {...mk(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }> : i32
+slot <P {...mk(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }> : i32
+slot <mk()> : main.rill#Record:P
+slot <mk()> : i32
+slot <mk()> : i32
+slot <match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 }> : i32
+slot <c> : main.rill#Enum:C
+slot <P { n: 5i32, k: 5i32 }> : main.rill#Record:P
+slot <P { n: 5i32, k: 5i32 }> : i32
+slot <P { n: 5i32, k: 5i32 }> : i32
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:mk at main.rill mk()
+
+main.rill#Function:f3 Checked
+L1 (entry)
+  Copy from=p into=<p>
+  None
+  Call callee=main.rill#Function:first arguments=[] into=<first()>
+  Copy from=c into=<c>
+  TestVariant operand=<c> success=main.rill#Variant:Red
+  Branch yes=L2 no=L3
+L2
+  None
+  Goto L4
+L3
+  None
+  Goto L5
+L4
+  Initialize <P { n: 5i32, k: 5i32 }>.n
+  Goto L6
+L5
+  Initialize <match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 }>
+  Goto L7
+L6
+  Initialize <P { n: 5i32, k: 5i32 }>.k
+  Goto L8
+L7
+  None
+  Goto L9
+L8
+  Initialize <P { n: 5i32, k: 5i32 }>
+  Goto L10
+L9
+  None
+  Goto L11
+L10
+  Export <P { n: 5i32, k: 5i32 }>
+  Goto L12
+L11
+  Install target=<p>.k incoming=<first()>
+  Goto L13
+L12
+  Cleanup
+    EndStorage <first()>
+    EndStorage <p>.k
+    EndStorage <p>.n
+    EndStorage <p>
+  Goto L14
+L13
+  None
+  Goto L15
+L14
+  Cleanup
+    EndStorage p.k
+    EndStorage p.n
+    EndStorage p
+    EndStorage c
+  Goto L16
+L15
+  Install target=<p>.n incoming=<match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 }>
+  Goto L17
+L16
+  None
+  Return
+L17
+  Move from=<p> into=<P {...p, k: first(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }>
+  Cleanup []
+  Export <P {...p, k: first(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }>
+  Goto L14
+slot c : main.rill#Enum:C
+slot p : main.rill#Record:P
+slot p : i32
+slot p : i32
+slot <P {...p, k: first(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }> : main.rill#Record:P
+slot <P {...p, k: first(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }> : i32
+slot <P {...p, k: first(), n: match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }> : i32
+slot <p> : main.rill#Record:P
+slot <p> : i32
+slot <p> : i32
+slot <first()> : i32
+slot <match(c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 }> : i32
+slot <c> : main.rill#Enum:C
+slot <P { n: 5i32, k: 5i32 }> : main.rill#Record:P
+slot <P { n: 5i32, k: 5i32 }> : i32
+slot <P { n: 5i32, k: 5i32 }> : i32
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:first at main.rill first()
+
+completion Incomplete

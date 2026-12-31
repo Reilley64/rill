@@ -1,0 +1,10 @@
+import std::log;
+enum C { Red, Blue }
+type P = { n: i32; k: i32; };
+function first(): i32 { return 1i32; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f1(c: C): i32 { let q = P { n: first(), k: match (c) { C.Red => { return 5i32; }, _ => 2i32 } }; return q.n * 10i32 + q.k; }
+function f2(c: C, p: P): P { return P { ...mk(), n: match (c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }; }
+function f3(c: C, p: P): P { return P { ...p, k: first(), n: match (c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }; }
+let a = f1(C.Red); let b = f1(C.Blue); let d = f2(C.Red, mk()); let e = f3(C.Red, mk());
+if (a * 10i32 + b == 52i32 && d.n == 5i32 && e.n == 5i32) { log("ok"); }

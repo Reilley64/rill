@@ -4572,7 +4572,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             let proof = replacement
                 .unlowered_read
                 .map(ExpressionProof::UnloweredRebuildRead);
-            if index > 0 && self.is_exiting_value(replacement.value) {
+            if self.is_exiting_value(replacement.value) {
                 let mut exit_slots: Vec<Slot> = if staged_base { vec![from] } else { Vec::new() };
                 exit_slots.extend(replacements[..index].iter().map(|r| r.incoming));
                 let wrapped = self.exits_ending_slots(node, &exit_slots, self.statement_exits)?;
