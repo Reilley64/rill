@@ -1399,9 +1399,8 @@ fn states_holding_the_same_two_copies_in_opposite_places_are_both_kept() {
     );
 }
 
-#[test]
-fn a_result_parameter_whose_payload_leaves_no_fact_still_forks_per_variant() {
-    let params = (0..12)
+fn result_parameter_fork_entries(n: usize) -> (usize, bool) {
+    let params = (0..n)
         .map(|i| format!("e{i}: R"))
         .collect::<Vec<_>>()
         .join(", ");
@@ -1438,6 +1437,7 @@ fn a_result_parameter_whose_payload_leaves_no_fact_still_forks_per_variant() {
     let ok = variant("Ok");
     let err = variant("Err");
     let mut report = ResultUseReport::default();
+    let before = budget.statistics.entries;
     let outcome = check(
         &inventory,
         &bodies,
@@ -1457,8 +1457,21 @@ fn a_result_parameter_whose_payload_leaves_no_fact_still_forks_per_variant() {
         &mut budget,
         &mut report,
     );
+    (budget.statistics.entries - before, outcome.is_ok())
+}
+
+#[test]
+fn a_result_parameter_whose_payload_leaves_no_fact_still_forks_per_variant() {
+    let (small, small_ok) = result_parameter_fork_entries(6);
+    let (large, large_ok) = result_parameter_fork_entries(8);
     assert!(
-        outcome.is_err(),
-        "the 12 Result parameters whose payloads leave no fact must keep one state per variant and reach the entries limit; without the Result seed guard they collapse into one state each"
+        small_ok && large_ok,
+        "both runs stay below the entries limit and finish: the 6- and 8-parameter programs do not reach it"
+    );
+    assert!(
+        large - small > small,
+        "the 8-parameter run spends {} entries in result use against the {} of the 6-parameter one: each added Result parameter whose payload leaves no fact keeps one state per variant, as the Result seed guard decides; without that guard they collapse into one state each and this growth stays flat",
+        large - small,
+        small
     );
 }

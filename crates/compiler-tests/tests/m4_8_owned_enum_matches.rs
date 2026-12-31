@@ -309,6 +309,39 @@ fn a_reference_earlier_in_a_parameter_does_not_fork_a_later_enum() {
     );
 }
 
+fn marked_calls(k: usize) -> String {
+    let body = (0..k)
+        .map(|i| {
+            format!("let c{i} = g(&flag); t = match (c{i}) {{ C.Red => {i}i32, C.Green => t }};")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "enum C {{ Red, Green }}\nfunction g(s: &bool): C {{ return C.Red; }}\nfunction f(): i32 {{\nlet flag = true;\nlet mut t: i32 = 0;\n{body}\nreturn t;\n}}\nlet y = f();\n"
+    )
+}
+
+#[test]
+fn marked_call_results_matched_in_sequence_grow_with_their_match_count() {
+    let Some(root) =
+        probe_root("marked_call_results_matched_in_sequence_grow_with_their_match_count")
+    else {
+        return;
+    };
+    let first = statistics(&root, "calls-ref-4", &marked_calls(4));
+    let second = statistics(&root, "calls-ref-8", &marked_calls(8));
+    let third = statistics(&root, "calls-ref-12", &marked_calls(12));
+    let fourth = statistics(&root, "calls-ref-16", &marked_calls(16));
+    let inc1 = second.1 - first.1;
+    let inc2 = third.1 - second.1;
+    let inc3 = fourth.1 - third.1;
+    assert!(
+        inc2 <= inc1 * 2 && inc3 <= inc2 * 2,
+        "each further four marked call results matched in sequence add {} then {} then {} entries: the entries grow with the number of matches, not with the mark each call result carries",
+        inc1, inc2, inc3
+    )
+}
+
 #[test]
 fn an_outer_enum_over_a_referencing_tuple_keeps_its_fork() {
     let Some(root) = probe_root("an_outer_enum_over_a_referencing_tuple_keeps_its_fork") else {

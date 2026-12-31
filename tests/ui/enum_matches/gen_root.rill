@@ -1,0 +1,32 @@
+//@ check-pass
+import std::result::Result;
+import std::option::Option;
+type E = { code: i32 };
+enum C { Red, Green }
+enum W { In(C), Out }
+type R = { c: C; n: i32; };
+type RO = { o: Option<C>; n: i32; };
+type RB = { o: Option<bool>; n: i32; };
+type RW = { w: W; n: i32; };
+type RRes = { r: Result<C, E>; n: i32; };
+type G<T> = { v: T; n: i32; };
+enum Bx<T> { Has(T), Non }
+type RG = { g: G<C>; b: Bx<C>; oo: Option<Option<bool>>; };
+type RT = { t: [C, i32]; n: i32; };
+type RQ = { o: Option<&C>; c: C; };
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+function mk(s: &bool): R { return R { c: C.Red, n: 1 }; }
+function mko(s: &bool): RO { return RO { o: Option.None, n: 1 }; }
+function mkb(s: &bool): RB { return RB { o: Option.None, n: 1 }; }
+function mkw(s: &bool): RW { return RW { w: W.Out, n: 1 }; }
+function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
+function mkg(s: &bool): RG { return RG { g: G<C> { v: C.Red, n: 1 }, b: Bx.Non, oo: Option.None }; }
+function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
+function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
+function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
+function mkc(s: &bool): C { return C.Red; }
+function setc(slot: &mut C, x: C): void {}
+function rref(x: &C): &C { return x; }
+function rres(x: &Result<i32, E>): &Result<i32, E> { return x; }
+function rrec(x: &R): &R { return x; }
+function f(c: C): i32 { let flag = true; let mut rec = mkgc(&flag); rec.v = c; return match (rec) { { v: C.Red, n: _ } => 1, { v: C.Green, n: _ } => 2 }; }
