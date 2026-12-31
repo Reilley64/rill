@@ -75,6 +75,16 @@ fn programs() -> Vec<Program> {
             covers: &[Shape::InstallRecord],
         },
         Program {
+            test: "an_enum_is_assigned_whole_from_another_variant",
+            source: format!(
+                "{LOG}enum C {{ Red, Green }};\nfunction code(c: C): i32 {{ return match (c) {{ C.Red => 1i32, C.Green => 2i32 }}; }}\nlet mut c: C = C.Red;\nc = C.Green;\nif (code(c) == 2i32) {{ log(\"assigned\"); }}\n"
+            ),
+            status: 0,
+            stdout: "assigned\n",
+            stderr: "",
+            covers: &[Shape::InstallEnum],
+        },
+        Program {
             test: "a_named_string_is_moved_into_log",
             source: format!("{LOG}let s = \"moved\";\nlog(s);\n"),
             status: 0,

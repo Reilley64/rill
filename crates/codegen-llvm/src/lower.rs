@@ -1162,7 +1162,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         let value = built(self.builder.build_load(ty, incoming.ptr, "install"))?;
                         built(self.builder.build_store(target.ptr, value))?;
                     }
-                    Repr::Record(_) => {
+                    Repr::Record(_) | Repr::Enum { .. } => {
                         if target.ty != incoming.ty {
                             return Err(BackendError::unsupported(
                                 site,

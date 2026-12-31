@@ -53,6 +53,7 @@ declare_shapes! {
     CopyInto,
     InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
     InstallRecord = "Replace the contents of an admitted scalar record place with another value of the same type.",
+    InstallEnum = "Replace the contents of an admitted enum place with another value of the same type.",
     MoveInto,
     Observe = "A read of a place with no destination.",
     DerefScalarField = "Read an i32, bool or admitted scalar record field through a shared reference to its record.",
@@ -554,6 +555,28 @@ impl<'a, 'g> Facts<'a, 'g> {
             return Ok(false);
         }
         self.scalar_record(&leaf, 0, budget)
+    }
+
+    fn install_admitted_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        target: &Place<'_>,
+        incoming: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(target.root.node, budget)? else {
+            return Ok(false);
+        };
+        let Some(leaf) = self.field_leaf_type(root, target.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        let Some(incoming_ty) = slots.get(incoming.root.node, budget)? else {
+            return Ok(false);
+        };
+        if leaf != *incoming_ty {
+            return Ok(false);
+        }
+        self.admitted_enum(&leaf, 0, budget)
     }
 
     fn field_leaf_type(
@@ -1364,6 +1387,8 @@ fn operation<'g>(
                     Some(Shape::InstallScalar)
                 } else if facts.install_admitted_record(slots, target, incoming, budget)? {
                     Some(Shape::InstallRecord)
+                } else if facts.install_admitted_enum(slots, target, incoming, budget)? {
+                    Some(Shape::InstallEnum)
                 } else {
                     None
                 }

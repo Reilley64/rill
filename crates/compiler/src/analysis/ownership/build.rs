@@ -2680,7 +2680,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         ty
                     } else {
                         self.budget.step(1)?;
-                        &self.value(value)?.ty
+                        let value_facts = self.value(value)?;
+                        if let TypeTerm::Variant { parent, .. } = value_facts.ty.as_ref()
+                            && **parent == *facts.ty
+                        {
+                            &facts.ty
+                        } else {
+                            &value_facts.ty
+                        }
                     };
                     let incoming = self.slot(value, ty)?;
                     let initializer = self.ungroup(value)?;
