@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_record_disposer_temporary_refused.rill:8:7
+  |
+8 | if (g(&mk()) == 1i32) { log("ok"); }
+  |       ^^^^^

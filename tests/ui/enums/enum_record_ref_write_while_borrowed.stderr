@@ -1,0 +1,5 @@
+error[R0203]: value released while it is borrowed
+ --> $DIR/enum_record_ref_write_while_borrowed.rill:10:51
+   |
+10 | function f(): i32 { let mut r = mr(); let q = &r; r.c = C.Red; return q.n; }
+   |                                                   ^^^^^^^^^^^^

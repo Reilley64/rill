@@ -1,0 +1,17 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green }
+type R = { c: C; n: i32 };
+function code(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32 }; }
+function ctor(v: i32): R { return R { c: C.Green, n: v }; }
+function rd(r: &R): i32 { return code(r.c); }
+function wr(r: R): R { let mut v = r; v.c = C.Red; return v; }
+function rb(r: R): R { return R { ...r, c: C.Red }; }
+function f(): i32 {
+  let r = ctor(4i32);
+  let a = rd(&r);
+  let w = wr(r);
+  let b = rb(w);
+  return a * 10i32 + code(b.c) + w.n;
+}
+if (f() == 25i32) { log("ok"); }

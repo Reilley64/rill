@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green }
+type R = { c: C; n: i32 };
+function code(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32 }; }
+function f(b: bool): i32 { let mut r = R { c: C.Red, n: 1i32 }; if (b) { r.c = C.Green; } let q = R { ...r, c: C.Red }; return code(r.c) * 10i32 + code(q.c); }
+if (f(true) * 10i32 + f(false) == 221i32) { log("ok"); }

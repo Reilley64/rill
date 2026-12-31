@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_record_disposer_nested_refused.rill:8:5
+  |
+8 | let o = Outer { i: Inner { c: C.Red }, n: 3i32 };
+  |     ^
