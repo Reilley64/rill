@@ -1399,7 +1399,7 @@ fn states_holding_the_same_two_copies_in_opposite_places_are_both_kept() {
     );
 }
 
-fn result_parameter_fork_entries(n: usize) -> (usize, bool) {
+fn result_parameter_fork_entries(n: usize, registered: bool) -> (usize, bool) {
     let params = (0..n)
         .map(|i| format!("e{i}: R"))
         .collect::<Vec<_>>()
@@ -1442,7 +1442,7 @@ fn result_parameter_fork_entries(n: usize) -> (usize, bool) {
         &inventory,
         &bodies,
         Inputs {
-            result: Some(Container {
+            result: registered.then_some(Container {
                 declaration: &r.id,
                 success: ok,
                 failure: err,
@@ -1462,16 +1462,21 @@ fn result_parameter_fork_entries(n: usize) -> (usize, bool) {
 
 #[test]
 fn a_result_parameter_whose_payload_leaves_no_fact_still_forks_per_variant() {
-    let (small, small_ok) = result_parameter_fork_entries(6);
-    let (large, large_ok) = result_parameter_fork_entries(8);
+    let (small, small_ok) = result_parameter_fork_entries(6, true);
+    let (large, large_ok) = result_parameter_fork_entries(8, true);
+    let (flat_small, flat_small_ok) = result_parameter_fork_entries(6, false);
+    let (flat_large, flat_large_ok) = result_parameter_fork_entries(8, false);
     assert!(
-        small_ok && large_ok,
-        "both runs stay below the entries limit and finish: the 6- and 8-parameter programs do not reach it"
+        small_ok && large_ok && flat_small_ok && flat_large_ok,
+        "all four runs stay below the entries limit and finish: the 6- and 8-parameter programs do not reach it"
     );
+    let reg_growth = large.saturating_sub(small);
+    let flat_growth = flat_large.saturating_sub(flat_small);
     assert!(
-        large - small > small,
-        "the 8-parameter run spends {} entries in result use against the {} of the 6-parameter one: each added Result parameter whose payload leaves no fact keeps one state per variant, as the Result seed guard decides; without that guard they collapse into one state each and this growth stays flat",
-        large - small,
-        small
+        reg_growth > small && flat_growth * 4 <= reg_growth,
+        "the 8-parameter run spends {} entries in result use against the {} of the 6-parameter one, while the same parameters with the enum not registered as the Result container grow by only {}: each added Result parameter whose payload leaves no fact keeps one state per variant, as the Result seed guard decides; without that guard they collapse into one state each and this growth stays flat",
+        reg_growth,
+        small,
+        flat_growth
     );
 }

@@ -236,8 +236,8 @@ type Out_OB = { i: F_OB; m: i32; };
 type Tu_OB = { t: [Option<bool>, i32]; n: i32; };
 type Bo_OB = { b: Bx<Option<bool>>; n: i32; };
 type Op_OB = { o: Option<Option<bool>>; n: i32; };
-function mk(seed: &bool): G<Option<bool>> { return G<Option<bool>> { v: Option.Some(true), n: 1 }; }
-function omk(seed: &bool): Option<G<Option<bool>>> { return Option.Some(G<Option<bool>> { v: Option.Some(true), n: 1 }); }
+function mk(seed: &i32): F_OB { return F_OB { v: Option.Some(true), n: 1 }; }
+function omk(seed: &i32): Option<F_OB> { return Option.Some(F_OB { v: Option.Some(true), n: 1 }); }
 function set_x(slot: &mut Option<bool>, x: Option<bool>): void {}
-function f(b: bool, e0: Option<bool>, r: Result<i32, E>): i32 { let mut a: i32 = 0; let mut k: bool = true; let mut rec = mk(&k); let mut i: i32 = 0; while (i < 2) { i = i + 1; rec.v = e0; } match (&rec) { { v: Option.Some(true), n: _ } => { a = eat(r); }, _ => {  }, }; rec = mk(&k); match (&rec) { { v: Option.Some(false), n: _ } => { a = eat(r); }, { v: Option.None, n: _ } => { a = eat(r); }, _ => {  }, }; return a; }
+function f(b: bool, e0: Option<bool>, r: Result<i32, E>): i32 { let mut a: i32 = 0; let mut k: i32 = 3; let mut rec = mk(&k); let mut i: i32 = 0; while (i < 2) { i = i + 1; rec.v = e0; } match (&rec) { { v: Option.None, n: _ } => { a = eat(r); }, _ => {  }, }; rec = mk(&k); match (&rec) { { v: Option.Some(true), n: _ } => { a = eat(r); }, { v: Option.Some(false), n: _ } => { a = eat(r); }, _ => {  }, }; return a; }
 //~^ ERROR R0103 a Result is discarded when its scope ends
