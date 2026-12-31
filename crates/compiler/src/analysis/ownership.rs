@@ -3128,15 +3128,8 @@ enum Action<'g> {
 #[derive(Clone, Copy)]
 enum Edges {
     Next(Pc),
-    Branch {
-        yes: Pc,
-        no: Pc,
-    },
-    BranchOn {
-        test: Slot,
-        yes: Pc,
-        no: Pc,
-    },
+    Branch { yes: Pc, no: Pc },
+    BranchOn { test: Slot, yes: Pc, no: Pc },
     End,
     Sink,
     FinishStartup,

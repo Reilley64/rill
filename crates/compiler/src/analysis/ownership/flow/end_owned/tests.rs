@@ -23,8 +23,7 @@ const MERGE: &str = "import std::log;\nimport std::panic;\nfunction f(flag: bool
 const UNREACHED: &str =
     "function used(): void { }\nfunction unused(): void { let s = \"x\"; }\nused();\n";
 
-const MIXED_CALL: &str =
-    "function k(b: i32): i32 { return b; }\nfunction f(d: bool): void { let u = k(1i32); }\nf(true);\n";
+const MIXED_CALL: &str = "function k(b: i32): i32 { return b; }\nfunction f(d: bool): void { let u = k(1i32); }\nf(true);\n";
 
 fn with_program(
     name: &str,
@@ -345,13 +344,17 @@ fn a_call_that_diverges_on_one_path_and_returns_normally_is_crossed() {
                     limits: AnalysisLimits::default(),
                     statistics: Statistics::default(),
                 };
-                let Ok(reached) =
-                    ends_reached(&mir.blocks, mir.entry, &BuildFacts::Local(nodes), &mut budget)
-                else {
+                let Ok(reached) = ends_reached(
+                    &mir.blocks,
+                    mir.entry,
+                    &BuildFacts::Local(nodes),
+                    &mut budget,
+                ) else {
                     panic!("the reachability pass finishes");
                 };
                 assert_eq!(
-                    reached[end], crossed,
+                    reached[end],
+                    crossed,
                     "the block after the call is {} crossed when its facts carry diverges and normal={normal}",
                     if crossed { "" } else { "not" }
                 );
@@ -396,7 +399,12 @@ macro_rules! owned_kind_test {
                 drop_an_owned_cleanup();
                 let report = body_report(typed, module, "f");
                 let finding = internal(&report);
-                assert_eq!(finding.site.span.bytes(), $expected, "{}", stringify!($name));
+                assert_eq!(
+                    finding.site.span.bytes(),
+                    $expected,
+                    "{}",
+                    stringify!($name)
+                );
             });
         }
     };
