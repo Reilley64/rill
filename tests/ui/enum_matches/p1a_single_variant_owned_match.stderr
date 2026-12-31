@@ -15,8 +15,8 @@ warning[R0702]: the function `f` was not fully checked, so ownership errors in i
 7 | function f(v: One, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (v) { One => { a = eat(r); }, _ => { }, }; return a; }
   |          ^
   = note: the ownership check does not support this yet
- --> $DIR/p1a_single_variant_owned_match.rill:7:12
+ --> $DIR/p1a_single_variant_owned_match.rill:7:20
   |
 7 | function f(v: One, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (v) { One => { a = eat(r); }, _ => { }, }; return a; }
-  |            ^^^^^^
+  |                    ^^^^^^^^^^^^^^^^^
   = note: neither the entry file's startup nor an expectation reaches it

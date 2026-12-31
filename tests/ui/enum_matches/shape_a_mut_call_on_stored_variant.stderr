@@ -15,8 +15,8 @@ warning[R0702]: the function `f` was not fully checked, so ownership errors in i
 6 | function f(k0: C): S { let mut k = k0; let mut v = mut_C_S(&mut k); return v; }
   |          ^
   = note: the ownership check does not support this yet
- --> $DIR/shape_a_mut_call_on_stored_variant.rill:6:12
+ --> $DIR/shape_a_mut_call_on_stored_variant.rill:6:60
   |
 6 | function f(k0: C): S { let mut k = k0; let mut v = mut_C_S(&mut k); return v; }
-  |            ^^^^^
+  |                                                            ^^^^^^
   = note: neither the entry file's startup nor an expectation reaches it

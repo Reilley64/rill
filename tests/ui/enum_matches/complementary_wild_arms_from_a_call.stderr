@@ -9,25 +9,14 @@ warning[R0702]: the function `eat` was not fully checked, so ownership errors in
 5 | function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
   |              ^^^^^^^^^^^^^^^^^
   = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `pick` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/complementary_wild_arms_from_a_call.rill:7:10
-  |
-7 | function pick(k: i32): C { if (k == 1) { return C.Red; } return C.Green; }
-  |          ^^^^
-  = note: the ownership check does not support this yet
- --> $DIR/complementary_wild_arms_from_a_call.rill:7:65
-  |
-7 | function pick(k: i32): C { if (k == 1) { return C.Red; } return C.Green; }
-  |                                                                 ^^^^^^^
-  = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/complementary_wild_arms_from_a_call.rill:9:10
+ --> $DIR/complementary_wild_arms_from_a_call.rill:8:10
   |
-9 | function f(r: Result<i32, E>): i32 { let mut a: i32 = 0; let v = pick(1); match (&v) { C.Red => { a = eat(r); }, _ => { }, }; match (&v) { C.Green => { a = eat(r); }, _ => { }, }; return a; }
+8 | function f(r: Result<i32, E>): i32 { let mut a: i32 = 0; let v = pick(1); match (&v) { C.Red => { a = eat(r); }, _ => { }, }; match (&v) { C.Green => { a = eat(r); }, _ => { }, }; return a; }
   |          ^
   = note: the ownership check does not support this yet
- --> $DIR/complementary_wild_arms_from_a_call.rill:9:12
+ --> $DIR/complementary_wild_arms_from_a_call.rill:8:12
   |
-9 | function f(r: Result<i32, E>): i32 { let mut a: i32 = 0; let v = pick(1); match (&v) { C.Red => { a = eat(r); }, _ => { }, }; match (&v) { C.Green => { a = eat(r); }, _ => { }, }; return a; }
+8 | function f(r: Result<i32, E>): i32 { let mut a: i32 = 0; let v = pick(1); match (&v) { C.Red => { a = eat(r); }, _ => { }, }; match (&v) { C.Green => { a = eat(r); }, _ => { }, }; return a; }
   |            ^^^^^^^^^^^^^^^^^
   = note: neither the entry file's startup nor an expectation reaches it
