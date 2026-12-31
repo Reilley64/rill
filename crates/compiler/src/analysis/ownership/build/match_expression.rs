@@ -181,7 +181,11 @@ fn binder_member<'g>(
             PatternProjection::Dereference,
             PatternProjection::Payload { variant, index },
         ] => Some((*variant, *index)),
-        [PatternProjection::Field(field)] => record_members
+        [PatternProjection::Field(field)]
+        | [
+            PatternProjection::Dereference,
+            PatternProjection::Field(field),
+        ] => record_members
             .iter()
             .position(|member| member.id == **field)
             .map(|index| (variant, index)),
@@ -403,11 +407,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Err(Stop::Pending(field));
                 };
                 let site = self.ungroup(nodes[field].children[usize::from(!shorthand)])?;
-                if nodes[site].kind == NodeKind::Wildcard {
-                    continue;
-                }
-                if nodes[site].kind != NodeKind::NamePattern {
-                    return Err(Stop::Pending(site));
+                if !shorthand {
+                    if nodes[site].kind == NodeKind::Wildcard {
+                        continue;
+                    }
+                    if nodes[site].kind != NodeKind::NamePattern {
+                        return Err(Stop::Pending(site));
+                    }
                 }
                 let Some(binder) = binders.next() else {
                     return Err(Stop::Pending(site));

@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+enum V { Move { dx: i32; dy: i32 }, Stop }
+function f(v: &V): i32 { return match (v) { V.Move { dy: b, dx: a } => a * 10i32 + b, V.Stop => -1i32 }; }
+let m = V.Move { dx: 1i32, dy: 2i32 };
+if (f(&m) == 12i32 && f(&V.Stop) == -1i32) { log("ok"); }

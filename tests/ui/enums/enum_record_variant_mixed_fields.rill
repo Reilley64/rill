@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum V { Four { a: i32; b: i32; c: i32; d: i32 }, Stop }
+function f(v: V): i32 { return match (v) { V.Four { c, a: renamed, b: _ } => renamed * 1000i32 + c, V.Stop => -1i32 }; }
+if (f(V.Four { a: 1i32, b: 2i32, c: 3i32, d: 4i32 }) == 1003i32 && f(V.Stop) == -1i32) { log("ok"); }

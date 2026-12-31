@@ -888,7 +888,7 @@ impl<'r, 'g> Checker<'r, 'g> {
                 return Ok(None);
             };
             self.elab.reserve(fields.len() + 1)?;
-            children.resize(fields.len(), Arc::new(Pattern::Any));
+            children.resize(fields.len(), Arc::new(Pattern::Wildcard));
             let mut seen = BTreeSet::new();
             for &field in &n.children[usize::from(named.is_some())..] {
                 let f = &module.syntax.nodes[field];
