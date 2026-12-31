@@ -16,6 +16,23 @@ struct Arguments<'a, 'g> {
     outer: Option<&'a Arguments<'a, 'g>>,
 }
 
+/// Builds the frame of a nominal type's arguments, the one way both walks
+/// build it: the declaration's own binders over the instance's types, with
+/// the frame the walk was in as the outer.
+fn nominal_frame<'a, 'g>(
+    declaration: &'g DeclarationId,
+    binders: &'a [Binder<'g>],
+    types: &'a [Type<'g>],
+    outer: Option<&'a Arguments<'a, 'g>>,
+) -> Arguments<'a, 'g> {
+    Arguments {
+        nominal: declaration,
+        binders,
+        types,
+        outer,
+    }
+}
+
 pub(super) enum TypeAt<'t, 'g> {
     Scrutinee(Option<&'t Type<'g>>),
     Child {
@@ -152,42 +169,14 @@ impl<'a, 'g> Check<'a, 'g> {
                     declaration,
                     position,
                 } => {
-                    let mut frame = env;
-                    let mut found = false;
-                    while let Some(arguments) = frame {
-                        self.budget.step(1)?;
-                        if arguments
-                            .binders
-                            .get(*position)
-                            .is_some_and(|b| b.declaration.id == **declaration)
-                        {
-                            ty = &arguments.types[*position];
-                            env = arguments.outer;
-                            found = true;
-                            break;
-                        }
-                        frame = arguments.outer;
-                    }
-                    if found {
-                        continue;
-                    }
-                    let mut frame = substitution;
-                    while let Some(arguments) = frame {
-                        self.budget.step(1)?;
-                        if let Some(argument) = arguments.arguments.get(*position)
-                            && argument.binder == *declaration
-                            && argument.position == *position
-                        {
-                            ty = &argument.argument;
-                            substitution = arguments.outer;
-                            found = true;
-                            break;
-                        }
-                        frame = arguments.outer;
-                    }
-                    if !found {
+                    let Some((resolved, env_after, substitution_after)) =
+                        self.resolve_parameter(declaration, *position, env, substitution)?
+                    else {
                         break;
-                    }
+                    };
+                    ty = resolved;
+                    env = env_after;
+                    substitution = substitution_after;
                 }
                 _ => break,
             }
@@ -239,12 +228,7 @@ impl<'a, 'g> Check<'a, 'g> {
                     }
                     _ => None,
                 };
-                let env = Arguments {
-                    nominal: declaration,
-                    binders: &facts.binders,
-                    types: arguments,
-                    outer: env,
-                };
+                let env = nominal_frame(declaration, &facts.binders, arguments, env);
                 match child {
                     Some(ty) => {
                         self.plain_below((ty, Some(&env), substitution), rest, site, depth + 1)
@@ -254,6 +238,64 @@ impl<'a, 'g> Check<'a, 'g> {
             }
             _ => Ok(false),
         }
+    }
+
+    /// Resolves a `Parameter` the one way both walks resolve one: through
+    /// the `Arguments` frames, then through the substitution. A hit returns
+    /// the resolved type with the env and the substitution that remain
+    /// after it — the seeding walk keeps its env and swaps its
+    /// substitution, the plain walk takes both. A miss returns `None`; every
+    /// frame read is charged a step, in the order the seeding walk reads
+    /// them.
+    fn resolve_parameter<'e, 's, 't, 'g2>(
+        &mut self,
+        declaration: &'g2 DeclarationId,
+        position: usize,
+        env: Option<&'e Arguments<'e, 'g2>>,
+        substitution: Option<&'s Substitutions<'s, 'g2>>,
+    ) -> Work<
+        Option<(
+            &'t Type<'g2>,
+            Option<&'e Arguments<'e, 'g2>>,
+            Option<&'s Substitutions<'s, 'g2>>,
+        )>,
+    >
+    where
+        'e: 't,
+        's: 't,
+    {
+        let mut frame = env;
+        while let Some(arguments) = frame {
+            self.budget.step(1)?;
+            if arguments
+                .binders
+                .get(position)
+                .is_some_and(|b| b.declaration.id == *declaration)
+            {
+                return Ok(Some((
+                    &arguments.types[position],
+                    arguments.outer,
+                    substitution,
+                )));
+            }
+            frame = arguments.outer;
+        }
+        let mut frame = substitution;
+        while let Some(arguments) = frame {
+            self.budget.step(1)?;
+            if let Some(argument) = arguments.arguments.get(position)
+                && argument.binder == declaration
+                && argument.position == position
+            {
+                return Ok(Some((
+                    &argument.argument,
+                    env,
+                    arguments.outer,
+                )));
+            }
+            frame = arguments.outer;
+        }
+        Ok(None)
     }
 
     fn opaque_elements(
@@ -303,38 +345,14 @@ impl<'a, 'g> Check<'a, 'g> {
                 declaration,
                 position,
             } => {
-                let mut frame = env;
-                while let Some(arguments) = frame {
-                    self.budget.step(1)?;
-                    if arguments
-                        .binders
-                        .get(*position)
-                        .is_some_and(|b| b.declaration.id == **declaration)
-                    {
-                        return self.shape(
-                            states,
-                            &arguments.types[*position],
-                            arguments.outer,
-                            seed,
-                            depth + 1,
-                        );
-                    }
-                    frame = arguments.outer;
-                }
-                let mut frame = seed.substitution;
-                while let Some(arguments) = frame {
-                    self.budget.step(1)?;
-                    if let Some(argument) = arguments.arguments.get(*position)
-                        && argument.binder == *declaration
-                        && argument.position == *position
-                    {
-                        let previous = seed.substitution;
-                        seed.substitution = arguments.outer;
-                        let result = self.shape(states, &argument.argument, env, seed, depth + 1);
-                        seed.substitution = previous;
-                        return result;
-                    }
-                    frame = arguments.outer;
+                if let Some((resolved, env_after, substitution_after)) =
+                    self.resolve_parameter(declaration, *position, env, seed.substitution)?
+                {
+                    let previous = seed.substitution;
+                    seed.substitution = substitution_after;
+                    let result = self.shape(states, resolved, env_after, seed, depth + 1);
+                    seed.substitution = previous;
+                    return result;
                 }
                 if let Some(binders) = self.open
                     && binders
@@ -427,12 +445,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 }
                 let declarations = &self.inventory.type_facts().declarations;
                 if let Some(facts) = declarations.get(declaration) {
-                    let env = Arguments {
-                        nominal: declaration,
-                        binders: &facts.binders,
-                        types: arguments,
-                        outer: env,
-                    };
+                    let env = nominal_frame(declaration, &facts.binders, arguments, env);
                     match &facts.shape {
                         DeclarationShape::Record { fields } => {
                             return self.seed_fields(states, fields, &env, seed, depth);
