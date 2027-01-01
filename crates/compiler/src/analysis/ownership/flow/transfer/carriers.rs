@@ -122,9 +122,17 @@ pub(super) fn construct_variant<'a, 'g>(
         let value = std::mem::replace(&mut state[payload], State::Vacant);
         for member in slots[payload].storage(payload).skip(1) {
             budget.step(1)?;
-            if matches!(slots[member].cleanup, StorageCleanup::Drop) {
-                for descendant in slots[member].storage(member) {
-                    state[descendant] = State::Vacant;
+            if slots[member].parent != Some(payload) {
+                continue;
+            }
+            let mut owns = false;
+            for slot in slots[member].storage(member) {
+                budget.step(1)?;
+                owns |= matches!(slots[slot].cleanup, StorageCleanup::Drop);
+            }
+            if owns {
+                for slot in slots[member].storage(member) {
+                    state[slot] = State::Vacant;
                 }
             }
         }
