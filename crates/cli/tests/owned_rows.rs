@@ -714,3 +714,77 @@ fn oe41_a_self_tail_call_from_an_arm_that_took_its_payload_runs_with_zero_live_a
     let output = run_owned_record_form(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
+
+#[test]
+fn oe42_an_omitted_owned_named_field_of_a_record_pattern_is_taken_and_dropped() {
+    let test = "oe42_an_omitted_owned_named_field_of_a_record_pattern_is_taken_and_dropped";
+    let source = "import std::log;\nimport std::string::append;\nenum W { Two { a: string; b: string }, Z }\nfunction show(a: string): i32 { log(a); return 1i32; }\nfunction f(w: W): i32 { return match (w) { W.Two { a } => show(a), W.Z => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe42 kept text alpha\"; append(&mut x, &\" one\"); let mut y = \"oe42 omitted text beta\"; append(&mut y, &\" two\"); return f(W.Two { a: x, b: y }); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe42 kept text alpha one\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe43_an_owned_member_under_a_nested_pattern_is_taken_and_dropped() {
+    let test = "oe43_an_owned_member_under_a_nested_pattern_is_taken_and_dropped";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nenum X { Pair(string, R), Z }\nfunction show(s: string): i32 { log(s); return 1i32; }\nfunction f(x: X): i32 { return match (x) { X.Pair(s, { s: _, n: q }) => show(s), X.Z => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe43 pair text alpha\"; append(&mut x, &\" one\"); return f(X.Pair(x, R { s: \"oe43 inner text beta\", n: 4i32 })); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe43 pair text alpha one\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe44_two_owned_members_omitted_in_one_arm_stay_r0605() {
+    let test = "oe44_two_owned_members_omitted_in_one_arm_stay_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum W { Three { a: string; b: string; c: string }, Z }\nfunction show(a: string): i32 { return 1i32; }\nfunction f(w: W): i32 { return match (w) { W.Three { a } => show(a), W.Z => 0i32 }; }\nif (f(W.Three { a: \"x\", b: \"y\", c: \"z\" }) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:32",
+        "two omitted owned members cannot get distinct temporary identities in one arm"
+    );
+}
+
+#[test]
+fn oe45_a_guard_that_borrows_an_owned_binder_stays_r0605() {
+    let test = "oe45_a_guard_that_borrows_an_owned_binder_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Text(string), None }\nfunction len(s: &string): i32 { return 1i32; }\nfunction f(v: V): i32 { return match (v) { V.Text(s) if len(&s) == 1i32 => 1i32, _ => 0i32 }; }\nif (f(V.Text(\"oe45 pinned text alpha\")) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:61",
+        "the guard runs before the payload is taken, so borrowing an owned binder stays refused"
+    );
+}
+
+#[test]
+fn oe46_a_guarded_whole_binder_through_a_reference_runs_with_zero_live_allocations() {
+    let test = "oe46_a_guarded_whole_binder_through_a_reference_runs_with_zero_live_allocations";
+    let source = "import std::log;\nenum V { Text(string), Num(i32) }\nfunction g(v: &V): i32 { return 1i32; }\nfunction f(v: &V, x: i32): i32 { return match (v) { w if (x == 1i32 && g(w) == 1i32) => 2i32, _ => 0i32 }; }\nlet v = V.Text(\"oe46 ref whole text alpha\");\nif (f(&v, 1i32) == 2i32 && f(&v, 0i32) == 0i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe47_a_loop_taking_a_record_and_moving_it_on_one_path_runs_with_zero_live_allocations() {
+    let test =
+        "oe47_a_loop_taking_a_record_and_moving_it_on_one_path_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nenum W { Rec(R), Plain }\nfunction eat_r(r: R): i32 { return r.n; }\nfunction f(): i32 { let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = \"oe47 loop text alpha\"; append(&mut x, &\" iter\"); match (W.Rec(R { s: x, n: i })) { W.Rec(r) => { if (i == 2i32) { let q = eat_r(r); } else { let _q = r.n; } }, W.Plain => { i = i + 0i32; } }; } return i; }\nif (f() == 4i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe48_moving_a_field_out_of_a_taken_record_binder_runs_with_zero_live_allocations() {
+    let test = "oe48_moving_a_field_out_of_a_taken_record_binder_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nenum W { Rec(R), Plain }\nfunction show(s: string): i32 { log(s); return 1i32; }\nfunction f(w: W): i32 { return match (w) { W.Rec(r) => { let s = r.s; if (r.n == 4i32) { return show(s); } return 0i32; }, W.Plain => 9i32 }; }\nfunction g(): i32 { let mut x = \"oe48 rs move text alpha\"; append(&mut x, &\" grown\"); return f(W.Rec(R { s: x, n: 4i32 })); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe48 rs move text alpha grown\nok\n",
+        "{test}: program output"
+    );
+}

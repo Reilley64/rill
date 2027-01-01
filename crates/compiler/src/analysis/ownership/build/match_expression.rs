@@ -180,7 +180,7 @@ struct WalkedArm<'x, 'g> {
     arm: &'x Arm<'g>,
     tests: Vec<InnerTest<'g>>,
     binders: Vec<ArmBinder<'g>>,
-    unbound: Vec<(usize, NodeId, Type<'g>)>,
+    member_sites: Vec<(usize, NodeId)>,
 }
 
 struct WalkState<'a, 'g> {
@@ -188,7 +188,7 @@ struct WalkState<'a, 'g> {
     used: Vec<bool>,
     tests: Vec<InnerTest<'g>>,
     members: Vec<ArmBinder<'g>>,
-    unbound: Vec<(usize, NodeId, Type<'g>)>,
+    member_sites: Vec<(usize, NodeId)>,
     slot_node: NodeId,
 }
 
@@ -236,7 +236,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if dead {
                 continue;
             }
-            let Some((tests, binders, unbound)) =
+            let Some((tests, binders, member_sites)) =
                 self.walk_arm_pattern(arm, &carrier, &variants)?
             else {
                 return Ok(None);
@@ -245,7 +245,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 arm,
                 tests,
                 binders,
-                unbound,
+                member_sites,
             });
         }
         let Some(last) = live.last() else {
@@ -262,13 +262,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         arm: &'x Arm<'g>,
         carrier: &Type<'g>,
         variants: &[crate::analysis::VariantFacts<'g>],
-    ) -> ResultOf<
-        Option<(
-            Vec<InnerTest<'g>>,
-            Vec<ArmBinder<'g>>,
-            Vec<(usize, NodeId, Type<'g>)>,
-        )>,
-    > {
+    ) -> ResultOf<Option<(Vec<InnerTest<'g>>, Vec<ArmBinder<'g>>, Vec<(usize, NodeId)>)>> {
         let nodes = &self.module.syntax.nodes;
         self.budget.step(1)?;
         match arm.pattern.pattern.as_ref() {
@@ -325,7 +319,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     used: vec![false; arm.pattern.binders.len()],
                     tests: Vec::new(),
                     members: Vec::new(),
-                    unbound: Vec::new(),
+                    member_sites: Vec::new(),
                     slot_node: pattern_node,
                 };
                 let walked = self.walk_sub_patterns(
@@ -340,7 +334,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if !walked || state.used.iter().any(|paired| !paired) {
                     return Ok(None);
                 }
-                Ok(Some((state.tests, state.members, state.unbound)))
+                Ok(Some((state.tests, state.members, state.member_sites)))
             }
             _ => Ok(None),
         }
@@ -376,6 +370,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     let site = self.ungroup(site)?;
                     let mut path = prefix.to_vec();
                     path.push(Projection::VariantPayload { variant, index });
+                    if path.len() == 1 && !state.member_sites.iter().any(|(seen, _)| *seen == index)
+                    {
+                        state.member_sites.push((index, site));
+                    }
                     let position = WalkPosition {
                         child: child.as_ref(),
                         site,
@@ -437,6 +435,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     match variant {
                         Some(variant) => path.push(Projection::VariantPayload { variant, index }),
                         None => path.push(Projection::Field(members[index])),
+                    }
+                    if path.len() == 1 && !state.member_sites.iter().any(|(seen, _)| *seen == index)
+                    {
+                        state.member_sites.push((index, site));
                     }
                     let position = WalkPosition {
                         child: child.as_ref(),
@@ -530,14 +532,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 });
                 Ok(true)
             }
-            Pattern::Wildcard => {
-                if let [Projection::VariantPayload { index, .. }] = position.path.as_slice() {
-                    state
-                        .unbound
-                        .push((*index, position.site, position.ty.clone()));
-                }
-                Ok(nodes[position.site].kind == NodeKind::Wildcard)
-            }
+            Pattern::Wildcard => Ok(nodes[position.site].kind == NodeKind::Wildcard),
             Pattern::Constructor(Constructor::Boolean(found), sub, Some(literal))
                 if sub.is_empty()
                     && matches!(position.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool") =>
@@ -816,10 +811,56 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 for &(index, _, slot) in &owned {
                     take_into.push((index, slot));
                 }
-                for (index, site, ty) in &walked.unbound {
+                let bound: Vec<usize> = owned.iter().map(|&(index, _, _)| index).collect();
+                let Some(facts) = crate::analysis::typed::enum_variant_facts(
+                    self.types.typed.inventory(),
+                    &scratch_ty,
+                    self.budget,
+                )?
+                else {
+                    return Err(Stop::Pending(node));
+                };
+                let Some(found) = facts
+                    .iter()
+                    .find(|entry| std::ptr::eq(&entry.declaration.id, variant))
+                else {
+                    return Err(Stop::Pending(node));
+                };
+                let member_tys: Vec<Type<'g>> = match &found.payload {
+                    Payload::Tuple(types) => types.clone(),
+                    Payload::Record(members) => {
+                        members.iter().map(|member| member.ty.clone()).collect()
+                    }
+                    Payload::Unit => Vec::new(),
+                };
+                let mut omitted = 0usize;
+                for (index, ty) in member_tys.iter().enumerate() {
+                    if bound.contains(&index) {
+                        continue;
+                    }
                     if crate::analysis::typed::needs_drop(self.types.typed, ty, 0, self.budget)? {
-                        let temp = self.slot(*site, ty)?;
-                        take_into.push((*index, temp));
+                        let site = walked
+                            .member_sites
+                            .iter()
+                            .find(|(seen, _)| *seen == index)
+                            .map(|(_, site)| *site);
+                        let site = match site {
+                            Some(site) => site,
+                            None => {
+                                omitted += 1;
+                                if omitted > 1 {
+                                    return Err(Stop::Pending(node));
+                                }
+                                let Some(&pattern_node) =
+                                    self.module.syntax.nodes[arm.site.node].children.first()
+                                else {
+                                    return Err(Stop::Pending(node));
+                                };
+                                pattern_node
+                            }
+                        };
+                        let temp = self.slot(site, ty)?;
+                        take_into.push((index, temp));
                         temps.push(temp);
                     }
                 }
@@ -919,15 +960,42 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                 fail = self.end_binder_slot(node, slot, fail)?;
                             }
                             if let Some(slot) = whole_slot {
-                                let read = self.emit(
-                                    node,
-                                    Action::Read {
-                                        from: scratch,
-                                        into: Some(slot),
-                                    },
-                                    Edges::Next(end),
-                                )?;
-                                self.condition(guard, read, fail, depth + 1)?
+                                let owns = walked
+                                    .binders
+                                    .iter()
+                                    .find(|binder| binder.path.is_empty())
+                                    .map(|whole| {
+                                        crate::analysis::typed::needs_drop(
+                                            self.types.typed,
+                                            &whole.ty,
+                                            0,
+                                            self.budget,
+                                        )
+                                    })
+                                    .transpose()?
+                                    .unwrap_or(false);
+                                if owns {
+                                    let read = self.emit(
+                                        node,
+                                        Action::Read {
+                                            from: scratch,
+                                            into: Some(slot),
+                                        },
+                                        Edges::Next(end),
+                                    )?;
+                                    self.condition(guard, read, fail, depth + 1)?
+                                } else {
+                                    let continuation =
+                                        self.condition(guard, end, fail, depth + 1)?;
+                                    self.emit(
+                                        node,
+                                        Action::Read {
+                                            from: scratch,
+                                            into: Some(slot),
+                                        },
+                                        Edges::Next(continuation),
+                                    )?
+                                }
                             } else if !scalar_members.is_empty() || !tests.is_empty() {
                                 let continuation = self.condition(guard, end, fail, depth + 1)?;
                                 self.member_reads(
