@@ -196,6 +196,16 @@ fn programs() -> Vec<Program> {
             covers: &[Shape::EqualI32, Shape::Observe, Shape::Branch],
         },
         Program {
+            test: "a_record_rebuild_replacing_its_string_field_installs_the_new_text",
+            source: format!(
+                "{LOG}type R = {{ s: string; n: i32; }};\nfunction eat(s: string): i32 {{ return 1i32; }}\nfunction f(r: R): R {{ return R {{ ...r, s: \"a string that is long enough to be on the heap for sure\" }}; }}\nlet r = f(R {{ s: \"a string that is long enough to be on the heap for sure\", n: 2i32 }});\nif (r.n == 2i32 && eat(r.s) == 1i32) {{ log(\"rebuilt\"); }}\n"
+            ),
+            status: 0,
+            stdout: "rebuilt\n",
+            stderr: "",
+            covers: &[Shape::InstallText],
+        },
+        Program {
             test: "an_installed_scalar_local_gates_a_trap_on_its_value",
             source: "function id(x: i32): i32 { return x; }\nlet mut a = 1i32;\na = id(2);\nlet z = 1i32 / (a - 2i32);\n".to_string(),
             status: 101,

@@ -431,13 +431,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
     }
 
-    fn admitted_scalar_layout(&self, ty: &Type) -> Result<bool, BackendError> {
+    fn admitted_storage_layout(&self, ty: &Type) -> Result<bool, BackendError> {
         match self.layout(ty)?.repr {
             Repr::Int(_) => Ok(true),
             Repr::Enum { .. } => Ok(true),
+            Repr::Text => Ok(self.facts.is_string_or_bytes(ty)),
             Repr::Record(members) => {
                 for member in members {
-                    if !self.admitted_scalar_layout(&member.ty)? {
+                    if !self.admitted_storage_layout(&member.ty)? {
                         return Ok(false);
                     }
                 }
@@ -1036,7 +1037,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     }
                     Repr::Record(members) => {
                         for member in members {
-                            if !self.admitted_scalar_layout(&member.ty)? {
+                            if !self.admitted_storage_layout(&member.ty)? {
                                 return Err(BackendError::unsupported(
                                     site,
                                     "an initialization of this type",
@@ -1186,6 +1187,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         built(self.builder.build_store(target.ptr, value))?;
                     }
                     Repr::Record(_) | Repr::Enum { .. } => {
+                        if target.ty != incoming.ty {
+                            return Err(BackendError::unsupported(
+                                site,
+                                "an installation of this type",
+                            ));
+                        }
+                        self.copy_bytes(target.ptr, incoming.ptr, target.layout.size)?;
+                    }
+                    Repr::Text => {
                         if target.ty != incoming.ty {
                             return Err(BackendError::unsupported(
                                 site,

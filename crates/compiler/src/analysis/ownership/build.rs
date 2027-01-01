@@ -1056,7 +1056,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? =>
+                if crate::analysis::typed::owned_enum(self.types.typed, ty, 0, self.budget)? =>
             {
                 (false, StorageCleanup::End)
             }
@@ -2857,7 +2857,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         } else {
                             next
                         };
-                        self.stage_named_transfer(value, into, tail, temporary, depth + 1)
+                        self.stage_named_transfer(value, into, tail, temporary, depth + 1, false)
                     }
                     Binding::IrrefutableProduct {
                         facts,
@@ -2989,8 +2989,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         Some(ExpressionProof::NestedTupleSource(from)),
                     );
                 }
-                let stage =
-                    self.stage_named_transfer(value, incoming, displace, temporary, depth + 1)?;
+                let stage = self.stage_named_transfer(
+                    value,
+                    incoming,
+                    displace,
+                    temporary,
+                    depth + 1,
+                    false,
+                )?;
                 if let AssignmentPlan::NestedRecordLeaf { child, .. } = source {
                     return self.emit(
                         node,
@@ -3011,7 +3017,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                             Action::CheckCallableReturn(output),
                             Edges::Next(returning),
                         )?;
-                        return self.stage_named_transfer(value, output, checked, None, depth + 1);
+                        let proof = self.rebuild_transfer_proof(value)?;
+                        return self.stage_named_transfer(
+                            value,
+                            output,
+                            checked,
+                            None,
+                            depth + 1,
+                            proof,
+                        );
                     }
                     if matches!(result.as_ref(), TypeTerm::Primitive(p) if p.name() == "void") {
                         return self.expression_statement(node, value, returning, exits, depth);
@@ -3076,8 +3090,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     };
                     let outer = self.result_call;
                     self.result_call = forwarded.then_some(projected);
-                    let staged =
-                        self.stage_named_transfer(value, output, finish, temporary, depth + 1);
+                    let proof = self.rebuild_transfer_proof(value)?;
+                    let staged = self.stage_named_transfer(
+                        value,
+                        output,
+                        finish,
+                        temporary,
+                        depth + 1,
+                        proof,
+                    );
                     self.result_call = outer;
                     staged
                 } else {
@@ -3486,18 +3507,31 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         next: Pc,
         temporary: Option<ProjectedTemporary>,
         depth: usize,
+        rebuild: bool,
     ) -> ResultOf<Pc> {
         if temporary.is_some() {
             self.stage_value(value, into, next, temporary, depth)
         } else {
-            self.expression_with_proof(
-                value,
-                Some(into),
-                next,
-                depth,
-                Some(ExpressionProof::NamedNestedTupleLeaf),
-            )
+            let proof = if rebuild {
+                ExpressionProof::NamedRecordRebuild
+            } else {
+                ExpressionProof::NamedNestedTupleLeaf
+            };
+            self.expression_with_proof(value, Some(into), next, depth, Some(proof))
         }
+    }
+
+    fn rebuild_transfer_proof(&mut self, value: NodeId) -> ResultOf<bool> {
+        let ungrouped = self.ungroup(value)?;
+        if self.module.syntax.nodes[ungrouped].kind == NodeKind::Construction {
+            let facts = self.value(ungrouped)?;
+            if let Some(DataExpression::Construction(data)) = facts.data.as_ref()
+                && data.base.is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn stage_value(
@@ -4128,7 +4162,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if let Some(DataExpression::Construction(data)) = &facts.data
             && matches!(data.ty.as_ref(), TypeTerm::Variant { .. })
-            && crate::analysis::typed::admitted_enum(self.types.typed, &data.ty, 0, self.budget)?
+            && crate::analysis::typed::owned_enum(self.types.typed, &data.ty, 0, self.budget)?
         {
             let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
                 return Err(Stop::Pending(node));
@@ -4477,7 +4511,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 if let Some(base) = data.base {
                     let base_node = self.ungroup(base)?;
-                    let admitted = crate::analysis::typed::scalar_record(
+                    let admitted = crate::analysis::typed::owned_record(
                         self.types.typed,
                         &data.ty,
                         0,

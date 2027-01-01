@@ -778,6 +778,25 @@ pub(in crate::analysis) fn scalar_record(
         depth,
         budget,
         RecordAdmission::Scalar,
+        false,
+    )
+}
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn owned_record(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    record_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+        RecordAdmission::Scalar,
+        true,
     )
 }
 
@@ -794,6 +813,7 @@ fn record_inventory(
     depth: usize,
     budget: &mut Budget,
     admission: RecordAdmission,
+    owned: bool,
 ) -> Work<bool> {
     if matches!(admission, RecordAdmission::Scalar) {
         budget.step(1)?;
@@ -814,7 +834,9 @@ fn record_inventory(
     let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
         return Ok(false);
     };
-    if matches!(admission, RecordAdmission::Payload) && inventory.custom_dispose(declaration) {
+    if (matches!(admission, RecordAdmission::Payload) || owned)
+        && inventory.custom_dispose(declaration)
+    {
         return Ok(false);
     }
     let DeclarationShape::Record { fields } = &facts.shape else {
@@ -823,14 +845,30 @@ fn record_inventory(
     if matches!(admission, RecordAdmission::Scalar) {
         for field in fields {
             budget.step(1)?;
-            if !field_inventory(inventory, option, &field.ty, depth + 1, budget, admission)? {
+            if !field_inventory(
+                inventory,
+                option,
+                &field.ty,
+                depth + 1,
+                budget,
+                admission,
+                owned,
+            )? {
                 return Ok(false);
             }
         }
     } else {
         budget.step(1 + fields.len())?;
         for field in fields {
-            if !field_inventory(inventory, option, &field.ty, depth + 1, budget, admission)? {
+            if !field_inventory(
+                inventory,
+                option,
+                &field.ty,
+                depth + 1,
+                budget,
+                admission,
+                owned,
+            )? {
                 return Ok(false);
             }
         }
@@ -845,15 +883,20 @@ fn field_inventory(
     depth: usize,
     budget: &mut Budget,
     admission: RecordAdmission,
+    owned: bool,
 ) -> Work<bool> {
     match ty.as_ref() {
-        TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
-        TypeTerm::Variant { .. } => admitted_enum_inventory(inventory, option, ty, depth, budget),
+        TypeTerm::Primitive(p) => {
+            Ok(matches!(p.name(), "i32" | "bool") || (owned && p.name() == "string"))
+        }
+        TypeTerm::Variant { .. } => {
+            admitted_enum_inventory(inventory, option, ty, depth, budget, false)
+        }
         TypeTerm::Nominal { .. } => {
-            if admitted_enum_inventory(inventory, option, ty, depth, budget)? {
+            if admitted_enum_inventory(inventory, option, ty, depth, budget, false)? {
                 return Ok(true);
             }
-            record_inventory(inventory, option, ty, depth, budget, admission)
+            record_inventory(inventory, option, ty, depth, budget, admission, owned)
         }
         _ => Ok(false),
     }
@@ -932,6 +975,24 @@ pub(in crate::analysis) fn admitted_enum(
         ty,
         depth,
         budget,
+        false,
+    )
+}
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn owned_enum(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    admitted_enum_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+        false,
     )
 }
 
@@ -1009,6 +1070,7 @@ fn admitted_enum_inventory(
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
+    owned: bool,
 ) -> Work<bool> {
     if depth > SCALAR_RECORD_DEPTH {
         return Ok(false);
@@ -1063,6 +1125,7 @@ fn admitted_enum_inventory(
                         depth + 1,
                         budget,
                         RecordAdmission::Payload,
+                        owned,
                     )? {
                         return Ok(false);
                     }
@@ -1077,6 +1140,7 @@ fn admitted_enum_inventory(
                         depth + 1,
                         budget,
                         RecordAdmission::Payload,
+                        owned,
                     )? {
                         return Ok(false);
                     }
@@ -1179,6 +1243,7 @@ mod scalar_record_tests {
                 depth,
                 &mut budget,
                 RecordAdmission::Scalar,
+                false,
             )
             .unwrap()
         };
@@ -1196,5 +1261,24 @@ mod scalar_record_tests {
         assert!(!asks(&e, 0), "an enum is not a record");
         assert!(!asks(&w, 0), "an i64 field refuses");
         assert!(!asks(&srec, 0), "a string field refuses");
+
+        let mut asks_owned = |ty: &Type, depth: usize| {
+            record_inventory(
+                &inventory,
+                None,
+                ty,
+                depth,
+                &mut budget,
+                RecordAdmission::Scalar,
+                true,
+            )
+            .unwrap()
+        };
+        assert!(asks_owned(&p, 0), "the owned walk admits a scalar record");
+        assert!(asks_owned(&srec, 0), "the owned walk admits a string field");
+        assert!(
+            !asks_owned(&w, 0),
+            "an i64 field refuses in the owned walk too"
+        );
     }
 }

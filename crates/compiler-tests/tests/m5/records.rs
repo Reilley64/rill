@@ -3085,6 +3085,13 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 "copyOnly"
             );
             assert!(admitted_rebuild.mir().is_some());
+            let direct_rebuild = lower("direct");
+            assert_eq!(
+                direct_rebuild.completion(),
+                Completion::Checked,
+                "direct: the ticket admits a rebuild that replaces an owned field"
+            );
+            assert!(direct_rebuild.mir().is_some());
             for (name, code, site, related) in [
                 (
                     "reused",
@@ -3126,7 +3133,6 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 ("moveOriginal", "base.last"),
                 ("computed", "Pack { ...pass(base), last: replacement }"),
                 ("nested", "Pack { ...base.child, last: replacement }"),
-                ("direct", "Pack { ...base, last: replacement }"),
                 (
                     "interrupted",
                     "Pack { ...base, last: replacement, mark: gate? }",

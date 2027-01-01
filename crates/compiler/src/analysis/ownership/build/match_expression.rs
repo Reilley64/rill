@@ -211,7 +211,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             } => referent.clone(),
             _ => carrier.clone(),
         };
-        if !crate::analysis::typed::admitted_enum(self.types.typed, &scratch_ty, 0, self.budget)? {
+        if !crate::analysis::typed::owned_enum(self.types.typed, &scratch_ty, 0, self.budget)? {
             return Ok(None);
         }
         let Some(variants) = crate::analysis::typed::enum_variant_facts(

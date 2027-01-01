@@ -1033,7 +1033,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         else {
             return Ok(false);
         };
-        Ok(crate::analysis::typed::scalar_record(
+        Ok(crate::analysis::typed::owned_record(
             self.types.typed,
             referent,
             0,
@@ -1049,7 +1049,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         else {
             return Ok(false);
         };
-        Ok(crate::analysis::typed::admitted_enum(
+        Ok(crate::analysis::typed::owned_enum(
             self.types.typed,
             referent,
             0,
@@ -1431,7 +1431,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !((record_destination || result_call) && shared_record_reference(&ty))
                 && !self.admitted_shared_record_argument(&ty)?
                 && !self.admitted_shared_enum_argument(&ty)?
-                && !crate::analysis::typed::admitted_enum(self.types.typed, &ty, 0, self.budget)?
+                && !crate::analysis::typed::owned_enum(self.types.typed, &ty, 0, self.budget)?
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {
                     return Err(Stop::Pending(arg));

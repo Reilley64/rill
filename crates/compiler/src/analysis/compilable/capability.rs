@@ -54,6 +54,7 @@ declare_shapes! {
     InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
     InstallRecord = "Replace the contents of an admitted scalar record place with another value of the same type.",
     InstallEnum = "Replace the contents of an admitted enum place with another value of the same type.",
+    InstallText = "Replace the contents of a string member place of an admitted record or enum with an initialized value.",
     MoveInto,
     Observe = "A read of a place with no destination.",
     DerefScalarField = "Read an i32, bool or admitted scalar record field through a shared reference to its record.",
@@ -476,16 +477,16 @@ impl<'a, 'g> Facts<'a, 'g> {
             } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
                 && !self.is_text(referent, budget)?
                 && (self.laid_out(ty, 0, budget)?
-                    || self.scalar_record(referent, 0, budget)?
-                    || self.admitted_enum(referent, 0, budget)?) =>
+                    || self.owned_record(referent, 0, budget)?
+                    || self.owned_enum(referent, 0, budget)?) =>
             {
                 Some(Shape::ReferenceParameter)
             }
-            TypeTerm::Nominal { .. } if self.scalar_record(ty, 0, budget)? => {
+            TypeTerm::Nominal { .. } if self.owned_record(ty, 0, budget)? => {
                 Some(Shape::ScalarParameter)
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if self.admitted_enum(ty, 0, budget)? =>
+                if self.owned_enum(ty, 0, budget)? =>
             {
                 Some(Shape::ScalarParameter)
             }
@@ -501,12 +502,12 @@ impl<'a, 'g> Facts<'a, 'g> {
             TypeTerm::Nominal { .. }
                 if !self.is_text(ty, budget)?
                     && self.list_element(ty, budget)?.is_none()
-                    && (self.laid_out(ty, 0, budget)? || self.scalar_record(ty, 0, budget)?) =>
+                    && (self.laid_out(ty, 0, budget)? || self.owned_record(ty, 0, budget)?) =>
             {
                 Some(Shape::AggregateResult)
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if self.admitted_enum(ty, 0, budget)? =>
+                if self.owned_enum(ty, 0, budget)? =>
             {
                 Some(Shape::AggregateResult)
             }
@@ -589,6 +590,53 @@ impl<'a, 'g> Facts<'a, 'g> {
             return Ok(false);
         }
         self.admitted_enum(&leaf, 0, budget)
+    }
+
+    fn member_place_is_string(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        place: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        if place.path.is_root() {
+            return Ok(false);
+        }
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        if !(self.owned_record(root, 0, budget)? || self.owned_enum(root, 0, budget)?) {
+            return Ok(false);
+        }
+        let Some(leaf) = self.field_leaf_type(root, place.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        Ok(matches!(leaf.as_ref(), TypeTerm::Primitive(p) if p.name() == "string"))
+    }
+
+    fn install_admitted_text(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        target: &Place<'_>,
+        incoming: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        if target.path.is_root() {
+            return Ok(false);
+        }
+        let Some(root) = slots.get(target.root.node, budget)? else {
+            return Ok(false);
+        };
+        if !(self.owned_record(root, 0, budget)? || self.owned_enum(root, 0, budget)?) {
+            return Ok(false);
+        }
+        let Some(leaf) = self.field_leaf_type(root, target.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        let Some(incoming_ty) = slots.get(incoming.root.node, budget)? else {
+            return Ok(false);
+        };
+        Ok(leaf == *incoming_ty
+            && matches!(leaf.as_ref(), TypeTerm::Primitive(p) if p.name() == "string"))
     }
 
     fn field_leaf_type(
@@ -695,6 +743,14 @@ impl<'a, 'g> Facts<'a, 'g> {
         super::super::typed::admitted_enum(self.typed, ty, depth, budget)
     }
 
+    fn owned_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
+        super::super::typed::owned_record(self.typed, ty, depth, budget)
+    }
+
+    fn owned_enum(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
+        super::super::typed::owned_enum(self.typed, ty, depth, budget)
+    }
+
     fn place_is_admitted_record(
         &self,
         slots: &mut Slots<'_, 'g>,
@@ -703,7 +759,7 @@ impl<'a, 'g> Facts<'a, 'g> {
     ) -> Work<bool> {
         Ok(slots
             .get(node, budget)?
-            .is_some_and(|ty| matches!(self.scalar_record(ty, 0, budget), Ok(true))))
+            .is_some_and(|ty| matches!(self.owned_record(ty, 0, budget), Ok(true))))
     }
 
     fn place_leaf_is_admitted_enum(
@@ -718,7 +774,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         let Some(leaf) = self.field_leaf_type(root, place.path.steps(), budget)? else {
             return Ok(false);
         };
-        self.admitted_enum(&leaf, 0, budget)
+        self.owned_enum(&leaf, 0, budget)
     }
 
     fn place_is_admitted_member(
@@ -730,7 +786,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         let Some(root) = slots.get(place.root.node, budget)? else {
             return Ok(false);
         };
-        if !(self.scalar_record(root, 0, budget)? || self.admitted_enum(root, 0, budget)?) {
+        if !(self.owned_record(root, 0, budget)? || self.owned_enum(root, 0, budget)?) {
             return Ok(false);
         }
         Ok(self
@@ -751,7 +807,7 @@ impl<'a, 'g> Facts<'a, 'g> {
             TypeTerm::Reference {
                 mutable: false,
                 referent,
-            } => self.admitted_enum(referent, 0, budget)?,
+            } => self.owned_enum(referent, 0, budget)?,
             TypeTerm::Nominal { declaration, .. } => declaration.kind == DeclarationKind::Enum,
             TypeTerm::Variant { parent, .. } => match parent.as_ref() {
                 TypeTerm::Nominal { declaration, .. } => declaration.kind == DeclarationKind::Enum,
@@ -1324,6 +1380,8 @@ fn operation<'g>(
                         Some(Shape::InitializeInteger)
                     } else if facts.bool_literal(body, site) {
                         Some(Shape::InitializeBoolean)
+                    } else if facts.string_literal(body, site) {
+                        Some(Shape::InitializeText)
                     } else {
                         Some(Shape::Nothing)
                     }
@@ -1455,6 +1513,8 @@ fn operation<'g>(
                     Some(Shape::InstallRecord)
                 } else if facts.install_admitted_enum(slots, target, incoming, budget)? {
                     Some(Shape::InstallEnum)
+                } else if facts.install_admitted_text(slots, target, incoming, budget)? {
+                    Some(Shape::InstallText)
                 } else {
                     None
                 }
@@ -1540,8 +1600,12 @@ fn operation<'g>(
         | Operation::CopyThrough { .. }
         | Operation::InstallThrough { .. }
         | Operation::InstallThroughTwoHop { .. }
-        | Operation::Drop(_)
         | Operation::DropCapture { .. } => None,
+        Operation::Drop(place) => {
+            let text = (plain(place) && facts.place_is_string(slots, place.root.node, budget)?)
+                || (!plain(place) && facts.member_place_is_string(slots, place, budget)?);
+            text.then_some(Shape::DropText)
+        }
     };
     match shape {
         Some(shape) => {
@@ -1560,9 +1624,11 @@ fn cleanup<'g>(
 ) -> Work<Option<Shape>> {
     Ok(match action {
         Cleanup::EndStorage(_) => Some(Shape::EndStorage),
-        Cleanup::Drop(place) => (plain(place)
-            && facts.place_is_string(slots, place.root.node, budget)?)
-        .then_some(Shape::DropText),
+        Cleanup::Drop(place) => {
+            let text = (plain(place) && facts.place_is_string(slots, place.root.node, budget)?)
+                || (!plain(place) && facts.member_place_is_string(slots, place, budget)?);
+            text.then_some(Shape::DropText)
+        }
         Cleanup::DisposeListText { operand, .. } => {
             plain(operand).then_some(Shape::DisposeListText)
         }

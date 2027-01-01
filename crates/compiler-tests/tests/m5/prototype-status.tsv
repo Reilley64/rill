@@ -22,8 +22,8 @@ prototypes/05-records-match.rill	run	SourceRejected:R0400:import has no public t
 prototypes/05-records-match.rill	test	SourceRejected:R0400:import has no public target:map	-	-	-	-	-	-	4
 prototypes/06-mutation.rill	run	ok	Incomplete	-	-	-	-	-	4
 prototypes/06-mutation.rill	test	ok	Incomplete	-	-	-	-	-	4
-prototypes/07-modules/main.rill	run	ok	Checked	25	18	0	0	-	4
-prototypes/07-modules/main.rill	test	ok	Checked	25	18	0	0	-	4
+prototypes/07-modules/main.rill	run	ok	Checked	28	15	0	0	-	4
+prototypes/07-modules/main.rill	test	ok	Checked	28	15	0	0	-	4
 prototypes/08-numbers-strings.rill	run	SourceRejected:R0400:import has no public target:slice	-	-	-	-	-	-	5
 prototypes/08-numbers-strings.rill	test	SourceRejected:R0400:import has no public target:slice	-	-	-	-	-	-	5
 prototypes/09-library-contracts.rill	run	SourceRejected:R0400:import has no public target:spawnWithStack	-	-	-	-	-	-	7
