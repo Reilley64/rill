@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum E { Num(i32), Pair(i32, bool), None }
+function f(e: E): i32 { return match (e) { E.Num(k) if (k > 3i32) => k, E.Num(k) => k * 10i32, E.Pair(3i32, _) if (true) => 7i32, E.Pair(k, true) => k, _ => 0i32 }; }
+if (f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 20i32 && f(E.Pair(3i32, false)) == 7i32 && f(E.Pair(4i32, true)) == 4i32 && f(E.Pair(4i32, false)) == 0i32) { log("ok"); }

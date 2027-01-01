@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+enum Maybe<T> { Yes(T), No }
+enum E { Num(i32), Pair(i32, bool), None }
+function f(e: E): i32 { let mut r = 0i32; match (e) { E.Num(_) => { r = 1i32; }, E.Pair(a, b) => { r = a; }, E.Pair(c, _) => { let o: Maybe<i32> = Maybe.Yes(c); r = 9i32; }, E.None => { r = 3i32; } }; return r; }
+if (f(E.Num(5i32)) == 1i32 && f(E.Pair(7i32, true)) == 7i32 && f(E.None) == 3i32) { log("ok"); }

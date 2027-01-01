@@ -1,0 +1,185 @@
+main.rill#Startup Checked
+L1 (entry)
+  Initialize <E.Num(5i32)>.main.rill#Variant:Num[0]
+  Initialize <E.Num(5i32)>
+  ConstructVariant variant=main.rill#Variant:Num payload=<E.Num(5i32)> into=<E.Num(5i32)>
+  None
+  Call callee=main.rill#Function:f arguments=[<E.Num(5i32)>] into=<f(E.Num(5i32))>
+  Initialize <5i32>
+  EqualI32 left=<f(E.Num(5i32))> right=<5i32> into=<f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32>
+  None
+  BranchOn test=<f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32> yes=L2 no=L3
+L2
+  Initialize <E.Num(2i32)>.main.rill#Variant:Num[0]
+  Goto L4
+L3
+  None
+  BranchOn test=<f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32> yes=L5 no=L6
+L4
+  Initialize <E.Num(2i32)>
+  Goto L7
+L5
+  ConstructVariant variant=main.rill#Variant:None payload=None into=<E.None>
+  Goto L8
+L6
+  None
+  BranchOn test=<f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32> yes=L9 no=L10
+L7
+  ConstructVariant variant=main.rill#Variant:Num payload=<E.Num(2i32)> into=<E.Num(2i32)>
+  Goto L11
+L8
+  Call callee=main.rill#Function:f arguments=[<E.None>] into=<f(E.None)>
+  Goto L12
+L9
+  Initialize <"ok">
+  Goto L13
+L10
+  None
+  FinishStartup
+L11
+  None
+  Goto L14
+L12
+  Initialize <5i32>#2
+  Goto L15
+L13
+  Call callee=std/output.rill#Implementation:log(text: string): void arguments=[<"ok">] into=<log("ok")>
+  Goto L16
+L14
+  Call callee=main.rill#Function:f arguments=[<E.Num(2i32)>] into=<f(E.Num(2i32))>
+  Goto L17
+L15
+  EqualI32 left=<f(E.None)> right=<5i32>#2 into=<f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32>
+  Goto L6
+L16
+  None
+  Goto L10
+L17
+  Initialize <0i32>
+  EqualI32 left=<f(E.Num(2i32))> right=<0i32> into=<f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32>
+  Goto L3
+slot <log("ok")> : void
+slot <"ok"> : string
+slot <f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32> : bool
+slot <f(E.None)> : i32
+slot <5i32>#2 : i32
+slot <E.None> : main.rill#Enum:E.main.rill#Variant:None
+slot <f(E.Num(2i32))> : i32
+slot <0i32> : i32
+slot <E.Num(2i32)> : main.rill#Enum:E.main.rill#Variant:Num
+slot <E.Num(2i32)> : main.rill#Enum:E.main.rill#Variant:Num
+slot <E.Num(2i32)> : i32
+slot <f(E.Num(5i32))> : i32
+slot <5i32> : i32
+slot <E.Num(5i32)> : main.rill#Enum:E.main.rill#Variant:Num
+slot <E.Num(5i32)> : main.rill#Enum:E.main.rill#Variant:Num
+slot <E.Num(5i32)> : i32
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:f at main.rill f(E.Num(5i32))
+dependency OrdinaryCall main.rill#Function:f at main.rill f(E.None)
+dependency OrdinaryCall std/output.rill#Implementation:log(text: string): void at main.rill log("ok")
+dependency OrdinaryCall main.rill#Function:f at main.rill f(E.Num(2i32))
+
+main.rill#Function:f Checked
+L1 (entry)
+  Copy from=e into=<e>
+  TestVariant operand=<e> success=main.rill#Variant:Num
+  Branch yes=L2 no=L3
+L2
+  Borrow source=<e> holder=<E.Num(k) if(k > 3i32) => k> exclusive=false
+  Goto L4
+L3
+  TestVariant operand=<e> success=main.rill#Variant:Num
+  Branch yes=L5 no=L6
+L4
+  Dereference from=<E.Num(k) if(k > 3i32) => k> path=.main.rill#Variant:Num[0] into=k
+  Goto L7
+L5
+  None
+  Goto L8
+L6
+  None
+  Goto L9
+L7
+  None
+  Goto L10
+L8
+  Initialize <match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }>
+  Goto L11
+L9
+  Initialize <match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }>
+  Goto L11
+L10
+  Copy from=k into=<k>
+  Goto L12
+L11
+  Export <match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }>
+  Goto L13
+L12
+  Initialize <3i32>
+  Goto L14
+L13
+  Cleanup
+    EndStorage e
+  Goto L15
+L14
+  GreaterI32 left=<k> right=<3i32> into=<(k > 3i32)>
+  Goto L16
+L15
+  None
+  Return
+L16
+  None
+  BranchOn test=<(k > 3i32)> yes=L17 no=L18
+L17
+  None
+  Goto L19
+L18
+  None
+  Goto L20
+L19
+  Copy from=k into=<match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }>
+  Goto L21
+L20
+  TestVariant operand=<e> success=main.rill#Variant:Num
+  Branch yes=L22 no=L23
+L21
+  None
+  Goto L24
+L22
+  None
+  Goto L25
+L23
+  None
+  Goto L26
+L24
+  Export <match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }>
+  Goto L27
+L25
+  Initialize <match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }>
+  Goto L24
+L26
+  Initialize <match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }>
+  Goto L24
+L27
+  Cleanup
+    EndStorage e
+  None
+  Return
+slot e : main.rill#Enum:E
+slot <match(e) { E.Num(k) if(k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }> : i32
+slot <e> : main.rill#Enum:E
+slot k : i32
+slot <(k > 3i32)> : bool
+slot <k> : i32
+slot <3i32> : i32
+slot <E.Num(k) if(k > 3i32) => k> : &main.rill#Enum:E
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+completion Incomplete

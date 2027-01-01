@@ -208,7 +208,7 @@ fn mt62_a_repeated_literal_arm_after_both_literals_and_a_guarded_wildcard_is_acc
 #[test]
 fn a_failing_member_test_of_a_payload_match_leaves_no_live_allocation() {
     let test = "a_failing_member_test_of_a_payload_match_leaves_no_live_allocation";
-    let source = "import std::log;\nenum B { One(bool, i32), Nil }\nfunction f(b: B): i32 { return match (b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }; }\nf(B.One(false, 1i32)); f(B.One(true, 2i32)); f(B.One(false, 3i32)); f(B.One(true, 4i32)); f(B.Nil);\nlog(\"ok\");\n";
+    let source = "import std::log;\nenum B { One(bool, i32), Nil }\nfunction f(b: B): i32 { return match (b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }; }\nif (f(B.One(false, 1i32)) == 2i32 && f(B.One(true, 2i32)) == 2i32 && f(B.One(false, 3i32)) == 6i32 && f(B.One(true, 4i32)) == 4i32 && f(B.Nil) == 9i32) { log(\"ok\"); }\n";
     let output = run_without_live_allocations(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
