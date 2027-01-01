@@ -443,39 +443,88 @@ fn oe18_an_owned_record_member_binder_runs_with_zero_live_allocations() {
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
-#[test]
-fn oe19_a_whole_assignment_over_an_owned_enum_stays_r0605() {
-    let test = "oe19_a_whole_assignment_over_an_owned_enum_stays_r0605";
-    let installation = Installation::stage(test);
-    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction f(): i32 { let mut x = \"oe19 assign text alpha\"; append(&mut x, &\" one\"); let mut v = V.Text(x); let mut y = \"oe19 assign text beta\"; append(&mut y, &\" two\"); v = V.Text(y); return 1i32; }\nif (f() == 1i32) { log(\"ok\"); }\n";
+fn run_owned_assign_form(test: &str, source: &str, expected_stdout: &[u8]) {
+    let installation = Installation::stage(&format!("{test}-run"));
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, source).unwrap();
+    let output = installation.rill_env(
+        &[("MallocScribble", "1"), ("MallocGuardEdges", "1")],
+        &["run", "--check-allocations", entry.to_str().unwrap()],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(output.stdout, expected_stdout, "{test}: program output");
     assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:4:169",
-        "replacing an owned enum by assignment stays refused; the old value must not leak"
+        stderr(&output),
+        "live allocations: 0\n",
+        "{test}: the allocation report"
     );
 }
 
 #[test]
-fn oe20_an_assignment_in_a_loop_over_an_owned_enum_stays_r0605() {
-    let test = "oe20_an_assignment_in_a_loop_over_an_owned_enum_stays_r0605";
-    let installation = Installation::stage(test);
-    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction f(): i32 { let mut x0 = \"oe20 loop initial text\"; append(&mut x0, &\" zero\"); let mut v = V.Text(x0); let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = \"oe20 loop text alpha\"; append(&mut x, &\" iter\"); v = V.Text(x); } return i; }\nif (f() == 4i32) { log(\"ok\"); }\n";
-    assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:4:224",
-        "the loop form of the whole assignment stays refused too"
+fn oe19_a_whole_assignment_over_an_owned_enum_releases_the_old_one_and_installs_the_new() {
+    let test =
+        "oe19_a_whole_assignment_over_an_owned_enum_releases_the_old_one_and_installs_the_new";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction st(n: i32): V { let mut x = \"assign first string alpha\"; append(&mut x, &\" and grows\"); match (n) { 1i32 => { return V.Text(x); }, _ => { let mut y = \"assign second string beta\"; append(&mut y, &\" and grown\"); return V.Text(y); } }; }\nfunction f(): void { let mut v = st(1i32); v = st(2i32); match (v) { V.Text(s) => { log(s); }, V.Num(_) => { log(\"num\"); } }; }\nf();\n";
+    run_owned_assign_form(test, source, b"assign second string beta and grown\n");
+}
+
+#[test]
+fn oe20_an_assignment_in_a_loop_over_an_owned_enum_releases_the_previous_one_each_iteration() {
+    let test =
+        "oe20_an_assignment_in_a_loop_over_an_owned_enum_releases_the_previous_one_each_iteration";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction f(): void { let mut x0 = \"loop initial text alpha\"; append(&mut x0, &\" zero\"); let mut v = V.Text(x0); let mut i = 0i32; while (i < 3i32) { i = i + 1i32; let mut x = \"loop text beta\"; append(&mut x, &\" iter\"); v = V.Text(x); match (v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; } }\nf();\n";
+    run_owned_assign_form(
+        test,
+        source,
+        b"loop text beta iter\nloop text beta iter\nloop text beta iter\n",
     );
 }
 
 #[test]
-fn oe21_a_field_write_with_an_owned_enum_stays_r0605() {
-    let test = "oe21_a_field_write_with_an_owned_enum_stays_r0605";
-    let installation = Installation::stage(test);
-    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\ntype Holder = { v: V; n: i32 };\nfunction f(): i32 { let mut x = \"oe21 holder text alpha\"; append(&mut x, &\" one\"); let mut h = Holder { v: V.Text(x), n: 1i32 }; let mut y = \"oe21 holder text beta\"; append(&mut y, &\" two\"); h.v = V.Text(y); return h.n; }\nif (f() == 1i32) { log(\"ok\"); }\n";
-    assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:5:192",
-        "writing an owned enum into a record field stays refused"
+fn oe21_a_field_write_with_an_owned_enum_releases_the_old_member() {
+    let test = "oe21_a_field_write_with_an_owned_enum_releases_the_old_member";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\ntype Holder = { v: V; n: i32 };\nfunction f(): void { let mut x = \"holder text alpha\"; append(&mut x, &\" one\"); let mut h = Holder { v: V.Text(x), n: 1i32 }; let mut y = \"holder text beta\"; append(&mut y, &\" two\"); h.v = V.Text(y); match (h.v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; }\nf();\n";
+    run_owned_assign_form(test, source, b"holder text beta two\n");
+}
+
+#[test]
+fn an_owned_enum_assigned_after_a_move_releases_nothing_and_installs_the_new_one() {
+    let test = "an_owned_enum_assigned_after_a_move_releases_nothing_and_installs_the_new_one";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction st(n: i32): V { let mut x = \"after move first alpha\"; append(&mut x, &\" and grows\"); match (n) { 1i32 => { return V.Text(x); }, _ => { let mut y = \"after move second beta\"; append(&mut y, &\" and grown\"); return V.Text(y); } }; }\nfunction eat(v: V): void { match (v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; }\nfunction f(): void { let mut v = st(1i32); eat(v); v = st(2i32); eat(v); }\nf();\n";
+    run_owned_assign_form(
+        test,
+        source,
+        b"after move first alpha and grows\nafter move second beta and grown\n",
+    );
+}
+
+#[test]
+fn a_record_rebuild_replacing_its_owned_enum_field_releases_the_old_member() {
+    let test = "a_record_rebuild_replacing_its_owned_enum_field_releases_the_old_member";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\ntype F = { v: V; t: string; n: i32 };\nfunction st(n: i32): V { let mut x = \"rebuild first alpha\"; append(&mut x, &\" and grows\"); match (n) { 1i32 => { return V.Text(x); }, _ => { let mut y = \"rebuild second beta\"; append(&mut y, &\" and grown\"); return V.Text(y); } }; }\nfunction f(): void { let mut t = \"rebuild keep gamma\"; append(&mut t, &\" kept\"); let r = F { v: st(1i32), t: t, n: 3i32 }; let q = F { ...r, v: st(2i32) }; match (q.v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; log(q.t); }\nf();\n";
+    run_owned_assign_form(
+        test,
+        source,
+        b"rebuild second beta and grown\nrebuild keep gamma kept\n",
+    );
+}
+
+#[test]
+fn an_option_of_an_owning_record_reassigned_in_a_loop_releases_the_previous_one() {
+    let test = "an_option_of_an_owning_record_reassigned_in_a_loop_releases_the_previous_one";
+    let source = "import std::log;\nimport std::option::Option;\nimport std::string::append;\ntype R = { s: string; n: i32 };\nfunction eat(s: string): i32 { log(s); return 1i32; }\nfunction sr(): Option<R> { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); return Option.Some(R { s: a, n: 2i32 }); }\nfunction nr(): Option<R> { return Option.None; }\nfunction f(n: i32): i32 { let mut o: Option<R> = nr(); let mut i = 0i32; while (i < n) { i = i + 1i32; o = sr(); } return match (o) { Option.Some(r) => eat(r.s), Option.None => 0i32 }; }\nif (f(3i32) == 1i32 && f(0i32) == 0i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    run_owned_assign_form(test, source, b"text a, long enough for the heap +a\nok\n");
+}
+
+#[test]
+fn an_owned_enum_moved_on_one_path_and_assigned_on_the_other_releases_each_paths_own() {
+    let test = "an_owned_enum_moved_on_one_path_and_assigned_on_the_other_releases_each_paths_own";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction st(n: i32): V { let mut x = \"onepath first alpha\"; append(&mut x, &\" and grows\"); match (n) { 1i32 => { return V.Text(x); }, _ => { let mut y = \"onepath second beta\"; append(&mut y, &\" and grown\"); return V.Text(y); } }; }\nfunction eat(v: V): void { match (v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; }\nfunction f(b: bool): void { let mut v = st(1i32); if (b) { eat(v); } else { v = st(2i32); match (v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; } }\nf(true); f(false);\n";
+    run_owned_assign_form(
+        test,
+        source,
+        b"onepath first alpha and grows\nonepath second beta and grown\n",
     );
 }
 

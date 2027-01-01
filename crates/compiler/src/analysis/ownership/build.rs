@@ -4851,6 +4851,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &member.ty,
                     0,
                     self.budget,
+                )? && !crate::analysis::typed::owned_enum(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
                 )? {
                     return Err(Stop::Pending(value));
                 }

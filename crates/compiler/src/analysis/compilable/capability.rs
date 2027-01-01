@@ -593,7 +593,16 @@ impl<'a, 'g> Facts<'a, 'g> {
         if leaf != *incoming_ty {
             return Ok(false);
         }
-        self.admitted_enum(&leaf, 0, budget)
+        if self.admitted_enum(&leaf, 0, budget)? {
+            return Ok(true);
+        }
+        if !self.owned_enum(&leaf, 0, budget)? {
+            return Ok(false);
+        }
+        if target.path.is_root() {
+            return Ok(true);
+        }
+        Ok(self.owned_record(root, 0, budget)? || self.owned_enum(root, 0, budget)?)
     }
 
     fn member_place_is_string(
