@@ -834,6 +834,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     for &temp in temps.iter().rev() {
                         after_take = self.end_binder_slot(node, temp, after_take)?;
                     }
+                    let end_scratch =
+                        self.emit(node, Action::End(scratch), Edges::Next(after_take))?;
                     let take = self.emit(
                         node,
                         Action::TakeVariantPayload {
@@ -841,7 +843,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             variant,
                             into: take_into,
                         },
-                        Edges::Next(after_take),
+                        Edges::Next(end_scratch),
                     )?;
                     if !scalar_members.is_empty() || !tests.is_empty() {
                         self.member_reads(
@@ -874,6 +876,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     for &temp in temps.iter().rev() {
                         after_take = self.end_binder_slot(node, temp, after_take)?;
                     }
+                    let end_scratch =
+                        self.emit(node, Action::End(scratch), Edges::Next(after_take))?;
                     let take = self.emit(
                         node,
                         Action::TakeVariantPayload {
@@ -881,7 +885,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             variant,
                             into: take_into,
                         },
-                        Edges::Next(after_take),
+                        Edges::Next(end_scratch),
                     )?;
                     let continuation = self.condition(guard, take, fail, depth + 1)?;
                     if !scalar_members.is_empty() || !tests.is_empty() {
