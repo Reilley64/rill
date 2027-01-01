@@ -1133,3 +1133,369 @@ fn oe66_an_owned_enum_used_after_a_conditional_move_stays_r0200() {
         "an owned enum moved on one conditional path and used after the join stays moved"
     );
 }
+
+#[test]
+fn an_owned_enum_taken_apart_by_a_match_and_installed_by_an_assignment_releases_the_old_one() {
+    let test =
+        "an_owned_enum_taken_apart_by_a_match_and_installed_by_an_assignment_releases_the_old_one";
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(): i32 { let mut t0 = \"text t0, long enough for the heap\"; append(&mut t0, &\" +t\"); let mut v: V = st(1i32); v = match (v) { V.Text(s) => V.Both(s, t0), w => w }; return e(v); }
+if (f() == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"text a, long enough for the heap +a\ntext t0, long enough for the heap +t\nok\n",
+    );
+}
+
+#[test]
+fn an_owned_enum_taken_apart_and_installed_inside_a_loop_releases_the_previous_one() {
+    let test = "an_owned_enum_taken_apart_and_installed_inside_a_loop_releases_the_previous_one";
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(): i32 { let mut t0 = \"text t0, long enough for the heap\"; append(&mut t0, &\" +t\"); let mut v: V = V.Text(t0); let mut i = 0i32; while (i < 5i32) { i = i + 1i32; v = match (v) { V.Text(s) => V.Both(s, \"text in the loop, long enough for the heap\"), V.Both(a, b) => V.Text(b), V.Num(n) => V.Num(n) }; } return e(v); }
+if (f() == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"text in the loop, long enough for the heap\ntext in the loop, long enough for the heap\nok\n",
+    );
+}
+
+#[test]
+fn an_owned_enum_from_a_call_taken_apart_by_a_match_and_installed_releases_the_old_one() {
+    let test =
+        "an_owned_enum_from_a_call_taken_apart_by_a_match_and_installed_releases_the_old_one";
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(): i32 { let mut t0 = \"text t0, long enough for the heap\"; append(&mut t0, &\" +t\"); let mut v = st(1i32); v = match (v) { V.Text(s) => V.Both(s, t0), V.Both(a, b) => V.Text(b), V.Num(n) => V.Num(n) }; return e(v); }
+if (f() == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"text a, long enough for the heap +a\ntext t0, long enough for the heap +t\nok\n",
+    );
+}
+
+#[test]
+fn an_exit_inside_a_new_value_releases_the_old_one_at_the_function_end() {
+    let test = "an_exit_inside_a_new_value_releases_the_old_one_at_the_function_end";
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(x: bool): i32 { let mut v = st(1i32); v = match (x) { true => { return e(v) + 10i32; }, false => st(2i32) }; return e(v); }
+if (f(true) == 11i32 && f(false) == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"text a, long enough for the heap +a\ntext a, long enough for the heap +a\ntext b, long enough for the heap +b\nok\n",
+    );
+}
+
+#[test]
+fn an_exit_keeps_the_old_value_whole_until_the_new_one_is_installed() {
+    let test = "an_exit_keeps_the_old_value_whole_until_the_new_one_is_installed";
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(x: bool): i32 { let mut v = st(1i32); v = match (x) { true => { return 9i32; }, false => st(2i32) }; return e(v); }
+if (f(true) == 9i32 && f(false) == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"text a, long enough for the heap +a\ntext b, long enough for the heap +b\nok\n",
+    );
+}
+
+#[test]
+fn a_match_on_an_owned_enum_field_through_a_reference_takes_nothing_and_releases_nothing() {
+    let test =
+        "a_match_on_an_owned_enum_field_through_a_reference_takes_nothing_and_releases_nothing";
+    let source = "import std::log;
+import std::string::append;
+import std::panic;
+type R = { s: string; n: i32; };
+type T2 = { a: string; b: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string), Mix(i32, string, bool), None }
+enum W { Rec(R), Two(T2), Inner(V), Named { s: string; k: i32; }, Zero }
+type F = { v: V; t: string; n: i32; };
+enum C { Red, Green }
+function st(n: i32): V { let mut x = \"built at run time, long\"; append(&mut x, &\" and grown\"); match (n) { 1i32 => { return V.Text(x); }, 2i32 => { let mut y = \"second of both, long\"; append(&mut y, &\" and grown\"); return V.Both(x, y); }, 3i32 => { return V.Mix(7i32, x, true); }, 4i32 => { return V.Num(9i32); }, _ => { return V.None; } }; }
+function k(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function kr(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function g(r: &F): i32 { return match (r.v) { V.Num(q) => q, V.Text(_) => 1i32, _ => 2i32 }; }
+function f(n: i32): i32 { let mut a = \"str a, long enough to be on the heap\"; append(&mut a, &\" and grown\"); let r = F { v: st(n), t: a, n: 1i32 }; return g(&r) + g(&r); }
+if (f(1i32) == 2i32 && f(4i32) == 18i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn a_nested_variant_pattern_tests_an_owned_member_of_the_carrier_before_any_take() {
+    let test = "a_nested_variant_pattern_tests_an_owned_member_of_the_carrier_before_any_take";
+    let source = "import std::log;
+import std::string::append;
+import std::panic;
+type R = { s: string; n: i32; };
+type T2 = { a: string; b: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string), Mix(i32, string, bool), None }
+enum W { Rec(R), Two(T2), Inner(V), Named { s: string; k: i32; }, Zero }
+type F = { v: V; t: string; n: i32; };
+enum C { Red, Green }
+function st(n: i32): V { let mut x = \"built at run time, long\"; append(&mut x, &\" and grown\"); match (n) { 1i32 => { return V.Text(x); }, 2i32 => { let mut y = \"second of both, long\"; append(&mut y, &\" and grown\"); return V.Both(x, y); }, 3i32 => { return V.Mix(7i32, x, true); }, 4i32 => { return V.Num(9i32); }, _ => { return V.None; } }; }
+function k(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function kr(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function f(n: i32): i32 { return match (W.Inner(st(n))) { W.Inner(V.Num(q)) => q, W.Inner(V.Mix(a, _, true)) => a, W.Inner(V.Text(_)) => 1i32, W.Inner(_) => 2i32, _ => 99i32 }; }
+if (f(1i32) == 1i32 && f(2i32) == 2i32 && f(3i32) == 7i32 && f(4i32) == 9i32 && f(5i32) == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn an_inner_variant_test_reads_the_owned_member_through_the_carrier_before_the_take() {
+    let test = "an_inner_variant_test_reads_the_owned_member_through_the_carrier_before_the_take";
+    let source = "import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum I { A(string), B(i32) }
+enum V { Text(string), Num(i32), Both(string, string), Mix(i32, string, bool), None }
+enum W { PR(string, R), PI(string, I), Two(R, R), Named { s: string; t: string; k: i32; }, Zero }
+type F = { v: V; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function pia(): W { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); return W.PI(a, I.A(b)); }
+function pib(): W { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); return W.PI(a, I.B(4i32)); }
+function f(w: W): i32 { return match (w) { W.PI(s, I.A(_)) => eat(s), W.PI(s, I.B(n)) => n, _ => 0i32 }; }
+if (f(pia()) == 1i32 && f(pib()) == 4i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(test, source, b"text a, long enough for the heap +a\nok\n");
+}
+
+#[test]
+fn an_assignment_over_a_live_borrow_of_an_owned_enum_is_r0203_at_the_assignment() {
+    let test = "an_assignment_over_a_live_borrow_of_an_owned_enum_is_r0203_at_the_assignment";
+    let installation = Installation::stage(test);
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(): i32 { let mut v = st(1i32); let r = &v; v = st(2i32); return k(r); }
+if (f() == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0203:11:55",
+        "the refusal site of this form"
+    );
+}
+
+#[test]
+fn an_assignment_over_a_live_borrow_of_an_owned_enum_field_is_r0203_at_the_assignment() {
+    let test = "an_assignment_over_a_live_borrow_of_an_owned_enum_field_is_r0203_at_the_assignment";
+    let installation = Installation::stage(test);
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(): i32 { let mut t0 = \"text t0, long enough for the heap\"; append(&mut t0, &\" +t\"); let mut r = F { v: st(1i32), t: t0, n: 1i32 }; let b = &r.v; r.v = st(2i32); return k(b); }
+if (f() == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0203:11:157",
+        "the refusal site of this form"
+    );
+}
+
+#[test]
+fn an_assignment_over_a_live_borrow_of_a_whole_record_is_r0203_at_the_assignment() {
+    let test = "an_assignment_over_a_live_borrow_of_a_whole_record_is_r0203_at_the_assignment";
+    let installation = Installation::stage(test);
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(): i32 { let mut t0 = \"text t0, long enough for the heap\"; append(&mut t0, &\" +t\"); let mut r = F { v: st(1i32), t: t0, n: 1i32 }; let b = &r; r.v = st(2i32); return b.n; }
+if (f() == 1i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0203:11:155",
+        "the refusal site of this form"
+    );
+}
+
+#[test]
+fn an_assignment_over_a_live_borrow_of_an_option_is_r0203_at_the_assignment() {
+    let test = "an_assignment_over_a_live_borrow_of_an_option_is_r0203_at_the_assignment";
+    let installation = Installation::stage(test);
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string) }
+type F = { v: V; t: string; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); let mut b = \"text b, long enough for the heap\"; append(&mut b, &\" +b\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Both(a, b); }, _ => { return V.Num(n); } }; }
+function k(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Both(_, _) => 2i32, V.Num(n) => n }; }
+function e(v: V): i32 { return match (v) { V.Text(s) => eat(s), V.Both(a, b) => eat(a) + eat(b), V.Num(n) => n }; }
+function f(): i32 { let mut t0 = \"text t0, long enough for the heap\"; append(&mut t0, &\" +t\"); let mut o: Option<R> = Option.Some(R { s: t0, n: 2i32 }); let b = &o; o = Option.None; return match (b) { Option.Some(_) => 1i32, Option.None => 0i32 }; }
+if (f() == 1i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0203:11:166",
+        "the refusal site of this form"
+    );
+}
+
+#[test]
+fn an_owned_binder_of_a_field_match_through_a_reference_stays_r0605() {
+    let test = "an_owned_binder_of_a_field_match_through_a_reference_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum I { A(string), B(i32), Z }
+enum V { Text(string), Num(i32), Mix(i32, string, bool) }
+enum W { Inner(V), PI(string, I), Named { s: string; i: I; k: i32; }, Zero }
+type F = { v: V; t: string; n: i32; };
+type G = { f: F; n: i32; };
+type O = { o: Option<R>; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Mix(7i32, a, true); }, 3i32 => { return V.Mix(8i32, a, false); }, _ => { return V.Num(n); } }; }
+function wi(n: i32): W { return W.Inner(st(n)); }
+function wp(n: i32): W { let mut a = \"text p, long enough for the heap\"; append(&mut a, &\" +p\"); let mut b = \"text q, long enough for the heap\"; append(&mut b, &\" +q\"); match (n) { 1i32 => { return W.PI(a, I.A(b)); }, 2i32 => { return W.PI(a, I.B(4i32)); }, 3i32 => { return W.PI(a, I.Z); }, 4i32 => { return W.Named { s: a, i: I.A(b), k: 2i32 }; }, _ => { return W.Zero; } }; }
+function mf(n: i32): F { let mut t = \"text t, long enough for the heap\"; append(&mut t, &\" +t\"); return F { v: st(n), t: t, n: n }; }
+function f(r: &F): i32 { return match (r.v) { V.Text(s) => 1i32, _ => 2i32 }; }
+function g(n: i32): i32 { let r = mf(n); return f(&r) * 100i32 + f(&r); }
+if (g(1i32) == 101i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:16:33",
+        "the refusal site of this form"
+    );
+}
+
+#[test]
+fn a_whole_value_binder_of_a_field_match_through_a_reference_stays_r0605() {
+    let test = "a_whole_value_binder_of_a_field_match_through_a_reference_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum I { A(string), B(i32), Z }
+enum V { Text(string), Num(i32), Mix(i32, string, bool) }
+enum W { Inner(V), PI(string, I), Named { s: string; i: I; k: i32; }, Zero }
+type F = { v: V; t: string; n: i32; };
+type G = { f: F; n: i32; };
+type O = { o: Option<R>; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Mix(7i32, a, true); }, 3i32 => { return V.Mix(8i32, a, false); }, _ => { return V.Num(n); } }; }
+function wi(n: i32): W { return W.Inner(st(n)); }
+function wp(n: i32): W { let mut a = \"text p, long enough for the heap\"; append(&mut a, &\" +p\"); let mut b = \"text q, long enough for the heap\"; append(&mut b, &\" +q\"); match (n) { 1i32 => { return W.PI(a, I.A(b)); }, 2i32 => { return W.PI(a, I.B(4i32)); }, 3i32 => { return W.PI(a, I.Z); }, 4i32 => { return W.Named { s: a, i: I.A(b), k: 2i32 }; }, _ => { return W.Zero; } }; }
+function mf(n: i32): F { let mut t = \"text t, long enough for the heap\"; append(&mut t, &\" +t\"); return F { v: st(n), t: t, n: n }; }
+function f(r: &F): i32 { return match (r.v) { w => 1i32 }; }
+function g(n: i32): i32 { let r = mf(n); return f(&r) * 100i32 + f(&r); }
+if (g(1i32) == 101i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:16:33",
+        "the refusal site of this form"
+    );
+}
+
+#[test]
+fn a_write_to_a_borrowed_field_inside_a_match_arm_is_r0203() {
+    let test = "a_write_to_a_borrowed_field_inside_a_match_arm_is_r0203";
+    let installation = Installation::stage(test);
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum I { A(string), B(i32), Z }
+enum V { Text(string), Num(i32), Mix(i32, string, bool) }
+enum W { Inner(V), PI(string, I), Named { s: string; i: I; k: i32; }, Zero }
+type F = { v: V; t: string; n: i32; };
+type G = { f: F; n: i32; };
+type O = { o: Option<R>; n: i32; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); match (n) { 1i32 => { return V.Text(a); }, 2i32 => { return V.Mix(7i32, a, true); }, 3i32 => { return V.Mix(8i32, a, false); }, _ => { return V.Num(n); } }; }
+function wi(n: i32): W { return W.Inner(st(n)); }
+function wp(n: i32): W { let mut a = \"text p, long enough for the heap\"; append(&mut a, &\" +p\"); let mut b = \"text q, long enough for the heap\"; append(&mut b, &\" +q\"); match (n) { 1i32 => { return W.PI(a, I.A(b)); }, 2i32 => { return W.PI(a, I.B(4i32)); }, 3i32 => { return W.PI(a, I.Z); }, 4i32 => { return W.Named { s: a, i: I.A(b), k: 2i32 }; }, _ => { return W.Zero; } }; }
+function mf(n: i32): F { let mut t = \"text t, long enough for the heap\"; append(&mut t, &\" +t\"); return F { v: st(n), t: t, n: n }; }
+function f(): i32 { let mut r = mf(1i32); let b = &r; let a = match (b.v) { V.Text(_) => k(r), _ => 2i32 }; return a + b.n; }
+function k(r: F): i32 { return r.n; }
+if (f() == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0203:16:92",
+        "the refusal site of this form"
+    );
+}
