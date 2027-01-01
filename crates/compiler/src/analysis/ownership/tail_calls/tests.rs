@@ -128,11 +128,15 @@ fn the_whole_rule_refuses_a_borrow_whose_cleanup_only_ends_storage() {
         ),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
     assert!(tail_owes_nothing(mir.blocks.as_slice(), 1));
     assert!(
-        !is_self_tail_call(&mir, 1, &[], || Ok::<_, Infallible>(true), || vec![holder]).unwrap()
+        !is_self_tail_call(&mir, 1, || Ok::<_, Infallible>(true), || vec![holder], || &defs)
+            .unwrap()
     );
-    assert!(!is_self_tail_call(&mir, 1, &[], || Ok::<_, Infallible>(false), Vec::new).unwrap());
+    assert!(
+        !is_self_tail_call(&mir, 1, || Ok::<_, Infallible>(false), Vec::new, || &defs).unwrap()
+    );
 }
 
 #[test]
@@ -160,15 +164,10 @@ fn the_whole_rule_accepts_a_forwarded_parameter_with_a_clean_tail() {
         ),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
     assert!(
-        is_self_tail_call(
-            &mir,
-            1,
-            &[1],
-            || Ok::<_, Infallible>(true),
-            || vec![argument]
-        )
-        .unwrap()
+        is_self_tail_call(&mir, 1, || Ok::<_, Infallible>(true), || vec![argument], || &defs)
+            .unwrap()
     );
 }
 
@@ -185,7 +184,9 @@ fn a_parameter_root_written_by_an_unlisted_producer_is_not_a_tail_call() {
         },
         Terminator::Return,
     )];
-    assert!(tail_arguments_borrow(&blocks, &[parameter], &[1]));
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
+    assert!(tail_arguments_borrow(&[parameter], &defs));
 }
 
 #[test]
@@ -212,7 +213,9 @@ fn a_borrow_of_a_value_with_no_cleanup_is_not_a_tail_call() {
         ),
         fixture.block(Operation::None, Terminator::Return),
     ];
-    assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
 }
 
 #[test]
@@ -248,7 +251,9 @@ fn a_borrow_passed_through_a_reborrow_is_not_a_tail_call() {
         ),
         fixture.block(Operation::None, Terminator::Return),
     ];
-    assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
 }
 
 #[test]
@@ -263,7 +268,9 @@ fn a_producer_that_is_not_a_borrow_is_not_a_tail_call() {
         },
         Terminator::Return,
     )];
-    assert!(tail_arguments_borrow(&blocks, &[argument], &[]));
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
 }
 
 #[test]
@@ -277,7 +284,9 @@ fn a_static_literal_borrow_is_eligible() {
         },
         Terminator::Return,
     )];
-    assert!(!tail_arguments_borrow(&blocks, &[argument], &[]));
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(!tail_arguments_borrow(&[argument], &defs));
 }
 
 #[test]
@@ -295,7 +304,9 @@ fn a_forwarded_reference_parameter_is_eligible() {
         ),
         fixture.block(Operation::None, Terminator::Return),
     ];
-    assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
+    assert!(!tail_arguments_borrow(&[argument], &defs));
 }
 
 #[test]
@@ -322,7 +333,9 @@ fn an_exclusive_reborrow_of_a_reference_parameter_is_eligible() {
         ),
         fixture.block(Operation::None, Terminator::Return),
     ];
-    assert!(!tail_arguments_borrow(&blocks, &[argument], &[1]));
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
+    assert!(!tail_arguments_borrow(&[argument], &defs));
 }
 
 #[test]
@@ -353,8 +366,9 @@ fn a_copy_or_move_of_the_call_s_own_result_is_accepted() {
         fixture.block(Operation::None, Terminator::Return),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
     assert!(tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
+    assert!(is_self_tail_call(&mir, 0, || Ok::<_, Infallible>(true), Vec::new, || &defs).unwrap());
 }
 
 #[test]
@@ -375,8 +389,9 @@ fn a_copy_of_another_place_after_the_call_is_refused() {
         fixture.block(Operation::None, Terminator::Return),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
     assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
+    assert!(!is_self_tail_call(&mir, 0, || Ok::<_, Infallible>(true), Vec::new, || &defs).unwrap());
 }
 
 #[test]
@@ -397,8 +412,9 @@ fn a_move_of_another_place_after_the_call_is_refused() {
         fixture.block(Operation::None, Terminator::Return),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
     assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
+    assert!(!is_self_tail_call(&mir, 0, || Ok::<_, Infallible>(true), Vec::new, || &defs).unwrap());
 }
 
 #[test]
@@ -419,13 +435,13 @@ fn a_call_that_owes_something_asks_neither_the_target_nor_the_arguments() {
         fixture.block(Operation::None, Terminator::Return),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
     let asked_instance = std::cell::Cell::new(0);
     let asked_arguments = std::cell::Cell::new(0);
     assert!(
         !is_self_tail_call(
             &mir,
             0,
-            &[],
             || {
                 asked_instance.set(1);
                 Ok::<_, Infallible>(true)
@@ -433,7 +449,8 @@ fn a_call_that_owes_something_asks_neither_the_target_nor_the_arguments() {
             || {
                 asked_arguments.set(1);
                 Vec::new()
-            }
+            },
+            || &defs
         )
         .unwrap()
     );
@@ -458,17 +475,18 @@ fn another_instance_asks_no_arguments() {
         ),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
     let asked_arguments = std::cell::Cell::new(0);
     assert!(
         !is_self_tail_call(
             &mir,
             0,
-            &[],
             || Ok::<_, Infallible>(false),
             || {
                 asked_arguments.set(1);
                 vec![argument]
-            }
+            },
+            || &defs
         )
         .unwrap()
     );
@@ -495,16 +513,17 @@ fn a_target_error_comes_out_of_the_rule() {
         ),
         fixture.block(Operation::None, Terminator::Return),
     ]);
+    let owed_defs = Definitions::collect(&owed_mir, &[], |_| true);
     let asked = std::cell::Cell::new(0);
     let owed_answer = is_self_tail_call(
         &owed_mir,
         0,
-        &[],
         || {
             asked.set(1);
             Err::<bool, String>("a target error".to_owned())
         },
         Vec::new,
+        || &owed_defs,
     );
     assert!(matches!(owed_answer, Ok(false)));
     assert_eq!(asked.get(), 0);
@@ -520,12 +539,13 @@ fn a_target_error_comes_out_of_the_rule() {
             Terminator::Return,
         ),
     ]);
+    let clean_defs = Definitions::collect(&clean_mir, &[], |_| true);
     let clean_answer = is_self_tail_call(
         &clean_mir,
         0,
-        &[],
         || Err::<bool, String>("a target error".to_owned()),
         Vec::new,
+        || &clean_defs,
     );
     assert!(clean_answer.is_err());
 }
@@ -541,6 +561,7 @@ fn an_export_of_another_place_after_the_call_is_refused() {
         fixture.block(Operation::None, Terminator::Return),
     ];
     let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
     assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
-    assert!(!is_self_tail_call(&mir, 0, &[], || Ok::<_, Infallible>(true), Vec::new).unwrap());
+    assert!(!is_self_tail_call(&mir, 0, || Ok::<_, Infallible>(true), Vec::new, || &defs).unwrap());
 }

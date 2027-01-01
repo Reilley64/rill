@@ -695,6 +695,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .iter()
             .map(|parameter| parameter.node)
             .collect();
+        let definitions = std::cell::OnceCell::new();
         let mut eligible = BTreeSet::new();
         for &(at, block) in order {
             let Operation::Call { callee: id, .. } = &block.operation else {
@@ -711,6 +712,8 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 &slots,
                 target_resolver,
                 &parameter_nodes,
+                &self.facts,
+                &definitions,
             )? {
                 eligible.insert(at);
             }

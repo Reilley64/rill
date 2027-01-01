@@ -1,17 +1,29 @@
 use crate::error::BackendError;
+use crate::facts::Facts;
 use crate::lower::Body;
 use crate::mono::Instance;
-use crate::types::Type;
-use compiler::analysis::ownership::{Mir, Operation, SlotIndex, is_self_tail_call as tail_rule};
+use crate::types::{Repr, Type};
+use compiler::analysis::ownership::{
+    Definitions, Mir, Operation, Place, SlotIndex, is_self_tail_call as tail_rule,
+};
+use compiler::loader::DeclarationOrdinal;
 use compiler::parser::NodeId;
+use std::cell::OnceCell;
+use std::collections::BTreeSet;
 
-pub(crate) fn is_self_tail_call(
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the rule's inputs are the MIR, the instance, the slot index, the target resolver, the parameter nodes, the type facts and the shared index"
+)]
+pub(crate) fn is_self_tail_call<'d>(
     mir: &Mir<'_>,
     at: usize,
     instance: &Instance<Body>,
     slots: &SlotIndex<'_, '_>,
     target_resolver: impl FnOnce() -> Result<Instance<Body>, BackendError>,
     parameter_nodes: &[NodeId],
+    facts: &Facts<'_, '_>,
+    definitions: &'d OnceCell<Definitions>,
 ) -> Result<bool, BackendError> {
     let Operation::Call { arguments, .. } = &mir.blocks[at].operation else {
         return Ok(false);
@@ -21,7 +33,6 @@ pub(crate) fn is_self_tail_call(
     tail_rule(
         mir,
         at,
-        parameter_nodes,
         || {
             let target = target_resolver()?;
             Ok(target == *instance)
@@ -36,7 +47,65 @@ pub(crate) fn is_self_tail_call(
                 .cloned()
                 .collect()
         },
+        || {
+            definitions.get_or_init(|| {
+                Definitions::collect(mir, parameter_nodes, |place| {
+                    result_holds_reference(facts, slots, substitution, place)
+                })
+            })
+        },
     )
+}
+
+fn result_holds_reference(
+    facts: &Facts<'_, '_>,
+    slots: &SlotIndex<'_, '_>,
+    substitution: &[Type],
+    place: &Place<'_>,
+) -> bool {
+    let Some(term) = slots.get(place.root.node) else {
+        return true;
+    };
+    let Some(resolved) = Type::resolve(term, substitution) else {
+        return true;
+    };
+    holds_reference(facts, &resolved, &mut BTreeSet::new())
+}
+
+fn holds_reference(
+    facts: &Facts<'_, '_>,
+    ty: &Type,
+    seen: &mut BTreeSet<DeclarationOrdinal>,
+) -> bool {
+    match ty {
+        Type::Reference { .. } => true,
+        Type::Tuple(elements) => {
+            elements
+                .iter()
+                .any(|element| holds_reference(facts, element, seen))
+        }
+        Type::Primitive(_) => false,
+        Type::Nominal { declaration, .. } => {
+            if !seen.insert(declaration.0.ordinal) {
+                return true;
+            }
+            let Some(layout) = facts.layout(ty) else {
+                return true;
+            };
+            match layout.repr {
+                Repr::Record(members) => members
+                    .iter()
+                    .any(|member| holds_reference(facts, &member.ty, seen)),
+                Repr::Enum { variants, .. } => variants.iter().any(|variant| {
+                    variant
+                        .payload
+                        .iter()
+                        .any(|member| holds_reference(facts, &member.ty, seen))
+                }),
+                Repr::Unit | Repr::Int(_) | Repr::Text | Repr::View | Repr::Pointer => true,
+            }
+        }
+    }
 }
 
 fn reference_capable(term: &compiler::analysis::TypeTerm<'_>, substitution: &[Type]) -> bool {
