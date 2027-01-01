@@ -103,12 +103,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if let Some(DataExpression::Match(matched)) = &facts.data
             && let Some(info) = self.admitted_scalar_match(matched)
         {
-            return self.scalar_match(node, matched, &info, into, next, depth + 1);
+            return self.scalar_match(node, matched, &info, into, next, depth);
         }
         if let Some(DataExpression::Match(matched)) = &facts.data
             && let Some(live) = self.admitted_enum_match(matched)?
         {
-            return self.enum_match(node, matched, &live, into, next, depth + 1);
+            return self.enum_match(node, matched, &live, into, next, depth);
         }
         let matched = self.admitted_option_match(facts).ok_or_else(pending)?;
         let into = into.ok_or_else(pending)?;
