@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_dead_and_warned.rill:3:96
+  |
+3 | function f(b: bool, x: i32): void { match (b) { true => { log("t"); }, false => { log("f"); }, _ if (1i64 == 2i64) => { log("g"); } }; }
+  |                                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

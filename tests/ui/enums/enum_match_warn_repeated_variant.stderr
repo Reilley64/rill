@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_repeated_variant.rill:4:59
+  |
+4 | function f(x: C): i32 { return match (x) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; }
+  |                                                           ^^^^^^^^^^^^^

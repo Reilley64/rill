@@ -6,7 +6,9 @@ function f(c: Color): i32 {
   match (c) {
     _ => { r = 9i32; },
     Color.Red => { let s = "x"; let t = s; let u = s; r = 1i32; },
+//~^ WARN R0703 match arm that can never be selected
     Color.Green => { r = 2i32; },
+//~^ WARN R0703 match arm that can never be selected
   };
   return r;
 }

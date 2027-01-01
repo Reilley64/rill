@@ -57,9 +57,9 @@ fn check_shape(installation: &Installation, source: &str) -> String {
 }
 
 #[test]
-fn mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit() {
-    let test = "mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit";
-    let installation = Installation::stage(test);
+fn mt47_a_large_match_with_guarded_wildcard_arms_after_both_literals_is_dead_and_passes() {
+    let test =
+        "mt47_a_large_match_with_guarded_wildcard_arms_after_both_literals_is_dead_and_passes";
     let arms: Vec<String> = (0..101)
         .map(|i| format!("_ if (x == {i}) => {{ log(\"g{i}\"); }}"))
         .collect();
@@ -67,14 +67,8 @@ fn mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit() {
         "import std::log;\nfunction f(b: bool, x: i32): void {{ match (b) {{ true => {{ log(\"t\"); }}, false => {{ log(\"f\"); }}, {} }}; }}\nf(true, 5); f(false, 0);\n",
         arms.join(", ")
     );
-    let output = installation.check(&source);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    let report = stderr(&output);
-    assert!(
-        report.contains("analysis is incomplete") && report.contains("analysis limit"),
-        "{}",
-        report
-    );
+    let output = run_without_live_allocations(test, &source);
+    assert_eq!(output.stdout, b"t\nf\n", "{}", "{test}: program output");
 }
 
 fn run_without_live_allocations(test: &str, source: &str) -> Output {
@@ -211,4 +205,29 @@ fn a_failing_member_test_of_a_payload_match_leaves_no_live_allocation() {
     let source = "import std::log;\nenum B { One(bool, i32), Nil }\nfunction f(b: B): i32 { return match (b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }; }\nif (f(B.One(false, 1i32)) == 2i32 && f(B.One(true, 2i32)) == 2i32 && f(B.One(false, 3i32)) == 6i32 && f(B.One(true, 4i32)) == 4i32 && f(B.Nil) == 9i32) { log(\"ok\"); }\n";
     let output = run_without_live_allocations(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn a_guarded_literal_match_that_returns_a_value_is_accepted_runs_and_leaves_no_live_allocation() {
+    let test = "a_guarded_literal_match_that_returns_a_value_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): i32 { return match (b) { true if (x == 0i32) => 1i32, true => 2i32, false => 3i32 }; }\nif (f(true, 0i32) == 1i32 && f(true, 1i32) == 2i32 && f(false, 0i32) == 3i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn a_guarded_literal_match_with_a_return_inside_an_arm_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "a_guarded_literal_match_with_a_return_inside_an_arm_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): i32 { let s = \"a\"; match (b) { true if (x == 0i32) => { return 1i32; }, true => { log(\"t\"); }, false => { return 3i32; } }; take(s); return 2i32; }\nif (f(true, 0i32) == 1i32 && f(true, 1i32) == 2i32 && f(false, 0i32) == 3i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nok\n", "{test}: program output");
+}
+
+#[test]
+fn a_guarded_literal_match_that_moves_in_an_arm_is_accepted_runs_and_leaves_no_live_allocation() {
+    let test = "a_guarded_literal_match_that_moves_in_an_arm_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true if (x == 0i32) => { take(s); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 0i32); f(true, 1i32); f(false, 0i32); f(false, 1i32);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"a\nt\nf\nf\n", "{test}: program output");
 }

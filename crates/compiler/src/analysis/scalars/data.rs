@@ -4,8 +4,8 @@ mod matches;
 pub(super) mod nominal;
 mod patterns;
 mod places;
-pub(in crate::analysis) use matches::dead_enum_arms;
 pub use matches::{Arm, Match};
+pub(in crate::analysis) use matches::{dead_enum_arms, dead_scalar_arms};
 pub(in crate::analysis) use patterns::Pattern;
 pub use patterns::{
     Access, Constructor, Coverage, CoverageStep, PatternBinder, PatternFacts, PatternProjection,

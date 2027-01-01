@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/enum_match_dead_nested_error_reported.rill:5:163
+  |
+5 | function f(x: E): i32 { let mut r = 0i32; return match (x) { E.Pair(_, true) => { r = 1i32; }, E.Pair(_, false) => { r = 2i32; }, E.Pair(_, _) => { let b: bool = 1i32; r = 4i32; }, _ => { r = 3i32; } }; }
+  |                                                                                                                                                                   ^^^^

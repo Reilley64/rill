@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/dead_bool_after_wild.rill:3:61
+  |
+3 | function f(b: bool): void { match (b) { _ => { log("w"); }, true => { log("t"); }, false => { log("f"); } }; }
+  |                                                             ^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/dead_bool_after_wild.rill:3:84
+  |
+3 | function f(b: bool): void { match (b) { _ => { log("w"); }, true => { log("t"); }, false => { log("f"); } }; }
+  |                                                                                    ^^^^^^^^^^^^^^^^^^^^^^

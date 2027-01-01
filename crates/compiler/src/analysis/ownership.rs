@@ -1809,6 +1809,7 @@ fn checked_graph<'g>(
                     replacement: None,
                     empty_entry: None,
                     retains: false,
+                    dead_arms: Vec::new(),
                 })
         } else {
             let (selected, frame) = if is_disposer {
@@ -1928,6 +1929,7 @@ struct Lowered<'a, 'g> {
     replacement: Option<flow::ReplacementCandidate<'g>>,
     empty_entry: Option<Site<'g>>,
     retains: bool,
+    dead_arms: Vec<Site<'g>>,
 }
 
 #[derive(Default)]
@@ -3147,7 +3149,6 @@ enum Edges {
     Branch { yes: Pc, no: Pc },
     BranchOn { test: Slot, yes: Pc, no: Pc },
     End,
-    Sink,
     FinishStartup,
     FinishExpectation,
 }
@@ -3265,6 +3266,7 @@ struct Build<'a, 'g, 'b> {
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,
+    dead_arms: Vec<Site<'g>>,
     budget: &'b mut Budget,
 }
 

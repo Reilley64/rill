@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_binder_use_after.rill:4:71
+  |
+4 | function f(c: C): void { let s = "x"; match (c) { b => { log("b"); }, C.Red => { let t = s; }, C.Green => { } }; log(s); }
+  |                                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_binder_use_after.rill:4:96
+  |
+4 | function f(c: C): void { let s = "x"; match (c) { b => { log("b"); }, C.Red => { let t = s; }, C.Green => { } }; log(s); }
+  |                                                                                                ^^^^^^^^^^^^^^

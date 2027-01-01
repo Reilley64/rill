@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_dead_string_use_after.rill:8:5
+  |
+8 |     S.Circle(k) => { let t = msg; r = k + 100i32; },
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_dead_string_use_after.rill:10:5
+   |
+10 |     S.Empty => { r = 2i32; },
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^

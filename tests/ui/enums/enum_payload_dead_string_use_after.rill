@@ -6,7 +6,9 @@ function f(s: S, msg: string): i32 {
   match (s) {
     _ => { r = 9i32; },
     S.Circle(k) => { let t = msg; r = k + 100i32; },
+//~^ WARN R0703 match arm that can never be selected
     S.Empty => { r = 2i32; },
+//~^ WARN R0703 match arm that can never be selected
   };
   log(msg);
   return r;

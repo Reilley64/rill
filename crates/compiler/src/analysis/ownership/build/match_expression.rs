@@ -1,6 +1,6 @@
 // docs/rfcs/0003-expressions-bindings-and-control-flow.md
 use super::*;
-use crate::analysis::scalars::data::{Arm, Match, dead_enum_arms};
+use crate::analysis::scalars::data::{Arm, Match, dead_enum_arms, dead_scalar_arms};
 
 struct OptionMatch<'a, 'g> {
     scrutinee: NodeId,
@@ -143,10 +143,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct ScalarMatchInfo {
     scrutinee: NodeId,
     boolean: bool,
+    dead: Vec<bool>,
 }
 
 enum InnerTestKind<'g> {
@@ -237,6 +238,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         for (arm, &dead) in matched.arms.iter().zip(&verdicts) {
             self.budget.step(1 + variants.len())?;
             if dead {
+                self.budget.reserve(1)?;
+                self.dead_arms.push(arm.site);
                 continue;
             }
             let Some(WalkedPattern { tests, binders }) =
@@ -1225,7 +1228,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if !boolean && scalar::scalar(ty) != Some(Primitive::I32) {
             return None;
         }
-        for arm in &matched.arms {
+        let dead = dead_scalar_arms(matched);
+        for arm in matched
+            .arms
+            .iter()
+            .zip(&dead)
+            .filter(|(_, dead)| !**dead)
+            .map(|(arm, _)| arm)
+        {
             if !arm.pattern.binders.is_empty() {
                 return None;
             }
@@ -1246,7 +1256,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 return None;
             }
         }
-        Some(ScalarMatchInfo { scrutinee, boolean })
+        Some(ScalarMatchInfo {
+            scrutinee,
+            boolean,
+            dead,
+        })
     }
 
     fn scalar_match(
@@ -1259,9 +1273,23 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
+        let arms: Vec<&Arm<'g>> = matched
+            .arms
+            .iter()
+            .zip(&info.dead)
+            .filter(|(_, dead)| !**dead)
+            .map(|(arm, _)| arm)
+            .collect();
+        self.budget.step(matched.arms.len())?;
+        for (arm, &dead) in matched.arms.iter().zip(&info.dead) {
+            if dead {
+                self.budget.reserve(1)?;
+                self.dead_arms.push(arm.site);
+            }
+        }
         let is_wildcard = |arm: &Arm<'g>| matches!(arm.pattern.pattern.as_ref(), Pattern::Wildcard);
         let coverage = |literal: bool| {
-            matched.arms.iter().position(|arm| {
+            arms.iter().position(|arm| {
                 arm.guard.is_none()
                     && matches!(
                         arm.pattern.pattern.as_ref(),
@@ -1270,29 +1298,21 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     )
             })
         };
-        let mut live = usize::MAX;
-        let fall_through = match matched
-            .arms
+        let fall_through = match arms
             .iter()
             .position(|arm| is_wildcard(arm) && arm.guard.is_none())
         {
-            Some(at) => {
-                if info.boolean
-                    && let (Some(yes), Some(no)) = (coverage(true), coverage(false))
-                {
-                    live = yes.max(no);
-                }
-                at
-            }
+            Some(at) => at,
             None if !info.boolean => return Err(pending()),
             None => {
-                if !matched.arms.iter().any(is_wildcard) {
+                if !arms.iter().any(|arm| is_wildcard(arm))
+                    && arms.iter().all(|arm| arm.guard.is_none())
+                {
                     return self.bool_complete_match(node, matched, info, into, next, depth);
                 }
-                live = coverage(true)
+                coverage(true)
                     .ok_or_else(pending)?
-                    .max(coverage(false).ok_or_else(pending)?);
-                matched.arms.len() - 1
+                    .max(coverage(false).ok_or_else(pending)?)
             }
         };
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
@@ -1308,44 +1328,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Some(Arc::new(TypeTerm::Primitive(intrinsic)))
         };
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
-        let sink = if fall_through > live {
-            self.emit(node, Action::None, Edges::Sink)?
-        } else {
-            next
-        };
         let mut fail_end = self.arm_body(
-            &matched.arms[fall_through],
+            arms[fall_through],
             into,
-            if fall_through > live { sink } else { next },
-            if fall_through > live {
-                Exits {
-                    returning: None,
-                    looping: None,
-                }
-            } else {
-                self.statement_exits
-            },
+            next,
+            self.statement_exits,
             depth + 1,
         )?;
         fail_end = self.emit(node, Action::End(scratch), Edges::Next(fail_end))?;
-        if let Some(guard) = matched.arms[fall_through].guard {
-            fail_end = self.condition(guard, fail_end, fail_end, depth + 1)?;
-        }
-        for (at, arm) in matched.arms[..fall_through].iter().enumerate().rev() {
-            let body = self.arm_body(
-                arm,
-                into,
-                if at > live { sink } else { next },
-                if at > live {
-                    Exits {
-                        returning: None,
-                        looping: None,
-                    }
-                } else {
-                    self.statement_exits
-                },
-                depth + 1,
-            )?;
+        for arm in arms[..fall_through].iter().rev() {
+            let body = self.arm_body(arm, into, next, self.statement_exits, depth + 1)?;
             let entry = match arm.guard {
                 Some(guard) => {
                     let end_scratch = self.emit(node, Action::End(scratch), Edges::Next(body))?;
@@ -1428,12 +1420,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         depth: usize,
     ) -> ResultOf<Pc> {
         let pending = || Stop::Pending(node);
+        let arms: Vec<&Arm<'g>> = matched
+            .arms
+            .iter()
+            .zip(&info.dead)
+            .filter(|(_, dead)| !**dead)
+            .map(|(arm, _)| arm)
+            .collect();
         let mut yes: Option<&Arm<'g>> = None;
         let mut no: Option<&Arm<'g>> = None;
-        for arm in &matched.arms {
-            if arm.guard.is_some() {
-                return Err(pending());
-            }
+        for &arm in &arms {
             match arm.pattern.pattern.as_ref() {
                 Pattern::Constructor(Constructor::Boolean(possible), _, Some(_)) => {
                     if *possible {

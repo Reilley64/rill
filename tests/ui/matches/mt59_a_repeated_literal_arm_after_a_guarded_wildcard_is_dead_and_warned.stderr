@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt59_a_repeated_literal_arm_after_a_guarded_wildcard_is_dead_and_warned.rill:4:117
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, _ if (x == 0) => { log("d"); }, true => { take(s); }, false => { log("f"); } }; take(s); }
+  |                                                                                                                     ^^^^^^^^^^^^^^^^^^^^

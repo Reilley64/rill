@@ -1,0 +1,5 @@
+//@ check-fail
+import std::log;
+function f(v: i32): void { match (v) { 1i32 => { log("t"); }, 1i32 => { let x: bool = 1i32; log("r"); }, _ => { log("w"); } }; }
+//~^ ERROR R0100 the type of this value is not the type expected here
+f(1i32);

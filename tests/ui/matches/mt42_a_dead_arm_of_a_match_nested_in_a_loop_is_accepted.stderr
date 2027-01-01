@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt42_a_dead_arm_of_a_match_nested_in_a_loop_is_accepted.rill:3:166
+  |
+3 | function f(b: bool, x: i32): void { let mut i: i32 = 0; while (i < 3) { let s = "s"; match (b) { true => { match (b) { false => { log("no"); }, true => { log(s); }, _ if (x == 0) => { log("d1"); } }; }, false => { log("f"); }, _ if (x == 0) => { let u = s; log("d2"); } }; i = i + 1; } }
+  |                                                                                                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt42_a_dead_arm_of_a_match_nested_in_a_loop_is_accepted.rill:3:228
+  |
+3 | function f(b: bool, x: i32): void { let mut i: i32 = 0; while (i < 3) { let s = "s"; match (b) { true => { match (b) { false => { log("no"); }, true => { log(s); }, _ if (x == 0) => { log("d1"); } }; }, false => { log("f"); }, _ if (x == 0) => { let u = s; log("d2"); } }; i = i + 1; } }
+  |                                                                                                                                                                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

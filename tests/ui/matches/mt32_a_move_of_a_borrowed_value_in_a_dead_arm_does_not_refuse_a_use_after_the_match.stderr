@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt32_a_move_of_a_borrowed_value_in_a_dead_arm_does_not_refuse_a_use_after_the_match.rill:4:121
+  |
+4 | function f(b: bool, x: i32): void { let a = "a"; let r = &a; match (b) { false => { log("f"); }, true => { log("t"); }, _ if (x == 0) => { take(a); } }; log(r); }
+  |                                                                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

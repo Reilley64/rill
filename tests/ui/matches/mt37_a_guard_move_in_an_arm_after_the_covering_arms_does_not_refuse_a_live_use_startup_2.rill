@@ -2,4 +2,5 @@
 import std::log;
 function eat(s: string): bool { return false; }
 function f(b: bool, x: i32): void { let s = "a"; match (b) { false => { log(s); }, true => { log("t"); }, _ if (eat(s)) => { log("g"); } }; }
+//~^ WARN R0703 match arm that can never be selected
 f(true, 5); f(false, 0);

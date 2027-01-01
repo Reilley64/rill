@@ -1020,7 +1020,11 @@ fn parse_findings(report: &str, problems: &mut Vec<String>) -> Vec<Finding> {
             ("ERROR", rest)
         } else if let Some(rest) = line.strip_prefix("warning[") {
             ("WARN", rest)
-        } else if line.starts_with(' ') || is_source_line(line) {
+        } else if (line.starts_with("rill: ")
+            && line.contains("more reports omitted; the limit is "))
+            || line.starts_with(' ')
+            || is_source_line(line)
+        {
             index += 1;
             continue;
         } else {

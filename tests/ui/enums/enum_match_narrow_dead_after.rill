@@ -2,4 +2,5 @@
 import std::log;
 enum Color { Red, Green }
 function f(b: bool): i32 { let c = Color.Red; return match (c) { Color.Red => 1i32, Color.Green if (b) => 2i32 }; }
+//~^ WARN R0703 match arm that can never be selected
 if (f(true) == 1i32) { log("ok"); }

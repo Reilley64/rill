@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt31_a_guarded_wildcard_after_the_covering_arms_is_dead_and_warned_shape_2.rill:3:120
+  |
+3 | function f(b: bool, x: i32): void { let s = "a"; let t = s; match (b) { false => { log("f"); }, true => { log("t"); }, _ if (x == 0) => { log(s); } }; log(t); }
+  |                                                                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,6 @@
+//@ check-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum E { Num(i32), Pair(i32, bool), None }
+function f(): i32 { let v = E.Num(1i32); return match (v) { E.None => 0i32, E.Num(k) => k }; }
+if (f() == 1i32) { log("ok"); }

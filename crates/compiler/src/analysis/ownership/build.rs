@@ -577,6 +577,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             scalar_copy_read: None,
             callable_evidence: CallableEvidence::default(),
             consumed_receiver: None,
+            dead_arms: Vec::new(),
             budget,
         }
     }

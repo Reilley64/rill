@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/dead_bool_wild.rill:4:109
+  |
+4 | function f(v: bool, x: i32): void { let s = "a"; match (v) { true => { log("n"); }, false => { log("n"); }, _ => { take(s); } }; take(s); }
+  |                                                                                                             ^^^^^^^^^^^^^^^^^

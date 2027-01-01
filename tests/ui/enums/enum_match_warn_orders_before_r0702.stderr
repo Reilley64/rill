@@ -1,0 +1,16 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_orders_before_r0702.rill:4:59
+  |
+4 | function g(c: Color): i32 { return match (c) { _ => 1i32, Color.Red => 2i32 }; }
+  |                                                           ^^^^^^^^^^^^^^^^^
+warning[R0702]: the function `unreached` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/enum_match_warn_orders_before_r0702.rill:6:10
+  |
+6 | function unreached(): i32 { let a = (x: i32): i32 => x; return 0i32; }
+  |          ^^^^^^^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/enum_match_warn_orders_before_r0702.rill:6:37
+  |
+6 | function unreached(): i32 { let a = (x: i32): i32 => x; return 0i32; }
+  |                                     ^^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

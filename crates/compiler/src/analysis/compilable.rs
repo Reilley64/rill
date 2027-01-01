@@ -424,6 +424,22 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
             .collect()
     }
 
+    /// Application match arms the ownership analysis found can never be
+    /// selected, in source order. Empty when the ownership run did not finish.
+    pub fn dead_arms(&self) -> Vec<Site<'g>> {
+        let Some(Run::Finished(report)) = &self.ownership else {
+            return Vec::new();
+        };
+        let mut sites: Vec<Site<'g>> = report
+            .dead_arms()
+            .iter()
+            .filter(|site| site.module.origin == Origin::Application)
+            .copied()
+            .collect();
+        sites.sort_by(|a, b| site_order(a).cmp(&site_order(b)));
+        sites
+    }
+
     fn unchecked_function(
         &self,
         root: &RootReport<'g>,
