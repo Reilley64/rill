@@ -1098,19 +1098,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if produced.access != Access::Owned {
             return Ok(None);
         }
-        let owned = crate::analysis::typed::owned_record(
-            self.types.typed,
-            stage_ty,
-            0,
-            self.budget,
-        )?;
+        let owned =
+            crate::analysis::typed::owned_record(self.types.typed, stage_ty, 0, self.budget)?;
         if !(self.scalar_record(stage_ty)?
-            || crate::analysis::typed::admitted_enum(
-                self.types.typed,
-                stage_ty,
-                0,
-                self.budget,
-            )?
+            || crate::analysis::typed::admitted_enum(self.types.typed, stage_ty, 0, self.budget)?
             || owned)
         {
             return Ok(None);

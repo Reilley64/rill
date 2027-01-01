@@ -160,10 +160,14 @@ fn or08_a_record_whole_write_replacing_its_string_runs_with_zero_live_allocation
 
 #[test]
 fn or09_a_record_built_as_a_temporary_behind_a_reference_runs_with_zero_live_allocations() {
-    let test = "or09_a_record_built_as_a_temporary_behind_a_reference_runs_with_zero_live_allocations";
+    let test =
+        "or09_a_record_built_as_a_temporary_behind_a_reference_runs_with_zero_live_allocations";
     let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction g(r: &R): i32 { return r.n; }\nfunction f(): i32 { let mut x = \"or09 temporary string alpha\"; append(&mut x, &\" and grows at run time\"); return g(&R { s: x, n: 4i32 }); }\nif (f() == 4i32) { log(\"or09 ok\"); } else { log(\"WRONG\"); }\n";
     let output = run_owned_record_form(test, source);
-    assert_eq!(output.stdout, b"or09 ok\n", "{test}: the borrowed temporary's result");
+    assert_eq!(
+        output.stdout, b"or09 ok\n",
+        "{test}: the borrowed temporary's result"
+    );
 }
 
 #[test]
@@ -199,7 +203,6 @@ fn or12_a_record_moved_on_one_path_by_a_let_binding_runs_with_zero_live_allocati
     );
 }
 
-
 #[test]
 fn or13_a_record_moved_on_one_path_by_a_call_runs_with_zero_live_allocations() {
     let test = "or13_a_record_moved_on_one_path_by_a_call_runs_with_zero_live_allocations";
@@ -210,7 +213,6 @@ fn or13_a_record_moved_on_one_path_by_a_call_runs_with_zero_live_allocations() {
         "{test}: the conditional move's result"
     );
 }
-
 
 #[test]
 fn or14_a_record_parameter_moved_on_one_path_inside_runs_with_zero_live_allocations() {
@@ -223,7 +225,6 @@ fn or14_a_record_parameter_moved_on_one_path_inside_runs_with_zero_live_allocati
     );
 }
 
-
 #[test]
 fn or15_a_record_moved_on_one_match_arm_runs_with_zero_live_allocations() {
     let test = "or15_a_record_moved_on_one_match_arm_runs_with_zero_live_allocations";
@@ -235,7 +236,6 @@ fn or15_a_record_moved_on_one_match_arm_runs_with_zero_live_allocations() {
     );
 }
 
-
 #[test]
 fn or16_a_record_moved_before_a_break_runs_with_zero_live_allocations() {
     let test = "or16_a_record_moved_before_a_break_runs_with_zero_live_allocations";
@@ -246,7 +246,6 @@ fn or16_a_record_moved_before_a_break_runs_with_zero_live_allocations() {
         "{test}: the conditional move's result"
     );
 }
-
 
 #[test]
 fn or17_a_record_used_after_a_conditional_move_stays_r0200() {
