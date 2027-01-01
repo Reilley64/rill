@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
@@ -934,11 +936,11 @@ pub(in crate::analysis) fn admitted_enum(
 }
 
 // docs/rfcs/0005-types-records-enums-and-inference.md
-pub(in crate::analysis) fn enum_variant_facts<'g>(
-    inventory: &OrdinaryAnalysis<'g>,
+pub(in crate::analysis) fn enum_variant_facts<'g, 'i>(
+    inventory: &'i OrdinaryAnalysis<'g>,
     ty: &Type<'g>,
     budget: &mut Budget,
-) -> Work<Option<Vec<VariantFacts<'g>>>> {
+) -> Work<Option<Cow<'i, [VariantFacts<'g>]>>> {
     let parent = match ty.as_ref() {
         TypeTerm::Variant { parent, .. } => parent.as_ref(),
         other @ TypeTerm::Nominal { .. } => other,
@@ -958,8 +960,9 @@ pub(in crate::analysis) fn enum_variant_facts<'g>(
         return Ok(None);
     };
     if arguments.is_empty() {
-        return Ok(Some(variants.clone()));
+        return Ok(Some(Cow::Borrowed(variants.as_slice())));
     }
+    budget.reserve(variants.len())?;
     let mut resolved = Vec::with_capacity(variants.len());
     for variant in variants {
         budget.reserve(1)?;
@@ -997,7 +1000,7 @@ pub(in crate::analysis) fn enum_variant_facts<'g>(
             payload,
         });
     }
-    Ok(Some(resolved))
+    Ok(Some(Cow::Owned(resolved)))
 }
 
 fn admitted_enum_inventory(
@@ -1027,17 +1030,7 @@ fn admitted_enum_inventory(
         return Ok(false);
     }
     if is_option {
-        let [argument] = arguments.as_slice() else {
-            return Ok(false);
-        };
-        if !field_inventory(
-            inventory,
-            option,
-            argument,
-            depth + 1,
-            budget,
-            RecordAdmission::Payload,
-        )? {
+        if !matches!(arguments.as_slice(), [_]) {
             return Ok(false);
         }
     } else if !arguments.is_empty()
@@ -1048,7 +1041,7 @@ fn admitted_enum_inventory(
     let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
         return Ok(false);
     };
-    if !is_option && (!facts.binders.is_empty() || inventory.custom_dispose(declaration)) {
+    if inventory.custom_dispose(declaration) || (!is_option && !facts.binders.is_empty()) {
         return Ok(false);
     }
     let Some(variants) = enum_variant_facts(inventory, ty, budget)? else {
@@ -1058,7 +1051,7 @@ fn admitted_enum_inventory(
         return Ok(false);
     }
     budget.step(1 + variants.len())?;
-    for variant in &variants {
+    for variant in variants.iter() {
         match &variant.payload {
             Payload::Unit => {}
             Payload::Tuple(types) => {
