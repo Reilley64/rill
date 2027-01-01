@@ -683,7 +683,13 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
             for name in ["argument", "result"] {
                 let report = lower(name, default);
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
-                let mir = report.mir().expect("{name} lowers now");
+                let mir = report.mir().unwrap_or_else(|| panic!("{name} lowers now"));
+                assert!(
+                    linear(mir, mir.entry).iter().any(
+                        |op| matches!(op, Operation::Move { from, into: Some(_) } if from.path.is_root())
+                    ),
+                    "{name}: the whole value moves out to the callee"
+                );
                 assert!(
                     path_drops(mir, mir.entry).is_empty(),
                     "{name}: the value moves out, so nothing drops locally"
@@ -1980,7 +1986,15 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
             }
             let report = lower("returned", default);
             assert_eq!(report.completion(), Completion::Checked);
-            let mir = report.mir().expect("a returned nested record lowers now");
+            let mir = report
+                .mir()
+                .unwrap_or_else(|| panic!("a returned nested record lowers now"));
+            assert!(
+                linear(mir, mir.entry)
+                    .iter()
+                    .any(|op| matches!(op, Operation::Export(_))),
+                "returned: the nested record is exported"
+            );
             assert!(
                 path_drops(mir, mir.entry).is_empty(),
                 "the nested record moves into the result, so nothing drops locally"

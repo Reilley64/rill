@@ -258,3 +258,37 @@ fn or17_a_record_used_after_a_conditional_move_stays_r0200() {
         "a record moved on one conditional path and used after the join stays moved"
     );
 }
+
+#[test]
+fn or18_a_loop_rebuild_assigned_back_to_a_record_owns_and_moves_its_string() {
+    let test = "or18_a_loop_rebuild_assigned_back_to_a_record_owns_and_moves_its_string";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction eat(s: string): i32 { log(&s); return 1i32; }\nfunction f(): i32 { let mut x = \"loop rebuild string alpha\"; append(&mut x, &\" and grows at run time\"); let mut r = R { s: x, n: 0i32 }; while (r.n < 5i32) { r = R { ...r, n: r.n + 1i32 }; } return r.n + eat(r.s); }\nif (f() == 6i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"loop rebuild string alpha and grows at run time\nok\n",
+        "{test}: the printed strings"
+    );
+}
+
+#[test]
+fn or19_a_nested_record_passed_to_a_function_prints_both_of_its_strings() {
+    let test = "or19_a_nested_record_passed_to_a_function_prints_both_of_its_strings";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\ntype N = { r: R; t: string; };\nfunction g(n: N): i32 { let a = n.t; let b = n.r.s; log(&a); log(&b); return n.r.n; }\nfunction f(): i32 { let mut x = \"nested pass string beta\"; append(&mut x, &\" and grows\"); let mut y = \"nested pass second string gamma\"; append(&mut y, &\" and grown\"); return g(N { r: R { s: x, n: 4i32 }, t: y }); }\nif (f() == 4i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout,
+        b"nested pass second string gamma and grown\nnested pass string beta and grows\nok\n",
+        "{test}: the printed strings"
+    );
+}
+
+#[test]
+fn or20_a_nested_record_returned_from_a_function_prints_both_of_its_strings() {
+    let test = "or20_a_nested_record_returned_from_a_function_prints_both_of_its_strings";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\ntype N = { r: R; t: string; };\nfunction make(): N { let mut x = \"nested return string delta\"; append(&mut x, &\" and grows\"); let mut y = \"nested return second string epsilon\"; append(&mut y, &\" and grown\"); return N { r: R { s: x, n: 4i32 }, t: y }; }\nfunction f(): i32 { let n = make(); let a = n.t; let b = n.r.s; log(&a); log(&b); return n.r.n; }\nif (f() == 4i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"nested return second string epsilon and grown\nnested return string delta and grows\nok\n",
+        "{test}: the printed strings"
+    );
+}
