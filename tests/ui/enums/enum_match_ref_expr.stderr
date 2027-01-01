@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_ref_expr.rill:5:41
+  |
+5 | let n = match (&v) { Color.Red => 1i32, Color.Green => 2i32 };
+  |                                         ^^^^^^^^^^^^^^^^^^^

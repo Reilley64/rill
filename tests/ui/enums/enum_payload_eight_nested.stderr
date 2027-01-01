@@ -1,0 +1,35 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_eight_nested.rill:4:265
+  |
+4 | function f(s: S): i32 { return match (s) { S.Circle(a) => match (s) { S.Circle(b) => match (s) { S.Circle(c) => match (s) { S.Circle(d) => match (s) { S.Circle(e) => match (s) { S.Circle(f) => match (s) { S.Circle(g) => match (s) { S.Circle(h) => a+b+c+d+e+f+g+h, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }; }
+  |                                                                                                                                                                                                                                                                         ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_eight_nested.rill:4:284
+  |
+4 | function f(s: S): i32 { return match (s) { S.Circle(a) => match (s) { S.Circle(b) => match (s) { S.Circle(c) => match (s) { S.Circle(d) => match (s) { S.Circle(e) => match (s) { S.Circle(f) => match (s) { S.Circle(g) => match (s) { S.Circle(h) => a+b+c+d+e+f+g+h, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                            ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_eight_nested.rill:4:303
+  |
+4 | function f(s: S): i32 { return match (s) { S.Circle(a) => match (s) { S.Circle(b) => match (s) { S.Circle(c) => match (s) { S.Circle(d) => match (s) { S.Circle(e) => match (s) { S.Circle(f) => match (s) { S.Circle(g) => match (s) { S.Circle(h) => a+b+c+d+e+f+g+h, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                               ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_eight_nested.rill:4:322
+  |
+4 | function f(s: S): i32 { return match (s) { S.Circle(a) => match (s) { S.Circle(b) => match (s) { S.Circle(c) => match (s) { S.Circle(d) => match (s) { S.Circle(e) => match (s) { S.Circle(f) => match (s) { S.Circle(g) => match (s) { S.Circle(h) => a+b+c+d+e+f+g+h, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                                                  ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_eight_nested.rill:4:341
+  |
+4 | function f(s: S): i32 { return match (s) { S.Circle(a) => match (s) { S.Circle(b) => match (s) { S.Circle(c) => match (s) { S.Circle(d) => match (s) { S.Circle(e) => match (s) { S.Circle(f) => match (s) { S.Circle(g) => match (s) { S.Circle(h) => a+b+c+d+e+f+g+h, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                                                                     ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_eight_nested.rill:4:360
+  |
+4 | function f(s: S): i32 { return match (s) { S.Circle(a) => match (s) { S.Circle(b) => match (s) { S.Circle(c) => match (s) { S.Circle(d) => match (s) { S.Circle(e) => match (s) { S.Circle(f) => match (s) { S.Circle(g) => match (s) { S.Circle(h) => a+b+c+d+e+f+g+h, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                                                                                        ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_eight_nested.rill:4:379
+  |
+4 | function f(s: S): i32 { return match (s) { S.Circle(a) => match (s) { S.Circle(b) => match (s) { S.Circle(c) => match (s) { S.Circle(d) => match (s) { S.Circle(e) => match (s) { S.Circle(f) => match (s) { S.Circle(g) => match (s) { S.Circle(h) => a+b+c+d+e+f+g+h, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }, S.Empty => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                                                                                                           ^^^^^^^^^^^^^^^

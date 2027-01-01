@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt41_a_dead_arm_at_the_top_level_and_in_a_value_position_is_accepted.rill:4:60
+  |
+4 | match (b) { true => { log("t"); }, false => { log("f"); }, _ if (x == 0) => { log("g"); } };
+  |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt41_a_dead_arm_at_the_top_level_and_in_a_value_position_is_accepted.rill:6:55
+  |
+6 | let n: i32 = match (b) { false => 1i32, true => 2i32, _ if (x == 0) => 3i32 };
+  |                                                       ^^^^^^^^^^^^^^^^^^^^^

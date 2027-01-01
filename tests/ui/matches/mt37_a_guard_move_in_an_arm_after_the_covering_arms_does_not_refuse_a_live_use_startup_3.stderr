@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt37_a_guard_move_in_an_arm_after_the_covering_arms_does_not_refuse_a_live_use_startup_3.rill:4:97
+  |
+4 | function f(b: bool, x: i32): i32 { let s = "a"; return match (b) { true => 1i32, false => 2i32, _ if (eat(s)) => 3i32 }; }
+  |                                                                                                 ^^^^^^^^^^^^^^^^^^^^^

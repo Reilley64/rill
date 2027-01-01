@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_repeat_generic_form.rill:9:5
+  |
+9 |     Color.Red => { let o: Maybe<i32> = Maybe.Yes(3i32); r = 9i32; },
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

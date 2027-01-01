@@ -1,3 +1,4 @@
 //@ test-pass
 import std::log;
 expect match (true) { true => true, false => false, _ if ((1i32 == 0)) => false };
+//~^ WARN R0703 match arm that can never be selected

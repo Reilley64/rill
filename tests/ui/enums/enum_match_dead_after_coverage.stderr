@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_after_coverage.rill:9:5
+  |
+9 |     _ => { let s = "x"; let t = s; log(s); r = 9i32; },
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

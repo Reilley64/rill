@@ -1,0 +1,6 @@
+//@ check-pass
+import std::log;
+enum E { Num(i32), Pair(i32, bool), None }
+function f(x: E): i32 { return match (x) { E.Num(_) => 1i32, E.Num(k) => k, _ => 3i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+if (f(E.Num(7i32)) == 1i32) { log("ok"); }

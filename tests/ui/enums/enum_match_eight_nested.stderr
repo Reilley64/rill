@@ -1,0 +1,35 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_eight_nested.rill:4:242
+  |
+4 | function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+  |                                                                                                                                                                                                                                                  ^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_eight_nested.rill:4:255
+  |
+4 | function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+  |                                                                                                                                                                                                                                                               ^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_eight_nested.rill:4:268
+  |
+4 | function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+  |                                                                                                                                                                                                                                                                            ^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_eight_nested.rill:4:281
+  |
+4 | function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                         ^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_eight_nested.rill:4:294
+  |
+4 | function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                      ^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_eight_nested.rill:4:307
+  |
+4 | function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                                   ^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_eight_nested.rill:4:320
+  |
+4 | function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+  |                                                                                                                                                                                                                                                                                                                                ^^^^^^^^^

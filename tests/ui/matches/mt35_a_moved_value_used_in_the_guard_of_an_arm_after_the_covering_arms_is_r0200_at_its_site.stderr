@@ -1,5 +1,0 @@
-error[R0200]: value used after it was moved
- --> $DIR/mt35_a_moved_value_used_in_the_guard_of_an_arm_after_the_covering_arms_is_r0200_at_its_site.rill:4:130
-  |
-4 | function f(b: bool, x: i32): void { let s = "a"; let t = s; match (b) { true => { log("t"); }, false => { log("f"); }, _ if (eat(s)) => { log("g"); } }; log(t); }
-  |                                                                                                                                  ^

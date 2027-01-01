@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+enum Maybe<T> { Yes(T), No }
+type P = { x: i32; y: i32; };
+enum E { Pt(P), None }
+function f(e: E): i32 { let mut r = 0i32; match (e) { E.Pt({ x: a, y: b }) => { r = a + b; }, E.Pt(p) => { let o: Maybe<i32> = Maybe.Yes(p.x); r = 9i32; }, E.None => { r = 3i32; } }; return r; }
+//~^ WARN R0703 match arm that can never be selected
+if (f(E.Pt(P { x: 1i32, y: 2i32 })) == 3i32 && f(E.None) == 3i32) { log("ok"); }

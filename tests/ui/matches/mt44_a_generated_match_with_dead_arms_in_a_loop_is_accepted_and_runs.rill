@@ -5,6 +5,7 @@ function v(m: string, r: i32): i32 { log(m); return r; }
 function take(s: string): void { log(s); }
 function look(s: &string, r: bool): bool { return r; }
 function f0(x: i32, y: i32, b: bool): void { let mut n: i32 = x; let mut i: i32 = 0; while (i < 2) { let s = "s"; n = match (g("t1", b)) { _ if (!(look(&s, b))) => y, true => 3i32, false => match (b) { _ if (g("t3", y == 0)) => 3i32, false if (!(look(&s, b))) => n, true if (look(&s, b)) => 1i32, _ => n }, _ if ((y == 0) && ((x == 1) || (g("t2", y == 0)))) => match (x) { 1 if ((b) && (look(&s, b))) => n, _ if (((look(&s, b)) && (g("t4", y == 2))) && (g("t5", y == 0))) => 2i32, 0 if (b) => n, _ => x } };  i = i + 1; }  if (n == 1) { log("n1"); } else { if (n == 2) { log("n2"); } else { log("n?"); } } }
+//~^ WARN R0703 match arm that can never be selected
 f0(2, 3, true);
 f0(3, 3, true);
 f0(2, 0, true);

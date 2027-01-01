@@ -1,0 +1,2 @@
+$DIR/enum_match_dead_repeat_test_silent.rill:6:8: pass
+rill: 1 discovered, 1 evaluated, 1 passed, 0 failed

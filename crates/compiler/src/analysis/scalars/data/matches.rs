@@ -62,14 +62,44 @@ pub(in crate::analysis) fn dead_enum_arms(
                     Pattern::Constructor(Constructor::Variant(id), sub, _)
                         if sub.iter().all(pattern_covers_whole) =>
                     {
-                        if let Some(at) = position(id)
-                            && !covered[at]
-                        {
+                        if let Some(at) = position(id) {
                             covered[at] = true;
                             remaining -= 1;
                         }
                     }
                     _ => (),
+                }
+            }
+            dead
+        })
+        .collect()
+}
+
+pub(in crate::analysis) fn dead_scalar_arms(matched: &Match<'_>) -> Vec<bool> {
+    let mut wild = false;
+    let mut seen: Vec<(bool, u128)> = Vec::new();
+    let (mut yes, mut no) = (false, false);
+    matched
+        .arms
+        .iter()
+        .map(|arm| {
+            let pattern = arm.pattern.pattern.as_ref();
+            let key = match pattern {
+                Pattern::Constructor(Constructor::Integer { negative, magnitude }, _, _) => {
+                    Some((*negative, *magnitude))
+                }
+                _ => None,
+            };
+            let dead = wild
+                || (yes && no)
+                || key.is_some_and(|key| seen.contains(&key))
+                || matches!(pattern, Pattern::Constructor(Constructor::Boolean(v), _, _) if if *v { yes } else { no });
+            if !dead && arm.guard.is_none() {
+                match pattern {
+                    Pattern::Any | Pattern::Wildcard => wild = true,
+                    Pattern::Constructor(Constructor::Boolean(true), _, _) => yes = true,
+                    Pattern::Constructor(Constructor::Boolean(false), _, _) => no = true,
+                    _ => seen.extend(key),
                 }
             }
             dead

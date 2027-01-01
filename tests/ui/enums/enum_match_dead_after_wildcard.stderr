@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_after_wildcard.rill:11:78
+   |
+11 | function f(c: Color): i32 { return match (c) { Color.Red => 1i32, _ => 9i32, Color.Blue => 4i32 }; }
+   |                                                                              ^^^^^^^^^^^^^^^^^^

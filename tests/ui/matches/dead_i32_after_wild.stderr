@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/dead_i32_after_wild.rill:3:60
+  |
+3 | function f(v: i32): void { match (v) { _ => { log("w"); }, 1i32 => { log("t"); } }; }
+  |                                                            ^^^^^^^^^^^^^^^^^^^^^

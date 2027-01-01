@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt63_an_error_inside_a_repeated_literal_arm_with_a_plain_wildcard_is_dead_and_warned.rill:4:109
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, false => { log("f"); }, true => { take(s); take(s); }, _ => { log("w"); } }; log("e"); }
+  |                                                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt63_an_error_inside_a_repeated_literal_arm_with_a_plain_wildcard_is_dead_and_warned.rill:4:140
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, false => { log("f"); }, true => { take(s); take(s); }, _ => { log("w"); } }; log("e"); }
+  |                                                                                                                                            ^^^^^^^^^^^^^^^^^^
