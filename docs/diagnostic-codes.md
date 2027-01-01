@@ -159,6 +159,9 @@ This optionally explains an otherwise well-typed operation that would trap if ex
 ### R0702. Unreached function the ownership analysis did not fully check
 An accepted program can hold a function declaration or implement body that the entry file's startup and expectations do not reach. The ownership analysis did not fully check it. The reason is an unsupported shape, a cancellation check without an answer, or a dispose body whose value no followed code is known to drop. This is advisory only; acceptance and exit status do not change, and [diagnostic contracts](diagnostic-contracts.md) holds the full rule.
 
+### R0703. Match arm that can never be selected
+An accepted program can hold a match arm that an earlier arm makes unreachable, so the arm can never be selected. The warning is printed at the arm and is advisory only: acceptance and exit status do not change, and [diagnostic contracts](diagnostic-contracts.md) holds the full rule.
+
 ### R9000. Internal tool failure
 The compiler/server cannot trust its own analysis operation/state. This is not a source type error, successful checking or a caught Rill panic. Controlled reporting is best effort; fatal host failure may produce no report.
 

@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/k1_repeat_wild.rill:5:82
+  |
+5 | function f(e: E): i32 { let mut r = 0i32; match (e) { E.Num(_) => { r = 1i32; }, E.Num(k) => { let o: Maybe<i32> = Maybe.Yes(k); r = 9i32; }, E.Pair(_, _) => { r = 2i32; }, E.None => { r = 3i32; } }; return r; }
+  |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

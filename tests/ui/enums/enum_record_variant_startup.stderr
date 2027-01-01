@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_record_variant_startup.rill:5:63
+  |
+5 | let t = match (v) { V.Move { dx: a, dy: b } => a * 10i32 + b, V.Say { on: o, n: k } => if (o) k else 0i32, V.Stop => -1i32 };
+  |                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_record_variant_startup.rill:5:108
+  |
+5 | let t = match (v) { V.Move { dx: a, dy: b } => a * 10i32 + b, V.Say { on: o, n: k } => if (o) k else 0i32, V.Stop => -1i32 };
+  |                                                                                                            ^^^^^^^^^^^^^^^

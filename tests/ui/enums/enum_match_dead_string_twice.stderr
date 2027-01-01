@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_string_twice.rill:8:5
+  |
+8 |     Color.Red => { let s = "x"; let t = s; let u = s; r = 1i32; },
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_string_twice.rill:10:5
+   |
+10 |     Color.Green => { r = 2i32; },
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

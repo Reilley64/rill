@@ -232,6 +232,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         for (arm, &dead) in matched.arms.iter().zip(&verdicts) {
             self.budget.step(1 + variants.len())?;
             if dead {
+                self.budget.reserve(1)?;
+                self.dead_arms.push(arm.site);
                 continue;
             }
             let Some((tests, binders)) = self.walk_arm_pattern(arm, &carrier, &variants)? else {

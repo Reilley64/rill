@@ -280,6 +280,7 @@ pub struct GraphReport<'g> {
     source_roots: usize,
     bodies: Vec<RootReport<'g>>,
     findings: Vec<Finding<'g>>,
+    dead_arms: Vec<Site<'g>>,
     statistics: Statistics,
 }
 
@@ -365,6 +366,11 @@ impl<'g> GraphReport<'g> {
     pub fn findings(&self) -> &[Finding<'g>] {
         &self.findings
     }
+    /// Sites of match arms that can never be selected, in the order the
+    /// ownership analysis recorded them. Empty when the run did not finish.
+    pub fn dead_arms(&self) -> &[Site<'g>] {
+        &self.dead_arms
+    }
     pub fn open_obligations(&self) -> &'static [GraphObligation] {
         &[
             GraphObligation::IntrinsicCancellation,
@@ -398,6 +404,7 @@ pub fn analyze_ownership<'g>(
     let Draft {
         source_roots,
         findings,
+        dead_arms,
         ..
     } = draft;
     Run::Finished(GraphReport {
@@ -411,6 +418,7 @@ pub fn analyze_ownership<'g>(
         source_roots,
         bodies,
         findings,
+        dead_arms,
         statistics: budget.statistics,
     })
 }
@@ -420,6 +428,7 @@ struct Draft<'g> {
     source_roots: usize,
     bodies: Vec<RootDraft<'g>>,
     findings: Vec<Finding<'g>>,
+    dead_arms: Vec<Site<'g>>,
 }
 
 struct RootDraft<'g> {
@@ -722,7 +731,9 @@ fn analyze<'g>(
                 replacement,
                 empty_entry,
                 retains,
+                dead_arms,
             }) => {
+                report.dead_arms.extend(dead_arms);
                 let mut displaced_body = None;
                 let mut post_install_leaf = None;
                 visit_dependencies_with(&mir, lookup, budget, |block, edge, budget| {

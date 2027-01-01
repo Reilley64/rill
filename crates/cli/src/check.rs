@@ -27,6 +27,7 @@ pub const UNAVAILABLE_CONTEXT: &str = "R0602";
 pub const INVALID_INVOCATION: &str = "R0603";
 pub const IO_FAILURE: &str = "R0604";
 pub const UNCHECKED_FUNCTION: &str = "R0702";
+pub const DEAD_ARM: &str = "R0703";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -125,7 +126,7 @@ pub fn run(entry: &str) -> ExitCode {
     with_analysis(entry, false, |_, _, analysis, limits, observer| {
         match (analysis.compilability(), analysis.test_compilability()) {
             (Compilability::Compilable(_), TestCompilability::Testable(_)) => {
-                warn_unchecked(analysis);
+                warn_advisory(analysis);
                 ExitCode::SUCCESS
             }
             (program, tests) => refuse(
@@ -514,16 +515,22 @@ fn unlocated_rejection() -> (String, u8) {
     (report, ANALYSIS_INCOMPLETE)
 }
 
-fn warn_unchecked(analysis: &ProgramAnalysis<'_, '_>) {
-    let unchecked = analysis.unchecked_functions();
-    if unchecked.is_empty() {
+fn warn_advisory(analysis: &ProgramAnalysis<'_, '_>) {
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    for function in analysis.unchecked_functions() {
+        diagnostics.push(warning(&function));
+    }
+    for site in analysis.dead_arms() {
+        diagnostics.push(dead_arm_warning(&site));
+    }
+    if diagnostics.is_empty() {
         return;
     }
     let mut report = String::new();
-    for function in unchecked.iter().take(PRIMARY_REPORT_LIMIT) {
-        render(&mut report, &warning(function));
+    for diagnostic in diagnostics.iter().take(PRIMARY_REPORT_LIMIT) {
+        render(&mut report, diagnostic);
     }
-    if let Some(omitted) = unchecked
+    if let Some(omitted) = diagnostics
         .len()
         .checked_sub(PRIMARY_REPORT_LIMIT)
         .filter(|&n| n > 0)
@@ -531,6 +538,17 @@ fn warn_unchecked(analysis: &ProgramAnalysis<'_, '_>) {
         report.push_str(&omission(omitted, PRIMARY_REPORT_LIMIT));
     }
     eprint!("{report}");
+}
+
+fn dead_arm_warning(site: &Site<'_>) -> Diagnostic {
+    Diagnostic {
+        code: DEAD_ARM,
+        message: "match arm that can never be selected".to_owned(),
+        help: None,
+        severity: Severity::Warning,
+        span: Some(site.span.clone()),
+        notes: Vec::new(),
+    }
 }
 
 const NOT_FULLY_CHECKED: &str =

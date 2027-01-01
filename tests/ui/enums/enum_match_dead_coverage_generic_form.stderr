@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_coverage_generic_form.rill:5:117
+  |
+5 | function f(c: Color): i32 { let mut r = 0i32; match (c) { Color.Red => { r = 1i32; }, Color.Green => { r = 2i32; }, _ => { let o: Maybe<i32> = Maybe.Yes(3i32); r = 9i32; } }; return r; }
+  |                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

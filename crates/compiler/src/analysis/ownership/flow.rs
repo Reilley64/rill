@@ -2392,6 +2392,7 @@ pub(super) fn run<'a, 'g>(
         program,
         contract,
         budget,
+        dead_arms,
         ..
     } = build;
     let typed = types.typed;
@@ -2669,6 +2670,7 @@ pub(super) fn run<'a, 'g>(
         replacement,
         empty_entry: None,
         retains,
+        dead_arms,
     })
 }
 

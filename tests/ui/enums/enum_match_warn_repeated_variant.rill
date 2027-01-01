@@ -1,0 +1,6 @@
+//@ check-pass
+import std::log;
+enum C { Red, Green, Blue }
+function f(x: C): i32 { return match (x) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+if (f(C.Red) == 1i32) { log("ok"); }

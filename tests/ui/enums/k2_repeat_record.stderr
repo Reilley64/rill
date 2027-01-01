@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/k2_repeat_record.rill:6:95
+  |
+6 | function f(e: E): i32 { let mut r = 0i32; match (e) { E.Pt({ x: a, y: b }) => { r = a + b; }, E.Pt(p) => { let o: Maybe<i32> = Maybe.Yes(p.x); r = 9i32; }, E.None => { r = 3i32; } }; return r; }
+  |                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
