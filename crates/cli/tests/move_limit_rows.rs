@@ -97,3 +97,47 @@ fn the_conditional_move_limit_is_seven_pass_and_eight_stop_for_records() {
         "eight record moves stop with exit 3"
     );
 }
+
+fn grow_source_enum(count: usize) -> String {
+    let mut source = String::from("import std::log;\nenum V { Text(string), None }\n");
+    source.push_str("function take(v: V): i32 { return 1i32; }\n");
+    let params: Vec<String> = (0..count).map(|i| format!("b{i}: bool")).collect();
+    source.push_str(&format!("function f({}): i32 {{\n", params.join(", ")));
+    for i in 0..count {
+        source.push_str(&format!("let r{i} = V.Text(\"{LONG}\");\n"));
+    }
+    for i in 0..count {
+        source.push_str(&format!("if (b{i}) {{ let q{i} = take(r{i}); }}\n"));
+    }
+    source.push_str("return 1i32;\n}\n");
+    let args: Vec<String> = (0..count)
+        .map(|i| if i % 2 == 1 { "true" } else { "false" })
+        .map(String::from)
+        .collect();
+    source.push_str(&format!(
+        "if (f({}) == 1i32) {{ log(\"ran\"); }}\n",
+        args.join(", ")
+    ));
+    source
+}
+
+fn run_grow_enum(count: usize) -> Output {
+    let test = format!("move_limit_enum_{count}");
+    let installation = Installation::stage(&test);
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, grow_source_enum(count)).unwrap();
+    installation.rill(&["run", entry.to_str().unwrap()])
+}
+
+#[test]
+fn the_conditional_move_limit_is_seven_pass_and_eight_stop_for_enums() {
+    let seven = run_grow_enum(7);
+    assert_eq!(seven.status.code(), Some(0), "seven enum moves run");
+    let eight = run_grow_enum(8);
+    assert_eq!(
+        eight.status.code(),
+        Some(3),
+        "eight enum moves stop with exit 3"
+    );
+}

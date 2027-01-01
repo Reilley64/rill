@@ -902,3 +902,72 @@ fn oe60_an_omitted_owned_member_beside_a_tested_one_passes_a_guard() {
         "{test}: program output"
     );
 }
+
+#[test]
+fn oe61_an_owned_enum_moved_on_one_path_by_a_let_binding_runs_with_zero_live_allocations() {
+    let test =
+        "oe61_an_owned_enum_moved_on_one_path_by_a_let_binding_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction consume(v: V): i32 { return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"oe61 let string alpha\"; append(&mut x, &\" and grows\"); let v = V.Text(x); if (b) { let q = v; } return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+#[test]
+fn oe62_an_owned_enum_moved_on_one_path_by_a_call_runs_with_zero_live_allocations() {
+    let test = "oe62_an_owned_enum_moved_on_one_path_by_a_call_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction consume(v: V): i32 { return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"oe62 call string beta\"; append(&mut x, &\" and grows\"); let v = V.Text(x); if (b) { let n = consume(v); } return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+#[test]
+fn oe63_an_owned_enum_parameter_moved_on_one_path_inside_runs_with_zero_live_allocations() {
+    let test =
+        "oe63_an_owned_enum_parameter_moved_on_one_path_inside_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction consume(v: V): i32 { return 1i32; }\nfunction g(v: V, b: bool): i32 { if (b) { let n = consume(v); } return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"oe63 param string gamma\"; append(&mut x, &\" and grows\"); let v = V.Text(x); return g(v, b); }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+#[test]
+fn oe64_an_owned_enum_moved_on_one_match_arm_runs_with_zero_live_allocations() {
+    let test = "oe64_an_owned_enum_moved_on_one_match_arm_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction consume(v: V): i32 { return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"oe64 match string delta\"; append(&mut x, &\" and grows\"); let v = V.Text(x); match (b) { true => { let n = consume(v); }, false => { log(\"o\"); } }; return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"o\nok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+#[test]
+fn oe65_an_owned_enum_moved_before_a_break_runs_with_zero_live_allocations() {
+    let test = "oe65_an_owned_enum_moved_before_a_break_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction consume(v: V): i32 { return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"oe65 break string epsilon\"; append(&mut x, &\" and grows\"); let v = V.Text(x); while (true) { if (b) { let n = consume(v); break; } break; } return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+#[test]
+fn oe66_an_owned_enum_used_after_a_conditional_move_stays_r0200() {
+    let test = "oe66_an_owned_enum_used_after_a_conditional_move_stays_r0200";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction consume(v: V): i32 { return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"oe66 ua string zeta\"; append(&mut x, &\" and grows\"); let v = V.Text(x); if (b) { let n = consume(v); } let m = consume(v); return m; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0200:5:160",
+        "an owned enum moved on one conditional path and used after the join stays moved"
+    );
+}
