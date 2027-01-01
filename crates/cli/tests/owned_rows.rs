@@ -1499,3 +1499,139 @@ if (f() == 2i32) { log(\"ok\"); } else { log(\"WRONG\"); }
         "the refusal site of this form"
     );
 }
+
+#[test]
+fn repeat_row_of_eight_owned_values_in_sequence_built_matched_and_released() {
+    let test = "repeat_row_of_eight_owned_values_in_sequence_built_matched_and_released";
+    let source = "import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function st(n: i32): V { let mut x = \"eight row string number \"; append(&mut x, &\"grown at run time\"); match (n) { 1i32 => { return V.Text(x); }, _ => { let mut y = \"eight row second part\"; append(&mut y, &\" also grown\"); return V.Text(y); } }; }
+function f(): void { let v1 = st(1i32); match (v1) { V.Text(s) => { log(s); }, V.Num(_) => {} }; let v2 = st(2i32); match (v2) { V.Text(s) => { log(s); }, V.Num(_) => {} }; let v3 = st(3i32); match (v3) { V.Text(s) => { log(s); }, V.Num(_) => {} }; let v4 = st(4i32); match (v4) { V.Text(s) => { log(s); }, V.Num(_) => {} }; let v5 = st(5i32); match (v5) { V.Text(s) => { log(s); }, V.Num(_) => {} }; let v6 = st(6i32); match (v6) { V.Text(s) => { log(s); }, V.Num(_) => {} }; let v7 = st(7i32); match (v7) { V.Text(s) => { log(s); }, V.Num(_) => {} }; let v8 = st(8i32); match (v8) { V.Text(s) => { log(s); }, V.Num(_) => {} }; }
+f();
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"eight row string number grown at run time\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\n",
+    );
+}
+
+#[test]
+fn repeat_row_of_eight_owned_values_in_a_loop_built_matched_and_released() {
+    let test = "repeat_row_of_eight_owned_values_in_a_loop_built_matched_and_released";
+    let source = "import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function st(n: i32): V { let mut x = \"eight row string number \"; append(&mut x, &\"grown at run time\"); match (n) { 1i32 => { return V.Text(x); }, _ => { let mut y = \"eight row second part\"; append(&mut y, &\" also grown\"); return V.Text(y); } }; }
+function f(): void { let mut i = 0i32; while (i < 8i32) { i = i + 1i32; let v = st(i); match (v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; } }
+f();
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"eight row string number grown at run time\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\neight row second part also grown\n",
+    );
+}
+
+#[test]
+fn an_owned_enum_in_a_record_in_an_enum_variant_is_matched_and_released() {
+    let test = "an_owned_enum_in_a_record_in_an_enum_variant_is_matched_and_released";
+    let source = "import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+type R = { v: V; n: i32 };
+enum W { Rec(R), Zero }
+function f(): void { let mut x = \"pair enum in rec alpha\"; append(&mut x, &\" and grown\"); let w = W.Rec(R { v: V.Text(x), n: 1i32 }); match (w) { W.Rec(r) => { match (r.v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; }, W.Zero => {} }; }
+f();
+";
+    run_owned_assign_form(test, source, b"pair enum in rec alpha and grown\n");
+}
+
+#[test]
+fn a_match_taking_an_owned_payload_in_an_argument_position_runs_with_zero_live_allocations() {
+    let test =
+        "a_match_taking_an_owned_payload_in_an_argument_position_runs_with_zero_live_allocations";
+    let source = "import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function eat(s: string): i32 { log(s); return 1i32; }
+function id(n: i32): i32 { return n; }
+function f(): void { let mut x = \"pair match in argument beta\"; append(&mut x, &\" and grown\"); let v = V.Text(x); let r = id(match (v) { V.Text(s) => eat(s), V.Num(n) => n }); if (r == 1i32) { log(\"ok\"); } }
+f();
+";
+    run_owned_assign_form(test, source, b"pair match in argument beta and grown\nok\n");
+}
+
+#[test]
+fn an_owned_enum_built_and_matched_in_a_loop_body_runs_with_zero_live_allocations() {
+    let test = "an_owned_enum_built_and_matched_in_a_loop_body_runs_with_zero_live_allocations";
+    let source = "import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function f(): void { let mut i = 0i32; while (i < 2i32) { i = i + 1i32; let mut x = \"pair match in loop delta\"; append(&mut x, &\" and grown\"); let v = V.Text(x); match (v) { V.Text(s) => { log(s); }, V.Num(_) => {} }; } }
+f();
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"pair match in loop delta and grown\npair match in loop delta and grown\n",
+    );
+}
+
+#[test]
+fn a_guarded_arm_of_an_owned_enum_match_runs_with_zero_live_allocations() {
+    let test = "a_guarded_arm_of_an_owned_enum_match_runs_with_zero_live_allocations";
+    let source = "import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function f(k: i32): void { let mut x = \"pair match in guard epsilon\"; append(&mut x, &\" and grown\"); let v = V.Text(x); match (v) { V.Text(s) if (k == 1i32) => { log(s); }, V.Text(_) => { log(\"plain arm\"); }, V.Num(_) => {} }; }
+f(2i32);
+";
+    run_owned_assign_form(test, source, b"plain arm\n");
+}
+
+#[test]
+fn a_self_call_recursion_over_an_owned_enum_keeps_the_tail_call_guarantee() {
+    let test = "a_self_call_recursion_over_an_owned_enum_keeps_the_tail_call_guarantee";
+    let source = "import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function k(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n }; }
+function f(v: V, n: i32): i32 { if (n == 0i32) { return k(v); } return f(v, n - 1i32); }
+function g(n: i32): void { let mut x = \"pair tail call zeta\"; append(&mut x, &\" and grown\"); let v = V.Text(x); if (f(v, 100000i32) == 1i32) { log(\"tail ok\"); } }
+g(1i32);
+";
+    run_owned_assign_form(test, source, b"tail ok\n");
+}
+
+#[test]
+fn a_record_pattern_beside_an_owned_binder_match_runs_with_zero_live_allocations() {
+    let test = "a_record_pattern_beside_an_owned_binder_match_runs_with_zero_live_allocations";
+    let source = "import std::log;
+import std::string::append;
+type R = { s: string; n: i32 };
+enum W { Rec(R), Own(string) }
+function f(): void { let mut a = \"pair rec pattern alpha\"; append(&mut a, &\" and grown\"); let mut b = \"pair owned binder beta\"; append(&mut b, &\" and grown\"); match (W.Rec(R { s: a, n: 1i32 })) { W.Rec(R { s: _, n: _ }) => { log(\"rec tested\"); }, W.Own(x) => { log(x); } }; match (W.Own(b)) { W.Rec(R { s: _, n: _ }) => { log(\"rec tested\"); }, W.Own(x) => { log(x); } }; }
+f();
+";
+    run_owned_assign_form(
+        test,
+        source,
+        b"rec tested\npair owned binder beta and grown\n",
+    );
+}
+
+#[test]
+fn an_option_of_an_owning_record_in_a_field_is_matched_and_released() {
+    let test = "an_option_of_an_owning_record_in_a_field_is_matched_and_released";
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32 };
+type F = { o: Option<R>; n: i32 };
+function f(): void { let mut a = \"pair option in field gamma\"; append(&mut a, &\" and grown\"); let f1 = F { o: Option.Some(R { s: a, n: 2i32 }), n: 3i32 }; match (f1.o) { Option.Some(r) => { log(r.s); }, Option.None => {} }; }
+f();
+";
+    run_owned_assign_form(test, source, b"pair option in field gamma and grown\n");
+}
