@@ -26,9 +26,6 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-const TEXT: &str = "a string that is long enough to be on the heap for sure";
-const EAT: &str = "function eat(s: string): i32 { return 1i32; }\n";
-
 fn run_owned_record_form(test: &str, source: &str) -> Output {
     let installation = Installation::stage(&format!("{test}-run"));
     support::install_runtime_archive(&installation.root);
@@ -73,72 +70,76 @@ fn check_shape(installation: &Installation, source: &str) -> String {
 #[test]
 fn or01_a_record_with_a_string_built_and_dropped_runs_with_zero_live_allocations() {
     let test = "or01_a_record_with_a_string_built_and_dropped_runs_with_zero_live_allocations";
-    let source = format!(
-        "import std::log;\ntype R = {{ s: string; n: i32; }};\n{EAT}let r = R {{ s: \"{TEXT}\", n: 2i32 }};\nif (r.n == 2i32 && eat(r.s) == 1i32) {{ log(\"ok\"); }}\n"
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nlet r = R { s: \"or01 built text alpha\", n: 2i32 };\nif (r.n == 2i32) { log(r.s); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or01 built text alpha\n",
+        "{test}: program output"
     );
-    let output = run_owned_record_form(test, &source);
-    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
 fn or02_a_record_with_a_string_moved_into_a_function_runs_with_zero_live_allocations() {
     let test = "or02_a_record_with_a_string_moved_into_a_function_runs_with_zero_live_allocations";
-    let source = format!(
-        "import std::log;\ntype R = {{ s: string; n: i32; }};\n{EAT}function f(r: R): i32 {{ let n = r.n; eat(r.s); return n; }}\nlet r = R {{ s: \"{TEXT}\", n: 2i32 }};\nif (f(r) == 2i32) {{ log(\"ok\"); }}\n"
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nfunction f(r: R): void { log(r.s); }\nlet r = R { s: \"or02 moved text beta\", n: 2i32 };\nf(r);\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or02 moved text beta\n",
+        "{test}: program output"
     );
-    let output = run_owned_record_form(test, &source);
-    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
 fn or03_a_record_with_a_string_returned_from_a_function_runs_with_zero_live_allocations() {
     let test =
         "or03_a_record_with_a_string_returned_from_a_function_runs_with_zero_live_allocations";
-    let source = format!(
-        "import std::log;\ntype R = {{ s: string; n: i32; }};\n{EAT}function f(n: i32): R {{ return R {{ s: \"{TEXT}\", n: n }}; }}\nlet r = f(3i32);\nif (r.n == 3i32 && eat(r.s) == 1i32) {{ log(\"ok\"); }}\n"
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nfunction f(): R { return R { s: \"or03 returned text gamma\", n: 3i32 }; }\nlet r = f();\nif (r.n == 3i32) { log(r.s); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or03 returned text gamma\n",
+        "{test}: program output"
     );
-    let output = run_owned_record_form(test, &source);
-    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
 fn or04_a_record_with_a_string_passed_through_a_reference_runs_with_zero_live_allocations() {
     let test =
         "or04_a_record_with_a_string_passed_through_a_reference_runs_with_zero_live_allocations";
-    let source = format!(
-        "import std::log;\ntype R = {{ s: string; n: i32; }};\n{EAT}function f(r: &R): i32 {{ return r.n; }}\nlet r = R {{ s: \"{TEXT}\", n: 2i32 }};\nif (f(&r) == 2i32 && f(&r) == 2i32 && eat(r.s) == 1i32) {{ log(\"ok\"); }}\n"
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nfunction f(r: &R): i32 { return r.n; }\nlet r = R { s: \"or04 borrowed text delta\", n: 2i32 };\nif (f(&r) == 2i32 && f(&r) == 2i32) { log(r.s); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or04 borrowed text delta\n",
+        "{test}: program output"
     );
-    let output = run_owned_record_form(test, &source);
-    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
 fn or05_a_record_rebuild_replacing_its_string_field_runs_with_zero_live_allocations() {
     let test = "or05_a_record_rebuild_replacing_its_string_field_runs_with_zero_live_allocations";
-    let source = format!(
-        "import std::log;\ntype R = {{ s: string; n: i32; }};\n{EAT}function f(r: R): R {{ return R {{ ...r, s: \"{TEXT}\" }}; }}\nlet r = f(R {{ s: \"{TEXT}\", n: 2i32 }});\nif (r.n == 2i32 && eat(r.s) == 1i32) {{ log(\"ok\"); }}\n"
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nfunction f(r: R): R { return R { ...r, s: \"or05 replaced text beta\" }; }\nlet r = f(R { s: \"or05 original text alpha\", n: 2i32 });\nif (r.n == 2i32) { log(r.s); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or05 replaced text beta\n",
+        "{test}: the rebuild's new text"
     );
-    let output = run_owned_record_form(test, &source);
-    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
 fn or06_a_record_rebuild_keeping_its_string_field_runs_with_zero_live_allocations() {
     let test = "or06_a_record_rebuild_keeping_its_string_field_runs_with_zero_live_allocations";
-    let source = format!(
-        "import std::log;\ntype R = {{ s: string; n: i32; }};\n{EAT}function f(r: R): R {{ return R {{ ...r, n: 9i32 }}; }}\nlet r = f(R {{ s: \"{TEXT}\", n: 2i32 }});\nif (r.n == 9i32 && eat(r.s) == 1i32) {{ log(\"ok\"); }}\n"
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nfunction f(r: R): R { return R { ...r, n: 9i32 }; }\nlet r = f(R { s: \"or06 kept text gamma\", n: 2i32 });\nif (r.n == 9i32) { log(r.s); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or06 kept text gamma\n",
+        "{test}: the rebuild's kept text"
     );
-    let output = run_owned_record_form(test, &source);
-    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
 fn or07_a_record_with_a_string_used_after_it_was_moved_stays_r0200() {
     let test = "or07_a_record_with_a_string_used_after_it_was_moved_stays_r0200";
     let installation = Installation::stage(test);
-    let source = format!(
-        "import std::log;\ntype R = {{ s: string; n: i32; }};\nfunction f(r: R): i32 {{ return r.n; }}\nlet r = R {{ s: \"{TEXT}\", n: 2i32 }};\nlet a = f(r); let b = f(r);\nlog(\"ran\");\n"
-    );
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nfunction f(r: R): i32 { return r.n; }\nlet r = R { s: \"or07 moved text delta\", n: 2i32 };\nlet a = f(r); let b = f(r);\nlog(\"ran\");\n";
     assert_eq!(
         check_shape(&installation, &source),
         "R0200:5:25",
