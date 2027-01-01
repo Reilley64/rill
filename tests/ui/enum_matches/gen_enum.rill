@@ -18,9 +18,7 @@ function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Res
 //~^ WARN R0702 the function `eat` was not fully checked, so ownership errors in it may not be reported
 function mk(s: &bool): R { return R { c: C.Red, n: 1 }; }
 function mko(s: &bool): RO { return RO { o: Option.None, n: 1 }; }
-//~^ WARN R0702 the function `mko` was not fully checked, so ownership errors in it may not be reported
 function mkb(s: &bool): RB { return RB { o: Option.None, n: 1 }; }
-//~^ WARN R0702 the function `mkb` was not fully checked, so ownership errors in it may not be reported
 function mkw(s: &bool): RW { return RW { w: W.Out, n: 1 }; }
 function mkres(s: &bool): RRes { return RRes { r: Result.Ok(C.Red), n: 1 }; }
 //~^ WARN R0702 the function `mkres` was not fully checked, so ownership errors in it may not be reported
@@ -31,7 +29,6 @@ function mkgc(s: &bool): G<C> { return G<C> { v: C.Red, n: 1 }; }
 function mkt(s: &bool): RT { return RT { t: [C.Red, 1], n: 1 }; }
 //~^ WARN R0702 the function `mkt` was not fully checked, so ownership errors in it may not be reported
 function mkor(s: &bool): Option<R> { return Option.Some(R { c: C.Red, n: 1 }); }
-//~^ WARN R0702 the function `mkor` was not fully checked, so ownership errors in it may not be reported
 function mkc(s: &bool): C { return C.Red; }
 function setc(slot: &mut C, x: C): void {}
 function rref(x: &C): &C { return x; }

@@ -1,5 +1,5 @@
 error[R0605]: valid source whose shape the compiler cannot compile yet
- --> $DIR/option_star_scrutinee_refused.rill:5:5
+ --> $DIR/option_star_scrutinee_refused.rill:4:50
   |
-5 | let v: Option<i32> = Option.Some(3i32);
-  |     ^
+4 | function f(o: &Option<i32>): i32 { return match (*o) { Option.Some(n) => n, Option.None => 0i32 }; }
+  |                                                  ^^

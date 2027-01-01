@@ -1,15 +1,15 @@
 //@ check-fail
 import std::log;
-import std::option::Option;
+enum Maybe<T> { Yes(T), No }
 enum Color { Red, Green }
 function f(c: Color): i32 {
   let mut r = 0i32;
   match (c) {
-    Color.Red => { let o = Option.Some(3i32); r = 1i32; },
+    Color.Red => { let o: Maybe<i32> = Maybe.Yes(3i32); r = 9i32; },
     //~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+    Color.Red => { r = 1i32; },
     Color.Green => { r = 2i32; },
   };
   return r;
 }
-let v = f(Color.Red);
-if (v == 1i32) { log("ok"); }
+if (f(Color.Red) == 9i32) { log("ok"); }

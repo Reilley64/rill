@@ -12,7 +12,6 @@ function mks(seed: &string): R { return R { c: C.Red, n: 1 }; }
 function mkc(seed: &C): R { return R { c: C.Red, n: 1 }; }
 function mkm(seed: &mut bool): R { return R { c: C.Red, n: 1 }; }
 function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
-//~^ WARN R0702 the function `mko` was not fully checked, so ownership errors in it may not be reported
 function mkout(seed: &bool): Out { return Out { i: In { c: C.Red }, n: 1 }; }
 function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
 //~^ WARN R0702 the function `mkt` was not fully checked, so ownership errors in it may not be reported
@@ -26,6 +25,5 @@ function mkrr(seed: &bool): RR { return RR { p: seed, c: C.Red }; }
 function setc(slot: &mut C, x: C): void {}
 type RB = { o: Option<bool>; n: i32; };
 function mkrb(seed: &bool): RB { return RB { o: Option.None, n: 1 }; }
-//~^ WARN R0702 the function `mkrb` was not fully checked, so ownership errors in it may not be reported
 function f(o: Option<bool>): Option<bool> { let flag = true; let mut rec = mkrb(&flag); rec.o = o; let b = match (rec) { { o: Option.Some(x), n: _ } => x, { o: Option.None, n: _ } => false }; return Option.Some(b); }
 //~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

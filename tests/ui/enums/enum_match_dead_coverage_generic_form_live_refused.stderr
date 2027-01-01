@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_match_dead_coverage_generic_form_live_refused.rill:5:70
+  |
+5 | function f(c: Color): i32 { let mut r = 0i32; match (c) { _ => { let o: Maybe<i32> = Maybe.Yes(3i32); r = 9i32; } }; return r; }
+  |                                                                      ^

@@ -1,33 +1,22 @@
-warning[R0702]: the function `mko` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/b03_field_from_pass.rill:14:10
-   |
-14 | function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
-   |          ^^^
-   = note: the ownership check does not support this yet
- --> $DIR/b03_field_from_pass.rill:14:40
-   |
-14 | function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
-   |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/b03_field_from_pass.rill:17:10
+ --> $DIR/b03_field_from_pass.rill:16:10
    |
-17 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
    |          ^^^
    = note: the ownership check does not support this yet
- --> $DIR/b03_field_from_pass.rill:17:46
+ --> $DIR/b03_field_from_pass.rill:16:46
    |
-17 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
    |                                              ^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/b03_field_from_pass.rill:27:10
+ --> $DIR/b03_field_from_pass.rill:26:10
    |
-27 | function f(c: C): bool { let flag = true; let mut rec = mk(&flag); rec.c = pass(c); return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+26 | function f(c: C): bool { let flag = true; let mut rec = mk(&flag); rec.c = pass(c); return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
    |          ^
    = note: the ownership check does not support this yet
- --> $DIR/b03_field_from_pass.rill:27:92
+ --> $DIR/b03_field_from_pass.rill:26:92
    |
-27 | function f(c: C): bool { let flag = true; let mut rec = mk(&flag); rec.c = pass(c); return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+26 | function f(c: C): bool { let flag = true; let mut rec = mk(&flag); rec.c = pass(c); return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
    |                                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it

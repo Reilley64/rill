@@ -12,7 +12,6 @@ function mks(seed: &string): R { return R { c: C.Red, n: 1 }; }
 function mkc(seed: &C): R { return R { c: C.Red, n: 1 }; }
 function mkm(seed: &mut bool): R { return R { c: C.Red, n: 1 }; }
 function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
-//~^ WARN R0702 the function `mko` was not fully checked, so ownership errors in it may not be reported
 function mkout(seed: &bool): Out { return Out { i: In { c: C.Red }, n: 1 }; }
 function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
 //~^ WARN R0702 the function `mkt` was not fully checked, so ownership errors in it may not be reported

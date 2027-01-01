@@ -5,10 +5,10 @@ enum Color { Red, Green }
 function f(c: Color): i32 {
   let mut r = 0i32;
   match (c) {
-    Color.Red => { r = 1i32; },
-    Color.Red => { let o = Option.Some(3i32); r = 9i32; },
+    Color.Red => { let o = Option.Some(3i32); r = 1i32; },
     Color.Green => { r = 2i32; },
   };
   return r;
 }
-if (f(Color.Red) == 1i32) { log("ok"); }
+let v = f(Color.Red);
+if (v == 1i32) { log("ok"); }

@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_payload_dead_nested_pattern_live_refused.rill:9:35
+  |
+9 |     M.Pt({ x: a, y: b }) => { let o: Maybe<i32> = Maybe.Yes(a); r = a + b; },
+  |                                   ^

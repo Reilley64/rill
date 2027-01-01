@@ -1,5 +1,0 @@
-error[R0605]: valid source whose shape the compiler cannot compile yet
- --> $DIR/enum_match_dead_repeat_option_form_live_refused.rill:8:24
-  |
-8 |     Color.Red => { let o = Option.Some(3i32); r = 1i32; },
-  |                        ^
