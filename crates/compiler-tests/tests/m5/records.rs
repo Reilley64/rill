@@ -676,15 +676,18 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                             if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
                 );
             }
-            for (name, site) in [
-                ("borrowedLocal", b"saved".as_slice()),
-                ("argument", b"value"),
-                ("result", b"give(value)"),
-            ] {
+            let borrowed = lower("borrowedLocal", default);
+            assert_eq!(borrowed.completion(), Completion::Incomplete);
+            assert!(borrowed.mir().is_none());
+            assert_eq!(borrowed.blocked_at().unwrap().span.bytes(), b"saved");
+            for name in ["argument", "result"] {
                 let report = lower(name, default);
-                assert_eq!(report.completion(), Completion::Incomplete);
-                assert!(report.mir().is_none());
-                assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                let mir = report.mir().expect("{name} lowers now");
+                assert!(
+                    path_drops(mir, mir.entry).is_empty(),
+                    "{name}: the value moves out, so nothing drops locally"
+                );
             }
         },
     );
@@ -1976,11 +1979,11 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                 assert!(finding.related.span.start() < finding.site.span.start());
             }
             let report = lower("returned", default);
-            assert_eq!(report.completion(), Completion::Incomplete);
-            assert!(report.mir().is_none());
-            assert_eq!(
-                report.blocked_at().unwrap().span.bytes(),
-                b"Outer { first: early, sibling: \"sibling\", last: late }"
+            assert_eq!(report.completion(), Completion::Checked);
+            let mir = report.mir().expect("a returned nested record lowers now");
+            assert!(
+                path_drops(mir, mir.entry).is_empty(),
+                "the nested record moves into the result, so nothing drops locally"
             );
             let report = lower("inline", default);
             assert_eq!(report.completion(), Completion::Checked);

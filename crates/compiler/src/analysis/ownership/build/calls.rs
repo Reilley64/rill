@@ -1572,8 +1572,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 self.expression(producer, Some(backing), borrow_pc, depth + 1)?
             } else if position > 0 && self.is_exiting_value(arg) {
                 let mut prior_slots: Vec<Slot> = Vec::with_capacity(position);
-                for (j, _) in argument_staging_order(&call.arguments, pipe_formal).take(position) {
+                for (j, prior) in
+                    argument_staging_order(&call.arguments, pipe_formal).take(position)
+                {
                     prior_slots.push(self.program.calls[index].args[j]);
+                    if let Some((_, _, backing)) = temporary_borrows.iter().find(|t| t.0 == prior) {
+                        prior_slots.push(*backing);
+                    }
                 }
                 let wrapped = self.exits_ending_slots(node, &prior_slots, self.statement_exits)?;
                 let parent = std::mem::replace(&mut self.statement_exits, wrapped);

@@ -2989,13 +2989,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         Some(ExpressionProof::NestedTupleSource(from)),
                     );
                 }
+                let proof = self.rebuild_transfer_proof(value)?;
                 let stage = self.stage_named_transfer(
                     value,
                     incoming,
                     displace,
                     temporary,
                     depth + 1,
-                    false,
+                    proof,
                 )?;
                 if let AssignmentPlan::NestedRecordLeaf { child, .. } = source {
                     return self.emit(
@@ -4578,7 +4579,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Ok(false);
         }
-        Ok(crate::analysis::typed::scalar_record(
+        Ok(crate::analysis::typed::owned_record(
             self.types.typed,
             ty,
             0,

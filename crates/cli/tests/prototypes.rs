@@ -2998,7 +2998,7 @@ fn an_option_i32_propagation_is_refused_at_its_question_site_even_when_the_call_
     )]);
 }
 
-const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 60] = [
+const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 63] = [
     (
         "enum-staged-arg-return",
         r#"import std::log;
@@ -3748,6 +3748,42 @@ enum C { Red, Blue }
 function h(a: i32, b: i32): i32 { return b; }
 function f(c: C): i32 { return h(7i32, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
 if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "record-temp-arg-return",
+        r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum C { Red, Green }
+function g(a: &R, k: i32): i32 { return a.n + k; }
+function f(c: C): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); return g(&R { s: x, n: 4i32 }, match (c) { C.Red => { return 9i32; }, C.Green => 3i32 }); }
+if (f(C.Red) == 9i32 && f(C.Green) == 7i32) { log("ok"); } else { log("WRONG"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "record-temp-arg-break",
+        r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum C { Red, Green }
+function g(a: &R, k: i32): i32 { return a.n + k; }
+function f(c: C): i32 { let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = "x string, long enough"; append(&mut x, &" and grown"); let k = g(&R { s: x, n: 4i32 }, match (c) { C.Red => { break; }, C.Green => 3i32 }); } return i; }
+if (f(C.Red) == 1i32 && f(C.Green) == 4i32) { log("ok"); } else { log("WRONG"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "record-temp-arg-continue",
+        r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum C { Red, Green }
+function g(a: &R, k: i32): i32 { return a.n + k; }
+function f(c: C): i32 { let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = "x string, long enough"; append(&mut x, &" and grown"); let k = g(&R { s: x, n: 4i32 }, match (c) { C.Red => { continue; }, C.Green => 3i32 }); } return i; }
+if (f(C.Red) == 4i32 && f(C.Green) == 4i32) { log("ok"); } else { log("WRONG"); }
 "#,
         b"ok\n",
     ),
