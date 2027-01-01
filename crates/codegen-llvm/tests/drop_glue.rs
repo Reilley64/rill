@@ -6,8 +6,10 @@ const SHARED_RECORD: &str = "import std::log;\nimport std::string::append;\ntype
 
 #[test]
 fn two_enums_holding_one_record_share_its_single_glue() {
-    let Some(built) = support::emit("two_enums_holding_one_record_share_its_single_glue", SHARED_RECORD)
-    else {
+    let Some(built) = support::emit(
+        "two_enums_holding_one_record_share_its_single_glue",
+        SHARED_RECORD,
+    ) else {
         return;
     };
     assert_eq!(built.error, None, "the program lowers");
@@ -24,7 +26,11 @@ fn two_enums_holding_one_record_share_its_single_glue() {
         .filter(|line| line.contains("rill.drop."))
         .map(|line| line.to_owned())
         .collect();
-    assert_eq!(drops.len(), 4, "one glue each for string, R, A and B: {drops:?}");
+    assert_eq!(
+        drops.len(),
+        4,
+        "one glue each for string, R, A and B: {drops:?}"
+    );
     assert_eq!(
         drops
             .iter()

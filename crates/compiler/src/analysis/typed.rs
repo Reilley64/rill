@@ -1384,10 +1384,22 @@ mod scalar_record_tests {
         assert!(needs(&srec, 0), "a record with a string field needs drop");
         assert!(needs(&es, 0), "an enum with a string variant needs drop");
         assert!(!needs(&ei, 0), "a scalar-only enum does not");
-        assert!(needs(&er, 0), "a record in a variant needs drop when it owns a string");
-        assert!(needs(&er2, 0), "a record in a record in a variant needs drop");
+        assert!(
+            needs(&er, 0),
+            "a record in a variant needs drop when it owns a string"
+        );
+        assert!(
+            needs(&er2, 0),
+            "a record in a record in a variant needs drop"
+        );
         assert!(needs(&we, 0), "an owning enum in a record needs drop");
-        assert!(!needs(&ww, 0), "an enum whose only member is an i64 does not");
-        assert!(!needs(&ls, 17), "the depth guard refuses in the owned walk too");
+        assert!(
+            !needs(&ww, 0),
+            "an enum whose only member is an i64 does not"
+        );
+        assert!(
+            !needs(&ls, 17),
+            "the depth guard refuses in the owned walk too"
+        );
     }
 }

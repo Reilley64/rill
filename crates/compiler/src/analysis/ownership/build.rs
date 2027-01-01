@@ -925,8 +925,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &outer.ty,
                     0,
                     self.budget,
-                )?
-                || (variant_member
+                )? || (variant_member
                     && crate::analysis::typed::owned_record(
                         self.types.typed,
                         &outer.ty,

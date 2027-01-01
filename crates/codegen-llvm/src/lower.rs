@@ -2281,9 +2281,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 Repr::Unit | Repr::Int(_) | Repr::View | Repr::Pointer => Ok(None),
                 Repr::Text => Err(BackendError::unsupported(site, "a drop of this value")),
                 Repr::Record(members) => self.record_glue(ty, site, &members),
-                Repr::Enum { tag_bits, variants } => {
-                    self.enum_glue(ty, site, tag_bits, &variants)
-                }
+                Repr::Enum { tag_bits, variants } => self.enum_glue(ty, site, tag_bits, &variants),
             };
         };
         if let Some(function) = self.module.get_function(&name) {
@@ -2449,8 +2447,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .get_nth_param(0)
             .map(|parameter| parameter.into_pointer_value())
             .ok_or_else(|| BackendError::internal("a drop glue lost its parameter"))?;
-        let tag = built(self.builder.build_load(self.int(tag_bits), at, "tag"))?
-            .into_int_value();
+        let tag = built(self.builder.build_load(self.int(tag_bits), at, "tag"))?.into_int_value();
         let done = self.context.append_basic_block(function, "done");
         let mut checks = Vec::with_capacity(variants.len());
         let mut cases = Vec::with_capacity(variants.len());
@@ -2467,25 +2464,21 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             };
             self.builder.position_at_end(checks[index]);
             let expected = tag.get_type().const_int(index as u64, false);
-            let condition = built(self.builder.build_int_compare(
-                IntPredicate::EQ,
-                tag,
-                expected,
-                "variant",
-            ))?;
-            built(self.builder.build_conditional_branch(
-                condition,
-                cases[index],
-                rest,
-            ))?;
+            let condition =
+                built(
+                    self.builder
+                        .build_int_compare(IntPredicate::EQ, tag, expected, "variant"),
+                )?;
+            built(
+                self.builder
+                    .build_conditional_branch(condition, cases[index], rest),
+            )?;
             self.builder.position_at_end(cases[index]);
             for member in variant.payload.iter().rev() {
                 if self.owns_heap(&member.ty, site)? {
-                    let glue = self
-                        .drop_glue(&member.ty, site)?
-                        .ok_or_else(|| {
-                            BackendError::internal("an owned member with no drop glue")
-                        })?;
+                    let glue = self.drop_glue(&member.ty, site)?.ok_or_else(|| {
+                        BackendError::internal("an owned member with no drop glue")
+                    })?;
                     let address = self.offset(at, member.offset)?;
                     built(self.builder.build_call(glue, &[address.into()], ""))?;
                 }

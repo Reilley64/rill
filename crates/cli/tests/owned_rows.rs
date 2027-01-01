@@ -335,7 +335,8 @@ fn oe05_an_owned_enum_stored_in_a_record_field_runs_with_zero_live_allocations()
 
 #[test]
 fn oe06_an_owned_enum_dropped_at_the_end_of_a_loop_body_runs_with_zero_live_allocations() {
-    let test = "oe06_an_owned_enum_dropped_at_the_end_of_a_loop_body_runs_with_zero_live_allocations";
+    let test =
+        "oe06_an_owned_enum_dropped_at_the_end_of_a_loop_body_runs_with_zero_live_allocations";
     let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction g(): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let mut x = \"oe06 loop text alpha\"; append(&mut x, &\" iter\"); let v = V.Text(x); t = t + 1i32; } return t; }\nif (g() == 4i32) { log(\"ok\"); }\n";
     let output = run_owned_record_form(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
