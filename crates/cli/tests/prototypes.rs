@@ -2989,13 +2989,12 @@ fn what_the_scalar_forms_do_not_admit_is_r0605_at_its_site_from_check_build_and_
 }
 
 #[test]
-fn a_call_of_an_option_returning_function_is_refused_so_an_i32_propagation_in_its_body_is_not_judged()
- {
+fn an_option_i32_propagation_is_refused_at_its_question_site_even_when_the_call_is_not() {
     assert_refused_everywhere(&[(
         "option-call-edge",
         "import std::log;\nimport std::option::Option;\nfunction g(): Option<i32> { return Option.Some(7i32); }\nfunction f(): Option<i32> { let x = 1i32; let v = x + g()?; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
-        5,
-        "f()",
+        4,
+        "x + g()?",
     )]);
 }
 
