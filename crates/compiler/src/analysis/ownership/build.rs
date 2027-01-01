@@ -1058,7 +1058,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
                 if crate::analysis::typed::owned_enum(self.types.typed, ty, 0, self.budget)? =>
             {
-                (false, StorageCleanup::End)
+                if crate::analysis::typed::needs_drop(self.types.typed, ty, 0, self.budget)? {
+                    (true, StorageCleanup::Drop)
+                } else {
+                    (false, StorageCleanup::End)
+                }
             }
             TypeTerm::Nominal { .. } => {
                 if self.nested_record_storage(ty)? {
