@@ -2126,21 +2126,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         next: Pc,
         depth: usize,
     ) -> ResultOf<Pc> {
-        let TypeTerm::Variant {
-            parent,
-            declaration,
-        } = data.ty.as_ref()
-        else {
+        let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
             return Err(Stop::Pending(node));
         };
-        let TypeTerm::Nominal {
-            declaration: parent_id,
-            ..
-        } = parent.as_ref()
-        else {
-            return Err(Stop::Pending(node));
-        };
-        let member_tys = self.variant_payload_member_types(node, parent_id, declaration)?;
+        let member_tys = self.variant_payload_member_types(node, &data.ty, declaration)?;
         if member_tys.len() != data.arguments.len() {
             return Err(Stop::Pending(node));
         }
@@ -2216,12 +2205,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     fn variant_payload_record_members(
         &mut self,
         node: NodeId,
-        parent_id: &'g DeclarationId,
+        ty: &Type<'g>,
         variant: &'g DeclarationId,
     ) -> ResultOf<Vec<(&'g Declaration, Type<'g>)>> {
-        let headers = &self.types.typed.inventory().type_facts().declarations;
-        let facts = headers.get(parent_id).ok_or(Stop::Pending(node))?;
-        let DeclarationShape::Enum { variants } = &facts.shape else {
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            ty,
+            self.budget,
+        )?
+        else {
             return Err(Stop::Pending(node));
         };
         self.budget.step(variants.len())?;
@@ -2246,21 +2238,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         next: Pc,
         depth: usize,
     ) -> ResultOf<Pc> {
-        let TypeTerm::Variant {
-            parent,
-            declaration,
-        } = data.ty.as_ref()
-        else {
+        let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
             return Err(Stop::Pending(node));
         };
-        let TypeTerm::Nominal {
-            declaration: parent_id,
-            ..
-        } = parent.as_ref()
-        else {
-            return Err(Stop::Pending(node));
-        };
-        let members = self.variant_payload_record_members(node, parent_id, declaration)?;
+        let members = self.variant_payload_record_members(node, &data.ty, declaration)?;
         if members.len() != data.fields.len() {
             return Err(Stop::Pending(node));
         }
@@ -2324,12 +2305,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     fn variant_payload_member_types(
         &mut self,
         node: NodeId,
-        parent_id: &'g DeclarationId,
+        ty: &Type<'g>,
         variant: &'g DeclarationId,
     ) -> ResultOf<Vec<Type<'g>>> {
-        let headers = &self.types.typed.inventory().type_facts().declarations;
-        let facts = headers.get(parent_id).ok_or(Stop::Pending(node))?;
-        let DeclarationShape::Enum { variants } = &facts.shape else {
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            ty,
+            self.budget,
+        )?
+        else {
             return Err(Stop::Pending(node));
         };
         self.budget.step(variants.len())?;

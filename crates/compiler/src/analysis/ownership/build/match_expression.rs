@@ -214,42 +214,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if !crate::analysis::typed::admitted_enum(self.types.typed, &scratch_ty, 0, self.budget)? {
             return Ok(None);
         }
-        let (declaration, _required) = match scratch_ty.as_ref() {
-            TypeTerm::Nominal {
-                declaration,
-                arguments,
-            } if arguments.is_empty() && declaration.kind == DeclarationKind::Enum => {
-                (*declaration, None)
-            }
-            TypeTerm::Variant {
-                parent,
-                declaration,
-            } => {
-                let TypeTerm::Nominal {
-                    declaration: parent_id,
-                    arguments,
-                } = parent.as_ref()
-                else {
-                    return Ok(None);
-                };
-                if !arguments.is_empty() || parent_id.kind != DeclarationKind::Enum {
-                    return Ok(None);
-                }
-                (*parent_id, Some(*declaration))
-            }
-            _ => return Ok(None),
-        };
-        let Some(facts) = self
-            .types
-            .typed
-            .inventory()
-            .type_facts()
-            .declarations
-            .get(declaration)
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            &scratch_ty,
+            self.budget,
+        )?
         else {
-            return Ok(None);
-        };
-        let DeclarationShape::Enum { variants } = &facts.shape else {
             return Ok(None);
         };
         if variants.is_empty() || matched.arms.is_empty() {
@@ -257,14 +227,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         self.budget.reserve(variants.len())?;
         self.budget.step(matched.arms.len() * variants.len())?;
-        let verdicts = dead_enum_arms(matched, variants);
+        let verdicts = dead_enum_arms(matched, &variants);
         let mut live: Vec<WalkedArm<'x, 'g>> = Vec::new();
         for (arm, &dead) in matched.arms.iter().zip(&verdicts) {
             self.budget.step(1 + variants.len())?;
             if dead {
                 continue;
             }
-            let Some((tests, binders)) = self.walk_arm_pattern(arm, &carrier, variants)? else {
+            let Some((tests, binders)) = self.walk_arm_pattern(arm, &carrier, &variants)? else {
                 return Ok(None);
             };
             live.push(WalkedArm {
@@ -593,37 +563,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         sub: &[std::sync::Arc<Pattern<'g>>],
     ) -> ResultOf<bool> {
         self.budget.step(1)?;
-        let parent = match position.ty.as_ref() {
-            TypeTerm::Nominal {
-                declaration,
-                arguments,
-            } if arguments.is_empty() => *declaration,
-            TypeTerm::Variant { parent, .. } => {
-                let TypeTerm::Nominal {
-                    declaration,
-                    arguments,
-                } = parent.as_ref()
-                else {
-                    return Ok(false);
-                };
-                if !arguments.is_empty() {
-                    return Ok(false);
-                }
-                *declaration
-            }
-            _ => return Ok(false),
-        };
-        let Some(facts) = self
-            .types
-            .typed
-            .inventory()
-            .type_facts()
-            .declarations
-            .get(parent)
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            position.ty,
+            self.budget,
+        )?
         else {
-            return Ok(false);
-        };
-        let DeclarationShape::Enum { variants } = &facts.shape else {
             return Ok(false);
         };
         let Some(found) = variants

@@ -3,7 +3,8 @@ use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
 use super::ordinary::{OrdinaryAnalysis, analyze_typed_inventory};
 use super::{
-    AnalysisLimits, DeclarationShape, Graph, Payload, Run, Stage, Statistics, Type, TypeTerm,
+    AnalysisLimits, DeclarationShape, Graph, MemberType, Payload, Run, Stage, Statistics, Type,
+    TypeTerm, VariantFacts,
 };
 
 mod collections;
@@ -923,6 +924,73 @@ pub(in crate::analysis) fn admitted_enum(
     admitted_enum_inventory(typed.inventory(), ty, depth, budget)
 }
 
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn enum_variant_facts<'g>(
+    inventory: &OrdinaryAnalysis<'g>,
+    ty: &Type<'g>,
+    budget: &mut Budget,
+) -> Work<Option<Vec<VariantFacts<'g>>>> {
+    let parent = match ty.as_ref() {
+        TypeTerm::Variant { parent, .. } => parent.as_ref(),
+        other @ TypeTerm::Nominal { .. } => other,
+        _ => return Ok(None),
+    };
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = parent
+    else {
+        return Ok(None);
+    };
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(None);
+    };
+    let DeclarationShape::Enum { variants } = &facts.shape else {
+        return Ok(None);
+    };
+    if arguments.is_empty() {
+        return Ok(Some(variants.clone()));
+    }
+    let mut resolved = Vec::with_capacity(variants.len());
+    for variant in variants {
+        budget.reserve(1)?;
+        let payload = match &variant.payload {
+            Payload::Unit => Payload::Unit,
+            Payload::Tuple(types) => {
+                let Some(types) =
+                    super::compilable::capability::resolve_all(types, arguments, budget)?
+                else {
+                    return Ok(None);
+                };
+                Payload::Tuple(types)
+            }
+            Payload::Record(members) => {
+                let mut resolved_members = Vec::with_capacity(members.len());
+                for member in members {
+                    budget.reserve(1)?;
+                    let Some(member_ty) =
+                        super::compilable::capability::resolve(&member.ty, arguments, budget)?
+                    else {
+                        return Ok(None);
+                    };
+                    resolved_members.push(MemberType {
+                        declaration: member.declaration,
+                        ty: member_ty,
+                        text_iteration_source: member.text_iteration_source,
+                        option_iteration_source: member.option_iteration_source,
+                    });
+                }
+                Payload::Record(resolved_members)
+            }
+        };
+        resolved.push(VariantFacts {
+            declaration: variant.declaration,
+            payload,
+        });
+    }
+    Ok(Some(resolved))
+}
+
 fn admitted_enum_inventory(
     inventory: &OrdinaryAnalysis<'_>,
     ty: &Type<'_>,
@@ -956,14 +1024,14 @@ fn admitted_enum_inventory(
     if !facts.binders.is_empty() || inventory.custom_dispose(declaration) {
         return Ok(false);
     }
-    let DeclarationShape::Enum { variants } = &facts.shape else {
+    let Some(variants) = enum_variant_facts(inventory, ty, budget)? else {
         return Ok(false);
     };
     if variants.len() > ENUM_VARIANT_LIMIT {
         return Ok(false);
     }
     budget.step(1 + variants.len())?;
-    for variant in variants {
+    for variant in &variants {
         match &variant.payload {
             Payload::Unit => {}
             Payload::Tuple(types) => {

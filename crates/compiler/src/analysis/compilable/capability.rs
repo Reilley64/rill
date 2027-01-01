@@ -629,7 +629,12 @@ impl<'a, 'g> Facts<'a, 'g> {
                     current = member.ty.clone();
                 }
                 Projection::VariantPayload { variant, index } => {
-                    let DeclarationShape::Enum { variants } = &facts.shape else {
+                    let Some(variants) = crate::analysis::typed::enum_variant_facts(
+                        self.typed.inventory(),
+                        &current,
+                        budget,
+                    )?
+                    else {
                         return Ok(None);
                     };
                     let Some(found) = variants
@@ -1039,7 +1044,7 @@ fn lowered_argument(ty: &Type<'_>) -> bool {
         || matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent } if string(referent))
 }
 
-fn resolve<'g>(
+pub(in crate::analysis) fn resolve<'g>(
     ty: &Type<'g>,
     arguments: &[Type<'g>],
     budget: &mut Budget,
@@ -1085,7 +1090,7 @@ fn resolve<'g>(
     }))
 }
 
-fn resolve_all<'g>(
+pub(in crate::analysis) fn resolve_all<'g>(
     types: &[Type<'g>],
     arguments: &[Type<'g>],
     budget: &mut Budget,
