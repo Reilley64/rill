@@ -1,0 +1,11 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+function rec(): Option<P> { return Option.Some(P { x: 1i32, y: 2i32 }); }
+function col(c: C): Option<C> { return Option.Some(c); }
+function pick(o: Option<P>, k: i32): i32 { return match (o) { Option.Some(p) => p.x * 10i32 + k, Option.None => k }; }
+function kind(c: Option<C>): i32 { return match (c) { Option.Some(C.Red) => 1i32, Option.Some(_) => 2i32, Option.None => 3i32 }; }
+let a = rec(); let b = col(C.Blue);
+if (pick(a, 5i32) == 15i32 && kind(b) == 2i32 && pick(Option.None, 7i32) == 7i32) { log("ok"); }
