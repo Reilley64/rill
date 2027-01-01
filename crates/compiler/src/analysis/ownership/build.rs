@@ -2140,6 +2140,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut after = next;
         for index in (0..data.arguments.len()).rev() {
             let child = self.variant_payload_member(node, staging, declaration, index)?;
+            if crate::analysis::typed::needs_drop(
+                self.types.typed,
+                &member_tys[index],
+                0,
+                self.budget,
+            )? {
+                continue;
+            }
             after = self.emit(node, Action::End(child), Edges::Next(after))?;
         }
         let construct = self.emit(
@@ -2266,6 +2274,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut after = next;
         for index in (0..member_tys.len()).rev() {
             let child = self.variant_payload_member(node, staging, declaration, index)?;
+            if crate::analysis::typed::needs_drop(
+                self.types.typed,
+                &member_tys[index],
+                0,
+                self.budget,
+            )? {
+                continue;
+            }
             after = self.emit(node, Action::End(child), Edges::Next(after))?;
         }
         let construct = self.emit(

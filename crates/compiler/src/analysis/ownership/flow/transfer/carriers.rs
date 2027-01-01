@@ -120,6 +120,14 @@ pub(super) fn construct_variant<'a, 'g>(
     state[into] = if let Some(payload) = payload {
         initialized(&state[payload], node)?;
         let value = std::mem::replace(&mut state[payload], State::Vacant);
+        for member in slots[payload].storage(payload).skip(1) {
+            budget.step(1)?;
+            if matches!(slots[member].cleanup, StorageCleanup::Drop) {
+                for descendant in slots[member].storage(member) {
+                    state[descendant] = State::Vacant;
+                }
+            }
+        }
         if matches!(
             slots[into].reference_option,
             Some(ReferenceOption::Shared | ReferenceOption::Exclusive)
