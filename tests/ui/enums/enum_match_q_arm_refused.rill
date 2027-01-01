@@ -1,0 +1,7 @@
+//@ check-fail
+import std::log;
+import std::option::Option;
+enum C { Red, Green }
+function f(b: C): i32 { let r = Option::Some(1i32); return match (b) { C.Red => r?, C.Green => 2i32 }; }
+//~^ ERROR R0110 no enclosing function can receive the failure this ? passes on
+if (f(C.Red) == 1i32) { log("ok"); }

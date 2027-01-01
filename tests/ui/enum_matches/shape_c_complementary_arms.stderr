@@ -26,8 +26,8 @@ warning[R0702]: the function `f` was not fully checked, so ownership errors in i
 10 | function f(e0: C, r: Result<i32, E>): i32 { let mut a: i32 = 0; let mut k: bool = true; let mut rec = mk(&k); let mut i: i32 = 0; while (i < 2) { i = i + 1; rec.t = [e0, 1]; } match (&rec) { { t: [C.Green, _], n: _ } => { a = eat(r); }, _ => {  }, }; match (&rec) { { t: [C.Red, _], n: _ } => { a = eat(r); }, _ => {  }, }; return a; }
    |          ^
    = note: the ownership check does not support this yet
- --> $DIR/shape_c_complementary_arms.rill:10:12
+ --> $DIR/shape_c_complementary_arms.rill:10:19
    |
 10 | function f(e0: C, r: Result<i32, E>): i32 { let mut a: i32 = 0; let mut k: bool = true; let mut rec = mk(&k); let mut i: i32 = 0; while (i < 2) { i = i + 1; rec.t = [e0, 1]; } match (&rec) { { t: [C.Green, _], n: _ } => { a = eat(r); }, _ => {  }, }; match (&rec) { { t: [C.Red, _], n: _ } => { a = eat(r); }, _ => {  }, }; return a; }
-   |            ^^^^^
+   |                   ^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it

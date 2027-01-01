@@ -567,6 +567,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             delivery: ForwardingDelivery::default(),
             in_loop: false,
             in_failure: false,
+            statement_exits: Exits {
+                returning: None,
+                looping: None,
+            },
             result_call: None,
             admitted_results: BTreeMap::new(),
             divergence: BTreeMap::new(),
@@ -882,7 +886,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let root = self.aggregate_root(node, ty, disposer, 0)?;
         for outer in fields {
             self.budget.step(1)?;
-            let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_)) {
+            let child = if matches!(outer.ty.as_ref(), TypeTerm::Primitive(_))
+                || self.types.unit_enum(&outer.ty)
+                || self.admitted_enum_member(&outer.ty)?
+            {
                 self.slot(node, &outer.ty)?
             } else {
                 let inner_fields = self
@@ -1047,6 +1054,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.types
                     .prove_no_variant_disposer(node, ty, [role.ok, role.err], self.budget)?;
                 (true, StorageCleanup::Unlowered)
+            }
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+                if crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? =>
+            {
+                (false, StorageCleanup::End)
             }
             TypeTerm::Nominal { .. } => {
                 if self.nested_record_storage(ty)? {
@@ -1306,6 +1318,26 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(root)
     }
 
+    fn admitted_enum_member(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        if self.types.unit_enum(ty) {
+            return Ok(true);
+        }
+        let TypeTerm::Nominal { declaration, .. } = ty.as_ref() else {
+            return Ok(false);
+        };
+        if !crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? {
+            return Ok(false);
+        }
+        let headers = &self.types.typed.inventory().type_facts().declarations;
+        let Some(facts) = headers.get(declaration) else {
+            return Ok(false);
+        };
+        let DeclarationShape::Enum { variants } = &facts.shape else {
+            return Ok(false);
+        };
+        Ok(!variants.is_empty())
+    }
+
     fn aggregate<'t>(
         &mut self,
         node: NodeId,
@@ -1330,7 +1362,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 StorageCleanup::Drop
             } else if reference_member
                 || matches!(ty.as_ref(), TypeTerm::Primitive(_))
-                || matches!(projection, Projection::Field(_)) && self.types.unit_enum(ty)
+                || matches!(
+                    projection,
+                    Projection::Field(_) | Projection::VariantPayload { .. }
+                ) && self.types.unit_enum(ty)
             {
                 StorageCleanup::End
             } else if matches!(projection, Projection::Field(_)) && self.types.is_bytes_list(ty) {
@@ -1344,6 +1379,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.program.slots[root].has_guard_field = true;
                 StorageCleanup::ReleaseGuard(release)
+            } else if matches!(
+                projection,
+                Projection::Field(_) | Projection::VariantPayload { .. }
+            ) && matches!(
+                ty.as_ref(),
+                TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+            ) && self.admitted_enum_member(ty)?
+            {
+                StorageCleanup::End
             } else {
                 return Err(Stop::Pending(node));
             };
@@ -1395,9 +1439,102 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         Ok(facts)
     }
 
+    fn exiting_match(
+        &mut self,
+        node: NodeId,
+        depth: usize,
+    ) -> ResultOf<Option<(NodeId, &'a ExpressionFacts<'g>)>> {
+        let (node, _) = self.ungroup_expression_at(node, depth)?;
+        self.budget.step(1)?;
+        let Some(fact) = self.fact(&node) else {
+            return Ok(None);
+        };
+        let NodeFactKind::Expression(facts) = &fact.kind else {
+            return Ok(None);
+        };
+        if !matches!(facts.data, Some(DataExpression::Match(_)))
+            || fact.flow.pending
+            || flows_normally(&fact.flow)
+        {
+            return Ok(None);
+        }
+        Ok(Some((node, facts)))
+    }
+
+    fn exiting_parent(&mut self, node: NodeId, depth: usize) -> ResultOf<bool> {
+        let (node, _) = self.ungroup_expression_at(node, depth)?;
+        if !matches!(
+            self.module.syntax.nodes[node].kind,
+            NodeKind::Call | NodeKind::Construction
+        ) {
+            return Ok(false);
+        }
+        let Some(fact) = self.fact(&node) else {
+            return Ok(false);
+        };
+        let NodeFactKind::Expression(_) = &fact.kind else {
+            return Ok(false);
+        };
+        if flows_normally(&fact.flow) || fact.flow.pending || !fact.flow.normal {
+            return Ok(false);
+        }
+        let mut saw_exiting = false;
+        for &child in &self.module.syntax.nodes[node].children {
+            self.budget.step(1)?;
+            let child = match &self.module.syntax.nodes[child].kind {
+                NodeKind::InitializerField { shorthand: false } => {
+                    self.module.syntax.nodes[child].children[1]
+                }
+                NodeKind::Spread => self.module.syntax.nodes[child].children[0],
+                _ => child,
+            };
+            let is_exiting = self.exiting_match(child, depth + 1)?.is_some();
+            if is_exiting {
+                saw_exiting = true;
+            } else if self.fact(&child).is_some() && !self.flows_normally(child) {
+                return Ok(false);
+            }
+        }
+        Ok(saw_exiting)
+    }
+
     pub(super) fn flows_normally(&self, node: NodeId) -> bool {
         self.fact(&node)
             .is_some_and(|fact| flows_normally(&fact.flow))
+    }
+
+    fn is_exiting_value(&self, node: NodeId) -> bool {
+        let root = self.written_root(node);
+        self.fact(&root).is_some_and(|fact| match &fact.kind {
+            NodeFactKind::Expression(inner) => {
+                matches!(inner.data, Some(DataExpression::Match(_)))
+                    && !fact.flow.pending
+                    && !flows_normally(&fact.flow)
+            }
+            _ => false,
+        })
+    }
+
+    fn exits_ending_slots(
+        &mut self,
+        node: NodeId,
+        slots: &[Slot],
+        exits: Exits,
+    ) -> ResultOf<Exits> {
+        if slots.is_empty() {
+            return Ok(exits);
+        }
+        let mut out = exits;
+        if let Some(target) = out.returning {
+            out.returning = Some(self.cleanup(node, slots, target)?);
+        }
+        if let Some(looping) = out.looping {
+            out.looping = Some(Loop {
+                breaks: self.cleanup(node, slots, looping.breaks)?,
+                continues: self.cleanup(node, slots, looping.continues)?,
+            });
+        }
+        Ok(out)
     }
 
     fn expression_certainly_refused(&self, node: NodeId) -> bool {
@@ -1487,6 +1624,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         .is_some_and(|call| call.pipe_input.is_some()) =>
             {
                 Some(LoweringForm::PipeCall)
+            }
+            _ if matches!(&facts.data, Some(DataExpression::Construction(_))) => {
+                Some(LoweringForm::ConstructionForm)
             }
             _ => None,
         }
@@ -1948,8 +2088,242 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         match projection {
             Projection::Field(field) => self.field(node, root, &field.id),
             Projection::TupleElement(position) => self.element(node, root, position),
-            Projection::VariantPayload { .. } => Err(Stop::Pending(node)),
+            Projection::VariantPayload { variant, index } => {
+                self.variant_payload_member(node, root, variant, index)
+            }
         }
+    }
+
+    fn variant_payload_member(
+        &mut self,
+        node: NodeId,
+        root: Slot,
+        variant: &'g DeclarationId,
+        index: usize,
+    ) -> ResultOf<Slot> {
+        for child in self.program.slots[root].storage(root).skip(1) {
+            self.budget.step(1)?;
+            if self.program.slots[child].parent == Some(root)
+                && matches!(
+                    self.program.slots[child].projection,
+                    Some(Projection::VariantPayload { variant: v, index: i })
+                        if std::ptr::eq(v, variant) && i == index
+                )
+            {
+                return Ok(child);
+            }
+        }
+        Err(Stop::Pending(node))
+    }
+
+    fn construct_variant_payload(
+        &mut self,
+        node: NodeId,
+        data: &Construction<'g>,
+        into: Slot,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
+        let member_tys = self.variant_payload_member_types(node, &data.ty, declaration)?;
+        if member_tys.len() != data.arguments.len() {
+            return Err(Stop::Pending(node));
+        }
+        let staging =
+            self.variant_payload_staging(node, declaration, &data.ty.clone(), &member_tys, depth)?;
+        let mut after = next;
+        for index in (0..data.arguments.len()).rev() {
+            let child = self.variant_payload_member(node, staging, declaration, index)?;
+            after = self.emit(node, Action::End(child), Edges::Next(after))?;
+        }
+        let construct = self.emit(
+            node,
+            Action::ConstructVariant {
+                variant: declaration,
+                payload: Some(staging),
+                into,
+                fresh_result_ok: false,
+            },
+            Edges::Next(after),
+        )?;
+        let init = self.emit(node, Action::Init(staging), Edges::Next(construct))?;
+        let mut tail = init;
+        for (index, value) in data.arguments.iter().enumerate().rev() {
+            let child = self.variant_payload_member(node, staging, declaration, index)?;
+            if index > 0 && self.is_exiting_value(*value) {
+                let mut staged = Vec::with_capacity(index);
+                for earlier in 0..index {
+                    staged.push(self.variant_payload_member(
+                        node,
+                        staging,
+                        declaration,
+                        earlier,
+                    )?);
+                }
+                let wrapped = self.exits_ending_slots(node, &staged, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(*value, Some(child), tail, depth + 1);
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression(*value, Some(child), tail, depth + 1)?;
+            }
+        }
+        Ok(tail)
+    }
+
+    fn variant_payload_staging(
+        &mut self,
+        node: NodeId,
+        variant: &'g DeclarationId,
+        ty: &Type<'g>,
+        member_tys: &[Type<'g>],
+        depth: usize,
+    ) -> ResultOf<Slot> {
+        let root = self.aggregate_root(node, ty, None, member_tys.len())?;
+        for (index, member_ty) in member_tys.iter().enumerate() {
+            self.budget.step(1)?;
+            let child = if matches!(member_ty.as_ref(), TypeTerm::Primitive(_))
+                || self.types.unit_enum(member_ty)
+                || self.admitted_enum_member(member_ty)?
+            {
+                self.slot(node, member_ty)?
+            } else {
+                self.nested_record_region_at(node, member_ty, depth + 1)?
+                    .ok_or(Stop::Pending(node))?
+            };
+            self.embed_member(root, child, Projection::VariantPayload { variant, index })?;
+        }
+        self.program.slots[root].members = self.program.slots.len() - root - 1;
+        Ok(root)
+    }
+
+    fn variant_payload_record_members(
+        &mut self,
+        node: NodeId,
+        ty: &Type<'g>,
+        variant: &'g DeclarationId,
+    ) -> ResultOf<Vec<(&'g Declaration, Type<'g>)>> {
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            ty,
+            self.budget,
+        )?
+        else {
+            return Err(Stop::Pending(node));
+        };
+        self.budget.step(variants.len())?;
+        let found = variants
+            .iter()
+            .find(|entry| std::ptr::eq(&entry.declaration.id, variant))
+            .ok_or(Stop::Pending(node))?;
+        match &found.payload {
+            Payload::Record(members) => Ok(members
+                .iter()
+                .map(|member| (member.declaration, member.ty.clone()))
+                .collect()),
+            _ => Err(Stop::Pending(node)),
+        }
+    }
+
+    fn construct_variant_record_fields(
+        &mut self,
+        node: NodeId,
+        data: &Construction<'g>,
+        into: Slot,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
+            return Err(Stop::Pending(node));
+        };
+        let members = self.variant_payload_record_members(node, &data.ty, declaration)?;
+        if members.len() != data.fields.len() {
+            return Err(Stop::Pending(node));
+        }
+        let mut positions: Vec<(usize, NodeId)> = Vec::with_capacity(data.fields.len());
+        self.budget.reserve(data.fields.len())?;
+        for written in &data.fields {
+            self.budget.step(1)?;
+            let index = members
+                .iter()
+                .position(|member| member.0.id == written.field.id)
+                .ok_or(Stop::Pending(node))?;
+            if positions.iter().any(|(taken, _)| *taken == index) {
+                return Err(Stop::Pending(node));
+            }
+            positions.push((index, written.expression));
+        }
+        let member_tys: Vec<Type<'g>> = members.iter().map(|(_, ty)| ty.clone()).collect();
+        let staging =
+            self.variant_payload_staging(node, declaration, &data.ty.clone(), &member_tys, depth)?;
+        let mut after = next;
+        for index in (0..member_tys.len()).rev() {
+            let child = self.variant_payload_member(node, staging, declaration, index)?;
+            after = self.emit(node, Action::End(child), Edges::Next(after))?;
+        }
+        let construct = self.emit(
+            node,
+            Action::ConstructVariant {
+                variant: declaration,
+                payload: Some(staging),
+                into,
+                fresh_result_ok: false,
+            },
+            Edges::Next(after),
+        )?;
+        let init = self.emit(node, Action::Init(staging), Edges::Next(construct))?;
+        let mut tail = init;
+        for (written_index, &(member_index, value)) in positions.iter().enumerate().rev() {
+            let child = self.variant_payload_member(node, staging, declaration, member_index)?;
+            if written_index > 0 && self.is_exiting_value(value) {
+                let mut staged = Vec::with_capacity(written_index);
+                for &(earlier_index, _) in positions.iter().take(written_index) {
+                    staged.push(self.variant_payload_member(
+                        node,
+                        staging,
+                        declaration,
+                        earlier_index,
+                    )?);
+                }
+                let wrapped = self.exits_ending_slots(node, &staged, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(value, Some(child), tail, depth + 1);
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression(value, Some(child), tail, depth + 1)?;
+            }
+        }
+        Ok(tail)
+    }
+
+    fn variant_payload_member_types(
+        &mut self,
+        node: NodeId,
+        ty: &Type<'g>,
+        variant: &'g DeclarationId,
+    ) -> ResultOf<Vec<Type<'g>>> {
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            ty,
+            self.budget,
+        )?
+        else {
+            return Err(Stop::Pending(node));
+        };
+        self.budget.step(variants.len())?;
+        let found = variants
+            .iter()
+            .find(|entry| std::ptr::eq(&entry.declaration.id, variant))
+            .ok_or(Stop::Pending(node))?;
+        Ok(match &found.payload {
+            Payload::Tuple(types) => types.to_vec(),
+            Payload::Record(members) => members.iter().map(|member| member.ty.clone()).collect(),
+            Payload::Unit => Vec::new(),
+        })
     }
 
     fn place_steps(&mut self, steps: Vec<Projection<'g>>) -> ResultOf<PlaceSteps<'g>> {
@@ -2340,6 +2714,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         exits: Exits,
         depth: usize,
     ) -> ResultOf<Pc> {
+        let parent = std::mem::replace(&mut self.statement_exits, exits);
+        let out = self.statement_lower(node, next, exits, depth);
+        self.statement_exits = parent;
+        out
+    }
+
+    fn statement_lower(
+        &mut self,
+        node: NodeId,
+        next: Pc,
+        exits: Exits,
+        depth: usize,
+    ) -> ResultOf<Pc> {
         self.depth(depth)?;
         let syntax = &self.module.syntax.nodes[node];
         let children = &syntax.children;
@@ -2565,7 +2952,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         ty
                     } else {
                         self.budget.step(1)?;
-                        &self.value(value)?.ty
+                        let value_facts = self.value(value)?;
+                        if let TypeTerm::Variant { parent, .. } = value_facts.ty.as_ref()
+                            && **parent == *facts.ty
+                        {
+                            &facts.ty
+                        } else {
+                            &value_facts.ty
+                        }
                     };
                     let incoming = self.slot(value, ty)?;
                     let initializer = self.ungroup(value)?;
@@ -3151,6 +3545,31 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && let Some(facts) = self.diverging_call_statement(expression)
         {
             self.call(expression, facts, None, next, expression_depth, None)
+        } else if self.fact(&expression).is_some_and(|fact| match &fact.kind {
+            NodeFactKind::Expression(inner) => {
+                matches!(inner.data, Some(DataExpression::Match(_)))
+                    && !fact.flow.pending
+                    && !flows_normally(&fact.flow)
+            }
+            _ => false,
+        }) {
+            let facts = self.value(expression)?;
+            let void_never = matches!(
+                facts.ty.as_ref(),
+                TypeTerm::Primitive(p) if p.name() == "void" || p.name() == "never"
+            );
+            let (into, arm_next) = if void_never {
+                (None, next)
+            } else {
+                let slot = self.slot(expression, &facts.ty)?;
+                let end = if self.program.slots[slot].needs_boundary_cleanup() {
+                    self.cleanup(expression, &[slot], next)?
+                } else {
+                    self.emit(expression, Action::End(slot), Edges::Next(next))?
+                };
+                (Some(slot), end)
+            };
+            self.match_expression(expression, facts, into, arm_next, expression_depth)
         } else {
             self.discard(node, value, next, depth + 1)
         }
@@ -3623,25 +4042,35 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         let syntax = &self.module.syntax.nodes[node];
         let facts = match self.normal_value(node) {
-            Err(Stop::Pending(_))
+            Ok(facts) => facts,
+            Err(Stop::Pending(_)) => {
+                if let Some((match_node, facts)) = self.exiting_match(node, depth)? {
+                    return self.match_expression(match_node, facts, into, next, depth);
+                }
                 if let Some(ExpressionProof::PatternRecord {
                     constructor,
                     returning,
                     ..
                 }) = proof
-                    && node == constructor =>
-            {
-                return self
-                    .initialize_propagating_record(
-                        node,
-                        into.ok_or(Stop::Pending(node))?,
-                        next,
-                        Some(returning),
-                        depth,
-                    )?
-                    .ok_or(Stop::Pending(node));
+                    && node == constructor
+                {
+                    return self
+                        .initialize_propagating_record(
+                            node,
+                            into.ok_or(Stop::Pending(node))?,
+                            next,
+                            Some(returning),
+                            depth,
+                        )?
+                        .ok_or(Stop::Pending(node));
+                }
+                if self.exiting_parent(node, depth)? {
+                    self.value(node)?
+                } else {
+                    return Err(Stop::Pending(node));
+                }
             }
-            result => result?,
+            Err(error) => return Err(error),
         };
         if syntax.kind == NodeKind::Propagate
             && let Some(ExpressionProof::PatternRecord {
@@ -3695,6 +4124,47 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 into.ok_or(Stop::Pending(node))?,
                 next,
                 depth + 1,
+            );
+        }
+        if let Some(DataExpression::Construction(data)) = &facts.data
+            && matches!(data.ty.as_ref(), TypeTerm::Variant { .. })
+            && crate::analysis::typed::admitted_enum(self.types.typed, &data.ty, 0, self.budget)?
+        {
+            let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
+                return Err(Stop::Pending(node));
+            };
+            if data.base.is_none() && data.fields.is_empty() && !data.arguments.is_empty() {
+                return self.construct_variant_payload(
+                    node,
+                    data,
+                    into.ok_or(Stop::Pending(node))?,
+                    next,
+                    depth + 1,
+                );
+            }
+            if data.base.is_none() && data.arguments.is_empty() && !data.fields.is_empty() {
+                return self.construct_variant_record_fields(
+                    node,
+                    data,
+                    into.ok_or(Stop::Pending(node))?,
+                    next,
+                    depth + 1,
+                );
+            }
+            if !data.arguments.is_empty() || !data.fields.is_empty() || data.base.is_some() {
+                return Err(Stop::Pending(node));
+            }
+            let into = into.ok_or(Stop::Pending(node))?;
+            self.budget.step(1)?;
+            return self.emit(
+                node,
+                Action::ConstructVariant {
+                    variant: declaration,
+                    payload: None,
+                    into,
+                    fresh_result_ok: false,
+                },
+                Edges::Next(next),
             );
         }
         if let Some(ExpressionProof::NestedRecordFieldTemporary(temp)) = proof
@@ -4086,7 +4556,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         if let TypeTerm::Nominal { declaration, .. } = ty.as_ref()
             && matches!(
                 self.types.typed.inventory().field_class(declaration),
-                FieldClass::Text | FieldClass::Other
+                FieldClass::Text
             )
         {
             return Ok(false);
@@ -4095,9 +4565,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             return Ok(false);
         };
         self.budget.step(fields.len())?;
-        Ok(fields.iter().all(|field| {
-            matches!(field.ty.as_ref(), TypeTerm::Primitive(_)) && !owns_text(&field.ty)
-        }))
+        for field in fields {
+            let flat = (matches!(field.ty.as_ref(), TypeTerm::Primitive(_))
+                && !owns_text(&field.ty))
+                || self.types.unit_enum(&field.ty)
+                || self.admitted_enum_member(&field.ty)?;
+            if !flat {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn admitted_condition_projection(&mut self, node: NodeId) -> ResultOf<bool> {
@@ -4172,7 +4649,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 self.types.typed,
                 &facts.ty,
                 self.budget,
-            )?)
+            )?
+            || crate::analysis::typed::admitted_enum(self.types.typed, &facts.ty, 0, self.budget)?)
     }
 
     fn rebuild_base_kind(
@@ -4276,9 +4754,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         self.budget.reserve(data.fields.len())?;
         let mut replacements = Vec::with_capacity(data.fields.len());
+        let mut stage_with: Vec<Type<'g>> = Vec::with_capacity(data.fields.len());
         let first_stage = self.program.slots.len();
         let mut observable = false;
-        for field in &data.fields {
+        for (index, field) in data.fields.iter().enumerate() {
             let value = self.ungroup(field.expression)?;
             self.budget.step(3)?;
             let facts = self.value(value)?;
@@ -4296,15 +4775,30 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &member.ty,
                     0,
                     self.budget,
+                )? && !crate::analysis::typed::admitted_enum(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
                 )? {
                     return Err(Stop::Pending(value));
                 }
+                if let TypeTerm::Variant { parent, .. } = facts.ty.as_ref()
+                    && **parent == *member.ty
+                {
+                    stage_with.push(member.ty.clone());
+                } else {
+                    stage_with.push(facts.ty.clone());
+                }
+            } else {
+                stage_with.push(facts.ty.clone());
             }
             let unlowered_read = match self.module.syntax.nodes[value].kind {
                 NodeKind::Literal
                 | NodeKind::ValueReference
                 | NodeKind::Call
                 | NodeKind::Construction
+                | NodeKind::Match
                 | NodeKind::Binary("*" | "+" | "-" | "/" | "%")
                 | NodeKind::Prefix("-") => None,
                 NodeKind::Field if facts.path.is_none() && facts.access == Access::Owned => None,
@@ -4341,7 +4835,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             if self.program.slots[target].moves && std::mem::replace(&mut observable, true) {
                 return Err(Stop::Pending(node));
             }
-            let incoming = self.slot(field.expression, &facts.ty)?;
+            let incoming = self.slot(field.expression, &stage_with[index])?;
             replacements.push(Replacement {
                 value: field.expression,
                 target,
@@ -4387,17 +4881,33 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             },
             Edges::Next(tail),
         )?;
-        for replacement in replacements.into_iter().rev() {
+        for (index, replacement) in replacements.iter().enumerate().rev() {
             let proof = replacement
                 .unlowered_read
                 .map(ExpressionProof::UnloweredRebuildRead);
-            tail = self.expression_with_proof(
-                replacement.value,
-                Some(replacement.incoming),
-                tail,
-                depth,
-                proof,
-            )?;
+            if self.is_exiting_value(replacement.value) {
+                let mut exit_slots: Vec<Slot> = if staged_base { vec![from] } else { Vec::new() };
+                exit_slots.extend(replacements[..index].iter().map(|r| r.incoming));
+                let wrapped = self.exits_ending_slots(node, &exit_slots, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression_with_proof(
+                    replacement.value,
+                    Some(replacement.incoming),
+                    tail,
+                    depth,
+                    proof,
+                );
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression_with_proof(
+                    replacement.value,
+                    Some(replacement.incoming),
+                    tail,
+                    depth,
+                    proof,
+                )?;
+            }
         }
         let end = self.emit(
             base,
@@ -4703,7 +5213,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         source: Option<ExpressionProof<'_, 'g>>,
     ) -> ResultOf<Pc> {
         let mut tail = self.emit(node, Action::Init(into), Edges::Next(next))?;
-        for (projection, value) in initializers.rev() {
+        let initializers: Vec<(Projection<'g>, NodeId)> = initializers.collect();
+        self.budget.reserve(initializers.len())?;
+        for index in (0..initializers.len()).rev() {
+            let (projection, value) = initializers[index];
             let target = self.member(node, into, projection)?;
             let proof = if matches!(source, Some(ExpressionProof::NestedRecordConstruction)) {
                 let initializer = self.ungroup(value)?;
@@ -4712,7 +5225,19 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             } else {
                 source.filter(|p| matches!(p, ExpressionProof::PatternRecord { constructor, .. } if *constructor == node))
             };
-            tail = self.expression_with_proof(value, Some(target), tail, depth, proof)?;
+            if index > 0 && self.is_exiting_value(value) {
+                let mut member_slots = Vec::with_capacity(index);
+                for initializer in initializers.iter().take(index) {
+                    member_slots.push(self.member(node, into, initializer.0)?);
+                }
+                let wrapped = self.exits_ending_slots(node, &member_slots, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression_with_proof(value, Some(target), tail, depth, proof);
+                self.statement_exits = parent;
+                tail = out?;
+            } else {
+                tail = self.expression_with_proof(value, Some(target), tail, depth, proof)?;
+            }
         }
         Ok(tail)
     }

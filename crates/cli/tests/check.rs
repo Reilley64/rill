@@ -517,19 +517,81 @@ fn a_nested_option_match_stress_program_checks_at_the_default_work_limit() {
     let output = installation.check(L5_STRESS);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(output.stdout.is_empty(), "{output:?}");
-    let report = stderr(&output);
-    assert_eq!(
-        report.matches("warning[R0702]:").count(),
-        2,
-        "exactly the two unreached blocked functions warn: {report}"
-    );
-    assert!(report.contains("the function `opt` "), "{report}");
-    assert!(report.contains("the function `probe` "), "{report}");
-    assert!(
-        !report.contains("omitted"),
-        "the limit is not reached: {report}"
-    );
-    assert!(!report.contains("error["), "{report}");
+    assert_eq!(stderr(&output), "");
+}
+
+fn nested_match_stress_program(kind: &str) -> String {
+    let mut program = String::new();
+    let (some, none) = match kind {
+        "i32" => {
+            program.push_str("function opt(x: i32): i32 { return x; }\n");
+            (String::new(), String::from("_"))
+        }
+        "enum" => {
+            program.push_str(
+                "enum O { Some(i32), None }\nfunction opt(x: i32): O { return O.Some(x); }\n",
+            );
+            (String::from("O."), String::from("O.None"))
+        }
+        _ => {
+            program.push_str(
+                "import std::option::Option;\nfunction opt(x: i32): Option<i32> { return Option.Some(x); }\n",
+            );
+            (String::from("Option."), String::from("Option.None"))
+        }
+    };
+    program.push_str("function probe(z: bool");
+    for index in 0..7 {
+        program.push_str(&format!(", b{index}: bool"));
+    }
+    program.push_str("): i32 {\nlet mut total: i32 = 0i32;\n");
+    for index in 0..52 {
+        program.push_str(&format!("let a{index} = &z;\n"));
+    }
+    for depth in 0..14 {
+        if kind == "i32" {
+            program.push_str("match (opt(total)) { 1i32 => { total = total + 1i32;\n");
+        } else {
+            program.push_str(&format!(
+                "match (opt(total)) {{ {some}Some(v{depth}) => {{ total = total + v{depth};\n"
+            ));
+        }
+    }
+    for index in 0..7 {
+        program.push_str(&format!("if (b{index}) {{ }} else {{ }}\n"));
+    }
+    for _ in 0..14 {
+        program.push_str(&format!("}}, {none} => {{ total = 2i32; }} }};\n"));
+    }
+    program.push_str("return total;\n}\n");
+    program
+}
+
+#[test]
+fn fourteen_nested_i32_matches_check_at_the_default_work_limit() {
+    let installation = Installation::stage("stress-nested-i32-default-limit");
+    let output = installation.check(&nested_match_stress_program("i32"));
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), "");
+}
+
+#[test]
+fn fourteen_nested_enum_matches_check_at_the_default_work_limit() {
+    let installation = Installation::stage("stress-nested-enum-default-limit");
+    let output = installation.check(&nested_match_stress_program("enum"));
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), "");
+}
+
+#[test]
+fn fourteen_nested_option_matches_check_at_the_default_work_limit() {
+    let installation = Installation::stage("stress-nested-option-default-limit");
+    let output = installation.check(&nested_match_stress_program("option"));
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), "");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 // docs/rfcs/0003-expressions-bindings-and-control-flow.md
 use super::*;
-use crate::analysis::scalars::data::{Arm, Match};
+use crate::analysis::scalars::data::{Arm, Match, dead_enum_arms};
 
 struct OptionMatch<'a, 'g> {
     scrutinee: NodeId,
@@ -103,7 +103,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         if let Some(DataExpression::Match(matched)) = &facts.data
             && let Some(info) = self.admitted_scalar_match(matched)
         {
-            return self.scalar_match(node, matched, &info, into, next, depth + 1);
+            return self.scalar_match(node, matched, &info, into, next, depth);
+        }
+        if let Some(DataExpression::Match(matched)) = &facts.data
+            && let Some(live) = self.admitted_enum_match(matched)?
+        {
+            return self.enum_match(node, matched, &live, into, next, depth);
         }
         let matched = self.admitted_option_match(facts).ok_or_else(pending)?;
         let into = into.ok_or_else(pending)?;
@@ -142,6 +147,904 @@ impl<'a, 'g> Build<'a, 'g, '_> {
 struct ScalarMatchInfo {
     scrutinee: NodeId,
     boolean: bool,
+}
+
+enum InnerTestKind<'g> {
+    Boolean(bool, NodeId),
+    Integer(NodeId),
+    Variant(&'g DeclarationId, NodeId),
+}
+
+struct ArmReads<'a, 'g> {
+    tests: &'a [InnerTest<'g>],
+    fail_end: Option<Pc>,
+    boolean_ty: Option<&'a Type<'g>>,
+    reads: &'a [(&'a ArmBinder<'g>, Slot)],
+}
+
+struct InnerTest<'g> {
+    path: Vec<Projection<'g>>,
+    ty: Type<'g>,
+    slot_node: NodeId,
+    kind: InnerTestKind<'g>,
+}
+
+struct ArmBinder<'g> {
+    declaration: &'g DeclarationId,
+    ty: Type<'g>,
+    site: NodeId,
+    path: Vec<Projection<'g>>,
+}
+
+struct WalkedArm<'x, 'g> {
+    arm: &'x Arm<'g>,
+    tests: Vec<InnerTest<'g>>,
+    binders: Vec<ArmBinder<'g>>,
+}
+
+struct WalkState<'a, 'g> {
+    binders: &'a [PatternBinder<'g>],
+    used: Vec<bool>,
+    tests: Vec<InnerTest<'g>>,
+    members: Vec<ArmBinder<'g>>,
+    slot_node: NodeId,
+}
+
+struct WalkPosition<'a, 'g> {
+    child: &'a Pattern<'g>,
+    site: NodeId,
+    ty: &'a Type<'g>,
+    path: Vec<Projection<'g>>,
+    slot_node: NodeId,
+}
+
+impl<'a, 'g> Build<'a, 'g, '_> {
+    fn admitted_enum_match<'x>(
+        &mut self,
+        matched: &'x Match<'g>,
+    ) -> ResultOf<Option<Vec<WalkedArm<'x, 'g>>>> {
+        let carrier = self.value(matched.scrutinee)?.ty.clone();
+        let scratch_ty = match carrier.as_ref() {
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } => referent.clone(),
+            _ => carrier.clone(),
+        };
+        if !crate::analysis::typed::admitted_enum(self.types.typed, &scratch_ty, 0, self.budget)? {
+            return Ok(None);
+        }
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            &scratch_ty,
+            self.budget,
+        )?
+        else {
+            return Ok(None);
+        };
+        if variants.is_empty() || matched.arms.is_empty() {
+            return Ok(None);
+        }
+        self.budget.reserve(variants.len())?;
+        self.budget.step(matched.arms.len() * variants.len())?;
+        let verdicts = dead_enum_arms(matched, &variants);
+        let mut live: Vec<WalkedArm<'x, 'g>> = Vec::new();
+        for (arm, &dead) in matched.arms.iter().zip(&verdicts) {
+            self.budget.step(1 + variants.len())?;
+            if dead {
+                continue;
+            }
+            let Some((tests, binders)) = self.walk_arm_pattern(arm, &carrier, &variants)? else {
+                return Ok(None);
+            };
+            live.push(WalkedArm {
+                arm,
+                tests,
+                binders,
+            });
+        }
+        let Some(last) = live.last() else {
+            return Ok(None);
+        };
+        if last.arm.guard.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(live))
+    }
+
+    fn walk_arm_pattern<'x>(
+        &mut self,
+        arm: &'x Arm<'g>,
+        carrier: &Type<'g>,
+        variants: &[crate::analysis::VariantFacts<'g>],
+    ) -> ResultOf<Option<(Vec<InnerTest<'g>>, Vec<ArmBinder<'g>>)>> {
+        let nodes = &self.module.syntax.nodes;
+        self.budget.step(1)?;
+        match arm.pattern.pattern.as_ref() {
+            Pattern::Wildcard if arm.pattern.binders.is_empty() => {
+                Ok(Some((Vec::new(), Vec::new())))
+            }
+            Pattern::Any if arm.pattern.binders.len() == 1 => {
+                let binder = &arm.pattern.binders[0];
+                if !binder.projections.is_empty() || binder.mutable || binder.ty != *carrier {
+                    return Ok(None);
+                }
+                self.budget.reserve(1)?;
+                Ok(Some((
+                    Vec::new(),
+                    vec![ArmBinder {
+                        declaration: binder.declaration,
+                        ty: binder.ty.clone(),
+                        site: arm.site.node,
+                        path: Vec::new(),
+                    }],
+                )))
+            }
+            Pattern::Constructor(Constructor::Variant(id), sub, _) => {
+                let Some(found) = variants
+                    .iter()
+                    .find(|variant| std::ptr::eq(&variant.declaration.id, *id))
+                else {
+                    return Ok(None);
+                };
+                if sub.is_empty() {
+                    if !arm.pattern.binders.is_empty() {
+                        return Ok(None);
+                    }
+                    return Ok(Some((Vec::new(), Vec::new())));
+                }
+                let (types, members): (Vec<Type<'g>>, Vec<&'g Declaration>) = match &found.payload {
+                    Payload::Tuple(types) => (types.clone(), Vec::new()),
+                    Payload::Record(members) => (
+                        members.iter().map(|member| member.ty.clone()).collect(),
+                        members.iter().map(|member| member.declaration).collect(),
+                    ),
+                    Payload::Unit => return Ok(None),
+                };
+                let Some(&pattern_node) = nodes[arm.site.node].children.first() else {
+                    return Ok(None);
+                };
+                self.budget.step(sub.len() + arm.pattern.binders.len())?;
+                if sub.len() != types.len() {
+                    return Ok(None);
+                }
+                let mut state = WalkState {
+                    binders: &arm.pattern.binders,
+                    used: vec![false; arm.pattern.binders.len()],
+                    tests: Vec::new(),
+                    members: Vec::new(),
+                    slot_node: pattern_node,
+                };
+                let walked = self.walk_sub_patterns(
+                    pattern_node,
+                    sub,
+                    &types,
+                    &members,
+                    Some(*id),
+                    &[],
+                    &mut state,
+                )?;
+                if !walked || state.used.iter().any(|paired| !paired) {
+                    return Ok(None);
+                }
+                Ok(Some((state.tests, state.members)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn walk_sub_patterns(
+        &mut self,
+        pattern_node: NodeId,
+        sub: &[std::sync::Arc<Pattern<'g>>],
+        types: &[Type<'g>],
+        members: &[&'g Declaration],
+        variant: Option<&'g DeclarationId>,
+        prefix: &[Projection<'g>],
+        state: &mut WalkState<'_, 'g>,
+    ) -> ResultOf<bool> {
+        let nodes = &self.module.syntax.nodes;
+        self.budget.step(1 + sub.len())?;
+        if prefix.len() > 64 {
+            return Ok(false);
+        }
+        match nodes[pattern_node].kind {
+            NodeKind::PayloadPattern => {
+                let Some(variant) = variant else {
+                    return Ok(false);
+                };
+                let mut ok = true;
+                for (index, child) in sub.iter().enumerate() {
+                    let Some(&site) = nodes[pattern_node].children.get(index + 1) else {
+                        ok = false;
+                        break;
+                    };
+                    let site = self.ungroup(site)?;
+                    let mut path = prefix.to_vec();
+                    path.push(Projection::VariantPayload { variant, index });
+                    let position = WalkPosition {
+                        child: child.as_ref(),
+                        site,
+                        ty: &types[index],
+                        path,
+                        slot_node: state.slot_node,
+                    };
+                    if !self.walk_member_pattern(&position, state)? {
+                        ok = false;
+                        break;
+                    }
+                }
+                Ok(ok)
+            }
+            NodeKind::RecordPattern => {
+                let first = usize::from(
+                    nodes[pattern_node]
+                        .children
+                        .first()
+                        .is_some_and(|&child| nodes[child].kind == NodeKind::PatternPath),
+                );
+                let mut seen = vec![false; types.len()];
+                let mut ok = true;
+                for &field in nodes[pattern_node].children[first..].iter() {
+                    self.budget.step(1)?;
+                    let NodeKind::PatternField { shorthand } = nodes[field].kind else {
+                        ok = false;
+                        break;
+                    };
+                    let Some(&site) = nodes[field].children.get(usize::from(!shorthand)) else {
+                        ok = false;
+                        break;
+                    };
+                    let site = self.ungroup(site)?;
+                    let Some(&spelling) = nodes[field].children.first() else {
+                        ok = false;
+                        break;
+                    };
+                    let spelling = nodes[spelling].span.bytes();
+                    let Some(index) = members.iter().position(|member| {
+                        member
+                            .name
+                            .as_ref()
+                            .is_some_and(|name| name.as_bytes() == spelling)
+                    }) else {
+                        ok = false;
+                        break;
+                    };
+                    if seen[index] {
+                        ok = false;
+                        break;
+                    }
+                    seen[index] = true;
+                    let Some(child) = sub.get(index) else {
+                        ok = false;
+                        break;
+                    };
+                    let mut path = prefix.to_vec();
+                    match variant {
+                        Some(variant) => path.push(Projection::VariantPayload { variant, index }),
+                        None => path.push(Projection::Field(members[index])),
+                    }
+                    let position = WalkPosition {
+                        child: child.as_ref(),
+                        site,
+                        ty: &types[index],
+                        path,
+                        slot_node: state.slot_node,
+                    };
+                    if !self.walk_member_pattern(&position, state)? {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    for (index, child) in sub.iter().enumerate() {
+                        let omitted = match variant {
+                            Some(_) => matches!(child.as_ref(), Pattern::Wildcard),
+                            None => {
+                                matches!(child.as_ref(), Pattern::Any | Pattern::Wildcard)
+                            }
+                        };
+                        if !seen[index] && !omitted {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                Ok(ok)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn binding_declaration(&mut self, site: NodeId) -> ResultOf<Option<&'g DeclarationId>> {
+        let nodes = &self.module.syntax.nodes;
+        let mut node = site;
+        for _ in 0..4 {
+            self.budget.step(1)?;
+            if let Some(NodeFactKind::Binding(binding)) = self.fact(&node).map(|fact| &fact.kind) {
+                return Ok(Some(binding.declaration));
+            }
+            let unwrappable = matches!(
+                nodes[node].kind,
+                NodeKind::NamePattern | NodeKind::Group | NodeKind::GroupPattern
+            );
+            if !unwrappable && nodes[node].children.len() != 1 {
+                return Ok(None);
+            }
+            let Some(&child) = nodes[node].children.first() else {
+                return Ok(None);
+            };
+            node = child;
+        }
+        Ok(None)
+    }
+
+    fn walk_member_pattern(
+        &mut self,
+        position: &WalkPosition<'_, 'g>,
+        state: &mut WalkState<'_, 'g>,
+    ) -> ResultOf<bool> {
+        self.budget.step(1)?;
+        if position.path.len() > 64 {
+            return Ok(false);
+        }
+        let nodes = &self.module.syntax.nodes;
+        match position.child {
+            Pattern::Any => {
+                let Some(declaration) = self.binding_declaration(position.site)? else {
+                    return Ok(false);
+                };
+                let binders = state.binders;
+                let Some(paired_at) = binders
+                    .iter()
+                    .position(|binder| std::ptr::eq(binder.declaration, declaration))
+                else {
+                    return Ok(false);
+                };
+                let binder = &binders[paired_at];
+                if state.used[paired_at] || binder.mutable || binder.ty != *position.ty {
+                    return Ok(false);
+                }
+                state.used[paired_at] = true;
+                self.budget.reserve(1)?;
+                self.budget.step(1)?;
+                state.members.push(ArmBinder {
+                    declaration: binder.declaration,
+                    ty: binder.ty.clone(),
+                    site: position.site,
+                    path: position.path.clone(),
+                });
+                Ok(true)
+            }
+            Pattern::Wildcard => Ok(nodes[position.site].kind == NodeKind::Wildcard),
+            Pattern::Constructor(Constructor::Boolean(found), sub, Some(literal))
+                if sub.is_empty()
+                    && matches!(position.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool") =>
+            {
+                self.budget.reserve(1)?;
+                self.budget.step(1)?;
+                state.tests.push(InnerTest {
+                    path: position.path.clone(),
+                    ty: position.ty.clone(),
+                    slot_node: position.slot_node,
+                    kind: InnerTestKind::Boolean(*found, *literal),
+                });
+                Ok(true)
+            }
+            Pattern::Constructor(Constructor::Integer { .. }, sub, Some(literal))
+                if sub.is_empty() && scalar::scalar(position.ty) == Some(Primitive::I32) =>
+            {
+                self.budget.reserve(1)?;
+                self.budget.step(1)?;
+                state.tests.push(InnerTest {
+                    path: position.path.clone(),
+                    ty: position.ty.clone(),
+                    slot_node: position.slot_node,
+                    kind: InnerTestKind::Integer(*literal),
+                });
+                Ok(true)
+            }
+            Pattern::Constructor(Constructor::Variant(nested), sub, _) => {
+                self.walk_nested_variant(position, state, nested, sub)
+            }
+            Pattern::Constructor(Constructor::Record(record), sub, _) => {
+                self.walk_nested_record(position, state, record, sub)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn walk_nested_variant(
+        &mut self,
+        position: &WalkPosition<'_, 'g>,
+        state: &mut WalkState<'_, 'g>,
+        nested: &'g DeclarationId,
+        sub: &[std::sync::Arc<Pattern<'g>>],
+    ) -> ResultOf<bool> {
+        self.budget.step(1)?;
+        let Some(variants) = crate::analysis::typed::enum_variant_facts(
+            self.types.typed.inventory(),
+            position.ty,
+            self.budget,
+        )?
+        else {
+            return Ok(false);
+        };
+        let Some(found) = variants
+            .iter()
+            .find(|variant| std::ptr::eq(&variant.declaration.id, nested))
+        else {
+            return Ok(false);
+        };
+        let (types, members): (Vec<Type<'g>>, Vec<&'g Declaration>) = match &found.payload {
+            Payload::Tuple(types) => (types.clone(), Vec::new()),
+            Payload::Record(members) => (
+                members.iter().map(|member| member.ty.clone()).collect(),
+                members.iter().map(|member| member.declaration).collect(),
+            ),
+            Payload::Unit => (Vec::new(), Vec::new()),
+        };
+        self.budget.step(sub.len() + 1)?;
+        if sub.len() != types.len() {
+            return Ok(false);
+        }
+        self.budget.reserve(1)?;
+        self.budget.step(1)?;
+        state.tests.push(InnerTest {
+            path: position.path.clone(),
+            ty: position.ty.clone(),
+            slot_node: position.slot_node,
+            kind: InnerTestKind::Variant(nested, position.site),
+        });
+        if sub.is_empty() {
+            return Ok(true);
+        }
+        self.walk_sub_patterns(
+            position.site,
+            sub,
+            &types,
+            &members,
+            Some(nested),
+            &position.path,
+            state,
+        )
+    }
+
+    fn walk_nested_record(
+        &mut self,
+        position: &WalkPosition<'_, 'g>,
+        state: &mut WalkState<'_, 'g>,
+        record: &'g DeclarationId,
+        sub: &[std::sync::Arc<Pattern<'g>>],
+    ) -> ResultOf<bool> {
+        self.budget.step(1)?;
+        let TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } = position.ty.as_ref()
+        else {
+            return Ok(false);
+        };
+        if !arguments.is_empty() || !std::ptr::eq(*declaration, record) {
+            return Ok(false);
+        }
+        let Some(facts) = self
+            .types
+            .typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(declaration)
+        else {
+            return Ok(false);
+        };
+        let DeclarationShape::Record { fields } = &facts.shape else {
+            return Ok(false);
+        };
+        let types: Vec<Type<'g>> = fields.iter().map(|field| field.ty.clone()).collect();
+        let members: Vec<&'g Declaration> = fields.iter().map(|field| field.declaration).collect();
+        self.budget.step(sub.len() + 1)?;
+        if sub.len() != types.len() {
+            return Ok(false);
+        }
+        self.walk_sub_patterns(
+            position.site,
+            sub,
+            &types,
+            &members,
+            None,
+            &position.path,
+            state,
+        )
+    }
+
+    fn enum_match(
+        &mut self,
+        node: NodeId,
+        matched: &Match<'g>,
+        live: &[WalkedArm<'_, 'g>],
+        into: Option<Slot>,
+        next: Pc,
+        depth: usize,
+    ) -> ResultOf<Pc> {
+        let carrier = &self.value(matched.scrutinee)?.ty;
+        let scratch = self.slot(matched.scrutinee, carrier)?;
+        let scratch_ty = match carrier.as_ref() {
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } => referent.clone(),
+            _ => carrier.clone(),
+        };
+        let declaration = match scratch_ty.as_ref() {
+            TypeTerm::Nominal { declaration, .. } if declaration.kind == DeclarationKind::Enum => {
+                *declaration
+            }
+            TypeTerm::Variant { parent, .. } => {
+                let TypeTerm::Nominal {
+                    declaration: parent_id,
+                    ..
+                } = parent.as_ref()
+                else {
+                    return Err(Stop::Pending(node));
+                };
+                if parent_id.kind != DeclarationKind::Enum {
+                    return Err(Stop::Pending(node));
+                }
+                *parent_id
+            }
+            _ => return Err(Stop::Pending(node)),
+        };
+        let Some(facts) = self
+            .types
+            .typed
+            .inventory()
+            .type_facts()
+            .declarations
+            .get(declaration)
+        else {
+            return Err(Stop::Pending(node));
+        };
+        let DeclarationShape::Enum { .. } = &facts.shape else {
+            return Err(Stop::Pending(node));
+        };
+        let boolean_ty = if live.iter().any(|walked| {
+            walked
+                .tests
+                .iter()
+                .any(|test| matches!(test.kind, InnerTestKind::Integer(_)))
+        }) {
+            let intrinsics = &self.types.typed.inventory().graph().prelude().intrinsics;
+            self.budget.step(intrinsics.len())?;
+            let intrinsic = intrinsics
+                .iter()
+                .find(|candidate| candidate.name() == "bool")
+                .ok_or(Stop::Pending(node))?;
+            Some(Arc::new(TypeTerm::Primitive(intrinsic)))
+        } else {
+            None
+        };
+        let mut fail_end: Option<Pc> = None;
+        for walked in live.iter().rev() {
+            let arm = walked.arm;
+            self.budget.step(1)?;
+            let tests: &[InnerTest<'g>] = if fail_end.is_none() {
+                &[]
+            } else {
+                &walked.tests
+            };
+            let whole_slot = match walked.binders.iter().find(|binder| binder.path.is_empty()) {
+                Some(binder) => Some(self.local(binder.declaration, binder.site, &binder.ty)?),
+                None => None,
+            };
+            let members: Vec<&ArmBinder<'g>> = walked
+                .binders
+                .iter()
+                .filter(|binder| !binder.path.is_empty())
+                .collect();
+            let mut binder_slots: Vec<Slot> = Vec::new();
+            binder_slots.extend(whole_slot);
+            for member in &members {
+                let slot = self.local(member.declaration, member.site, &member.ty)?;
+                if self.nested_record_storage(&member.ty)? {
+                    self.budget.reserve(1)?;
+                    self.budget.step(1)?;
+                    self.bindings
+                        .nested_record_values
+                        .insert(member.declaration, slot);
+                }
+                binder_slots.push(slot);
+            }
+            let mut after_body = next;
+            for &slot in binder_slots.iter().rev() {
+                after_body = self.emit(node, Action::End(slot), Edges::Next(after_body))?;
+            }
+            let mut arm_exits = self.statement_exits;
+            for &slot in &binder_slots {
+                arm_exits = self.end_binder_on_exits(node, slot, arm_exits)?;
+            }
+            let body = self.arm_body(arm, into, after_body, arm_exits, depth + 1)?;
+            let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
+            let entry = match arm.guard {
+                Some(guard) => {
+                    let fail = match fail_end {
+                        Some(previous) => previous,
+                        None => return Err(Stop::Pending(node)),
+                    };
+                    let mut fail = fail;
+                    for &slot in binder_slots.iter().rev() {
+                        fail = self.emit(node, Action::End(slot), Edges::Next(fail))?;
+                    }
+                    let continuation = self.condition(guard, end, fail, depth + 1)?;
+                    if !members.is_empty() || !tests.is_empty() {
+                        let reads: Vec<(&ArmBinder<'g>, Slot)> = members
+                            .iter()
+                            .copied()
+                            .zip(
+                                binder_slots[whole_slot.is_some() as usize..]
+                                    .iter()
+                                    .copied(),
+                            )
+                            .collect();
+                        self.member_reads(
+                            node,
+                            carrier,
+                            scratch,
+                            arm.site.node,
+                            &ArmReads {
+                                tests,
+                                fail_end,
+                                boolean_ty: boolean_ty.as_ref(),
+                                reads: &reads,
+                            },
+                            continuation,
+                        )?
+                    } else if let Some(slot) = whole_slot {
+                        self.emit(
+                            node,
+                            Action::Read {
+                                from: scratch,
+                                into: Some(slot),
+                            },
+                            Edges::Next(continuation),
+                        )?
+                    } else {
+                        continuation
+                    }
+                }
+                None => {
+                    if !members.is_empty() || !tests.is_empty() {
+                        let reads: Vec<(&ArmBinder<'g>, Slot)> = members
+                            .iter()
+                            .copied()
+                            .zip(
+                                binder_slots[whole_slot.is_some() as usize..]
+                                    .iter()
+                                    .copied(),
+                            )
+                            .collect();
+                        self.member_reads(
+                            node,
+                            carrier,
+                            scratch,
+                            arm.site.node,
+                            &ArmReads {
+                                tests,
+                                fail_end,
+                                boolean_ty: boolean_ty.as_ref(),
+                                reads: &reads,
+                            },
+                            end,
+                        )?
+                    } else if let Some(slot) = whole_slot {
+                        self.emit(
+                            node,
+                            Action::Read {
+                                from: scratch,
+                                into: Some(slot),
+                            },
+                            Edges::Next(end),
+                        )?
+                    } else {
+                        end
+                    }
+                }
+            };
+            let gate = match arm.pattern.pattern.as_ref() {
+                Pattern::Constructor(Constructor::Variant(id), _, _) => Some(*id),
+                _ => None,
+            };
+            fail_end = Some(match (fail_end, gate) {
+                (None, _) => entry,
+                (Some(previous), Some(success)) => self.emit(
+                    node,
+                    Action::TestVariant {
+                        operand: scratch,
+                        success,
+                    },
+                    Edges::Branch {
+                        yes: entry,
+                        no: previous,
+                    },
+                )?,
+                (Some(_), None) => entry,
+            });
+        }
+        let fail_end = fail_end.ok_or(Stop::Pending(node))?;
+        self.expression(matched.scrutinee, Some(scratch), fail_end, depth + 1)
+    }
+
+    fn member_reads(
+        &mut self,
+        node: NodeId,
+        carrier: &Type<'g>,
+        scratch: Slot,
+        desc_node: NodeId,
+        arm_reads: &ArmReads<'_, 'g>,
+        continuation: Pc,
+    ) -> ResultOf<Pc> {
+        let by_ref = matches!(carrier.as_ref(), TypeTerm::Reference { mutable: false, .. });
+        let desc = if by_ref {
+            scratch
+        } else {
+            let reference: Type<'g> = Arc::new(TypeTerm::Reference {
+                mutable: false,
+                referent: carrier.clone(),
+            });
+            self.slot(desc_node, &reference)?
+        };
+        let mut head = continuation;
+        if !by_ref {
+            head = self.emit(node, Action::End(desc), Edges::Next(head))?;
+        }
+        for &(member, slot) in arm_reads.reads.iter().rev() {
+            let path = self.place_steps(member.path.clone())?;
+            head = self.emit(
+                node,
+                Action::Dereference {
+                    from: desc,
+                    path,
+                    into: Some(slot),
+                    explicit_copy: false,
+                },
+                Edges::Next(head),
+            )?;
+        }
+        if !arm_reads.tests.is_empty() {
+            let mut fail = match arm_reads.fail_end {
+                Some(target) => target,
+                None => return Err(Stop::Pending(node)),
+            };
+            if !by_ref {
+                fail = self.emit(node, Action::End(desc), Edges::Next(fail))?;
+            }
+            for test in arm_reads.tests.iter().rev() {
+                head = self.inner_test(node, desc, test, arm_reads.boolean_ty, head, fail)?;
+            }
+        }
+        if !by_ref {
+            head = self.emit(
+                node,
+                Action::Borrow {
+                    from: scratch,
+                    into: desc,
+                    exclusive: false,
+                    retained_target: false,
+                },
+                Edges::Next(head),
+            )?;
+        }
+        Ok(head)
+    }
+
+    fn inner_test(
+        &mut self,
+        node: NodeId,
+        desc: Slot,
+        test: &InnerTest<'g>,
+        boolean_ty: Option<&Type<'g>>,
+        yes: Pc,
+        no: Pc,
+    ) -> ResultOf<Pc> {
+        let path = self.place_steps(test.path.clone())?;
+        match &test.kind {
+            InnerTestKind::Boolean(polarity, site) => {
+                let temp = self.slot(*site, &test.ty)?;
+                let end_yes = self.emit(*site, Action::End(temp), Edges::Next(yes))?;
+                let end_no = self.emit(*site, Action::End(temp), Edges::Next(no))?;
+                let (yes_edge, no_edge) = if *polarity {
+                    (end_yes, end_no)
+                } else {
+                    (end_no, end_yes)
+                };
+                let branch = self.emit(
+                    *site,
+                    Action::None,
+                    Edges::BranchOn {
+                        test: temp,
+                        yes: yes_edge,
+                        no: no_edge,
+                    },
+                )?;
+                self.emit(
+                    node,
+                    Action::Dereference {
+                        from: desc,
+                        path,
+                        into: Some(temp),
+                        explicit_copy: false,
+                    },
+                    Edges::Next(branch),
+                )
+            }
+            InnerTestKind::Variant(success, site) => {
+                let temp = self.slot(*site, &test.ty)?;
+                let end_yes = self.emit(*site, Action::End(temp), Edges::Next(yes))?;
+                let end_no = self.emit(*site, Action::End(temp), Edges::Next(no))?;
+                let tested = self.emit(
+                    *site,
+                    Action::TestVariant {
+                        operand: temp,
+                        success,
+                    },
+                    Edges::Branch {
+                        yes: end_yes,
+                        no: end_no,
+                    },
+                )?;
+                self.emit(
+                    *site,
+                    Action::Dereference {
+                        from: desc,
+                        path,
+                        into: Some(temp),
+                        explicit_copy: false,
+                    },
+                    Edges::Next(tested),
+                )
+            }
+            InnerTestKind::Integer(site) => {
+                let literal = self.slot(*site, &test.ty)?;
+                let operand = self.slot(test.slot_node, &test.ty)?;
+                let boolean = self.slot(node, boolean_ty.ok_or(Stop::Pending(node))?)?;
+                let end_test_yes = self.emit(*site, Action::End(boolean), Edges::Next(yes))?;
+                let end_test_no = self.emit(*site, Action::End(boolean), Edges::Next(no))?;
+                let branch = self.emit(
+                    *site,
+                    Action::None,
+                    Edges::BranchOn {
+                        test: boolean,
+                        yes: end_test_yes,
+                        no: end_test_no,
+                    },
+                )?;
+                let end_literal = self.emit(*site, Action::End(literal), Edges::Next(branch))?;
+                let end_operand =
+                    self.emit(*site, Action::End(operand), Edges::Next(end_literal))?;
+                let compare = self.emit(
+                    *site,
+                    Action::EqualI32 {
+                        left: operand,
+                        right: literal,
+                        into: boolean,
+                    },
+                    Edges::Next(end_operand),
+                )?;
+                let read = self.emit(
+                    *site,
+                    Action::Dereference {
+                        from: desc,
+                        path,
+                        into: Some(operand),
+                        explicit_copy: false,
+                    },
+                    Edges::Next(compare),
+                )?;
+                self.emit(*site, Action::Init(literal), Edges::Next(read))
+            }
+        }
+    }
 }
 
 impl<'a, 'g> Build<'a, 'g, '_> {
@@ -247,6 +1150,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             &matched.arms[fall_through],
             into,
             if fall_through > live { sink } else { next },
+            if fall_through > live {
+                Exits {
+                    returning: None,
+                    looping: None,
+                }
+            } else {
+                self.statement_exits
+            },
             depth + 1,
         )?;
         fail_end = self.emit(node, Action::End(scratch), Edges::Next(fail_end))?;
@@ -254,7 +1165,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             fail_end = self.condition(guard, fail_end, fail_end, depth + 1)?;
         }
         for (at, arm) in matched.arms[..fall_through].iter().enumerate().rev() {
-            let body = self.arm_body(arm, into, if at > live { sink } else { next }, depth + 1)?;
+            let body = self.arm_body(
+                arm,
+                into,
+                if at > live { sink } else { next },
+                if at > live {
+                    Exits {
+                        returning: None,
+                        looping: None,
+                    }
+                } else {
+                    self.statement_exits
+                },
+                depth + 1,
+            )?;
             let entry = match arm.guard {
                 Some(guard) => {
                     let end_scratch = self.emit(node, Action::End(scratch), Edges::Next(body))?;
@@ -357,8 +1281,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
         }
         let (yes, no) = (yes.ok_or_else(pending)?, no.ok_or_else(pending)?);
-        let yes_body = self.arm_body(yes, into, next, depth + 1)?;
-        let no_body = self.arm_body(no, into, next, depth + 1)?;
+        let yes_body = self.arm_body(yes, into, next, self.statement_exits, depth + 1)?;
+        let no_body = self.arm_body(no, into, next, self.statement_exits, depth + 1)?;
         let scrutinee_ty = &self.value(info.scrutinee)?.ty.clone();
         let scratch = self.slot(info.scrutinee, scrutinee_ty)?;
         let end_yes = self.emit(node, Action::End(scratch), Edges::Next(yes_body))?;
@@ -380,20 +1304,30 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         arm: &Arm<'g>,
         into: Option<Slot>,
         next: Pc,
+        exits: Exits,
         depth: usize,
     ) -> ResultOf<Pc> {
         if self.module.syntax.nodes[arm.body].kind == NodeKind::Block {
-            self.statement(
-                arm.body,
-                next,
-                Exits {
-                    returning: None,
-                    looping: None,
-                },
-                depth,
-            )
+            self.statement(arm.body, next, exits, depth)
         } else {
-            self.expression(arm.body, into, next, depth)
+            let parent = std::mem::replace(&mut self.statement_exits, exits);
+            let out = self.expression(arm.body, into, next, depth);
+            self.statement_exits = parent;
+            out
         }
+    }
+
+    fn end_binder_on_exits(&mut self, node: NodeId, slot: Slot, exits: Exits) -> ResultOf<Exits> {
+        let mut out = exits;
+        if let Some(target) = out.returning {
+            out.returning = Some(self.emit(node, Action::End(slot), Edges::Next(target))?);
+        }
+        if let Some(looping) = out.looping {
+            out.looping = Some(Loop {
+                breaks: self.emit(node, Action::End(slot), Edges::Next(looping.breaks))?,
+                continues: self.emit(node, Action::End(slot), Edges::Next(looping.continues))?,
+            });
+        }
+        Ok(out)
     }
 }

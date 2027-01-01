@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+enum S { Circle(i32), Rect(i32, i32), Empty }
+type Q = { o: Option<i32>; k: i32; };
+enum H { Has(Option<i32>, bool), No }
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function h(a: string, b: i32): i32 { return b; }
+function u(a: Option<i32>, d: i32): i32 { return match (a) { Option.Some(k) => k, Option.None => d }; }
+function f(a: Option<i32>): i32 { return h("a string that is long enough to be on the heap for sure", match (a) { Option.Some(1i32) => { return 1i32; }, Option.Some(k) => k, Option.None => 9i32 }); }
+if (f(Option.Some(1i32)) == 1i32 && f(Option.Some(4i32)) == 4i32 && f(Option.None) == 9i32) { log("ok"); }

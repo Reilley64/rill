@@ -260,8 +260,8 @@ impl<'a, 'g> Facts<'a, 'g> {
                             payloads.push((variant.declaration.id.ordinal, types));
                         }
                         let tag_bits = match payloads.len() {
-                            0..=0xff => 8,
-                            0x100..=0xffff => 16,
+                            0..=0x100 => 8,
+                            0x101..=0x1_0000 => 16,
                             _ => 32,
                         };
                         let tag_size = u64::from(tag_bits / 8);

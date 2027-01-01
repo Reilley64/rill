@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_match_arith_operand_refused.rill:4:32
+  |
+4 | function f(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32 } + 3i32; }
+  |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

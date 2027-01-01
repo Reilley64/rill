@@ -2989,12 +2989,778 @@ fn what_the_scalar_forms_do_not_admit_is_r0605_at_its_site_from_check_build_and_
 }
 
 #[test]
-fn a_call_of_an_option_returning_function_is_refused_so_an_i32_propagation_in_its_body_is_not_judged()
- {
+fn an_option_i32_propagation_is_refused_at_its_question_site_even_when_the_call_is_not() {
     assert_refused_everywhere(&[(
         "option-call-edge",
         "import std::log;\nimport std::option::Option;\nfunction g(): Option<i32> { return Option.Some(7i32); }\nfunction f(): Option<i32> { let x = 1i32; let v = x + g()?; return Option.Some(v); }\nfunction drive(): i32 { f(); return 0i32; }\nlog(\"ran\");\nlet v = drive();\n",
-        5,
-        "f()",
+        4,
+        "x + g()?",
     )]);
+}
+
+const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 60] = [
+    (
+        "enum-staged-arg-return",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: string, b: i32): i32 { return b; }
+function f(c: C): i32 { return h("a string that is long enough to be on the heap for sure", match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-two-strings",
+        r#"import std::log;
+enum C { Red, Blue }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function f(c: C): i32 { return h3("a string that is long enough to be on the heap for sure", "a string that is long enough to be on the heap for sure", match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-local-move",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: string, b: i32): i32 { return b; }
+function f(c: C): i32 { let s = "a string that is long enough to be on the heap for sure"; return h(s, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-second-match",
+        r#"import std::log;
+enum C { Red, Blue }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function f(c: C): i32 { return h3("a string that is long enough to be on the heap for sure", match (c) { C.Red => "a string that is long enough to be on the heap for sure", _ => "a string that is long enough to be on the heap for sure" }, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-loop-break",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: string, b: i32): i32 { return b; }
+function f(b: C): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (b) { C.Red => { break; }, _ => 2i32 }); return v * 10i32 + n; } return n; }
+if (f(C.Red) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-loop-continue",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: string, b: i32): i32 { return b; }
+function f(b: C): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (b) { C.Red => { continue; }, _ => 2i32 }); t = t + v; } return t + n; }
+if (f(C.Red) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-payload-pattern-return",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), None }
+function h(a: string, b: i32): i32 { return b; }
+function f(m: M): i32 { return h("a string that is long enough to be on the heap for sure", match (m) { M.Two(S.Rect(a, 1i32), _) => { return a; }, _ => 9i32 }); }
+if (f(M.Two(S.Rect(4i32, 1i32), S.Empty)) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-payload-pattern-break",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), None }
+function h(a: string, b: i32): i32 { return b; }
+function f(m: M): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (m) { M.Pair(true, k) => { break; }, _ => 2i32 }); return v * 10i32 + n; } return n; }
+if (f(M.Pair(true, 3i32)) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-payload-pattern-continue",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), None }
+function h(a: string, b: i32): i32 { return b; }
+function f(m: M): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (m) { M.Pair(true, k) => { continue; }, _ => 2i32 }); t = t + v; } return t + n; }
+if (f(M.Pair(true, 3i32)) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-ctor-field-staged",
+        r#"import std::log;
+enum C { Red, Blue }
+type P = { n: i32; k: i32; };
+function first(): i32 { return 1i32; }
+function f(c: C): i32 { let q = P { n: first(), k: match (c) { C.Red => { return 5i32; }, _ => 2i32 } }; return q.n * 10i32 + q.k; }
+if (f(C.Red) == 5i32) { log("ok"); } if (f(C.Blue) == 12i32) { log("ok2"); }
+"#,
+        b"ok\nok2\n",
+    ),
+    (
+        "enum-rebuild-staged-ret",
+        r#"import std::log;
+enum C { Red, Blue }
+type P = { n: i32; k: i32; };
+function first(): i32 { return 1i32; }
+function f(c: C, p: P): P { return P { ...p, k: first(), n: match (c) { C.Red => { return P { n: 5i32, k: 5i32 }; }, _ => 2i32 } }; }
+let y = f(C.Red, P { n: 1i32, k: 1i32 }); let x = f(C.Blue, P { n: 1i32, k: 1i32 });
+if (y.n == 5i32 && x.n == 2i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "scalar-bool-exit-arg",
+        r#"import std::log;
+function h(a: string, b: i32): i32 { return b; }
+function f(b: bool): i32 { return h("a string that is long enough to be on the heap for sure", match (b) { true => { return 5i32; }, false => 2i32 }); }
+if (f(true) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "scalar-i32-exit-arg",
+        r#"import std::log;
+function h(a: string, b: i32): i32 { return b; }
+function f(b: i32): i32 { return h("a string that is long enough to be on the heap for sure", match (b) { 1i32 => { return 5i32; }, _ => 2i32 }); }
+if (f(1i32) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "scalar-bool-exit-let",
+        r#"import std::log;
+function h(a: string, b: i32): i32 { return b; }
+function f(b: bool): i32 { let s = "a string that is long enough to be on the heap for sure"; let v = match (b) { true => { return 5i32; }, false => 2i32 }; return h(s, v); }
+if (f(true) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "scalar-i32-loop-continue",
+        r#"import std::log;
+function h(a: string, b: i32): i32 { return b; }
+function f(c: i32): i32 { let mut i = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; match (c) { 1i32 => { continue; }, _ => { } }; let u = h(s, 1i32); } return i; }
+if (f(1i32) == 3i32) { log("ok"); } if (f(0i32) == 3i32) { log("ok2"); }
+"#,
+        b"ok\nok2\n",
+    ),
+    (
+        "enum-return-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { C.Red => { return 5i32; }, _ => 2i32 }; let u = h(s, 1i32); return v; }
+if (f(C.Red) == 5i32) { log("exit"); } if (f(C.Blue) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-break-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { C.Red => { break; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(C.Red) == 1i32) { log("exit"); } if (f(C.Blue) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-continue-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { C.Red => { continue; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(C.Red) == 3i32) { log("exit"); } if (f(C.Blue) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-return-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { C.Red => { return 5i32; }, _ => 2i32 }; let u = h(s, 1i32); return v; }
+if (f(C.Red) == 5i32) { log("exit"); } if (f(C.Blue) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-break-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { C.Red => { break; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(C.Red) == 1i32) { log("exit"); } if (f(C.Blue) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-continue-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { C.Red => { continue; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(C.Red) == 3i32) { log("exit"); } if (f(C.Blue) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-return-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { C.Red => { return 5i32; }, _ => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); return v; }
+if (f(C.Red) == 5i32) { log("exit"); } if (f(C.Blue) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-break-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { C.Red => { break; }, _ => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(C.Red) == 1i32) { log("exit"); } if (f(C.Blue) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-continue-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: C): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { C.Red => { continue; }, _ => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(C.Red) == 3i32) { log("exit"); } if (f(C.Blue) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-return-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { true => { return 5i32; }, false => 2i32 }; let u = h(s, 1i32); return v; }
+if (f(true) == 5i32) { log("exit"); } if (f(false) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-break-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { true => { break; }, false => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 1i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-continue-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { true => { continue; }, false => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 3i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-return-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { true => { return 5i32; }, false => 2i32 }; let u = h(s, 1i32); return v; }
+if (f(true) == 5i32) { log("exit"); } if (f(false) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-break-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { true => { break; }, false => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 1i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-continue-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { true => { continue; }, false => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 3i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-return-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { true => { return 5i32; }, false => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); return v; }
+if (f(true) == 5i32) { log("exit"); } if (f(false) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-break-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { true => { break; }, false => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 1i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-continue-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { true => { continue; }, false => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 3i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-return-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { 1i32 => { return 5i32; }, _ => 2i32 }; let u = h(s, 1i32); return v; }
+if (f(1i32) == 5i32) { log("exit"); } if (f(0i32) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-break-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { 1i32 => { break; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 1i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-continue-assign",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let mut v = 0i32; v = match (c) { 1i32 => { continue; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 3i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-return-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { 1i32 => { return 5i32; }, _ => 2i32 }; let u = h(s, 1i32); return v; }
+if (f(1i32) == 5i32) { log("exit"); } if (f(0i32) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-break-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { 1i32 => { break; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 1i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-continue-let",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (c) { 1i32 => { continue; }, _ => 2i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 3i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-return-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { 1i32 => { return 5i32; }, _ => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); return v; }
+if (f(1i32) == 5i32) { log("exit"); } if (f(0i32) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-break-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { 1i32 => { break; }, _ => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 1i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-continue-scrutinee",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let s = "a string that is long enough to be on the heap for sure"; let v = match (match (c) { 1i32 => { continue; }, _ => 2i32 }) { 2i32 => 2i32, _ => 3i32 }; let u = h(s, 1i32); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 3i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-return-position",
+        r#"import std::log;
+enum C { Red, Blue }
+function f(c: C): i32 { return match (c) { C.Red => { return 5i32; }, _ => 2i32 }; }
+if (f(C.Red) == 5i32) { log("exit"); } if (f(C.Blue) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-return-position",
+        r#"import std::log;
+function f(b: bool): i32 { return match (b) { true => { return 5i32; }, false => 2i32 }; }
+if (f(true) == 5i32) { log("exit"); } if (f(false) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-return-position",
+        r#"import std::log;
+function f(x: i32): i32 { return match (x) { 1i32 => { return 5i32; }, _ => 2i32 }; }
+if (f(1i32) == 5i32) { log("exit"); } if (f(0i32) == 2i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "enum-arm-of-another-match",
+        r#"import std::log;
+enum C { Red, Blue }
+function f(c: C): i32 { return match (c) { C.Red => match (c) { C.Red => { return 7i32; }, _ => 8i32 }, _ => 9i32 }; }
+if (f(C.Red) == 7i32) { log("exit"); } if (f(C.Blue) == 9i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-arm-of-another-match",
+        r#"import std::log;
+function f(b: bool): i32 { return match (b) { true => match (b) { true => { return 7i32; }, false => 8i32 }, false => 9i32 }; }
+if (f(true) == 7i32) { log("exit"); } if (f(false) == 9i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-arm-of-another-match",
+        r#"import std::log;
+function f(x: i32): i32 { return match (x) { 1i32 => match (x) { 1i32 => { return 7i32; }, _ => 8i32 }, _ => 9i32 }; }
+if (f(1i32) == 7i32) { log("exit"); } if (f(0i32) == 9i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-break-arg",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (c) { true => { break; }, false => 2i32 }); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 1i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "bool-continue-arg",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: bool): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (c) { true => { continue; }, false => 2i32 }); t = t + v; } return t * 10i32 + i; }
+if (f(true) == 3i32) { log("exit"); } if (f(false) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-break-arg",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (c) { 1i32 => { break; }, _ => 2i32 }); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 1i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "i32-continue-arg",
+        r#"import std::log;
+enum C { Red, Blue }
+type S = { s: string; n: i32; };
+type P = { n: i32; k: i32; };
+function h(a: string, b: i32): i32 { return b; }
+function h3(a: string, b: string, c: i32): i32 { return c; }
+function mid(a: string, b: i32, c: string): i32 { return b; }
+function mk(): P { return P { n: 1i32, k: 7i32 }; }
+function f(c: i32): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 3i32) { i = i + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (c) { 1i32 => { continue; }, _ => 2i32 }); t = t + v; } return t * 10i32 + i; }
+if (f(1i32) == 3i32) { log("exit"); } if (f(0i32) == 63i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "record-ctor-field-staged",
+        r#"import std::log;
+enum C { Red, Blue }
+type R = { n: i32; c: C };
+function first(): i32 { return 1i32; }
+function next(c: C): C { return match (c) { C.Red => C.Blue, C.Blue => C.Red }; }
+function f(c: C): i32 { let r = R { n: first(), c: match (c) { C.Red => { return 5i32; }, o => next(o) } }; return r.n * 10i32; }
+if (f(C.Red) == 5i32) { log("exit"); } if (f(C.Blue) == 10i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "record-rebuild-staged",
+        r#"import std::log;
+enum C { Red, Blue }
+type R = { n: i32; c: C };
+function mk(): R { return R { n: 1i32, c: C.Blue }; }
+function next(c: C): C { return match (c) { C.Red => C.Blue, C.Blue => C.Red }; }
+function f(c: C): i32 { let r = mk(); let q = R { ...r, c: match (c) { C.Red => { return 5i32; }, o => next(o) } }; return q.n * 10i32; }
+if (f(C.Red) == 5i32) { log("exit"); } if (f(C.Blue) == 10i32) { log("flow"); }
+"#,
+        b"exit\nflow\n",
+    ),
+    (
+        "payload-enum-staged-return",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+function h(a: string, b: i32): i32 { return b; }
+function f(s: S): i32 { return h("a string that is long enough to be on the heap for sure", match (s) { S.Circle(r) => { return r; }, _ => 0i32 }); }
+if (f(S.Circle(8i32)) == 8i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "payload-enum-staged-loop-break",
+        r#"import std::log;
+enum S { Circle(i32), Empty }
+function h(a: string, b: i32): i32 { return b; }
+function f(b: S): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (b) { S.Empty => { break; }, S.Circle(r) => r }); return v * 10i32 + n; } return n; }
+if (f(S.Empty) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "payload-enum-staged-loop-continue",
+        r#"import std::log;
+enum S { Circle(i32), Empty }
+function h(a: string, b: i32): i32 { return b; }
+function f(b: S): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (b) { S.Empty => { continue; }, S.Circle(r) => r }); t = t + v; } return t + n; }
+if (f(S.Empty) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "payload-argument-staged-exit",
+        r#"import std::log;
+enum C { Red, Blue }
+enum S { Circle(i32), Empty }
+function h(a: S, b: i32): i32 { return b; }
+function f(c: C): i32 { return h(S.Circle(1i32), match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "bool-argument-staged-exit",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: bool, b: i32): i32 { return b; }
+function f(c: C): i32 { return h(true, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "i32-argument-staged-exit",
+        r#"import std::log;
+enum C { Red, Blue }
+function h(a: i32, b: i32): i32 { return b; }
+function f(c: C): i32 { return h(7i32, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+];
+
+#[test]
+fn every_exiting_match_position_reports_zero_live_allocations() {
+    for (name, source, expected) in EXIT_STAGED_ROWS {
+        let workspace = Workspace::new(name);
+        let entry = workspace.entry(&format!("{name}.rill"), source);
+        let output = workspace.rill(&["run", "--check-allocations", &entry]);
+        assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
+        assert_eq!(output.stdout, expected, "{name}");
+        assert_eq!(stderr(&output), "live allocations: 0\n", "{name}");
+    }
 }

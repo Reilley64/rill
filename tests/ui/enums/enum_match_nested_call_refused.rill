@@ -1,0 +1,8 @@
+//@ check-fail
+import std::log;
+enum C { Red, Blue }
+function h(a: string, b: i32): i32 { return b; }
+function n(a: i32, b: i32): i32 { return b; }
+function g(c: C): i32 { return h("a string that is long enough to be on the heap for sure", n(1i32, match (c) { C.Red => { return 5i32; }, _ => 1i32 })); }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+if (g(C.Red) == 5i32) { log("ok"); }

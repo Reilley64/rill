@@ -1,121 +1,22 @@
-warning[R0702]: the function `mk` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:9:10
-  |
-9 | function mk(seed: &bool): R { return R { c: C.Red, n: 1 }; }
-  |          ^^
-  = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:9:45
-  |
-9 | function mk(seed: &bool): R { return R { c: C.Red, n: 1 }; }
-  |                                             ^^^^^
-  = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `mki` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:11:10
-   |
-11 | function mki(seed: &i32): R { return R { c: C.Red, n: 1 }; }
-   |          ^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:11:45
-   |
-11 | function mki(seed: &i32): R { return R { c: C.Red, n: 1 }; }
-   |                                             ^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `mks` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:13:10
-   |
-13 | function mks(seed: &string): R { return R { c: C.Red, n: 1 }; }
-   |          ^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:13:48
-   |
-13 | function mks(seed: &string): R { return R { c: C.Red, n: 1 }; }
-   |                                                ^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `mkc` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:15:10
-   |
-15 | function mkc(seed: &C): R { return R { c: C.Red, n: 1 }; }
-   |          ^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:15:43
-   |
-15 | function mkc(seed: &C): R { return R { c: C.Red, n: 1 }; }
-   |                                           ^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `mkm` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:17:10
-   |
-17 | function mkm(seed: &mut bool): R { return R { c: C.Red, n: 1 }; }
-   |          ^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:17:50
-   |
-17 | function mkm(seed: &mut bool): R { return R { c: C.Red, n: 1 }; }
-   |                                                  ^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `mko` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:19:10
-   |
-19 | function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
-   |          ^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:19:40
-   |
-19 | function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
-   |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `mkout` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:21:10
-   |
-21 | function mkout(seed: &bool): Out { return Out { i: In { c: C.Red }, n: 1 }; }
-   |          ^^^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:21:43
-   |
-21 | function mkout(seed: &bool): Out { return Out { i: In { c: C.Red }, n: 1 }; }
-   |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:23:10
+ --> $DIR/a13_rebuild.rill:16:10
    |
-23 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
    |          ^^^
    = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:23:46
+ --> $DIR/a13_rebuild.rill:16:46
    |
-23 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
    |                                              ^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `pick` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:25:10
-   |
-25 | function pick(): C { return C.Red; }
-   |          ^^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:25:29
-   |
-25 | function pick(): C { return C.Red; }
-   |                             ^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
-warning[R0702]: the function `plain` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:27:10
-   |
-27 | function plain(): R { return R { c: C.Red, n: 1 }; }
-   |          ^^^^^
-   = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:27:37
-   |
-27 | function plain(): R { return R { c: C.Red, n: 1 }; }
-   |                                     ^^^^^
-   = note: neither the entry file's startup nor an expectation reaches it
 warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
- --> $DIR/a13_rebuild.rill:29:10
+ --> $DIR/a13_rebuild.rill:20:10
    |
-29 | function f(c: C): bool { let flag = true; let rec = mk(&flag); let r2 = R { ...rec, c: c }; return match (r2) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+20 | function f(c: C): bool { let flag = true; let rec = mk(&flag); let r2 = R { ...rec, c: c }; return match (r2) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
    |          ^
    = note: the ownership check does not support this yet
- --> $DIR/a13_rebuild.rill:29:12
+ --> $DIR/a13_rebuild.rill:20:100
    |
-29 | function f(c: C): bool { let flag = true; let rec = mk(&flag); let r2 = R { ...rec, c: c }; return match (r2) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
-   |            ^^^^
+20 | function f(c: C): bool { let flag = true; let rec = mk(&flag); let r2 = R { ...rec, c: c }; return match (r2) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+   |                                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it

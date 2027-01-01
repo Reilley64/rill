@@ -1084,7 +1084,11 @@ fn list_parameter_siblings_of_nested_records_and_enums_keep_their_outcomes() {
                         Case {
                             text: ENUM_BORROW,
                             graph: GraphCompletion::Incomplete,
-                            roots: &[checked("touch"), checked("touchTwo"), incomplete("f", "a")],
+                            roots: &[
+                                checked("touch"),
+                                checked("touchTwo"),
+                                incomplete("f", "users"),
+                            ],
                         }
                     },
                     const {

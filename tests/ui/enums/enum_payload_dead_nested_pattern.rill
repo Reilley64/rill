@@ -1,0 +1,15 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32; };
+enum Maybe<T> { Yes(T), No }
+enum M { Pt(P), None }
+function f(m: M): i32 {
+  let mut r = 0i32;
+  match (m) {
+    _ => { r = 9i32; },
+    M.Pt({ x: a, y: b }) => { let o: Maybe<i32> = Maybe.Yes(a); r = a + b; },
+    M.None => { r = 2i32; },
+  };
+  return r;
+}
+if (f(M.Pt(P { x: 1i32, y: 2i32 })) == 9i32) { log("ok"); }

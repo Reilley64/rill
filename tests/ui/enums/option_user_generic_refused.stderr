@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/option_user_generic_refused.rill:13:5
+   |
+13 | let a: Maybe<i32> = Maybe.Yes(3i32); let k = match (a) { Maybe.Yes(j) => j, Maybe.No => 0i32 }; if (k == 3i32) { log("ran"); }
+   |     ^

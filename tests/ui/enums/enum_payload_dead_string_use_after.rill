@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Empty }
+function f(s: S, msg: string): i32 {
+  let mut r = 0i32;
+  match (s) {
+    _ => { r = 9i32; },
+    S.Circle(k) => { let t = msg; r = k + 100i32; },
+    S.Empty => { r = 2i32; },
+  };
+  log(msg);
+  return r;
+}
+if (f(S.Circle(1i32), "m") == 9i32) { log("ok"); }

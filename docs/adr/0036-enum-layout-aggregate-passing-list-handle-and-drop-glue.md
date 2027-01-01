@@ -177,3 +177,13 @@ Decision 10 of spec ri-qlh.191 makes the layout above the layout for records too
 ## Note (2026-12-30): every result returns through the out-pointer today, scalars included (ri-qlh.191.2)
 
 The lowering gives every function a result an out-pointer: the generated signature is void with `ptr sret(<type>)` as its first parameter for every result type, scalars included, and the export of a body copies the whole value into it. The scalar-by-value line in section 2 is the goal, not what codegen emits today; the aggregate rule of section 2 already covers strings and views, and the records of slice 4 return through the same pointer. This note does not change the text above.
+
+## Note (2026-12-31): an enum with up to 256 variants has an 8-bit tag (ri-qlh.191.3)
+
+Decision 11 of spec ri-qlh.191 fixes the tag width: an enum with at most 256 variants
+carries an 8-bit tag, and the backend layout gives exactly 256 variants 8 bits where
+it previously started 16 at 256 while the tag store wrote 8. The admission rule
+refuses an enum of more than 256 variants with R0605, so the wider branches describe
+layouts the rule does not admit today. The Open item above about the tag width past
+256 variants stays open for a slice that admits wider tags. This note does not change
+the text above.

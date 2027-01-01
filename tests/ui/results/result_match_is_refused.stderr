@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/result_match_is_refused.rill:10:5
+   |
+10 |     match (r) { Result.Ok(v) => { log("ok"); }, Result.Err(_) => { } };
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

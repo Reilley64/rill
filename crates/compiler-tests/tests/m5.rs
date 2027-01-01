@@ -78,6 +78,8 @@ mod o15_arithmetic;
 mod o16_join_order;
 #[path = "m5/operand_slot_scan.rs"]
 mod operand_slot_scan;
+#[path = "m5/option_admission.rs"]
+mod option_admission;
 #[path = "m5/optional_module_scan.rs"]
 mod optional_module_scan;
 #[path = "m5/output.rs"]

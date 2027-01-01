@@ -3268,8 +3268,6 @@ fn a_record_whose_member_carries_a_disposer_is_incomplete_behind_a_reference() {
 
 #[test]
 fn record_replacements_stage_every_slot_of_the_region() {
-    use compiler::analysis::Run;
-
     probe_with_typed(
         "records::record_replacements_stage_every_slot_of_the_region",
         r#"
@@ -3281,6 +3279,13 @@ fn record_replacements_stage_every_slot_of_the_region() {
             function rebuildScalar(rm: RM): RM {
                 return RM { ...rm, k: 9i32 };
             }
+            type RS = { f0: i32 };
+            type RL = { f0: i32; f1: i32; f2: i32; f3: i32; f4: i32; f5: i32; f6: i32; f7: i32; f8: i32; f9: i32; f10: i32; f11: i32; f12: i32; f13: i32; f14: i32; f15: i32; f16: i32; f17: i32; f18: i32; f19: i32 };
+            type RR = { s: RS; l: RL; k: i32 };
+            function rebuildSmall(r: RR, s: RS, l: RL): RR { return RR { ...r, s: s }; }
+            function rebuildLarge(r: RR, s: RS, l: RL): RR { return RR { ...r, l: l }; }
+            function copySmall(s: RS, l: RL): RS { let c = s; return c; }
+            function copyLarge(s: RS, l: RL): RL { let c = l; return c; }
         "#,
         |_, module, receipt, _typed| {
             let declaration = |name| {
@@ -3305,20 +3310,15 @@ fn record_replacements_stage_every_slot_of_the_region() {
             let mixed = stats("rebuildMixed");
             let scalar = stats("rebuildScalar");
             assert!(mixed.work > scalar.work);
-            let limited = lower_body(
-                receipt,
-                module,
-                &declaration("rebuildMixed").id,
-                AnalysisLimits {
-                    max_work: 6175,
-                    ..AnalysisLimits::default()
-                },
-            )
-            .unwrap();
+            let small = stats("rebuildSmall");
+            let large = stats("rebuildLarge");
+            let control_small = stats("copySmall");
+            let control_large = stats("copyLarge");
+            let growth = large.work.saturating_sub(small.work);
+            let control_growth = control_large.work.saturating_sub(control_small.work);
             assert!(
-                matches!(limited, Run::ResourceLimit(_)),
-                "the staged-span work exceeds the limit: {:?}",
-                limited
+                growth >= control_growth,
+                "the larger replacement must not cost less work than the larger copy control: growth={growth} control_growth={control_growth} small={small:?} large={large:?} control_small={control_small:?} control_large={control_large:?}; the staged slots no longer stand beside it because the end check at a return charges one step per staged slot on both sides, and the control grows by more: 38 slots against the rebuild's 19, because the copy control holds the value twice, as c and as the result"
             );
         },
     );

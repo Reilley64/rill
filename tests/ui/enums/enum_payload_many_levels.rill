@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum D { On, Off(i32), Dim(bool, C) }
+enum E { Big(i32, i32), Small(bool) }
+type P = { x: i32; y: i32; };
+type Q = { p: P; d: D; k: i32; };
+enum M { Mix(D, E, i32, bool), Rec(Q), Both(P, P), Same(D, D), One(E), None }
+enum W { Wrap(M), Bare }
+function h(a: string, b: i32): i32 { return b; }
+function q(x: i32, y: i32, d: D, k: i32): M { return M.Rec(Q { p: P { x: x, y: y }, d: d, k: k }); }
+type T1 = { e: M; }; type T2 = { t: T1; }; enum Z { Z(T2), N } function f(z: Z): i32 { return match (z) { Z.Z({ t: { e: M.Same(D.Dim(true, C.Green), D.Off(k)) } }) => k, Z.Z({ t: { e: M.One(E.Small(true)) } }) => 1i32, _ => 0i32 }; }
+if (f(Z.Z(T2 { t: T1 { e: M.Same(D.Dim(true, C.Green), D.Off(8i32)) } })) == 8i32 && f(Z.Z(T2 { t: T1 { e: M.One(E.Small(true)) } })) == 1i32 && f(Z.N) == 0i32) { log("ok"); }

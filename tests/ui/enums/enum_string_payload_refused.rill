@@ -1,0 +1,7 @@
+//@ check-fail
+import std::log;
+import std::option::Option;
+function g(): Option<string> { return Option.Some("a"); }
+let b = g();
+log("done");
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

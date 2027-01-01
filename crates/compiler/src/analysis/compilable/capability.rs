@@ -53,6 +53,7 @@ declare_shapes! {
     CopyInto,
     InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
     InstallRecord = "Replace the contents of an admitted scalar record place with another value of the same type.",
+    InstallEnum = "Replace the contents of an admitted enum place with another value of the same type.",
     MoveInto,
     Observe = "A read of a place with no destination.",
     DerefScalarField = "Read an i32, bool or admitted scalar record field through a shared reference to its record.",
@@ -77,6 +78,7 @@ declare_shapes! {
     EqualI32,
     TestVariant,
     TakePayload = "Move the payload of an enum's first variant into a place.",
+    ConstructVariant = "Build a value of an enum variant: store its tag and, when it has one, its payload.",
     Export,
     DisposeListText,
     DisposeListBytes,
@@ -194,6 +196,18 @@ impl<'a, 'g> Facts<'a, 'g> {
                     &fact.kind,
                     NodeFactKind::PatternLiteral { evidence, .. }
                         if matches!(evidence.value, LiteralValue::Integer { .. })
+                )
+            })
+    }
+
+    fn pattern_bool_literal(&self, body: usize, site: Site<'g>) -> bool {
+        self.table(body, site.module)
+            .and_then(|table| table.get(&site.node))
+            .is_some_and(|fact| {
+                matches!(
+                    &fact.kind,
+                    NodeFactKind::PatternLiteral { evidence, .. }
+                        if matches!(evidence.value, LiteralValue::Boolean(_))
                 )
             })
     }
@@ -394,6 +408,9 @@ impl<'a, 'g> Facts<'a, 'g> {
                 let count = match &facts.shape {
                     DeclarationShape::Record { fields } => fields.len(),
                     DeclarationShape::Enum { variants } => {
+                        if variants.len() > crate::analysis::typed::ENUM_VARIANT_LIMIT {
+                            return Ok(false);
+                        }
                         budget.step(variants.len())?;
                         variants
                             .iter()
@@ -459,11 +476,17 @@ impl<'a, 'g> Facts<'a, 'g> {
             } if matches!(referent.as_ref(), TypeTerm::Nominal { .. })
                 && !self.is_text(referent, budget)?
                 && (self.laid_out(ty, 0, budget)?
-                    || self.scalar_record(referent, 0, budget)?) =>
+                    || self.scalar_record(referent, 0, budget)?
+                    || self.admitted_enum(referent, 0, budget)?) =>
             {
                 Some(Shape::ReferenceParameter)
             }
             TypeTerm::Nominal { .. } if self.scalar_record(ty, 0, budget)? => {
+                Some(Shape::ScalarParameter)
+            }
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+                if self.admitted_enum(ty, 0, budget)? =>
+            {
                 Some(Shape::ScalarParameter)
             }
             _ => None,
@@ -479,6 +502,11 @@ impl<'a, 'g> Facts<'a, 'g> {
                 if !self.is_text(ty, budget)?
                     && self.list_element(ty, budget)?.is_none()
                     && (self.laid_out(ty, 0, budget)? || self.scalar_record(ty, 0, budget)?) =>
+            {
+                Some(Shape::AggregateResult)
+            }
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+                if self.admitted_enum(ty, 0, budget)? =>
             {
                 Some(Shape::AggregateResult)
             }
@@ -541,6 +569,28 @@ impl<'a, 'g> Facts<'a, 'g> {
         self.scalar_record(&leaf, 0, budget)
     }
 
+    fn install_admitted_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        target: &Place<'_>,
+        incoming: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(target.root.node, budget)? else {
+            return Ok(false);
+        };
+        let Some(leaf) = self.field_leaf_type(root, target.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        let Some(incoming_ty) = slots.get(incoming.root.node, budget)? else {
+            return Ok(false);
+        };
+        if leaf != *incoming_ty {
+            return Ok(false);
+        }
+        self.admitted_enum(&leaf, 0, budget)
+    }
+
     fn field_leaf_type(
         &self,
         start: &Type<'g>,
@@ -550,10 +600,10 @@ impl<'a, 'g> Facts<'a, 'g> {
         let mut current = start.clone();
         for step in steps {
             budget.step(1)?;
-            let Projection::Field(field) = step else {
-                return Ok(None);
-            };
-            let TypeTerm::Nominal { declaration, .. } = current.as_ref() else {
+            let TypeTerm::Nominal { declaration, .. } = (match current.as_ref() {
+                TypeTerm::Variant { parent, .. } => parent.as_ref(),
+                other => other,
+            }) else {
                 return Ok(None);
             };
             let Some(facts) = self
@@ -565,16 +615,47 @@ impl<'a, 'g> Facts<'a, 'g> {
             else {
                 return Ok(None);
             };
-            let DeclarationShape::Record { fields } = &facts.shape else {
-                return Ok(None);
+            match step {
+                Projection::Field(field) => {
+                    let DeclarationShape::Record { fields } = &facts.shape else {
+                        return Ok(None);
+                    };
+                    let Some(member) = fields
+                        .iter()
+                        .find(|member| member.declaration.id == field.id)
+                    else {
+                        return Ok(None);
+                    };
+                    current = member.ty.clone();
+                }
+                Projection::VariantPayload { variant, index } => {
+                    let Some(variants) = crate::analysis::typed::enum_variant_facts(
+                        self.typed.inventory(),
+                        &current,
+                        budget,
+                    )?
+                    else {
+                        return Ok(None);
+                    };
+                    let Some(found) = variants
+                        .iter()
+                        .find(|entry| entry.declaration.id == **variant)
+                    else {
+                        return Ok(None);
+                    };
+                    let Some(next) = (match &found.payload {
+                        Payload::Tuple(types) => types.get(*index).cloned(),
+                        Payload::Record(members) => {
+                            members.get(*index).map(|member| member.ty.clone())
+                        }
+                        Payload::Unit => None,
+                    }) else {
+                        return Ok(None);
+                    };
+                    current = next;
+                }
+                _ => return Ok(None),
             };
-            let Some(member) = fields
-                .iter()
-                .find(|member| member.declaration.id == field.id)
-            else {
-                return Ok(None);
-            };
-            current = member.ty.clone();
         }
         Ok(Some(current))
     }
@@ -602,11 +683,16 @@ impl<'a, 'g> Facts<'a, 'g> {
         Ok(matches!(
             leaf.as_ref(),
             TypeTerm::Primitive(p) if p.name() == "i32" || p.name() == "bool"
-        ) || super::super::typed::record_copies_out_of_reference(self.typed, &leaf, budget)?)
+        ) || super::super::typed::record_copies_out_of_reference(self.typed, &leaf, budget)?
+            || self.admitted_enum(&leaf, 0, budget)?)
     }
 
     fn scalar_record(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
         super::super::typed::scalar_record(self.typed, ty, depth, budget)
+    }
+
+    fn admitted_enum(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
+        super::super::typed::admitted_enum(self.typed, ty, depth, budget)
     }
 
     fn place_is_admitted_record(
@@ -618,6 +704,61 @@ impl<'a, 'g> Facts<'a, 'g> {
         Ok(slots
             .get(node, budget)?
             .is_some_and(|ty| matches!(self.scalar_record(ty, 0, budget), Ok(true))))
+    }
+
+    fn place_leaf_is_admitted_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        place: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        let Some(leaf) = self.field_leaf_type(root, place.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        self.admitted_enum(&leaf, 0, budget)
+    }
+
+    fn place_is_admitted_member(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        place: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        if !(self.scalar_record(root, 0, budget)? || self.admitted_enum(root, 0, budget)?) {
+            return Ok(false);
+        }
+        Ok(self
+            .field_leaf_type(root, place.path.steps(), budget)?
+            .is_some())
+    }
+
+    fn test_variant_operand_is_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        node: NodeId,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(ty) = slots.get(node, budget)? else {
+            return Ok(false);
+        };
+        Ok(match ty.as_ref() {
+            TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } => self.admitted_enum(referent, 0, budget)?,
+            TypeTerm::Nominal { declaration, .. } => declaration.kind == DeclarationKind::Enum,
+            TypeTerm::Variant { parent, .. } => match parent.as_ref() {
+                TypeTerm::Nominal { declaration, .. } => declaration.kind == DeclarationKind::Enum,
+                _ => false,
+            },
+            _ => false,
+        })
     }
 
     fn header(
@@ -840,7 +981,8 @@ pub(super) fn first_unadmitted<'g>(
             Terminator::BranchOn { yes, no, test } => {
                 if !plain(&test)
                     || !(facts.site_is_bool(at_body, block.site)
-                        || facts.pattern_integer_literal(at_body, block.site))
+                        || facts.pattern_integer_literal(at_body, block.site)
+                        || facts.pattern_bool_literal(at_body, block.site))
                 {
                     return Ok(Some(block.site));
                 }
@@ -902,7 +1044,7 @@ fn lowered_argument(ty: &Type<'_>) -> bool {
         || matches!(ty.as_ref(), TypeTerm::Reference { mutable: false, referent } if string(referent))
 }
 
-fn resolve<'g>(
+pub(in crate::analysis) fn resolve<'g>(
     ty: &Type<'g>,
     arguments: &[Type<'g>],
     budget: &mut Budget,
@@ -948,7 +1090,7 @@ fn resolve<'g>(
     }))
 }
 
-fn resolve_all<'g>(
+pub(in crate::analysis) fn resolve_all<'g>(
     types: &[Type<'g>],
     arguments: &[Type<'g>],
     budget: &mut Budget,
@@ -1175,14 +1317,7 @@ fn operation<'g>(
         Operation::None => Some(Shape::Nothing),
         Operation::Initialize(place) => {
             if !plain(place) {
-                if !place.path.steps().is_empty()
-                    && place
-                        .path
-                        .steps()
-                        .iter()
-                        .all(|step| matches!(step, Projection::Field(_)))
-                    && facts.place_is_admitted_record(slots, place.root.node, budget)?
-                {
+                if facts.place_is_admitted_member(slots, place, budget)? {
                     if facts.integer_literal(body, site)
                         || facts.pattern_integer_literal(body, site)
                     {
@@ -1200,7 +1335,9 @@ fn operation<'g>(
             } else if facts.integer_literal(body, site) || facts.pattern_integer_literal(body, site)
             {
                 Some(Shape::InitializeInteger)
-            } else if facts.place_is_admitted_record(slots, place.root.node, budget)? {
+            } else if facts.place_is_admitted_record(slots, place.root.node, budget)?
+                || facts.place_leaf_is_admitted_enum(slots, place, budget)?
+            {
                 Some(Shape::Nothing)
             } else {
                 facts
@@ -1208,7 +1345,24 @@ fn operation<'g>(
                     .then_some(Shape::InitializeBoolean)
             }
         }
-        Operation::TestVariant { operand, .. } => plain(operand).then_some(Shape::TestVariant),
+        Operation::TestVariant { operand, .. } => {
+            if plain(operand)
+                && facts.test_variant_operand_is_enum(slots, operand.root.node, budget)?
+            {
+                Some(Shape::TestVariant)
+            } else {
+                None
+            }
+        }
+        Operation::ConstructVariant { into, .. } => {
+            if (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?)
+                && facts.place_leaf_is_admitted_enum(slots, into, budget)?
+            {
+                Some(Shape::ConstructVariant)
+            } else {
+                None
+            }
+        }
         Operation::TakeOptionPayload { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::TakePayload)
         }
@@ -1244,7 +1398,9 @@ fn operation<'g>(
         Operation::Copy {
             from,
             into: Some(into),
-        } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::CopyInto),
+        } => (plain_or_field(from)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::CopyInto),
         Operation::Copy { from, into: None } => plain_or_field(from).then_some(Shape::Observe),
         Operation::Dereference { from, path, into } => {
             if into.as_ref().is_none_or(plain_or_field)
@@ -1259,33 +1415,35 @@ fn operation<'g>(
         Operation::Move {
             from,
             into: Some(into),
-        } => (plain_or_field(from) && plain_or_field(into)).then_some(Shape::MoveInto),
-        Operation::CheckedI32Add { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
-                .then_some(Shape::CheckedAddI32)
-        }
-        Operation::CheckedI32Mul { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
-                .then_some(Shape::CheckedMulI32)
-        }
-        Operation::CheckedI32Multiply { left, into, .. } => {
-            (plain_or_field(left) && plain_or_field(into)).then_some(Shape::CheckedMulI32)
-        }
-        Operation::CheckedI32Sub { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
-                .then_some(Shape::CheckedSubI32)
-        }
-        Operation::CheckedI32Div { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
-                .then_some(Shape::CheckedDivI32)
-        }
-        Operation::CheckedI32Rem { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
-                .then_some(Shape::CheckedRemI32)
-        }
-        Operation::NegateI32 { operand, into } => {
-            (plain(operand) && plain(into)).then_some(Shape::NegateI32)
-        }
+        } => (plain_or_field(from)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::MoveInto),
+        Operation::CheckedI32Add { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::CheckedAddI32),
+        Operation::CheckedI32Mul { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::CheckedMulI32),
+        Operation::CheckedI32Multiply { left, into, .. } => (plain_or_field(left)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::CheckedMulI32),
+        Operation::CheckedI32Sub { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::CheckedSubI32),
+        Operation::CheckedI32Div { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::CheckedDivI32),
+        Operation::CheckedI32Rem { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::CheckedRemI32),
+        Operation::NegateI32 { operand, into } => (plain(operand)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::NegateI32),
         Operation::NotBool { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::NotBool)
         }
@@ -1295,6 +1453,8 @@ fn operation<'g>(
                     Some(Shape::InstallScalar)
                 } else if facts.install_admitted_record(slots, target, incoming, budget)? {
                     Some(Shape::InstallRecord)
+                } else if facts.install_admitted_enum(slots, target, incoming, budget)? {
+                    Some(Shape::InstallEnum)
                 } else {
                     None
                 }
@@ -1307,10 +1467,10 @@ fn operation<'g>(
         | Operation::LessI32 { left, right, into }
         | Operation::LessEqI32 { left, right, into }
         | Operation::GreaterI32 { left, right, into }
-        | Operation::GreaterEqI32 { left, right, into } => {
-            (plain_or_field(left) && plain_or_field(right) && plain_or_field(into))
-                .then_some(Shape::EqualI32)
-        }
+        | Operation::GreaterEqI32 { left, right, into } => (plain_or_field(left)
+            && plain_or_field(right)
+            && (plain_or_field(into) || facts.place_is_admitted_member(slots, into, budget)?))
+        .then_some(Shape::EqualI32),
         Operation::Call { .. } => facts.plain_call(body, site).then_some(Shape::Call),
         Operation::WriteLine { text } => plain(text).then_some(Shape::WriteLine),
         Operation::Panic { message } => plain(message).then_some(Shape::Panic),
@@ -1371,7 +1531,6 @@ fn operation<'g>(
         | Operation::CallRetainingWithOptionBool { .. }
         | Operation::CopyOptionPayload { .. }
         | Operation::EndEmptyOption(_)
-        | Operation::ConstructVariant { .. }
         | Operation::ConstructResultError { .. }
         | Operation::ForwardResultFailure { .. }
         | Operation::DropResultFailure { .. }

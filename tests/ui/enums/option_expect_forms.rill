@@ -1,0 +1,13 @@
+//@ test-pass
+import std::log;
+import std::option::Option;
+enum C { Red, Green }
+type P = { x: i32; y: i32; };
+function ui(a: Option<i32>, d: i32): i32 { return match (a) { Option.Some(k) => k, Option.None => d }; }
+function ub(a: Option<bool>): i32 { return match (a) { Option.Some(true) => 1i32, Option.Some(false) => 2i32, Option.None => 3i32 }; }
+function ur(a: Option<P>): i32 { return match (a) { Option.Some(p) => p.x + p.y, Option.None => 9i32 }; }
+function uc(a: Option<C>): i32 { return match (a) { Option.Some(C.Red) => 1i32, Option.Some(C.Green) => 2i32, Option.None => 3i32 }; }
+expect ui(Option.Some(3i32), 9i32) == 3;
+expect ub(Option.Some(false)) == 2;
+expect ur(Option.Some(P { x: 4i32, y: 5i32 })) == 9;
+expect uc(Option.None) == 3;

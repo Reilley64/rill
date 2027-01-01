@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Rect(i32, i32) }
+enum T { One(S), Nil }
+function f(t: T): i32 { return match (t) { T.One(S.Rect(w, h)) => w, _ => 0i32 }; }
+if (f(T.One(S.Rect(1i32, 2i32))) == 1i32) { log("ok"); }

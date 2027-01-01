@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+enum E { Num(i32), None }
+function g(e: E): i32 { return match (e) { E.Num(k) => k, E.None => 0i32 }; }
+function f(e: E): i32 { let w = match (e) { v if (true) => v, _ => E.None }; return g(w); }
+if (f(E.Num(5i32)) == 5i32 && f(E.None) == 0i32) { log("ok"); }

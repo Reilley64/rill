@@ -1,5 +1,5 @@
 error[R0605]: valid source whose shape the compiler cannot compile yet
- --> $DIR/plain_enum_passed_as_mut_from_startup.rill:11:8
+ --> $DIR/plain_enum_passed_as_mut_from_startup.rill:11:15
    |
 11 | show(f(C.Red, Result.Ok(7)));
-   |        ^^^^^
+   |               ^^^^^^^^^^^^

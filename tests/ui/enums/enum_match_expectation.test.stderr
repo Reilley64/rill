@@ -1,0 +1,4 @@
+$DIR/enum_match_expectation.rill:5:8: pass
+$DIR/enum_match_expectation.rill:6:8: pass
+$DIR/enum_match_expectation.rill:7:8: pass
+rill: 3 discovered, 3 evaluated, 3 passed, 0 failed

@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/enum_match_dead_string_twice_live_refused.rill:7:52
+  |
+7 |     Color.Red => { let s = "x"; let t = s; let u = s; r = 1i32; },
+  |                                                    ^

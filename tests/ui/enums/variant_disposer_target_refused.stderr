@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/variant_disposer_target_refused.rill:10:40
+   |
+10 | implement release(value: V.None): void {}
+   |                                        ^^

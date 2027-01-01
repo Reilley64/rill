@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+type P = { x: i32; y: i32; };
+function f(p: P): i32 { return match (p) { P { x: a } => a, }; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+if (f(P { x: 1i32, y: 2i32 }) == 1i32) { log("ok"); }

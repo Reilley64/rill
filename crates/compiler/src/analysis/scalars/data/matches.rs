@@ -17,6 +17,75 @@ pub struct Match<'g> {
     pub arms: Vec<Arm<'g>>,
     pub coverage: Coverage<'g>,
 }
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn dead_enum_arms(
+    matched: &Match<'_>,
+    variants: &[VariantFacts<'_>],
+) -> Vec<bool> {
+    let position = |id: &crate::loader::DeclarationId| {
+        variants
+            .iter()
+            .position(|variant| std::ptr::eq(&variant.declaration.id, id))
+    };
+    let narrow = matched.arms.first().and_then(|arm| {
+        let mut ty = arm.pattern.ty.as_ref();
+        if let TypeTerm::Reference { referent, .. } = ty {
+            ty = referent.as_ref();
+        }
+        match ty {
+            TypeTerm::Variant { declaration, .. } => Some(*declaration),
+            _ => None,
+        }
+    });
+    let mut covered = vec![false; variants.len()];
+    let mut remaining = variants.len();
+    let mut wild = false;
+    matched
+        .arms
+        .iter()
+        .map(|arm| {
+            let complete = match narrow {
+                Some(required) => position(required).is_some_and(|at| covered[at]),
+                None => remaining == 0,
+            };
+            let mut dead = wild || complete;
+            if !dead
+                && let Pattern::Constructor(Constructor::Variant(id), _, _) =
+                    arm.pattern.pattern.as_ref()
+                && let Some(at) = position(id)
+            {
+                dead = covered[at];
+            }
+            if !dead && arm.guard.is_none() {
+                match arm.pattern.pattern.as_ref() {
+                    Pattern::Any | Pattern::Wildcard => wild = true,
+                    Pattern::Constructor(Constructor::Variant(id), sub, _)
+                        if sub.iter().all(pattern_covers_whole) =>
+                    {
+                        if let Some(at) = position(id)
+                            && !covered[at]
+                        {
+                            covered[at] = true;
+                            remaining -= 1;
+                        }
+                    }
+                    _ => (),
+                }
+            }
+            dead
+        })
+        .collect()
+}
+// docs/rfcs/0005-types-records-enums-and-inference.md
+fn pattern_covers_whole(pattern: &Arc<Pattern<'_>>) -> bool {
+    match pattern.as_ref() {
+        Pattern::Any | Pattern::Wildcard => true,
+        Pattern::Constructor(Constructor::Tuple(_) | Constructor::Record(_), sub, _) => {
+            sub.iter().all(pattern_covers_whole)
+        }
+        _ => false,
+    }
+}
 impl<'r, 'g> Checker<'r, 'g> {
     fn arm_context(&mut self, context: &Context<'r, 'g>) -> Work<Context<'r, 'g>> {
         let size = context.scopes.iter().map(|s| s.len()).sum::<usize>()

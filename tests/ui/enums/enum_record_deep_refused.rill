@@ -1,0 +1,42 @@
+//@ check-fail
+import std::log;
+enum C { Red, Green }
+type L1 = { c: C };
+type L2 = { l: L1; n: i32 };
+type L3 = { l: L2; n: i32 };
+type L4 = { l: L3; n: i32 };
+type L5 = { l: L4; n: i32 };
+type L6 = { l: L5; n: i32 };
+type L7 = { l: L6; n: i32 };
+type L8 = { l: L7; n: i32 };
+type L9 = { l: L8; n: i32 };
+type L10 = { l: L9; n: i32 };
+type L11 = { l: L10; n: i32 };
+type L12 = { l: L11; n: i32 };
+type L13 = { l: L12; n: i32 };
+type L14 = { l: L13; n: i32 };
+type L15 = { l: L14; n: i32 };
+type L16 = { l: L15; n: i32 };
+type L17 = { l: L16; n: i32 };
+type L18 = { l: L17; n: i32 };
+function code(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32 }; }
+let a1 = L1 { c: C.Green };
+let a2 = L2 { l: a1, n: 2i32 };
+let a3 = L3 { l: a2, n: 3i32 };
+let a4 = L4 { l: a3, n: 4i32 };
+let a5 = L5 { l: a4, n: 5i32 };
+let a6 = L6 { l: a5, n: 6i32 };
+let a7 = L7 { l: a6, n: 7i32 };
+let a8 = L8 { l: a7, n: 8i32 };
+let a9 = L9 { l: a8, n: 9i32 };
+let a10 = L10 { l: a9, n: 10i32 };
+let a11 = L11 { l: a10, n: 11i32 };
+let a12 = L12 { l: a11, n: 12i32 };
+let a13 = L13 { l: a12, n: 13i32 };
+let a14 = L14 { l: a13, n: 14i32 };
+let a15 = L15 { l: a14, n: 15i32 };
+let a16 = L16 { l: a15, n: 16i32 };
+let a17 = L17 { l: a16, n: 17i32 };
+let a18 = L18 { l: a17, n: 18i32 };
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+if (code(a18.l.l.l.l.l.l.l.l.l.l.l.l.l.l.l.l.l.c) == 2i32) { log("ok"); }

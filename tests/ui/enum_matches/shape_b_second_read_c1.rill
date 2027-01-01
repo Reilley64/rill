@@ -3,6 +3,5 @@ import std::option::Option;
 enum C { Red, Green }
 type R = { c: C; n: i32; };
 function mk(s: &bool): R { return R { c: C.Red, n: 1 }; }
-//~^ WARN R0702 the function `mk` was not fully checked, so ownership errors in it may not be reported
 function f(e: C): i32 { let x = e; let flag = true; let mut rec = mk(&flag); rec.c = e; return match (&rec) { { c: C.Red, n: _ } => 1, _ => 2 }; }
 //~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

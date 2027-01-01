@@ -1,0 +1,7 @@
+//@ test-pass
+import std::log;
+enum V { Move { dx: i32; dy: i32 }, Say { on: bool; n: i32 }, Stop }
+function code(v: V): i32 { return match (v) { V.Move { dx: a, dy: b } => a * 10i32 + b, V.Say { on: o, n: k } => if (o) k else 0i32, V.Stop => -1i32 }; }
+expect code(V.Move { dx: 3i32, dy: 4i32 }) == 34;
+expect code(V.Say { on: true, n: 7 }) == 7;
+expect code(V.Stop) == -1;

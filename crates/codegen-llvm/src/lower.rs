@@ -434,6 +434,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
     fn admitted_scalar_layout(&self, ty: &Type) -> Result<bool, BackendError> {
         match self.layout(ty)?.repr {
             Repr::Int(_) => Ok(true),
+            Repr::Enum { .. } => Ok(true),
             Repr::Record(members) => {
                 for member in members {
                     if !self.admitted_scalar_layout(&member.ty)? {
@@ -605,7 +606,23 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         ));
                     };
                     let operand = self.place(&mut frame, operand, block.site)?;
-                    let Repr::Enum { variants, .. } = &operand.layout.repr else {
+                    let resolved;
+                    let tested = match &operand.ty {
+                        Type::Reference {
+                            mutable: false,
+                            referent,
+                        } => {
+                            let pointer = self.load_pointer(operand.ptr)?;
+                            resolved = Slot {
+                                ptr: pointer,
+                                layout: self.layout(referent)?,
+                                ty: (**referent).clone(),
+                            };
+                            &resolved
+                        }
+                        _ => &operand,
+                    };
+                    let Repr::Enum { variants, .. } = &tested.layout.repr else {
                         return Err(BackendError::unsupported(
                             block.site,
                             "a test of a non-enum",
@@ -617,7 +634,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         .ok_or_else(|| {
                             BackendError::internal("a variant the enum does not have")
                         })?;
-                    let tag = self.load_tag(&operand)?;
+                    let tag = self.load_tag(tested)?;
                     let expected = tag.get_type().const_int(index as u64, false);
                     let condition = built(self.builder.build_int_compare(
                         IntPredicate::EQ,
@@ -932,6 +949,27 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     let ty = member.ty.clone();
                     current = Slot { ptr, layout, ty };
                 }
+                Projection::VariantPayload { variant, index } => {
+                    let Repr::Enum { variants, .. } = &current.layout.repr else {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "a variant payload of a non-enum",
+                        ));
+                    };
+                    let found = variants
+                        .iter()
+                        .find(|entry| entry.declaration == variant.ordinal)
+                        .ok_or_else(|| {
+                            BackendError::internal("a variant the enum does not have")
+                        })?;
+                    let member = found.payload.get(*index).ok_or_else(|| {
+                        BackendError::internal("a payload member the variant does not have")
+                    })?;
+                    let ptr = self.offset(current.ptr, member.offset)?;
+                    let layout = self.layout(&member.ty)?;
+                    let ty = member.ty.clone();
+                    current = Slot { ptr, layout, ty };
+                }
                 _ => return Err(BackendError::unsupported(site, "a projected place")),
             }
         }
@@ -1006,6 +1044,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             }
                         }
                     }
+                    Repr::Enum { .. } => {}
                     _ => {
                         return Err(BackendError::unsupported(
                             site,
@@ -1146,7 +1185,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         let value = built(self.builder.build_load(ty, incoming.ptr, "install"))?;
                         built(self.builder.build_store(target.ptr, value))?;
                     }
-                    Repr::Record(_) => {
+                    Repr::Record(_) | Repr::Enum { .. } => {
                         if target.ty != incoming.ty {
                             return Err(BackendError::unsupported(
                                 site,
@@ -1627,6 +1666,41 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 }
             }
             Operation::TestVariant { .. } => {}
+            Operation::ConstructVariant {
+                variant,
+                payload,
+                into,
+            } => {
+                let into = self.place(frame, into, site)?;
+                let Repr::Enum { variants, .. } = &into.layout.repr else {
+                    return Err(BackendError::unsupported(
+                        site,
+                        "a construction of a non-enum",
+                    ));
+                };
+                let index = variants
+                    .iter()
+                    .position(|entry| entry.declaration == variant.ordinal)
+                    .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
+                match (payload, variants[index].payload.first()) {
+                    (Some(source), Some(member)) => {
+                        let source = self.place(frame, source, site)?;
+                        if source.ty == into.ty {
+                            self.copy_bytes(into.ptr, source.ptr, into.layout.size)?;
+                        } else {
+                            let offset = self.offset(into.ptr, member.offset)?;
+                            self.copy_bytes(offset, source.ptr, source.layout.size)?;
+                        }
+                        self.store_tag(into.ptr, index as u64)?;
+                    }
+                    (None, None) => self.store_tag(into.ptr, index as u64)?,
+                    (None, Some(_)) | (Some(_), None) => {
+                        return Err(BackendError::internal(
+                            "a variant construction without its payload",
+                        ));
+                    }
+                }
+            }
             Operation::TakeOptionPayload { operand, into } => {
                 self.take_payload(frame, operand, Some(into), site)?;
             }

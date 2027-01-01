@@ -1,0 +1,17 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+type T = { b: bool; p: P; };
+type U = { c: C; k: i32; };
+enum S { At(P), Deep(T), Col(U), Num(i32), Empty }
+function pv(p: P): i32 { return p.x * 10i32 + p.y; }
+function cn(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function g(s: S): i32 { return match (s) { S.At(p) => pv(p), S.Deep(t) => if (t.b) 100i32 + pv(t.p) else 200i32 + pv(t.p), S.Col(u) => cn(u.c) * 10i32 + u.k, S.Num(k) => k, _ => 5i32 }; }
+function add(a: i32): S { return S.At(P { x: a + 1i32, y: 2i32 }); }
+function param(a: i32): S { return S.At(P { x: a, y: 2i32 }); }
+function neg(a: i32): S { return S.At(P { x: -a, y: 2i32 }); }
+function cmp(a: i32): S { return S.Deep(T { b: a > 1i32, p: P { x: 1i32, y: 2i32 } }); }
+function swap(p: P): S { return S.At(P { x: p.y, y: p.x }); }
+function col(): S { return S.Col(U { c: C.Blue, k: 1i32 }); }
+if (g(add(3i32)) == 42i32 && g(param(5i32)) == 52i32 && g(neg(8i32)) == 0i32 - 78i32 && g(cmp(2i32)) == 112i32 && g(cmp(0i32)) == 212i32 && g(swap(P { x: 1i32, y: 2i32 })) == 21i32 && g(col()) == 31i32) { log("ok"); }

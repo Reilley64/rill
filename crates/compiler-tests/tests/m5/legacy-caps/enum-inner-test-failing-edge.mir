@@ -1,0 +1,163 @@
+main.rill#Startup Checked
+L1 (entry)
+  Initialize <B.One(false, 3i32)>.main.rill#Variant:One[0]
+  Initialize <B.One(false, 3i32)>.main.rill#Variant:One[1]
+  Initialize <B.One(false, 3i32)>
+  ConstructVariant variant=main.rill#Variant:One payload=<B.One(false, 3i32)> into=<B.One(false, 3i32)>
+  None
+  None
+  Call callee=main.rill#Function:f arguments=[<B.One(false, 3i32)>] into=<f(B.One(false, 3i32))>
+  Initialize <6i32>
+  EqualI32 left=<f(B.One(false, 3i32))> right=<6i32> into=<f(B.One(false, 3i32)) == 6i32 && f(B.Nil) == 9i32>
+  None
+  BranchOn test=<f(B.One(false, 3i32)) == 6i32 && f(B.Nil) == 9i32> yes=L2 no=L3
+L2
+  ConstructVariant variant=main.rill#Variant:Nil payload=None into=<B.Nil>
+  Goto L4
+L3
+  None
+  BranchOn test=<f(B.One(false, 3i32)) == 6i32 && f(B.Nil) == 9i32> yes=L5 no=L6
+L4
+  Call callee=main.rill#Function:f arguments=[<B.Nil>] into=<f(B.Nil)>
+  Goto L7
+L5
+  Initialize <"ok">
+  Goto L8
+L6
+  None
+  FinishStartup
+L7
+  Initialize <9i32>
+  Goto L9
+L8
+  Call callee=std/output.rill#Implementation:log(text: string): void arguments=[<"ok">] into=<log("ok")>
+  Goto L10
+L9
+  EqualI32 left=<f(B.Nil)> right=<9i32> into=<f(B.One(false, 3i32)) == 6i32 && f(B.Nil) == 9i32>
+  Goto L3
+L10
+  None
+  Goto L6
+slot <log("ok")> : void
+slot <"ok"> : string
+slot <f(B.One(false, 3i32)) == 6i32 && f(B.Nil) == 9i32> : bool
+slot <f(B.Nil)> : i32
+slot <9i32> : i32
+slot <B.Nil> : main.rill#Enum:B.main.rill#Variant:Nil
+slot <f(B.One(false, 3i32))> : i32
+slot <6i32> : i32
+slot <B.One(false, 3i32)> : main.rill#Enum:B.main.rill#Variant:One
+slot <B.One(false, 3i32)> : main.rill#Enum:B.main.rill#Variant:One
+slot <B.One(false, 3i32)> : bool
+slot <B.One(false, 3i32)> : i32
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+dependency OrdinaryCall main.rill#Function:f at main.rill f(B.One(false, 3i32))
+dependency OrdinaryCall main.rill#Function:f at main.rill f(B.Nil)
+dependency OrdinaryCall std/output.rill#Implementation:log(text: string): void at main.rill log("ok")
+
+main.rill#Function:f Checked
+L1 (entry)
+  Copy from=b into=<b>
+  TestVariant operand=<b> success=main.rill#Variant:One
+  Branch yes=L2 no=L3
+L2
+  Borrow source=<b> holder=<B.One(true, k) => k> exclusive=false
+  Goto L4
+L3
+  TestVariant operand=<b> success=main.rill#Variant:One
+  Branch yes=L5 no=L6
+L4
+  Dereference from=<B.One(true, k) => k> path=.main.rill#Variant:One[0] into=<true>
+  Goto L7
+L5
+  Borrow source=<b> holder=<B.One(false, k) => k * 2i32> exclusive=false
+  Goto L8
+L6
+  None
+  Goto L9
+L7
+  None
+  BranchOn test=<true> yes=L10 no=L11
+L8
+  Dereference from=<B.One(false, k) => k * 2i32> path=.main.rill#Variant:One[0] into=<false>
+  Goto L12
+L9
+  Initialize <match(b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }>
+  Goto L13
+L10
+  None
+  Goto L14
+L11
+  None
+  Goto L15
+L12
+  None
+  BranchOn test=<false> yes=L16 no=L17
+L13
+  Export <match(b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }>
+  Goto L18
+L14
+  Dereference from=<B.One(true, k) => k> path=.main.rill#Variant:One[1] into=k
+  Goto L19
+L15
+  None
+  Goto L3
+L16
+  None
+  Goto L20
+L17
+  None
+  Goto L21
+L18
+  Cleanup
+    EndStorage b
+  Goto L22
+L19
+  None
+  Goto L23
+L20
+  None
+  Goto L6
+L21
+  Dereference from=<B.One(false, k) => k * 2i32> path=.main.rill#Variant:One[1] into=k#2
+  Goto L24
+L22
+  None
+  Return
+L23
+  None
+  Goto L25
+L24
+  None
+  Goto L26
+L25
+  Copy from=k into=<match(b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }>
+  Goto L27
+L26
+  None
+  Goto L28
+L27
+  None
+  Goto L13
+L28
+  CheckedI32Multiply left=k#2 literal=2 into=<match(b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }>
+  None
+  Goto L13
+slot b : main.rill#Enum:B
+slot <match(b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }> : i32
+slot <b> : main.rill#Enum:B
+slot k#2 : i32
+slot <B.One(false, k) => k * 2i32> : &main.rill#Enum:B
+slot <false> : bool
+slot k : i32
+slot <B.One(true, k) => k> : &main.rill#Enum:B
+slot <true> : bool
+enabled frame unresolved
+selected call unresolved
+forwarded call unresolved
+replacement unresolved
+
+completion Incomplete

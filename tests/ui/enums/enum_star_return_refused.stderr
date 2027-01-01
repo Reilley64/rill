@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_star_return_refused.rill:4:39
+  |
+4 | function f(c: &Color): Color { return *c; }
+  |                                       ^^

@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32; };
+type T = { b: bool; p: P; };
+enum S { Deep(T), Num(i32) }
+function fv(s: S): i32 { return match (s) { S.Deep(t) => t.p.y + 1i32, S.Num(k) => k }; }
+function fr(s: &S): i32 { return match (s) { S.Deep(t) => t.p.y, _ => 0i32 }; }
+let d = S.Deep(T { b: true, p: P { x: 4i32, y: 5i32 } });
+if (fv(S.Deep(T { b: false, p: P { x: 1i32, y: 9i32 } })) == 10i32 && fr(&d) == 5i32) { log("ok"); }

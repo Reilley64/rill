@@ -188,20 +188,20 @@ pub struct Binder<'g> {
     pub declaration: &'g Declaration,
     pub position: usize,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct MemberType<'g> {
     pub declaration: &'g Declaration,
     pub ty: Type<'g>,
     pub(in crate::analysis) text_iteration_source: bool,
     pub(in crate::analysis) option_iteration_source: Option<NodeId>,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Payload<'g> {
     Unit,
     Tuple(Vec<Type<'g>>),
     Record(Vec<MemberType<'g>>),
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct VariantFacts<'g> {
     pub declaration: &'g Declaration,
     pub payload: Payload<'g>,

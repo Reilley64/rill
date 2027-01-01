@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/enum_match_dead_wild_use_after_live_refused.rill:4:110
+  |
+4 | function f(c: Color): void { let s = "x"; match (c) { Color.Red => { let t = s; }, Color.Green => { } }; log(s); }
+  |                                                                                                              ^

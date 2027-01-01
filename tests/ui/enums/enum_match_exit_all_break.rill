@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green }
+function f(): i32 { let mut n = 0i32; let c: Color = Color.Red; while (true) { n = n + 1i32; match (c) { Color.Red => { break; }, Color.Green => { break; } }; } return n; }
+if (f() == 1i32) { log("ok"); }

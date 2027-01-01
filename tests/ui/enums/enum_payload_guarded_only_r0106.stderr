@@ -1,0 +1,5 @@
+error[R0106]: the match does not cover every case
+ --> $DIR/enum_payload_guarded_only_r0106.rill:3:32
+  |
+3 | function f(s: S): i32 { return match (s) { S.Circle(r) if (r > 1i32) => 1i32, S.Rect(w, h) => w, S.Empty => 0i32 }; }
+  |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

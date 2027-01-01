@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+function area(s: S): i32 { return match (s) { S.Circle(r) => r * 10i32, S.Rect(w, h) => w * 10i32 + h, S.Empty => 0i32 }; }
+function f(k: i32): i32 { let mut e: S = S.Circle(1i32); e = if (k == 0i32) S.Rect(2i32, 3i32) else S.Empty; return area(e); }
+if (f(1i32) == 0i32 && f(0i32) == 23i32) { log("ok"); }

@@ -3242,6 +3242,7 @@ struct Build<'a, 'g, 'b> {
     delivery: build::ForwardingDelivery<'g>,
     in_loop: bool,
     in_failure: bool,
+    statement_exits: Exits,
     result_call: Option<NodeId>,
     admitted_results: BTreeMap<NodeId, Option<build::AdmittedGuard<'a, 'g>>>,
     divergence: BTreeMap<NodeId, (bool, usize)>,

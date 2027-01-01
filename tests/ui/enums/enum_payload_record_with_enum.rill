@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum D { On, Off(i32), Dim(bool, C) }
+enum E { Big(i32, i32), Small(bool) }
+type P = { x: i32; y: i32; };
+type Q = { p: P; d: D; k: i32; };
+enum M { Mix(D, E, i32, bool), Rec(Q), Both(P, P), Same(D, D), One(E), None }
+enum W { Wrap(M), Bare }
+function h(a: string, b: i32): i32 { return b; }
+function q(x: i32, y: i32, d: D, k: i32): M { return M.Rec(Q { p: P { x: x, y: y }, d: d, k: k }); }
+function f(m: M): i32 { return match (m) { M.Rec({ p: { x: 1i32 }, d: D.Off(2i32), k }) => k, M.Rec({ d: D.Dim(b, C.Green), p }) => if (b) p.y else p.x, M.Rec({ k: 5i32 }) => 55i32, M.Rec(r) => r.p.x * 100i32 + r.k, _ => 9i32 }; }
+if (f(q(1i32, 0i32, D.Off(2i32), 8i32)) == 8i32 && f(q(3i32, 4i32, D.Dim(true, C.Green), 1i32)) == 4i32 && f(q(3i32, 4i32, D.Dim(false, C.Green), 1i32)) == 3i32 && f(q(3i32, 4i32, D.On, 5i32)) == 55i32 && f(q(3i32, 4i32, D.On, 6i32)) == 306i32) { log("ok"); }

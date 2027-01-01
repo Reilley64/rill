@@ -15,8 +15,8 @@ warning[R0702]: the function `f` was not fully checked, so ownership errors in i
 11 | function f(c: C, r: Result<i32, E>): i32 { let mut d = c; g(&mut d); return eat(r); }
    |          ^
    = note: the ownership check does not support this yet
- --> $DIR/plain_enum_passed_as_mut_unreached.rill:11:12
+ --> $DIR/plain_enum_passed_as_mut_unreached.rill:11:18
    |
 11 | function f(c: C, r: Result<i32, E>): i32 { let mut d = c; g(&mut d); return eat(r); }
-   |            ^^^^
+   |                  ^^^^^^^^^^^^^^^^^
    = note: neither the entry file's startup nor an expectation reaches it

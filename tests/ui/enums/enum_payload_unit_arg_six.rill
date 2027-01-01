@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+enum M { Pair(bool, i32), Num(i32), None }
+function p(m: M): bool { return match (m) { M.Num(k) => k == 1i32, M.Pair(b, _) => b, _ => false }; }
+function q(k: i32): bool { return k == 1i32; }
+function w(b: bool, k: i32): i32 { return if (b) k else 0i32 - k; }
+if (p(M.Num(1i32)) && !p(M.Num(2i32)) && p(M.Pair(true, 3i32)) && p(M.Pair(true, 4i32)) && !p(M.Pair(false, 3i32)) && !p(M.None)) { log("ok"); }
