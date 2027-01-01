@@ -1095,19 +1095,28 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         } else {
             return Ok(None);
         };
-        if produced.access != Access::Owned
-            || !(self.scalar_record(stage_ty)?
-                || crate::analysis::typed::admitted_enum(
-                    self.types.typed,
-                    stage_ty,
-                    0,
-                    self.budget,
-                )?)
+        if produced.access != Access::Owned {
+            return Ok(None);
+        }
+        let owned = crate::analysis::typed::owned_record(
+            self.types.typed,
+            stage_ty,
+            0,
+            self.budget,
+        )?;
+        if !(self.scalar_record(stage_ty)?
+            || crate::analysis::typed::admitted_enum(
+                self.types.typed,
+                stage_ty,
+                0,
+                self.budget,
+            )?
+            || owned)
         {
             return Ok(None);
         }
         let backing = self.slot(producer, stage_ty)?;
-        if self.program.slots[backing].moves {
+        if self.program.slots[backing].moves && !owned {
             return Err(Stop::Pending(arg));
         }
         Ok(Some((producer, backing)))
