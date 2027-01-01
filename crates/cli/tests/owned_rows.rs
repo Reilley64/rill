@@ -13,12 +13,16 @@ use support::Installation;
 
 impl Installation {
     fn rill(&self, args: &[&str]) -> Output {
-        rill_test_support::run_staged(
-            Command::new(self.root.join("bin/rill"))
-                .args(args)
-                .current_dir(self.root.join("app")),
-        )
-        .expect("run the staged rill executable")
+        self.rill_env(&[], args)
+    }
+
+    fn rill_env(&self, env: &[(&str, &str)], args: &[&str]) -> Output {
+        let mut command = Command::new(self.root.join("bin/rill"));
+        command.args(args).current_dir(self.root.join("app"));
+        for &(key, value) in env {
+            command.env(key, value);
+        }
+        rill_test_support::run_staged(&mut command).expect("run the staged rill executable")
     }
 }
 
@@ -958,6 +962,52 @@ fn oe65_an_owned_enum_moved_before_a_break_runs_with_zero_live_allocations() {
         output.stdout, b"ok\n",
         "{test}: the conditional move's result"
     );
+}
+
+fn run_dead_owned_arm_form(test: &str, source: &str, expected_stdout: &[u8]) {
+    let installation = Installation::stage(&format!("{test}-run"));
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, source).unwrap();
+    let checked = installation.rill(&["check", entry.to_str().unwrap()]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    let report = stderr(&checked);
+    let warnings = report.matches("warning[R0703]").count();
+    assert_eq!(warnings, 1, "{test}: the dead-arm warning in {report}");
+    let output = installation.rill_env(
+        &[("MallocScribble", "1"), ("MallocGuardEdges", "1")],
+        &["run", "--check-allocations", entry.to_str().unwrap()],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(output.stdout, expected_stdout, "{test}: program output");
+    assert_eq!(
+        stderr(&output),
+        "live allocations: 0\n",
+        "{test}: the allocation report"
+    );
+}
+
+#[test]
+fn an_owned_arm_after_a_wildcard_is_dead_warns_r0703_and_runs_with_zero_live_allocations() {
+    let test =
+        "an_owned_arm_after_a_wildcard_is_dead_warns_r0703_and_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction st(n: i32): V { let mut x = \"dead after wild alpha\"; append(&mut x, &\" and grown\"); match (n) { 1i32 => { return V.Text(x); }, _ => { return V.Num(4i32); } }; }\nfunction f(n: i32): void { match (st(n)) { V.Text(s) => { log(s); }, _ => { log(\"wild ran\"); }, V.Text(t) => { log(t); } }; }\nf(1i32); f(4i32);\n";
+    run_dead_owned_arm_form(test, source, b"dead after wild alpha and grown\nwild ran\n");
+}
+
+#[test]
+fn an_owned_arm_after_the_same_variant_is_dead_warns_r0703_and_runs_with_zero_live_allocations() {
+    let test = "an_owned_arm_after_the_same_variant_is_dead_warns_r0703_and_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction st(n: i32): V { let mut x = \"dead after same beta\"; append(&mut x, &\" and grown\"); match (n) { 1i32 => { return V.Text(x); }, _ => { return V.Num(4i32); } }; }\nfunction f(n: i32): void { match (st(n)) { V.Num(_) => { log(\"num ran\"); }, V.Text(s) => { log(s); }, V.Text(t) => { log(t); } }; }\nf(1i32); f(4i32);\n";
+    run_dead_owned_arm_form(test, source, b"dead after same beta and grown\nnum ran\n");
+}
+
+#[test]
+fn a_guarded_owned_arm_after_an_unguarded_one_is_dead_warns_r0703_and_runs_with_zero_live_allocations()
+ {
+    let test = "a_guarded_owned_arm_after_an_unguarded_one_is_dead_warns_r0703_and_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction st(n: i32): V { let mut x = \"dead guarded gamma\"; append(&mut x, &\" and grown\"); match (n) { 1i32 => { return V.Text(x); }, _ => { return V.Num(4i32); } }; }\nfunction f(n: i32): void { match (st(n)) { V.Text(s) => { log(s); }, V.Num(_) => { log(\"num ran\"); }, V.Text(t) if (n == 1i32) => { log(t); } }; }\nf(1i32); f(4i32);\n";
+    run_dead_owned_arm_form(test, source, b"dead guarded gamma and grown\nnum ran\n");
 }
 
 #[test]
