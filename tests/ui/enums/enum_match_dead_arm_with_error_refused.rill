@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+enum C { Red, Green, Blue }
+function f(c: C): i32 { let k = match (c) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; let s = "a"; let t = s; log(s); return k; }
+//~^ ERROR R0200 value used after it was moved
+if (f(C.Red) == 1i32) { log("ok"); }

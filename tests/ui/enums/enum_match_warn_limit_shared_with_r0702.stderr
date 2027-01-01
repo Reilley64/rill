@@ -1,0 +1,107 @@
+warning[R0702]: the function `g` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:5:10
+  |
+5 | function g(c: C): i32 { let k = match (c) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; let q: G<i32> = G.Yes(k); return k; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:5:92
+  |
+5 | function g(c: C): i32 { let k = match (c) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; let q: G<i32> = G.Yes(k); return k; }
+  |                                                                                            ^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:7:56
+  |
+7 | function f1(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+  |                                                        ^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:7:71
+  |
+7 | function f1(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+  |                                                                       ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:7:88
+  |
+7 | function f1(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+  |                                                                                        ^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:11:56
+   |
+11 | function f2(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                        ^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:11:71
+   |
+11 | function f2(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                       ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:11:88
+   |
+11 | function f2(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                                        ^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:15:56
+   |
+15 | function f3(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                        ^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:15:71
+   |
+15 | function f3(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                       ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:15:88
+   |
+15 | function f3(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                                        ^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:19:56
+   |
+19 | function f4(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                        ^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:19:71
+   |
+19 | function f4(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                       ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:19:88
+   |
+19 | function f4(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                                        ^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:23:56
+   |
+23 | function f5(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                        ^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:23:71
+   |
+23 | function f5(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                       ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:23:88
+   |
+23 | function f5(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                                        ^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:27:56
+   |
+27 | function f6(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                        ^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:27:71
+   |
+27 | function f6(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                       ^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:27:88
+   |
+27 | function f6(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                                                        ^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_limit_shared_with_r0702.rill:31:56
+   |
+31 | function f7(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+   |                                                        ^^^^^^^^^^^^^
+rill: 2 more reports omitted; the limit is 20

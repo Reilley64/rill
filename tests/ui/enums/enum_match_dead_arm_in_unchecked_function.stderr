@@ -1,0 +1,11 @@
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/enum_match_dead_arm_in_unchecked_function.rill:5:10
+  |
+5 | function f(c: C): i32 { let k = match (c) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; let g: G<i32> = G.Yes(k); return k; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/enum_match_dead_arm_in_unchecked_function.rill:5:92
+  |
+5 | function f(c: C): i32 { let k = match (c) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; let g: G<i32> = G.Yes(k); return k; }
+  |                                                                                            ^
+  = note: neither the entry file's startup nor an expectation reaches it
