@@ -1,4 +1,4 @@
-//@ run-pass
+//@ test-pass
 import std::log;
 enum C { Red, Green, Blue }
 type P = { x: i32; y: i32; };

@@ -2999,7 +2999,7 @@ fn a_call_of_an_option_returning_function_is_refused_so_an_i32_propagation_in_it
     )]);
 }
 
-const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 57] = [
+const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 60] = [
     (
         "enum-staged-arg-return",
         r#"import std::log;
@@ -3057,6 +3057,39 @@ enum C { Red, Blue }
 function h(a: string, b: i32): i32 { return b; }
 function f(b: C): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (b) { C.Red => { continue; }, _ => 2i32 }); t = t + v; } return t + n; }
 if (f(C.Red) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-payload-pattern-return",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), None }
+function h(a: string, b: i32): i32 { return b; }
+function f(m: M): i32 { return h("a string that is long enough to be on the heap for sure", match (m) { M.Two(S.Rect(a, 1i32), _) => { return a; }, _ => 9i32 }); }
+if (f(M.Two(S.Rect(4i32, 1i32), S.Empty)) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-payload-pattern-break",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), None }
+function h(a: string, b: i32): i32 { return b; }
+function f(m: M): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (m) { M.Pair(true, k) => { break; }, _ => 2i32 }); return v * 10i32 + n; } return n; }
+if (f(M.Pair(true, 3i32)) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-staged-payload-pattern-continue",
+        r#"import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), None }
+function h(a: string, b: i32): i32 { return b; }
+function f(m: M): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h("a string that is long enough to be on the heap for sure", match (m) { M.Pair(true, k) => { continue; }, _ => 2i32 }); t = t + v; } return t + n; }
+if (f(M.Pair(true, 3i32)) == 4i32) { log("ok"); }
 "#,
         b"ok\n",
     ),
