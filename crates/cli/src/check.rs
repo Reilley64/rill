@@ -515,22 +515,30 @@ fn unlocated_rejection() -> (String, u8) {
     (report, ANALYSIS_INCOMPLETE)
 }
 
+type WarnKey = (String, usize, &'static str);
+
+fn warn_key(site: &Site<'_>, code: &'static str) -> WarnKey {
+    (site.module.path.clone(), site.span.start(), code)
+}
+
 fn warn_advisory(analysis: &ProgramAnalysis<'_, '_>) {
-    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    let mut entries: Vec<(WarnKey, Diagnostic)> = Vec::new();
     for function in analysis.unchecked_functions() {
-        diagnostics.push(warning(&function));
+        let site = function.site;
+        entries.push((warn_key(&site, UNCHECKED_FUNCTION), warning(&function)));
     }
     for site in analysis.dead_arms() {
-        diagnostics.push(dead_arm_warning(&site));
+        entries.push((warn_key(&site, DEAD_ARM), dead_arm_warning(&site)));
     }
-    if diagnostics.is_empty() {
+    if entries.is_empty() {
         return;
     }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
     let mut report = String::new();
-    for diagnostic in diagnostics.iter().take(PRIMARY_REPORT_LIMIT) {
+    for (_, diagnostic) in entries.iter().take(PRIMARY_REPORT_LIMIT) {
         render(&mut report, diagnostic);
     }
-    if let Some(omitted) = diagnostics
+    if let Some(omitted) = entries
         .len()
         .checked_sub(PRIMARY_REPORT_LIMIT)
         .filter(|&n| n > 0)

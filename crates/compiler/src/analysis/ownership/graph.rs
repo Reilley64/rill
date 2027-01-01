@@ -733,6 +733,7 @@ fn analyze<'g>(
                 retains,
                 dead_arms,
             }) => {
+                budget.reserve(dead_arms.len())?;
                 report.dead_arms.extend(dead_arms);
                 let mut displaced_body = None;
                 let mut post_install_leaf = None;
