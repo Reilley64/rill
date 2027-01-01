@@ -428,7 +428,8 @@ fn oe15_a_whole_value_binder_arm_runs_with_zero_live_allocations() {
 
 #[test]
 fn oe16_a_spread_rebuild_of_a_record_holding_an_owned_enum_runs_with_zero_live_allocations() {
-    let test = "oe16_a_spread_rebuild_of_a_record_holding_an_owned_enum_runs_with_zero_live_allocations";
+    let test =
+        "oe16_a_spread_rebuild_of_a_record_holding_an_owned_enum_runs_with_zero_live_allocations";
     let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\ntype Holder = { v: V; n: i32 };\nfunction f(): i32 { let mut x = \"oe16 rebuild text alpha\"; append(&mut x, &\" one\"); let h = Holder { v: V.Text(x), n: 1i32 }; let g = Holder { ...h, n: 4i32 }; return g.n; }\nif (f() == 4i32) { log(\"ok\"); }\n";
     let output = run_owned_record_form(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
