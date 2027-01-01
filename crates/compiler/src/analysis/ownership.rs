@@ -1087,10 +1087,10 @@ pub enum Operation<'g> {
         operand: Place<'g>,
         into: Place<'g>,
     },
-    /// Vacate a proved variant carrier and initialise the slot of each of
-    /// its owned members; the payload bytes move, nothing is released. The
-    /// `release` indices name owned members no binder takes: the backend
-    /// releases each in place, at its offset in the carrier.
+    /// Vacate a proved variant carrier and initialise the slot of each
+    /// owned member a binder takes; the `release` indices name the variant's
+    /// other owned members, which the backend releases in place at their
+    /// offsets.
     TakeVariantPayload {
         operand: Place<'g>,
         variant: &'g DeclarationId,
