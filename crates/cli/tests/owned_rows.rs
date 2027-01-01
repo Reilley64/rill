@@ -187,3 +187,75 @@ fn or11_a_field_write_in_a_loop_releases_the_previous_string_each_iteration() {
         "{test}: the loop's last field-written text"
     );
 }
+
+#[test]
+fn or12_a_record_moved_on_one_path_by_a_let_binding_runs_with_zero_live_allocations() {
+    let test = "or12_a_record_moved_on_one_path_by_a_let_binding_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction consume(r: R): i32 { return r.n; }\nfunction f(b: bool): i32 { let mut x = \"a2let string alpha\"; append(&mut x, &\" and grows\"); let r = R { s: x, n: 2i32 }; if (b) { let q = r; } return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+
+#[test]
+fn or13_a_record_moved_on_one_path_by_a_call_runs_with_zero_live_allocations() {
+    let test = "or13_a_record_moved_on_one_path_by_a_call_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction consume(r: R): i32 { return r.n; }\nfunction f(b: bool): i32 { let mut x = \"a2call string beta\"; append(&mut x, &\" and grows\"); let r = R { s: x, n: 2i32 }; if (b) { let n = consume(r); } return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+
+#[test]
+fn or14_a_record_parameter_moved_on_one_path_inside_runs_with_zero_live_allocations() {
+    let test = "or14_a_record_parameter_moved_on_one_path_inside_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction consume(r: R): i32 { return r.n; }\nfunction g(r: R, b: bool): i32 { if (b) { let n = consume(r); } return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"a2param string gamma\"; append(&mut x, &\" and grows\"); let r = R { s: x, n: 2i32 }; return g(r, b); }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+
+#[test]
+fn or15_a_record_moved_on_one_match_arm_runs_with_zero_live_allocations() {
+    let test = "or15_a_record_moved_on_one_match_arm_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction consume(r: R): i32 { return r.n; }\nfunction f(b: bool): i32 { let mut x = \"a2match string delta\"; append(&mut x, &\" and grows\"); let r = R { s: x, n: 2i32 }; match (b) { true => { let n = consume(r); }, false => { log(\"o\"); } }; return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"o\nok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+
+#[test]
+fn or16_a_record_moved_before_a_break_runs_with_zero_live_allocations() {
+    let test = "or16_a_record_moved_before_a_break_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction consume(r: R): i32 { return r.n; }\nfunction f(b: bool): i32 { let mut x = \"a2break string epsilon\"; append(&mut x, &\" and grows\"); let r = R { s: x, n: 2i32 }; while (true) { if (b) { let n = consume(r); break; } break; } return 1i32; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"ok\n",
+        "{test}: the conditional move's result"
+    );
+}
+
+
+#[test]
+fn or17_a_record_used_after_a_conditional_move_stays_r0200() {
+    let test = "or17_a_record_used_after_a_conditional_move_stays_r0200";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction consume(r: R): i32 { return r.n; }\nfunction f(b: bool): i32 { let mut x = \"a2ua string zeta\"; append(&mut x, &\" and grows\"); let r = R { s: x, n: 2i32 }; if (b) { let n = consume(r); } return r.n; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0200:5:158",
+        "a record moved on one conditional path and used after the join stays moved"
+    );
+}
