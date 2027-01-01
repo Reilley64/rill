@@ -165,3 +165,25 @@ fn or09_a_record_built_as_a_temporary_behind_a_reference_runs_with_zero_live_all
     let output = run_owned_record_form(test, source);
     assert_eq!(output.stdout, b"or09 ok\n", "{test}: the borrowed temporary's result");
 }
+
+#[test]
+fn or10_a_field_write_replacing_a_records_string_releases_the_old_one() {
+    let test = "or10_a_field_write_replacing_a_records_string_releases_the_old_one";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction f(): i32 { let mut x = \"or10 first string alpha\"; append(&mut x, &\" and grows\"); let mut y = \"or10 second string beta\"; append(&mut y, &\" and grown\"); let mut r = R { s: x, n: 2i32 }; r.s = y; log(r.s); return r.n; }\nlet n = f();\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or10 second string beta and grown\n",
+        "{test}: the field write's new text"
+    );
+}
+
+#[test]
+fn or11_a_field_write_in_a_loop_releases_the_previous_string_each_iteration() {
+    let test = "or11_a_field_write_in_a_loop_releases_the_previous_string_each_iteration";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction f(): i32 { let mut x = \"or11 loop string gamma\"; append(&mut x, &\" once\"); let mut r = R { s: x, n: 0i32 }; while (r.n < 3i32) { let mut z = \"or11 loop text delta\"; append(&mut z, &\" again\"); r.s = z; r.n = r.n + 1i32; } log(r.s); return r.n; }\nlet n = f();\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or11 loop text delta again\n",
+        "{test}: the loop's last field-written text"
+    );
+}
