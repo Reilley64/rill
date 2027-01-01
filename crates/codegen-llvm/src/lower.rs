@@ -1,5 +1,5 @@
 use crate::error::BackendError;
-use crate::facts::{Bridge, Facts, Signature};
+use crate::facts::{Bridge, Facts, Parameter, Signature};
 use crate::mono::{self, Instance};
 use crate::syntax;
 use crate::tail;
@@ -752,6 +752,41 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         })
     }
 
+    fn parameter_words(
+        &self,
+        frame: &Frame<'ctx>,
+        slot: &Slot<'ctx>,
+        parameter: &Parameter,
+        staged_storage: bool,
+    ) -> Result<Vec<BasicMetadataValueEnum<'ctx>>, BackendError> {
+        let mut values: Vec<BasicMetadataValueEnum<'ctx>> = Vec::new();
+        match parameter.passing {
+            Passing::Text => {
+                let (pointer, length) = self.load_view(slot.ptr)?;
+                values.push(pointer.into());
+                values.push(length.into());
+                values.push(self.load_word(self.field(slot.ptr, 2)?)?.into());
+            }
+            Passing::View => {
+                let (pointer, length) = self.load_view(slot.ptr)?;
+                values.push(pointer.into());
+                values.push(length.into());
+            }
+            Passing::Pointer => values.push(self.load_pointer(slot.ptr)?.into()),
+            Passing::Storage if staged_storage => {
+                let stage = self.alloca(frame, &slot.layout)?;
+                self.copy_bytes(stage, slot.ptr, slot.layout.size)?;
+                values.push(stage.into());
+            }
+            Passing::Storage => values.push(slot.ptr.into()),
+            Passing::Scalar(bits) => {
+                let ty = self.int(bits);
+                values.push(built(self.builder.build_load(ty, slot.ptr, "scalar"))?.into());
+            }
+        }
+        Ok(values)
+    }
+
     fn tail_transfer(
         &mut self,
         frame: &mut Frame<'ctx>,
@@ -776,30 +811,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     "an argument of another type than its parameter",
                 ));
             }
-            let mut values: Vec<BasicMetadataValueEnum<'ctx>> = Vec::new();
-            match parameter.passing {
-                Passing::Text => {
-                    let (pointer, length) = self.load_view(slot.ptr)?;
-                    values.push(pointer.into());
-                    values.push(length.into());
-                    values.push(self.load_word(self.field(slot.ptr, 2)?)?.into());
-                }
-                Passing::View => {
-                    let (pointer, length) = self.load_view(slot.ptr)?;
-                    values.push(pointer.into());
-                    values.push(length.into());
-                }
-                Passing::Pointer => values.push(self.load_pointer(slot.ptr)?.into()),
-                Passing::Storage => {
-                    let stage = self.alloca(frame, &slot.layout)?;
-                    self.copy_bytes(stage, slot.ptr, slot.layout.size)?;
-                    values.push(stage.into());
-                }
-                Passing::Scalar(bits) => {
-                    let ty = self.int(bits);
-                    values.push(built(self.builder.build_load(ty, slot.ptr, "scalar"))?.into());
-                }
-            }
+            let values = self.parameter_words(frame, &slot, parameter, true)?;
             staged.push(values);
         }
         for (values, parameter) in staged.iter().zip(&signature.parameters) {
@@ -1944,25 +1956,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     "an argument of another type than its parameter",
                 ));
             }
-            match parameter.passing {
-                Passing::Text => {
-                    let (pointer, length) = self.load_view(slot.ptr)?;
-                    words.push(pointer.into());
-                    words.push(length.into());
-                    words.push(self.load_word(self.field(slot.ptr, 2)?)?.into());
-                }
-                Passing::View => {
-                    let (pointer, length) = self.load_view(slot.ptr)?;
-                    words.push(pointer.into());
-                    words.push(length.into());
-                }
-                Passing::Pointer => words.push(self.load_pointer(slot.ptr)?.into()),
-                Passing::Storage => words.push(slot.ptr.into()),
-                Passing::Scalar(bits) => {
-                    let ty = self.int(bits);
-                    words.push(built(self.builder.build_load(ty, slot.ptr, "scalar"))?.into());
-                }
-            }
+            words.extend(self.parameter_words(frame, &slot, parameter, false)?);
         }
         let called = built(self.builder.build_call(function, &words, ""))?;
         if let Some(layout) = result {

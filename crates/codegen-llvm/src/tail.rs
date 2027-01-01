@@ -79,11 +79,9 @@ fn holds_reference(
 ) -> bool {
     match ty {
         Type::Reference { .. } => true,
-        Type::Tuple(elements) => {
-            elements
-                .iter()
-                .any(|element| holds_reference(facts, element, seen))
-        }
+        Type::Tuple(elements) => elements
+            .iter()
+            .any(|element| holds_reference(facts, element, seen)),
         Type::Primitive(_) => false,
         Type::Nominal { declaration, .. } => {
             if !seen.insert(declaration.0.ordinal) {
