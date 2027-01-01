@@ -131,8 +131,14 @@ fn the_whole_rule_refuses_a_borrow_whose_cleanup_only_ends_storage() {
     let defs = Definitions::collect(&mir, &[], |_| true);
     assert!(tail_owes_nothing(mir.blocks.as_slice(), 1));
     assert!(
-        !is_self_tail_call(&mir, 1, || Ok::<_, Infallible>(true), || vec![holder], || &defs)
-            .unwrap()
+        !is_self_tail_call(
+            &mir,
+            1,
+            || Ok::<_, Infallible>(true),
+            || vec![holder],
+            || &defs
+        )
+        .unwrap()
     );
     assert!(
         !is_self_tail_call(&mir, 1, || Ok::<_, Infallible>(false), Vec::new, || &defs).unwrap()
@@ -166,8 +172,14 @@ fn the_whole_rule_accepts_a_forwarded_parameter_with_a_clean_tail() {
     let mir = fixture.mir(blocks);
     let defs = Definitions::collect(&mir, &[1], |_| true);
     assert!(
-        is_self_tail_call(&mir, 1, || Ok::<_, Infallible>(true), || vec![argument], || &defs)
-            .unwrap()
+        is_self_tail_call(
+            &mir,
+            1,
+            || Ok::<_, Infallible>(true),
+            || vec![argument],
+            || &defs
+        )
+        .unwrap()
     );
 }
 
@@ -564,4 +576,76 @@ fn an_export_of_another_place_after_the_call_is_refused() {
     let defs = Definitions::collect(&mir, &[], |_| true);
     assert!(!tail_owes_nothing(mir.blocks.as_slice(), 0));
     assert!(!is_self_tail_call(&mir, 0, || Ok::<_, Infallible>(true), Vec::new, || &defs).unwrap());
+}
+
+#[test]
+fn a_call_result_that_can_hold_a_reference_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let argument = fixture.place(1);
+    let blocks = vec![fixture.block(
+        fixture.call(vec![], Some(argument.clone())),
+        Terminator::Return,
+    )];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
+}
+
+#[test]
+fn a_call_result_that_cannot_hold_a_reference_is_eligible() {
+    let fixture = Fixture::new();
+    let argument = fixture.place(1);
+    let blocks = vec![fixture.block(
+        fixture.call(vec![], Some(argument.clone())),
+        Terminator::Return,
+    )];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| false);
+    assert!(!tail_arguments_borrow(&[argument], &defs));
+}
+
+#[test]
+fn the_definitions_index_is_scanned_once_per_function() {
+    let fixture = Fixture::new();
+    for (chain, arguments, calls) in [(5usize, 1usize, 1usize), (40, 8, 8), (160, 8, 1)] {
+        let mut blocks: Vec<Block<'_>> = Vec::new();
+        let mut source = fixture.place(1);
+        for link in 0..chain {
+            let into = fixture.place(2 + link);
+            blocks.push(fixture.block(
+                Operation::Copy {
+                    from: source,
+                    into: Some(into.clone()),
+                },
+                Terminator::Goto(blocks.len() + 1),
+            ));
+            source = into;
+        }
+        let result = fixture.place(2 + chain);
+        for _ in 0..calls {
+            let call_arguments: Vec<Place<'_>> = std::iter::repeat_with(|| source.clone())
+                .take(arguments)
+                .collect();
+            blocks.push(fixture.block(
+                fixture.call(call_arguments, Some(result.clone())),
+                Terminator::Goto(blocks.len() + 1),
+            ));
+        }
+        blocks.push(fixture.block(Operation::None, Terminator::Return));
+        let mir = fixture.mir(blocks);
+        let defs = Definitions::collect(&mir, &[1], |_| true);
+        assert_eq!(
+            defs.scanned_blocks,
+            mir.blocks.len(),
+            "chain {chain} x{arguments} x{calls}: the index scans each block once"
+        );
+        let scanned = defs.scanned_blocks;
+        for _ in 0..calls {
+            assert!(!tail_arguments_borrow(&[source.clone()], &defs));
+        }
+        assert_eq!(
+            defs.scanned_blocks, scanned,
+            "chain {chain} x{arguments} x{calls}: answering an argument is a lookup"
+        );
+    }
 }

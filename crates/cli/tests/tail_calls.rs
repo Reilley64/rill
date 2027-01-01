@@ -124,6 +124,7 @@ const ELIGIBLE: &[&str] = &[
     "eligible_option_forward",
     "eligible_option_none",
     "eligible_option_some",
+    "eligible_option_tail_call",
     "eligible_record_call_result",
     "eligible_record_field_write",
     "eligible_record_fields",
@@ -147,10 +148,12 @@ const ELIGIBLE: &[&str] = &[
 const INELIGIBLE: &[&str] = &[
     "ineligible_after_call",
     "ineligible_borrow_local",
+    "ineligible_borrow_local_record",
     "ineligible_call_then_return",
     "ineligible_generic_two",
     "ineligible_loop_work",
     "ineligible_owned_local",
+    "ineligible_owned_alive_record",
     "ineligible_unmoved_param",
 ];
 

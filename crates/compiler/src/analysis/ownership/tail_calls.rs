@@ -133,9 +133,7 @@ impl Definitions {
                     record(holder, Definition::Source(parent.clone()))
                 }
                 Operation::Borrow { holder, .. } => record(holder, Definition::Borrow),
-                Operation::BorrowStatic { holder, .. } => {
-                    record(holder, Definition::BorrowStatic)
-                }
+                Operation::BorrowStatic { holder, .. } => record(holder, Definition::BorrowStatic),
                 Operation::AppendText { target, .. } => record(target, Definition::Borrow),
                 Operation::CommitListText { into, .. }
                 | Operation::CommitListRecordText { into, .. }
@@ -199,7 +197,9 @@ impl Definitions {
                 | Operation::TakeResultSuccess {
                     into: Some(into), ..
                 } => record(into, Definition::Other),
-                Operation::Call { into: Some(into), .. } => {
+                Operation::Call {
+                    into: Some(into), ..
+                } => {
                     if result_holds(into) {
                         record(into, Definition::Other);
                     } else {

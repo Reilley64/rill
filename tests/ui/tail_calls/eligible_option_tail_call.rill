@@ -10,4 +10,4 @@ function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blu
 function h(a: string, b: i32): i32 { return b; }
 function u(a: Option<i32>, d: i32): i32 { return match (a) { Option.Some(k) => k, Option.None => d }; }
 function f(a: Option<i32>, k: i32): i32 { if (k == 0i32) { return u(a, 0i32); } return f(match (a) { Option.Some(j) => Option.Some(j + 1i32), Option.None => Option.Some(0i32) }, k - 1i32); }
-if (f(Option.None, 1001i32) == 1000i32) { log("ok"); }
+if (f(Option.None, 10000000i32) == 9999999i32) { log(&"ok"); }
