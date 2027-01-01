@@ -746,6 +746,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             let mut binder_slots: Vec<Slot> = Vec::new();
             binder_slots.extend(whole_slot);
             for member in &members {
+                if crate::analysis::typed::needs_drop(self.types.typed, &member.ty, 0, self.budget)?
+                {
+                    return Err(Stop::Pending(node));
+                }
                 let slot = self.local(member.declaration, member.site, &member.ty)?;
                 if self.nested_record_storage(&member.ty)? {
                     self.budget.reserve(1)?;
