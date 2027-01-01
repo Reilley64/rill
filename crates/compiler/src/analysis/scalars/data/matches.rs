@@ -86,7 +86,7 @@ pub(in crate::analysis) fn dead_scalar_arms(matched: &Match<'_>) -> Vec<bool> {
             let pattern = arm.pattern.pattern.as_ref();
             let key = match pattern {
                 Pattern::Constructor(Constructor::Integer { negative, magnitude }, _, _) => {
-                    Some((*negative, *magnitude as u128))
+                    Some((*negative, *magnitude))
                 }
                 _ => None,
             };

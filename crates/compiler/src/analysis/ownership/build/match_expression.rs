@@ -1300,9 +1300,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let mut yes: Option<&Arm<'g>> = None;
         let mut no: Option<&Arm<'g>> = None;
         for &arm in &arms {
-            if arm.guard.is_some() {
-                return Err(pending());
-            }
             match arm.pattern.pattern.as_ref() {
                 Pattern::Constructor(Constructor::Boolean(possible), _, Some(_)) => {
                     if *possible {
