@@ -154,7 +154,7 @@ impl Edges {
             Self::Next(pc) => (Some(pc), None),
             Self::Branch { yes, no } => (Some(yes), Some(no)),
             Self::BranchOn { yes, no, .. } => (Some(yes), Some(no)),
-            Self::End | Self::Sink | Self::FinishStartup | Self::FinishExpectation => (None, None),
+            Self::End | Self::FinishStartup | Self::FinishExpectation => (None, None),
         };
         first.into_iter().chain(second)
     }
@@ -2588,7 +2588,7 @@ pub(super) fn run<'a, 'g>(
                     no: no_pc,
                 }
             }
-            Edges::End | Edges::Sink => Terminator::Return,
+            Edges::End => Terminator::Return,
             Edges::FinishStartup => Terminator::FinishStartup,
             Edges::FinishExpectation => Terminator::FinishExpectation,
         };

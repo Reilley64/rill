@@ -3133,7 +3133,6 @@ enum Edges {
     Branch { yes: Pc, no: Pc },
     BranchOn { test: Slot, yes: Pc, no: Pc },
     End,
-    Sink,
     FinishStartup,
     FinishExpectation,
 }
