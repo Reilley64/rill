@@ -470,7 +470,11 @@ pub(super) fn check_edges<'g>(
         assert!(moves.is_empty());
     }
     let (success, failure) = match &prefix.last().unwrap().operation {
-        Operation::TestVariant { operand, success } => {
+        Operation::TestVariant {
+            operand,
+            path: _,
+            success,
+        } => {
             assert!(!matches!(name, "knownSome" | "knownNone"));
             assert!(same_place(operand, stage));
             assert_eq!(*success, some);

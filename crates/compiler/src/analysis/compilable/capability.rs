@@ -830,11 +830,25 @@ impl<'a, 'g> Facts<'a, 'g> {
         &self,
         slots: &mut Slots<'_, 'g>,
         node: NodeId,
+        path: &PlaceSteps<'_>,
         budget: &mut Budget,
     ) -> Work<bool> {
         let Some(ty) = slots.get(node, budget)? else {
             return Ok(false);
         };
+        if !path.is_root() {
+            let TypeTerm::Reference {
+                mutable: false,
+                referent,
+            } = ty.as_ref()
+            else {
+                return Ok(false);
+            };
+            let Some(leaf) = self.field_leaf_type(referent, path.steps(), budget)? else {
+                return Ok(false);
+            };
+            return self.owned_enum(&leaf, 0, budget);
+        }
         Ok(match ty.as_ref() {
             TypeTerm::Reference {
                 mutable: false,
@@ -1435,9 +1449,9 @@ fn operation<'g>(
                     .then_some(Shape::InitializeBoolean)
             }
         }
-        Operation::TestVariant { operand, .. } => {
+        Operation::TestVariant { operand, path, .. } => {
             if plain(operand)
-                && facts.test_variant_operand_is_enum(slots, operand.root.node, budget)?
+                && facts.test_variant_operand_is_enum(slots, operand.root.node, path, budget)?
             {
                 Some(Shape::TestVariant)
             } else {

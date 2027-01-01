@@ -600,7 +600,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     built(self.builder.build_unconditional_branch(target(next)?))?;
                 }
                 Terminator::Branch { yes, no } => {
-                    let Operation::TestVariant { operand, success } = &block.operation else {
+                    let Operation::TestVariant {
+                        operand,
+                        path,
+                        success,
+                    } = &block.operation
+                    else {
                         return Err(BackendError::unsupported(
                             block.site,
                             "a branch that is not a variant test",
@@ -614,11 +619,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             referent,
                         } => {
                             let pointer = self.load_pointer(operand.ptr)?;
-                            resolved = Slot {
-                                ptr: pointer,
-                                layout: self.layout(referent)?,
-                                ty: (**referent).clone(),
-                            };
+                            resolved = self.walk_members(
+                                Slot {
+                                    ptr: pointer,
+                                    layout: self.layout(referent)?,
+                                    ty: (**referent).clone(),
+                                },
+                                path.steps(),
+                                block.site,
+                            )?;
                             &resolved
                         }
                         _ => &operand,

@@ -135,6 +135,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             node,
             Action::TestVariant {
                 operand: scratch,
+                path: PlaceSteps::root(),
                 success: &role.some.id,
             },
             Edges::Branch { yes, no },
@@ -161,6 +162,7 @@ struct ArmReads<'a, 'g> {
     fail_end: Option<Pc>,
     boolean_ty: Option<&'a Type<'g>>,
     reads: &'a [(&'a ArmBinder<'g>, Slot)],
+    prefix: &'a [Projection<'g>],
 }
 
 struct InnerTest<'g> {
@@ -676,6 +678,55 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         )
     }
 
+    fn owned_member_through_reference(
+        &mut self,
+        scrutinee: NodeId,
+    ) -> ResultOf<Option<(Slot, Vec<Projection<'g>>)>> {
+        let facts = self.value(scrutinee)?;
+        let Some(path) = facts.path.as_ref() else {
+            return Ok(None);
+        };
+        let [PathProjection::Dereference, fields @ ..] = path.projections.as_slice() else {
+            return Ok(None);
+        };
+        if fields.is_empty()
+            || !crate::analysis::typed::needs_drop(self.types.typed, &facts.ty, 0, self.budget)?
+        {
+            return Ok(None);
+        }
+        self.budget.step(1)?;
+        let root = *self
+            .bindings
+            .named
+            .get(path.root)
+            .ok_or(Stop::Pending(scrutinee))?;
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = self.program.slots.ty(root).as_ref()
+        else {
+            return Ok(None);
+        };
+        let mut current = referent.clone();
+        let mut steps = Vec::new();
+        for projection in fields {
+            self.budget.step(1)?;
+            let PathProjection::Field(id) = projection else {
+                return Ok(None);
+            };
+            let Some(fields) = self.types.owned_record_fields(&current) else {
+                return Ok(None);
+            };
+            self.budget.reserve(fields.len())?;
+            let Some(field) = fields.iter().find(|field| &field.declaration.id == *id) else {
+                return Ok(None);
+            };
+            steps.push(Projection::Field(field.declaration));
+            current = field.ty.clone();
+        }
+        Ok(Some((root, steps)))
+    }
+
     fn enum_match(
         &mut self,
         node: NodeId,
@@ -685,14 +736,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         next: Pc,
         depth: usize,
     ) -> ResultOf<Pc> {
-        let carrier = &self.value(matched.scrutinee)?.ty;
+        let through = self.owned_member_through_reference(matched.scrutinee)?;
+        let member_ty = self.value(matched.scrutinee)?.ty.clone();
+        let carrier = &match &through {
+            Some((root, _)) => self.program.slots.ty(*root).clone(),
+            None => member_ty.clone(),
+        };
+        let prefix: &[Projection<'g>] = through.as_ref().map_or(&[], |(_, steps)| steps);
         let scratch = self.slot(matched.scrutinee, carrier)?;
-        let scratch_ty = match carrier.as_ref() {
+        let scratch_ty = match member_ty.as_ref() {
             TypeTerm::Reference {
                 mutable: false,
                 referent,
             } => referent.clone(),
-            _ => carrier.clone(),
+            _ => member_ty.clone(),
         };
         let declaration = match scratch_ty.as_ref() {
             TypeTerm::Nominal { declaration, .. } if declaration.kind == DeclarationKind::Enum => {
@@ -751,6 +808,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             } else {
                 &walked.tests
             };
+            if through.is_some() && walked.binders.iter().any(|binder| binder.path.is_empty()) {
+                return Err(Stop::Pending(node));
+            }
             let whole_slot = match walked.binders.iter().find(|binder| binder.path.is_empty()) {
                 Some(binder) => Some(self.local(binder.declaration, binder.site, &binder.ty)?),
                 None => None,
@@ -874,6 +934,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                 fail_end,
                                 boolean_ty: boolean_ty.as_ref(),
                                 reads: &scalar_members,
+                                prefix,
                             },
                             take,
                         )?
@@ -915,6 +976,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                 fail_end,
                                 boolean_ty: boolean_ty.as_ref(),
                                 reads: &scalar_members,
+                                prefix,
                             },
                             continuation,
                         )?
@@ -983,6 +1045,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                         fail_end,
                                         boolean_ty: boolean_ty.as_ref(),
                                         reads: &scalar_members,
+                                        prefix,
                                     },
                                     continuation,
                                 )?
@@ -1002,6 +1065,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                         fail_end,
                                         boolean_ty: boolean_ty.as_ref(),
                                         reads: &scalar_members,
+                                        prefix,
                                     },
                                     end,
                                 )?
@@ -1031,6 +1095,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     node,
                     Action::TestVariant {
                         operand: scratch,
+                        path: PlaceSteps::of(prefix.to_vec()),
                         success,
                     },
                     Edges::Branch {
@@ -1042,6 +1107,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             });
         }
         let fail_end = fail_end.ok_or(Stop::Pending(node))?;
+        if let Some((root, _)) = through {
+            return self.emit(
+                node,
+                Action::Read {
+                    from: root,
+                    into: Some(scratch),
+                },
+                Edges::Next(fail_end),
+            );
+        }
         self.expression(matched.scrutinee, Some(scratch), fail_end, depth + 1)
     }
 
@@ -1069,7 +1144,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             head = self.emit(node, Action::End(desc), Edges::Next(head))?;
         }
         for &(member, slot) in arm_reads.reads.iter().rev() {
-            let path = self.place_steps(member.path.clone())?;
+            let path = self.place_steps([arm_reads.prefix, &member.path].concat())?;
             head = self.emit(
                 node,
                 Action::Dereference {
@@ -1090,7 +1165,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 fail = self.emit(node, Action::End(desc), Edges::Next(fail))?;
             }
             for test in arm_reads.tests.iter().rev() {
-                head = self.inner_test(node, desc, test, arm_reads.boolean_ty, head, fail)?;
+                head = self.inner_test(node, desc, test, arm_reads, head, fail)?;
             }
         }
         if !by_ref {
@@ -1113,11 +1188,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         node: NodeId,
         desc: Slot,
         test: &InnerTest<'g>,
-        boolean_ty: Option<&Type<'g>>,
+        arm_reads: &ArmReads<'_, 'g>,
         yes: Pc,
         no: Pc,
     ) -> ResultOf<Pc> {
-        let path = self.place_steps(test.path.clone())?;
+        let boolean_ty = arm_reads.boolean_ty;
+        let path = self.place_steps([arm_reads.prefix, &test.path].concat())?;
         match &test.kind {
             InnerTestKind::Boolean(polarity, site) => {
                 let temp = self.slot(*site, &test.ty)?;
@@ -1148,32 +1224,15 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     Edges::Next(branch),
                 )
             }
-            InnerTestKind::Variant(success, site) => {
-                let temp = self.slot(*site, &test.ty)?;
-                let end_yes = self.emit(*site, Action::End(temp), Edges::Next(yes))?;
-                let end_no = self.emit(*site, Action::End(temp), Edges::Next(no))?;
-                let tested = self.emit(
-                    *site,
-                    Action::TestVariant {
-                        operand: temp,
-                        success,
-                    },
-                    Edges::Branch {
-                        yes: end_yes,
-                        no: end_no,
-                    },
-                )?;
-                self.emit(
-                    *site,
-                    Action::Dereference {
-                        from: desc,
-                        path,
-                        into: Some(temp),
-                        explicit_copy: false,
-                    },
-                    Edges::Next(tested),
-                )
-            }
+            InnerTestKind::Variant(success, site) => self.emit(
+                *site,
+                Action::TestVariant {
+                    operand: desc,
+                    path,
+                    success,
+                },
+                Edges::Branch { yes, no },
+            ),
             InnerTestKind::Integer(site) => {
                 let literal = self.slot(*site, &test.ty)?;
                 let operand = self.slot(test.slot_node, &test.ty)?;

@@ -2040,9 +2040,18 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::TestVariant { operand, success } => {
+            Operation::TestVariant {
+                operand,
+                path,
+                success,
+            } => {
+                let member = if path.is_root() {
+                    String::new()
+                } else {
+                    format!(" path={}", self.steps_text(path.steps()))
+                };
                 let line = format!(
-                    "TestVariant operand={} success={}",
+                    "TestVariant operand={}{member} success={}",
                     self.place_ref(operand),
                     self.decl(success)
                 );

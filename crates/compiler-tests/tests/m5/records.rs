@@ -2603,7 +2603,7 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
                 };
                 assert!(root(from, b"gate: Option<bool>") && root(carrier, b"gate"));
                 assert!(
-                    matches!(&split.operation, Operation::TestVariant { operand, success }
+                    matches!(&split.operation, Operation::TestVariant { operand, path: _, success }
                     if root(operand, b"gate") && operand.root.node == carrier.root.node && *success == &role.some.id)
                 );
                 let Terminator::Branch { yes, no } = split.terminator else {

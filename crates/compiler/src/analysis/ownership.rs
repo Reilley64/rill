@@ -1076,6 +1076,7 @@ pub enum Operation<'g> {
     },
     TestVariant {
         operand: Place<'g>,
+        path: PlaceSteps<'g>,
         success: &'g DeclarationId,
     },
     CopyOptionPayload {
@@ -3013,6 +3014,7 @@ enum Action<'g> {
     },
     TestVariant {
         operand: Slot,
+        path: PlaceSteps<'g>,
         success: &'g DeclarationId,
     },
     CopyOptionPayload {

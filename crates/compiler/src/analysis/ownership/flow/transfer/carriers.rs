@@ -21,14 +21,39 @@ pub(super) fn test_variant<'a, 'g>(
     state: &mut [State],
     budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
-    let Frame { module, slots, .. } = *frame;
-    let Step { node, action, .. } = step;
-    let Action::TestVariant { operand, success } = action else {
+    let Frame {
+        module,
+        slots,
+        live,
+        ..
+    } = *frame;
+    let Step {
+        pc, node, action, ..
+    } = step;
+    let Action::TestVariant {
+        operand,
+        path,
+        success,
+    } = action
+    else {
         unreachable!("dispatched on this action")
     };
     initialized(&state[operand], node)?;
+    if !path.is_root() {
+        conflict(
+            slots,
+            state,
+            &live[pc],
+            operand,
+            (node, Conflict::Access),
+            Access::Observe,
+            budget,
+        )?;
+        budget.reserve(path.steps().len())?;
+    }
     Ok(Operation::TestVariant {
         operand: place_of(slots, module, operand, budget)?,
+        path,
         success,
     })
 }

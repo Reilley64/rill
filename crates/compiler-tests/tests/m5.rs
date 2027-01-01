@@ -571,8 +571,14 @@ fn installed_multi_module_borrow_join_and_early_exit() {
             let option = typed.option_role().unwrap();
             for arm in [through_yes, through_no] {
                 let join = arm.last().unwrap();
-                let (Operation::TestVariant { operand, success }, Terminator::Branch { yes, no }) =
-                    (&join.operation, join.terminator.clone())
+                let (
+                    Operation::TestVariant {
+                        operand,
+                        path: _,
+                        success,
+                    },
+                    Terminator::Branch { yes, no },
+                ) = (&join.operation, join.terminator.clone())
                 else {
                     panic!("expected the propagation split after each incoming path")
                 };
