@@ -538,3 +538,43 @@ fn oe25_a_variant_holding_a_record_with_a_disposer_stays_r0605() {
         "a record with a disposer inside a variant stays refused too"
     );
 }
+
+#[test]
+fn oe26_an_enum_chain_seventeen_deep_releases_its_string_with_zero_live_allocations() {
+    let test = "oe26_an_enum_chain_seventeen_deep_releases_its_string_with_zero_live_allocations";
+    let mut source = String::from("import std::log;\nimport std::string::append;\n");
+    for i in 0..=16 {
+        if i == 0 {
+            source.push_str("enum E0 { S(string), N }\n");
+        } else {
+            source.push_str(&format!("enum E{i} {{ H(E{}) }}\n", i - 1));
+        }
+    }
+    source.push_str(
+        "function t(e: E16): i32 { return match (e) { E16.H(_) => 1i32, _ => 0i32 }; }\n",
+    );
+    source.push_str("let mut a = \"oe26 deep text alpha\"; append(&mut a, &\" and grown\");\n");
+    let mut wrapped = String::from("a");
+    for i in 0..=16 {
+        wrapped = if i == 0 {
+            format!("E0.S({wrapped})")
+        } else {
+            format!("E{i}.H({wrapped})")
+        };
+    }
+    source.push_str(&format!("if (t({wrapped}) == 1i32) {{ log(\"ok\"); }}\n"));
+    let output = run_owned_record_form(test, &source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe27_a_guarded_whole_value_binder_of_an_owned_enum_stays_r0605() {
+    let test = "oe27_a_guarded_whole_value_binder_of_an_owned_enum_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Text(string), Num(i32) }\nfunction g(v: V): i32 { return 1i32; }\nfunction f(v: V, x: i32): i32 { return match (v) { w if (x == 1i32) => g(w), V.Text(_) => 50i32, _ => 0i32 }; }\nif (f(V.Text(\"oe27 pinned text alpha\"), 1i32) == 1i32 && f(V.Text(\"second\"), 0i32) == 50i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:40",
+        "a guarded whole-value binder moves the scrutinee before the guard has answered, until the take step lands"
+    );
+}

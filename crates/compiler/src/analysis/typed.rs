@@ -1012,13 +1012,13 @@ fn needs_drop_inventory(
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
+    if let TypeTerm::Primitive(prim) = ty.as_ref() {
+        return Ok(prim.name() == "string");
+    }
     if depth > SCALAR_RECORD_DEPTH {
         return Ok(false);
     }
     let declaration = match ty.as_ref() {
-        TypeTerm::Primitive(prim) => {
-            return Ok(prim.name() == "string");
-        }
         TypeTerm::Variant { parent, .. } => match parent.as_ref() {
             TypeTerm::Nominal {
                 declaration,
@@ -1408,5 +1408,75 @@ mod scalar_record_tests {
             !needs(&ls, 17),
             "the depth guard refuses in the owned walk too"
         );
+    }
+
+    #[test]
+    fn every_owned_admitted_type_that_holds_a_string_needs_drop_at_every_depth() {
+        let graph = load_test_graph(
+            "ties-walks",
+            "
+            type P = { x: i32; y: bool };
+            type I = { x: i32 };
+            type L = { a: i32; inner: I };
+            type W = { v: i64 };
+            type S = { v: string };
+            enum E { Tup(i32) }
+            enum ES { Text(string) }
+            enum EI { Num(i32) }
+            enum ER { Rec(S) }
+            type LS = { a: i32; inner: S };
+            enum ER2 { Rec(LS) }
+            type WE = { e: ES };
+            enum WW { W(i64) }
+            type DS = { v: string };
+            implement dispose(value: DS): void {}
+            ",
+        );
+        let limits = AnalysisLimits::default();
+        let inventory = analyze_typed_inventory(&graph, limits);
+        let mut rows: Vec<(&str, Type, bool)> = Vec::new();
+        for (name, holds_string) in [
+            ("P", false),
+            ("I", false),
+            ("L", false),
+            ("W", false),
+            ("S", true),
+            ("E", false),
+            ("ES", true),
+            ("EI", false),
+            ("ER", true),
+            ("LS", true),
+            ("ER2", true),
+            ("WE", true),
+            ("WW", false),
+            ("DS", true),
+        ] {
+            rows.push((name, nominal_of(&graph, name, vec![]), holds_string));
+        }
+        for (name, ty, holds_string) in &rows {
+            for depth in 0..=SCALAR_RECORD_DEPTH {
+                let mut budget = Budget {
+                    limits,
+                    statistics: inventory.statistics(),
+                };
+                let admitted = record_inventory(
+                    &inventory,
+                    None,
+                    ty,
+                    depth,
+                    &mut budget,
+                    RecordAdmission::Scalar,
+                    true,
+                )
+                .unwrap()
+                    || admitted_enum_inventory(&inventory, None, ty, depth, &mut budget, true)
+                        .unwrap();
+                let needs = needs_drop_inventory(&inventory, ty, depth, &mut budget).unwrap();
+                assert!(
+                    !admitted || !holds_string || needs,
+                    "{name} at depth {depth}: admitted as owned while holding a string, yet it needs no drop"
+                );
+            }
+        }
     }
 }

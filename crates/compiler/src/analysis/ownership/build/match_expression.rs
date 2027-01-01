@@ -734,6 +734,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             } else {
                 &walked.tests
             };
+            if arm.guard.is_some()
+                && let Some(whole) = walked.binders.iter().find(|binder| binder.path.is_empty())
+                && crate::analysis::typed::needs_drop(self.types.typed, &whole.ty, 0, self.budget)?
+            {
+                return Err(Stop::Pending(node));
+            }
             let whole_slot = match walked.binders.iter().find(|binder| binder.path.is_empty()) {
                 Some(binder) => Some(self.local(binder.declaration, binder.site, &binder.ty)?),
                 None => None,
