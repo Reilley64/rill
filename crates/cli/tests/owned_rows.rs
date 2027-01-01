@@ -320,7 +320,7 @@ fn oe03_an_owned_enum_matched_through_a_reference_runs_with_zero_live_allocation
 #[test]
 fn oe04_an_owned_enum_returned_from_a_function_runs_with_zero_live_allocations() {
     let test = "oe04_an_owned_enum_returned_from_a_function_runs_with_zero_live_allocations";
-    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32), None }\nfunction eat(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe04 return text alpha\"; append(&mut x, &\" and grows\"); let a = eat(V.Text(x)); if (a == 1i32) { return eat(V.Num(5i32)); } return 0i32; }\nif (g() == 5i32) { log(\"ok\"); }\n";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32), None }\nfunction mk(): V { let mut x = \"oe04 return text alpha\"; append(&mut x, &\" and grows\"); return V.Text(x); }\nfunction f(): i32 { let a = mk(); let n = match (a) { V.Text(_) => 1i32, _ => 0i32 }; let b = V.Num(9i32); let m = match (b) { V.Num(k) => k, _ => 0i32 }; return n + m; }\nif (f() == 10i32) { log(\"ok\"); }\n";
     let output = run_owned_record_form(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
@@ -390,11 +390,11 @@ fn oe11_an_owned_binder_in_a_pattern_stays_r0605() {
 fn oe12_an_owned_binder_in_a_guard_stays_r0605() {
     let test = "oe12_an_owned_binder_in_a_guard_stays_r0605";
     let installation = Installation::stage(test);
-    let source = "import std::log;\nenum V { Text(string), None }\nfunction f(v: V): i32 { return match (v) { V.Text(s) if s == \"x\" => 1i32, _ => 0i32 }; }\nlet v = V.Text(\"oe12 pinned text alpha\");\nif (f(v) == 0i32) { log(\"ok\"); }\n";
+    let source = "import std::log;\nenum V { Pair(string, i32), None }\nfunction f(v: V): i32 { return match (v) { V.Pair(s, n) if n > 0i32 => 1i32, _ => 0i32 }; }\nlet v = V.Pair(\"oe12 pinned text alpha\", 2i32);\nif (f(v) == 1i32) { log(\"ok\"); }\n";
     assert_eq!(
         check_shape(&installation, &source),
-        "R0605:3:57",
-        "an owned binder in a guard stays refused in this pass"
+        "R0605:3:32",
+        "an owned binder behind a scalar guard stays refused in this pass"
     );
 }
 
@@ -407,5 +407,133 @@ fn oe13_an_option_of_a_record_stays_r0605() {
         check_shape(&installation, &source),
         "R0605:5:77",
         "an Option of a record stays refused in this pass"
+    );
+}
+
+#[test]
+fn oe14_an_owned_enum_built_by_an_if_expression_runs_with_zero_live_allocations() {
+    let test = "oe14_an_owned_enum_built_by_an_if_expression_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction f(b: bool): i32 { let mut x = \"oe14 if text alpha\"; append(&mut x, &\" and grows\"); let v = if (b) V.Text(x) else V.Num(1i32); return match (v) { V.Text(_) => 1i32, V.Num(n) => n }; }\nif (f(true) == 1i32 && f(false) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe15_a_whole_value_binder_arm_runs_with_zero_live_allocations() {
+    let test = "oe15_a_whole_value_binder_arm_runs_with_zero_live_allocations";
+    let source = "import std::log;\nenum V { Text(string), Num(i32) }\nfunction f(v: V): i32 { return match (v) { V.Num(n) => n, other => 0i32 }; }\nlet v = V.Text(\"oe15 whole text alpha\");\nif (f(v) == 0i32 && f(V.Num(3i32)) == 3i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe16_a_spread_rebuild_of_a_record_holding_an_owned_enum_runs_with_zero_live_allocations() {
+    let test = "oe16_a_spread_rebuild_of_a_record_holding_an_owned_enum_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\ntype Holder = { v: V; n: i32 };\nfunction f(): i32 { let mut x = \"oe16 rebuild text alpha\"; append(&mut x, &\" one\"); let h = Holder { v: V.Text(x), n: 1i32 }; let g = Holder { ...h, n: 4i32 }; return g.n; }\nif (f() == 4i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe17_a_record_member_variant_built_in_a_loop_runs_with_zero_live_allocations() {
+    let test = "oe17_a_record_member_variant_built_in_a_loop_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R3 = { s: string; n: i32 };\nenum V { Hold(R3), Plain }\nfunction f(): i32 { let mut t = 0i32; let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = \"oe17 loop text alpha\"; append(&mut x, &\" iter\"); let v = V.Hold(R3 { s: x, n: i }); t = t + 1i32; } return t; }\nif (f() == 4i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe18_an_owned_record_member_binder_stays_r0605() {
+    let test = "oe18_an_owned_record_member_binder_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\ntype R = { s: string; };\nenum V { Hold(R), Plain }\nfunction f(v: V): i32 { return match (v) { V.Hold(r) => 1i32, V.Plain => 0i32 }; }\nlet v = V.Hold(R { s: \"oe18 pinned text alpha\" });\nif (f(v) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:32",
+        "binding an owned record member takes it out of the match, a later pass"
+    );
+}
+
+#[test]
+fn oe19_a_whole_assignment_over_an_owned_enum_stays_r0605() {
+    let test = "oe19_a_whole_assignment_over_an_owned_enum_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction f(): i32 { let mut x = \"oe19 assign text alpha\"; append(&mut x, &\" one\"); let mut v = V.Text(x); let mut y = \"oe19 assign text beta\"; append(&mut y, &\" two\"); v = V.Text(y); return 1i32; }\nif (f() == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:169",
+        "replacing an owned enum by assignment stays refused; the old value must not leak"
+    );
+}
+
+#[test]
+fn oe20_an_assignment_in_a_loop_over_an_owned_enum_stays_r0605() {
+    let test = "oe20_an_assignment_in_a_loop_over_an_owned_enum_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction f(): i32 { let mut x0 = \"oe20 loop initial text\"; append(&mut x0, &\" zero\"); let mut v = V.Text(x0); let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = \"oe20 loop text alpha\"; append(&mut x, &\" iter\"); v = V.Text(x); } return i; }\nif (f() == 4i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:224",
+        "the loop form of the whole assignment stays refused too"
+    );
+}
+
+#[test]
+fn oe21_a_field_write_with_an_owned_enum_stays_r0605() {
+    let test = "oe21_a_field_write_with_an_owned_enum_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\ntype Holder = { v: V; n: i32 };\nfunction f(): i32 { let mut x = \"oe21 holder text alpha\"; append(&mut x, &\" one\"); let mut h = Holder { v: V.Text(x), n: 1i32 }; let mut y = \"oe21 holder text beta\"; append(&mut y, &\" two\"); h.v = V.Text(y); return h.n; }\nif (f() == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:5:192",
+        "writing an owned enum into a record field stays refused"
+    );
+}
+
+#[test]
+fn oe22_a_match_through_a_reference_to_an_enum_field_stays_r0605() {
+    let test = "oe22_a_match_through_a_reference_to_an_enum_field_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\ntype Holder = { v: V; n: i32 };\nfunction tag(h: &Holder): i32 { return match (&h.v) { V.Text(_) => 1i32, V.Num(_) => 2i32 }; }\nfunction f(): i32 { let mut x = \"oe22 ref text alpha\"; append(&mut x, &\" one\"); let h = Holder { v: V.Text(x), n: 1i32 }; return tag(&h) + h.n; }\nif (f() == 2i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:5:48",
+        "matching through a reference to an owned enum field stays refused, so no owner is duplicated"
+    );
+}
+
+#[test]
+fn oe23_an_owned_enum_used_after_a_move_stays_r0200() {
+    let test = "oe23_an_owned_enum_used_after_a_move_stays_r0200";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Text(string), Num(i32) }\nfunction eat(v: V): i32 { return 1i32; }\nfunction f(): i32 { let v = V.Text(\"oe23 moved text alpha here\"); let a = eat(v); let b = eat(v); return a + b; }\nif (f() == 2i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0200:4:95",
+        "an owned enum moved into a function stays moved"
+    );
+}
+
+#[test]
+fn oe24_an_enum_with_a_custom_disposer_stays_r0605() {
+    let test = "oe24_an_enum_with_a_custom_disposer_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Text(string), Num(i32) }\nimplement dispose(value: V): void {}\nfunction f(v: V): i32 { return 1i32; }\nlet v = V.Text(\"oe24 disposer text alpha\");\nif (f(v) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:3:35",
+        "a custom disposer stays out of the generated glue, per decision 6"
+    );
+}
+
+#[test]
+fn oe25_a_variant_holding_a_record_with_a_disposer_stays_r0605() {
+    let test = "oe25_a_variant_holding_a_record_with_a_disposer_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\ntype D = { s: string };\nimplement dispose(value: D): void {}\nenum V { Hold(D), Plain }\nfunction f(v: V): i32 { return 1i32; }\nlet v = V.Hold(D { s: \"oe25 disposer text alpha\" });\nif (f(v) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:6:5",
+        "a record with a disposer inside a variant stays refused too"
     );
 }

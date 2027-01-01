@@ -66,7 +66,7 @@ declare_shapes! {
     Cleanup,
     EndStorage = "A cleanup action that ends storage and does nothing else.",
     DropText,
-    DropEnum = "Release the heap an owning enum or record value holds, through its drop glue.",
+    DropEnum = "Release the heap an owning enum value holds, through its drop glue.",
     Branch,
     InitializeInteger,
     InitializeBoolean,

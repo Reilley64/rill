@@ -2998,7 +2998,7 @@ fn an_option_i32_propagation_is_refused_at_its_question_site_even_when_the_call_
     )]);
 }
 
-const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 66] = [
+const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 67] = [
     (
         "enum-staged-arg-return",
         r#"import std::log;
@@ -3790,21 +3790,21 @@ if (f(C.Red) == 4i32 && f(C.Green) == 4i32) { log("ok"); } else { log("WRONG"); 
     (
         "owning-variant-staged-return",
         r#"import std::log;
+import std::string::append;
 enum C { Red, Blue }
-enum V { Text(string), None }
-function h(a: V, b: i32): i32 { return b; }
-function f(c: C): i32 { return h(V.Text("a string that is long enough to be on the heap for sure"), match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
-if (f(C.Red) == 5i32) { log("ok"); }
+enum V { Pair(string, i32), None }
+function f(c: C): i32 { let mut x = "staged return text alpha"; append(&mut x, &" grown"); let v = V.Pair(x, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); return 0i32; }
+if (f(C.Red) == 5i32 && f(C.Blue) == 0i32) { log("ok"); }
 "#,
         b"ok\n",
     ),
     (
         "owning-variant-staged-loop-break",
         r#"import std::log;
+import std::string::append;
 enum C { Red, Blue }
-enum V { Text(string), None }
-function h(a: V, b: i32): i32 { return b; }
-function f(b: C): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let v = h(V.Text("a string that is long enough to be on the heap for sure"), match (b) { C.Red => { break; }, _ => 2i32 }); return v * 10i32 + n; } return n; }
+enum V { Pair(string, i32), None }
+function f(c: C): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let mut x = "staged break text alpha"; append(&mut x, &" grown"); let v = V.Pair(x, match (c) { C.Red => { break; }, _ => 2i32 }); } return n; }
 if (f(C.Red) == 1i32) { log("ok"); }
 "#,
         b"ok\n",
@@ -3812,11 +3812,22 @@ if (f(C.Red) == 1i32) { log("ok"); }
     (
         "owning-variant-staged-loop-continue",
         r#"import std::log;
+import std::string::append;
 enum C { Red, Blue }
-enum V { Text(string), None }
-function h(a: V, b: i32): i32 { return b; }
-function f(b: C): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h(V.Text("a string that is long enough to be on the heap for sure"), match (b) { C.Red => { continue; }, _ => 2i32 }); t = t + v; } return t + n; }
+enum V { Pair(string, i32), None }
+function f(c: C): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let mut x = "staged cont text alpha"; append(&mut x, &" grown"); let v = V.Pair(x, match (c) { C.Red => { continue; }, _ => 2i32 }); t = t + 1i32; } return t + n; }
 if (f(C.Red) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-record-field",
+        r#"import std::log;
+import std::string::append;
+enum C { Red, Blue }
+enum V { Recs { s: string; n: i32 }, None }
+function f(c: C): i32 { let mut x = "staged record text alpha"; append(&mut x, &" grown"); let v = V.Recs { s: x, n: match (c) { C.Red => { return 5i32; }, _ => 1i32 } }; return 0i32; }
+if (f(C.Blue) == 0i32 && f(C.Red) == 5i32) { log("ok"); }
 "#,
         b"ok\n",
     ),

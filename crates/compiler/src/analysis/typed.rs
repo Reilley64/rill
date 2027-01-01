@@ -1307,6 +1307,8 @@ mod scalar_record_tests {
             enum ER2 { Rec(LS) }
             type WE = { e: ES };
             enum WW { W(i64) }
+            type DS = { v: string };
+            implement dispose(value: DS): void {}
             ",
         );
         let limits = AnalysisLimits::default();
@@ -1379,6 +1381,7 @@ mod scalar_record_tests {
         let er2 = nominal_of(&graph, "ER2", vec![]);
         let we = nominal_of(&graph, "WE", vec![]);
         let ww = nominal_of(&graph, "WW", vec![]);
+        let ds = nominal_of(&graph, "DS", vec![]);
         let ls = nominal_of(&graph, "LS", vec![]);
         assert!(!needs(&p, 0), "a scalar-only record does not");
         assert!(needs(&srec, 0), "a record with a string field needs drop");
@@ -1396,6 +1399,10 @@ mod scalar_record_tests {
         assert!(
             !needs(&ww, 0),
             "an enum whose only member is an i64 does not"
+        );
+        assert!(
+            !needs(&ds, 0),
+            "a record with a string but a custom disposer does not need the generated glue"
         );
         assert!(
             !needs(&ls, 17),
