@@ -855,7 +855,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn nested_record_region(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Option<Slot>> {
-        self.nested_record_region_at(node, ty, 0)
+        self.nested_record_region_at(node, ty, 0, false)
     }
 
     fn nested_record_region_at(
@@ -863,6 +863,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         node: NodeId,
         ty: &Type<'g>,
         depth: usize,
+        variant_member: bool,
     ) -> ResultOf<Option<Slot>> {
         if depth > crate::analysis::typed::SCALAR_RECORD_DEPTH {
             return Err(Stop::Pending(node));
@@ -880,7 +881,8 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if !nested
             && !crate::analysis::typed::scalar_record(self.types.typed, ty, 0, self.budget)?
-            && !crate::analysis::typed::owned_record(self.types.typed, ty, 0, self.budget)?
+            && !(variant_member
+                && crate::analysis::typed::owned_record(self.types.typed, ty, 0, self.budget)?)
         {
             return Ok(None);
         }
@@ -924,14 +926,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     0,
                     self.budget,
                 )?
-                || crate::analysis::typed::owned_record(
-                    self.types.typed,
-                    &outer.ty,
-                    0,
-                    self.budget,
-                )?
+                || (variant_member
+                    && crate::analysis::typed::owned_record(
+                        self.types.typed,
+                        &outer.ty,
+                        0,
+                        self.budget,
+                    )?)
                 {
-                    self.nested_record_region_at(node, &outer.ty, depth + 1)?
+                    self.nested_record_region_at(node, &outer.ty, depth + 1, variant_member)?
                         .ok_or(Stop::Pending(node))?
                 } else {
                     return Err(Stop::Pending(node));
@@ -2216,7 +2219,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.slot(node, member_ty)?
             } else {
-                self.nested_record_region_at(node, member_ty, depth + 1)?
+                self.nested_record_region_at(node, member_ty, depth + 1, true)?
                     .ok_or(Stop::Pending(node))?
             };
             self.embed_member(root, child, Projection::VariantPayload { variant, index })?;
@@ -3520,7 +3523,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let scratch = if self.projection_over_construction(base, false)?
             && self.types.record_fields(ty.as_ref()).is_some()
         {
-            self.nested_record_region_at(base, &ty, 0)?
+            self.nested_record_region_at(base, &ty, 0, false)?
                 .ok_or(Stop::Pending(node))?
         } else {
             self.slot(base, &ty)?
