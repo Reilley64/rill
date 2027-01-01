@@ -574,3 +574,7 @@ enum-inner-test-failing-edge	-	standard-modules	normal	3
 enum-inner-test-failing-edge	-	typed	normal	Checked
 enum-inner-test-failing-edge	-	standard-modules	test	3
 enum-inner-test-failing-edge	-	typed	test	Checked
+enum-guard-fail-binder-end	-	standard-modules	normal	3
+enum-guard-fail-binder-end	-	typed	normal	Checked
+enum-guard-fail-binder-end	-	standard-modules	test	3
+enum-guard-fail-binder-end	-	typed	test	Checked
