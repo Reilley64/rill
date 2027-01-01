@@ -1627,6 +1627,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 Some(LoweringForm::PipeCall)
             }
+            _ if matches!(&facts.data, Some(DataExpression::Construction(_))) => {
+                Some(LoweringForm::ConstructionForm)
+            }
             _ => None,
         }
     }
