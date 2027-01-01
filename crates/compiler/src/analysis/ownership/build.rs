@@ -878,7 +878,9 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 break;
             }
         }
-        if !nested && !crate::analysis::typed::scalar_record(self.types.typed, ty, 0, self.budget)?
+        if !nested
+            && !crate::analysis::typed::scalar_record(self.types.typed, ty, 0, self.budget)?
+            && !crate::analysis::typed::owned_record(self.types.typed, ty, 0, self.budget)?
         {
             return Ok(None);
         }
@@ -921,7 +923,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &outer.ty,
                     0,
                     self.budget,
-                )? {
+                )?
+                || crate::analysis::typed::owned_record(
+                    self.types.typed,
+                    &outer.ty,
+                    0,
+                    self.budget,
+                )?
+                {
                     self.nested_record_region_at(node, &outer.ty, depth + 1)?
                         .ok_or(Stop::Pending(node))?
                 } else {
@@ -1329,7 +1338,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let TypeTerm::Nominal { declaration, .. } = ty.as_ref() else {
             return Ok(false);
         };
-        if !crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? {
+        if !crate::analysis::typed::owned_enum(self.types.typed, ty, 0, self.budget)? {
             return Ok(false);
         }
         let headers = &self.types.typed.inventory().type_facts().declarations;
@@ -1391,7 +1400,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
             ) && self.admitted_enum_member(ty)?
             {
-                StorageCleanup::End
+                if crate::analysis::typed::needs_drop(self.types.typed, ty, 0, self.budget)? {
+                    StorageCleanup::Drop
+                } else {
+                    StorageCleanup::End
+                }
             } else {
                 return Err(Stop::Pending(node));
             };
