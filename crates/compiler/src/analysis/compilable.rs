@@ -437,7 +437,6 @@ impl<'t, 'g> ProgramAnalysis<'t, 'g> {
             .copied()
             .collect();
         sites.sort_by(|a, b| site_order(a).cmp(&site_order(b)));
-        sites.dedup_by(|a, b| a.node == b.node && a.module == b.module);
         sites
     }
 
