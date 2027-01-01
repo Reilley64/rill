@@ -383,15 +383,11 @@ fn oe11_an_owned_binder_in_a_pattern_runs_with_zero_live_allocations() {
 }
 
 #[test]
-fn oe12_an_owned_binder_in_a_guard_stays_r0605() {
-    let test = "oe12_an_owned_binder_in_a_guard_stays_r0605";
-    let installation = Installation::stage(test);
+fn oe12_an_owned_binder_behind_a_scalar_guard_runs_with_zero_live_allocations() {
+    let test = "oe12_an_owned_binder_behind_a_scalar_guard_runs_with_zero_live_allocations";
     let source = "import std::log;\nenum V { Pair(string, i32), None }\nfunction f(v: V): i32 { return match (v) { V.Pair(s, n) if n > 0i32 => 1i32, _ => 0i32 }; }\nlet v = V.Pair(\"oe12 pinned text alpha\", 2i32);\nif (f(v) == 1i32) { log(\"ok\"); }\n";
-    assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:3:32",
-        "an owned binder behind a scalar guard stays refused in this pass"
-    );
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
@@ -440,15 +436,11 @@ fn oe17_a_record_member_variant_built_in_a_loop_runs_with_zero_live_allocations(
 }
 
 #[test]
-fn oe18_an_owned_record_member_binder_stays_r0605() {
-    let test = "oe18_an_owned_record_member_binder_stays_r0605";
-    let installation = Installation::stage(test);
+fn oe18_an_owned_record_member_binder_runs_with_zero_live_allocations() {
+    let test = "oe18_an_owned_record_member_binder_runs_with_zero_live_allocations";
     let source = "import std::log;\ntype R = { s: string; };\nenum V { Hold(R), Plain }\nfunction f(v: V): i32 { return match (v) { V.Hold(r) => 1i32, V.Plain => 0i32 }; }\nlet v = V.Hold(R { s: \"oe18 pinned text alpha\" });\nif (f(v) == 1i32) { log(\"ok\"); }\n";
-    assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:4:32",
-        "binding an owned record member takes it out of the match, a later pass"
-    );
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
@@ -564,15 +556,44 @@ fn oe26_an_enum_chain_seventeen_deep_releases_its_string_with_zero_live_allocati
 }
 
 #[test]
-fn oe27_a_guarded_whole_value_binder_of_an_owned_enum_stays_r0605() {
-    let test = "oe27_a_guarded_whole_value_binder_of_an_owned_enum_stays_r0605";
-    let installation = Installation::stage(test);
+fn oe27_a_guarded_whole_value_binder_of_an_owned_enum_runs_with_zero_live_allocations() {
+    let test = "oe27_a_guarded_whole_value_binder_of_an_owned_enum_runs_with_zero_live_allocations";
     let source = "import std::log;\nenum V { Text(string), Num(i32) }\nfunction g(v: V): i32 { return 1i32; }\nfunction f(v: V, x: i32): i32 { return match (v) { w if (x == 1i32) => g(w), V.Text(_) => 50i32, _ => 0i32 }; }\nif (f(V.Text(\"oe27 pinned text alpha\"), 1i32) == 1i32 && f(V.Text(\"second\"), 0i32) == 50i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe37_a_guard_that_reads_an_owned_binder_stays_r0605() {
+    let test = "oe37_a_guard_that_reads_an_owned_binder_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Pair(string, i32), None }\nfunction show(s: string): i32 { return 1i32; }\nfunction f(v: V): i32 { return match (v) { V.Pair(s, n) if show(s) == 1i32 => 1i32, _ => 0i32 }; }\nif (f(V.Pair(\"oe37 pinned text alpha\", 2i32)) == 1i32) { log(\"ok\"); }\n";
     assert_eq!(
         check_shape(&installation, &source),
-        "R0605:4:40",
-        "a guarded whole-value binder moves the scrutinee before the guard has answered, until the take step lands"
+        "R0605:4:65",
+        "the guard runs before the payload is taken, so reading an owned binder stays refused"
     );
+}
+
+#[test]
+fn oe38_a_guard_that_reads_the_whole_value_binder_stays_r0605() {
+    let test = "oe38_a_guard_that_reads_the_whole_value_binder_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Text(string), Num(i32) }\nfunction g(v: V): i32 { return 1i32; }\nfunction f(v: V, x: i32): i32 { return match (v) { w if (g(w) == 1i32) => 2i32, _ => 0i32 }; }\nif (f(V.Text(\"oe38 pinned text alpha\"), 1i32) == 2i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:60",
+        "the whole value is read only once the guard has answered, so a guard that reads it stays refused"
+    );
+}
+
+#[test]
+fn oe39_a_guard_call_over_a_scalar_binder_with_an_owned_take_runs_with_zero_live_allocations() {
+    let test =
+        "oe39_a_guard_call_over_a_scalar_binder_with_an_owned_take_runs_with_zero_live_allocations";
+    let source = "import std::log;\nenum V { Pair(string, i32), None }\nfunction show(n: i32): i32 { return 1i32; }\nfunction f(v: V): i32 { return match (v) { V.Pair(s, n) if show(n) == 1i32 => 1i32, _ => 0i32 }; }\nif (f(V.Pair(\"oe39 control text alpha\", 2i32)) == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
@@ -675,4 +696,21 @@ fn oe36_an_owned_binder_through_a_reference_stays_r0605() {
         "R0605:3:34",
         "an owned binder behind a reference stays out, per decision 9"
     );
+}
+
+#[test]
+fn oe40_a_taken_binder_moved_on_one_path_and_held_on_the_other_releases_once() {
+    let test = "oe40_a_taken_binder_moved_on_one_path_and_held_on_the_other_releases_once";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction eat(s: string): i32 { return 1i32; }\nfunction f(b: bool): i32 { let mut x = \"one path text, long enough to be on the heap for sure\"; append(&mut x, &\" and grown\"); let v = V.Text(x); return match (v) { V.Text(s) => { if (b) { return eat(s); } return 2i32; }, _ => 0i32 }; }\nif (f(true) == 1i32 && f(false) == 2i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe41_a_self_tail_call_from_an_arm_that_took_its_payload_runs_with_zero_live_allocations() {
+    let test =
+        "oe41_a_self_tail_call_from_an_arm_that_took_its_payload_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction count(n: i32, v: V): i32 { return match (v) { V.Text(s) => { if (n > 0i32) { return count(n - 1i32, V.Text(s)); } return 1i32; }, _ => 0i32 }; }\nfunction g(): i32 { let mut x = \"tail text, long enough to be on the heap for sure\"; append(&mut x, &\" and grown\"); return count(3i32, V.Text(x)); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }

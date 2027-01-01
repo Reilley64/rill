@@ -754,12 +754,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             } else {
                 &walked.tests
             };
-            if arm.guard.is_some()
-                && let Some(whole) = walked.binders.iter().find(|binder| binder.path.is_empty())
-                && crate::analysis::typed::needs_drop(self.types.typed, &whole.ty, 0, self.budget)?
-            {
-                return Err(Stop::Pending(node));
-            }
             let whole_slot = match walked.binders.iter().find(|binder| binder.path.is_empty()) {
                 Some(binder) => Some(self.local(binder.declaration, binder.site, &binder.ty)?),
                 None => None,
@@ -781,7 +775,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     0,
                     self.budget,
                 )?;
-                if owns && (arm.guard.is_some() || by_ref) {
+                if owns && by_ref {
                     return Err(Stop::Pending(node));
                 }
                 let owned_entry = if owns {
@@ -809,7 +803,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             let mut after_body = next;
             for &slot in binder_slots.iter().rev() {
-                after_body = self.emit(node, Action::End(slot), Edges::Next(after_body))?;
+                after_body = self.end_binder_slot(node, slot, after_body)?;
             }
             let mut arm_exits = self.statement_exits;
             for &slot in &binder_slots {
@@ -817,7 +811,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             let mut temps: Vec<Slot> = Vec::new();
             let mut take_into: Vec<(usize, Slot)> = Vec::new();
-            let take_variant = if !owned.is_empty() && arm.guard.is_none() {
+            let take_variant = if !owned.is_empty() {
                 let variant = owned[0].1;
                 for &(index, _, slot) in &owned {
                     take_into.push((index, slot));
@@ -834,11 +828,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 None
             };
             let body = self.arm_body(arm, into, after_body, arm_exits, depth + 1)?;
-            let entry = match take_variant {
-                Some(variant) => {
+            let entry = match (take_variant, arm.guard) {
+                (Some(variant), None) => {
                     let mut after_take = body;
                     for &temp in temps.iter().rev() {
-                        after_take = self.emit(node, Action::End(temp), Edges::Next(after_take))?;
+                        after_take = self.end_binder_slot(node, temp, after_take)?;
                     }
                     let take = self.emit(
                         node,
@@ -867,7 +861,48 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         take
                     }
                 }
-                None => {
+                (Some(variant), Some(guard)) => {
+                    let fail = match fail_end {
+                        Some(previous) => previous,
+                        None => return Err(Stop::Pending(node)),
+                    };
+                    let mut fail = fail;
+                    for &slot in binder_slots.iter().rev() {
+                        fail = self.end_binder_slot(node, slot, fail)?;
+                    }
+                    let mut after_take = body;
+                    for &temp in temps.iter().rev() {
+                        after_take = self.end_binder_slot(node, temp, after_take)?;
+                    }
+                    let take = self.emit(
+                        node,
+                        Action::TakeVariantPayload {
+                            operand: scratch,
+                            variant,
+                            into: take_into,
+                        },
+                        Edges::Next(after_take),
+                    )?;
+                    let continuation = self.condition(guard, take, fail, depth + 1)?;
+                    if !scalar_members.is_empty() || !tests.is_empty() {
+                        self.member_reads(
+                            node,
+                            carrier,
+                            scratch,
+                            arm.site.node,
+                            &ArmReads {
+                                tests,
+                                fail_end,
+                                boolean_ty: boolean_ty.as_ref(),
+                                reads: &scalar_members,
+                            },
+                            continuation,
+                        )?
+                    } else {
+                        continuation
+                    }
+                }
+                (None, _) => {
                     let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
                     match arm.guard {
                         Some(guard) => {
@@ -877,10 +912,20 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             };
                             let mut fail = fail;
                             for &slot in binder_slots.iter().rev() {
-                                fail = self.emit(node, Action::End(slot), Edges::Next(fail))?;
+                                fail = self.end_binder_slot(node, slot, fail)?;
                             }
-                            let continuation = self.condition(guard, end, fail, depth + 1)?;
-                            if !scalar_members.is_empty() || !tests.is_empty() {
+                            if let Some(slot) = whole_slot {
+                                let read = self.emit(
+                                    node,
+                                    Action::Read {
+                                        from: scratch,
+                                        into: Some(slot),
+                                    },
+                                    Edges::Next(end),
+                                )?;
+                                self.condition(guard, read, fail, depth + 1)?
+                            } else if !scalar_members.is_empty() || !tests.is_empty() {
+                                let continuation = self.condition(guard, end, fail, depth + 1)?;
                                 self.member_reads(
                                     node,
                                     carrier,
@@ -894,17 +939,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                     },
                                     continuation,
                                 )?
-                            } else if let Some(slot) = whole_slot {
-                                self.emit(
-                                    node,
-                                    Action::Read {
-                                        from: scratch,
-                                        into: Some(slot),
-                                    },
-                                    Edges::Next(continuation),
-                                )?
                             } else {
-                                continuation
+                                self.condition(guard, end, fail, depth + 1)?
                             }
                         }
                         None => {
@@ -1407,14 +1443,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
     fn end_binder_on_exits(&mut self, node: NodeId, slot: Slot, exits: Exits) -> ResultOf<Exits> {
         let mut out = exits;
         if let Some(target) = out.returning {
-            out.returning = Some(self.emit(node, Action::End(slot), Edges::Next(target))?);
+            out.returning = Some(self.end_binder_slot(node, slot, target)?);
         }
         if let Some(looping) = out.looping {
             out.looping = Some(Loop {
-                breaks: self.emit(node, Action::End(slot), Edges::Next(looping.breaks))?,
-                continues: self.emit(node, Action::End(slot), Edges::Next(looping.continues))?,
+                breaks: self.end_binder_slot(node, slot, looping.breaks)?,
+                continues: self.end_binder_slot(node, slot, looping.continues)?,
             });
         }
         Ok(out)
+    }
+
+    fn end_binder_slot(&mut self, node: NodeId, slot: Slot, next: Pc) -> ResultOf<Pc> {
+        if self.program.slots[slot].members == 0 {
+            self.emit(node, Action::End(slot), Edges::Next(next))
+        } else {
+            self.cleanup(node, &[slot], next)
+        }
     }
 }
