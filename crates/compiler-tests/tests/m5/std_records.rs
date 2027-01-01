@@ -418,8 +418,8 @@ struct Sibling {
 
 const SIBLINGS: [Sibling; 9] = [
     Sibling {
-        name: "option_field",
-        source: "type Slotless = { value: Option<i32>; } function g(value: Slotless): void {}",
+        name: "option_string_field",
+        source: "type Slotless = { value: Option<string>; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
     },
     Sibling {
@@ -492,6 +492,22 @@ fn an_admitted_enum_parameter_is_checked_with_mir() {
     programs(
         "std_records::an_admitted_enum_parameter_is_checked_with_mir",
         &["enum Shape { Round, Flat } function g(value: Shape): void {}"],
+        |_index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let root = root(graph, &report, "g");
+            assert_eq!(root.completion(), Completion::Checked);
+            assert!(root.mir().is_some());
+            assert!(root.blocked_at().is_none());
+        },
+    );
+}
+
+#[test]
+fn an_admitted_option_record_parameter_is_checked_with_mir() {
+    programs(
+        "std_records::an_admitted_option_record_parameter_is_checked_with_mir",
+        &["type Slotless = { value: Option<i32>; } function g(value: Slotless): void {}"],
         |_index, graph, receipt| {
             let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
