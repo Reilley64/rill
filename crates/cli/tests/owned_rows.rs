@@ -734,14 +734,13 @@ fn oe43_an_owned_member_under_a_nested_pattern_is_taken_and_dropped() {
 }
 
 #[test]
-fn oe44_two_owned_members_omitted_in_one_arm_stay_r0605() {
-    let test = "oe44_two_owned_members_omitted_in_one_arm_stay_r0605";
-    let installation = Installation::stage(test);
-    let source = "import std::log;\nenum W { Three { a: string; b: string; c: string }, Z }\nfunction show(a: string): i32 { return 1i32; }\nfunction f(w: W): i32 { return match (w) { W.Three { a } => show(a), W.Z => 0i32 }; }\nif (f(W.Three { a: \"x\", b: \"y\", c: \"z\" }) == 1i32) { log(\"ok\"); }\n";
+fn oe44_two_owned_members_omitted_in_one_arm_are_released_in_place() {
+    let test = "oe44_two_owned_members_omitted_in_one_arm_are_released_in_place";
+    let source = "import std::log;\nimport std::string::append;\nenum W { Three { a: string; b: string; c: string }, Z }\nfunction eat(s: string): i32 { log(s); return 1i32; }\nfunction f(w: W): i32 { return match (w) { W.Three { a } => eat(a), W.Z => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe44 kept text alpha\"; append(&mut x, &\" one\"); let mut y = \"oe44 omitted text beta\"; append(&mut y, &\" two\"); let mut z = \"oe44 omitted text gamma\"; append(&mut z, &\" three\"); return f(W.Three { a: x, b: y, c: z }); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
     assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:4:32",
-        "two omitted owned members cannot get distinct temporary identities in one arm"
+        output.stdout, b"oe44 kept text alpha one\nok\n",
+        "{test}: program output"
     );
 }
 
@@ -879,5 +878,27 @@ fn oe58_an_option_of_a_record_with_a_custom_disposer_keeps_its_refusal() {
         check_shape(&installation, &source),
         "R0605:6:7",
         "a custom disposer stays out of the generated glue, per decision 6"
+    );
+}
+
+#[test]
+fn oe59_an_omitted_owned_member_beside_a_tested_one_is_released_in_place() {
+    let test = "oe59_an_omitted_owned_member_beside_a_tested_one_is_released_in_place";
+    let source = "import std::log;\nimport std::string::append;\nenum W { Named { s: string; t: string; k: i32 }, Zero }\nfunction eat(s: string): i32 { log(s); return 1i32; }\nfunction f(w: W): i32 { return match (w) { W.Named { s, k: 3i32 } => eat(s), _ => 0i32 }; }\nfunction g(): i32 { let mut a = \"oe59 text alpha\"; append(&mut a, &\" one\"); let mut b = \"oe59 omitted text beta\"; append(&mut b, &\" two\"); return f(W.Named { s: a, t: b, k: 3i32 }); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe59 text alpha one\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe60_an_omitted_owned_member_beside_a_tested_one_passes_a_guard() {
+    let test = "oe60_an_omitted_owned_member_beside_a_tested_one_passes_a_guard";
+    let source = "import std::log;\nimport std::string::append;\nenum W { Named { s: string; t: string; k: i32 }, Zero }\nfunction eat(s: string): i32 { log(s); return 1i32; }\nfunction f(w: W, x: bool): i32 { return match (w) { W.Named { s, k: 3i32 } if x => eat(s), _ => 0i32 }; }\nfunction g(): i32 { let mut a = \"oe60 text alpha\"; append(&mut a, &\" one\"); let mut b = \"oe60 omitted text beta\"; append(&mut b, &\" two\"); return f(W.Named { s: a, t: b, k: 3i32 }, true); }\nif (g() == 1i32 && f(W.Named { s: \"other\", t: \"other two\", k: 3i32 }, false) == 0i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe60 text alpha one\nok\n",
+        "{test}: program output"
     );
 }

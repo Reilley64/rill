@@ -118,6 +118,7 @@ pub(super) fn take_variant_payload<'a, 'g>(
         operand,
         variant,
         into,
+        release,
     } = action
     else {
         unreachable!("dispatched on this action")
@@ -154,6 +155,7 @@ pub(super) fn take_variant_payload<'a, 'g>(
         operand: place_of(slots, module, operand, budget)?,
         variant,
         into: targets,
+        release,
     })
 }
 

@@ -179,14 +179,12 @@ struct ArmBinder<'g> {
 struct WalkedPattern<'g> {
     tests: Vec<InnerTest<'g>>,
     binders: Vec<ArmBinder<'g>>,
-    member_sites: Vec<(usize, NodeId)>,
 }
 
 struct WalkedArm<'x, 'g> {
     arm: &'x Arm<'g>,
     tests: Vec<InnerTest<'g>>,
     binders: Vec<ArmBinder<'g>>,
-    member_sites: Vec<(usize, NodeId)>,
 }
 
 struct WalkState<'a, 'g> {
@@ -194,7 +192,6 @@ struct WalkState<'a, 'g> {
     used: Vec<bool>,
     tests: Vec<InnerTest<'g>>,
     members: Vec<ArmBinder<'g>>,
-    member_sites: Vec<(usize, NodeId)>,
     slot_node: NodeId,
 }
 
@@ -242,11 +239,8 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if dead {
                 continue;
             }
-            let Some(WalkedPattern {
-                tests,
-                binders,
-                member_sites,
-            }) = self.walk_arm_pattern(arm, &carrier, &variants)?
+            let Some(WalkedPattern { tests, binders }) =
+                self.walk_arm_pattern(arm, &carrier, &variants)?
             else {
                 return Ok(None);
             };
@@ -254,7 +248,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 arm,
                 tests,
                 binders,
-                member_sites,
             });
         }
         let Some(last) = live.last() else {
@@ -278,7 +271,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             Pattern::Wildcard if arm.pattern.binders.is_empty() => Ok(Some(WalkedPattern {
                 tests: Vec::new(),
                 binders: Vec::new(),
-                member_sites: Vec::new(),
             })),
             Pattern::Any if arm.pattern.binders.len() == 1 => {
                 let binder = &arm.pattern.binders[0];
@@ -294,7 +286,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         site: arm.site.node,
                         path: Vec::new(),
                     }],
-                    member_sites: Vec::new(),
                 }))
             }
             Pattern::Constructor(Constructor::Variant(id), sub, _) => {
@@ -311,7 +302,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     return Ok(Some(WalkedPattern {
                         tests: Vec::new(),
                         binders: Vec::new(),
-                        member_sites: Vec::new(),
                     }));
                 }
                 let (types, members): (Vec<Type<'g>>, Vec<&'g Declaration>) = match &found.payload {
@@ -334,7 +324,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     used: vec![false; arm.pattern.binders.len()],
                     tests: Vec::new(),
                     members: Vec::new(),
-                    member_sites: Vec::new(),
                     slot_node: pattern_node,
                 };
                 let walked = self.walk_sub_patterns(
@@ -352,7 +341,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 Ok(Some(WalkedPattern {
                     tests: state.tests,
                     binders: state.members,
-                    member_sites: state.member_sites,
                 }))
             }
             _ => Ok(None),
@@ -389,10 +377,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     let site = self.ungroup(site)?;
                     let mut path = prefix.to_vec();
                     path.push(Projection::VariantPayload { variant, index });
-                    if path.len() == 1 && !state.member_sites.iter().any(|(seen, _)| *seen == index)
-                    {
-                        state.member_sites.push((index, site));
-                    }
                     let position = WalkPosition {
                         child: child.as_ref(),
                         site,
@@ -454,10 +438,6 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     match variant {
                         Some(variant) => path.push(Projection::VariantPayload { variant, index }),
                         None => path.push(Projection::Field(members[index])),
-                    }
-                    if path.len() == 1 && !state.member_sites.iter().any(|(seen, _)| *seen == index)
-                    {
-                        state.member_sites.push((index, site));
                     }
                     let position = WalkPosition {
                         child: child.as_ref(),
@@ -823,7 +803,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             for &slot in &binder_slots {
                 arm_exits = self.end_binder_on_exits(node, slot, arm_exits)?;
             }
-            let mut temps: Vec<Slot> = Vec::new();
+            let mut release: Vec<usize> = Vec::new();
             let mut take_into: Vec<(usize, Slot)> = Vec::new();
             let take_variant = if !owned.is_empty() {
                 let variant = owned[0].1;
@@ -852,35 +832,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     }
                     Payload::Unit => Vec::new(),
                 };
-                let mut omitted = 0usize;
                 for (index, ty) in member_tys.iter().enumerate() {
                     if bound.contains(&index) {
                         continue;
                     }
                     if crate::analysis::typed::needs_drop(self.types.typed, ty, 0, self.budget)? {
-                        let site = walked
-                            .member_sites
-                            .iter()
-                            .find(|(seen, _)| *seen == index)
-                            .map(|(_, site)| *site);
-                        let site = match site {
-                            Some(site) => site,
-                            None => {
-                                omitted += 1;
-                                if omitted > 1 {
-                                    return Err(Stop::Pending(node));
-                                }
-                                let Some(&pattern_node) =
-                                    self.module.syntax.nodes[arm.site.node].children.first()
-                                else {
-                                    return Err(Stop::Pending(node));
-                                };
-                                pattern_node
-                            }
-                        };
-                        let temp = self.slot(site, ty)?;
-                        take_into.push((index, temp));
-                        temps.push(temp);
+                        release.push(index);
                     }
                 }
                 Some(variant)
@@ -890,10 +847,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             let body = self.arm_body(arm, into, after_body, arm_exits, depth + 1)?;
             let entry = match (take_variant, arm.guard) {
                 (Some(variant), None) => {
-                    let mut after_take = body;
-                    for &temp in temps.iter().rev() {
-                        after_take = self.end_binder_slot(node, temp, after_take)?;
-                    }
+                    let after_take = body;
                     let end_scratch =
                         self.emit(node, Action::End(scratch), Edges::Next(after_take))?;
                     let take = self.emit(
@@ -902,6 +856,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             operand: scratch,
                             variant,
                             into: take_into,
+                            release,
                         },
                         Edges::Next(end_scratch),
                     )?;
@@ -932,10 +887,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     for &slot in binder_slots.iter().rev() {
                         fail = self.end_binder_slot(node, slot, fail)?;
                     }
-                    let mut after_take = body;
-                    for &temp in temps.iter().rev() {
-                        after_take = self.end_binder_slot(node, temp, after_take)?;
-                    }
+                    let after_take = body;
                     let end_scratch =
                         self.emit(node, Action::End(scratch), Edges::Next(after_take))?;
                     let take = self.emit(
@@ -944,6 +896,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                             operand: scratch,
                             variant,
                             into: take_into,
+                            release,
                         },
                         Edges::Next(end_scratch),
                     )?;

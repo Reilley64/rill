@@ -1718,6 +1718,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                 operand,
                 variant,
                 into,
+                release,
             } => {
                 let operand = self.place(frame, operand, site)?;
                 let Repr::Enum { variants, .. } = &operand.layout.repr else {
@@ -1740,6 +1741,16 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     }
                     let from = self.offset(operand.ptr, member.offset)?;
                     self.copy_bytes(target.ptr, from, target.layout.size)?;
+                }
+                for member_index in release.iter().rev() {
+                    let member = variants[index].payload.get(*member_index).ok_or_else(|| {
+                        BackendError::internal("a member the variant does not have")
+                    })?;
+                    let glue = self.drop_glue(&member.ty, site)?.ok_or_else(|| {
+                        BackendError::internal("an owned member with no drop glue")
+                    })?;
+                    let address = self.offset(operand.ptr, member.offset)?;
+                    built(self.builder.build_call(glue, &[address.into()], ""))?;
                 }
             }
             Operation::TakeResultSuccess { operand, into } => {

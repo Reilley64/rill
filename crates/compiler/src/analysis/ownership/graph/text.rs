@@ -2068,16 +2068,22 @@ impl<'g, 'a> Printer<'g, 'a> {
                 operand,
                 variant,
                 into,
+                release,
             } => {
                 let targets: Vec<String> = into
                     .iter()
                     .map(|(index, place)| format!("{index}={}", self.place_ref(place)))
                     .collect();
                 let line = format!(
-                    "TakeVariantPayload operand={} variant={} into=[{}]",
+                    "TakeVariantPayload operand={} variant={} into=[{}] release=[{}]",
                     self.place_ref(operand),
                     self.decl(variant),
-                    targets.join(",")
+                    targets.join(","),
+                    release
+                        .iter()
+                        .map(usize::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",")
                 );
                 self.push(indent, line);
             }
