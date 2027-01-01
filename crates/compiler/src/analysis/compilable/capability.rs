@@ -52,7 +52,7 @@ declare_shapes! {
     ReborrowExclusive,
     CopyInto,
     InstallScalar = "Replace the contents of an i32 or bool place with an initialized value.",
-    InstallRecord = "Replace the contents of an admitted scalar record place with another value of the same type.",
+    InstallRecord = "Replace the contents of an admitted record place with another value of the same type.",
     InstallEnum = "Replace the contents of an admitted enum place with another value of the same type.",
     InstallText = "Replace the contents of a string member place of an admitted record or enum with an initialized value.",
     MoveInto,
@@ -567,7 +567,10 @@ impl<'a, 'g> Facts<'a, 'g> {
         if leaf != *incoming_ty {
             return Ok(false);
         }
-        Ok(self.scalar_record(&leaf, 0, budget)? || self.owned_record(&leaf, 0, budget)?)
+        if self.scalar_record(&leaf, 0, budget)? {
+            return Ok(true);
+        }
+        Ok(target.path.is_root() && self.owned_record(&leaf, 0, budget)?)
     }
 
     fn install_admitted_enum(

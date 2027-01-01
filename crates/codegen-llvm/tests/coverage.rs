@@ -75,6 +75,16 @@ fn programs() -> Vec<Program> {
             covers: &[Shape::InstallRecord],
         },
         Program {
+            test: "a_record_that_owns_a_string_is_assigned_whole_from_another",
+            source: format!(
+                "{LOG}import std::string::append;\ntype R = {{ s: string; n: i32; }};\nfunction f(): i32 {{ let mut x = \"coverage first string alpha\"; append(&mut x, &\" and grows\"); let mut y = \"coverage second string beta\"; append(&mut y, &\" and grown\"); let mut r = R {{ s: x, n: 2i32 }}; r = R {{ s: y, n: 5i32 }}; log(r.s); return r.n; }}\nif (f() == 5i32) {{ log(\"assigned\"); }}\n"
+            ),
+            status: 0,
+            stdout: "coverage second string beta and grown\nassigned\n",
+            stderr: "",
+            covers: &[Shape::InstallRecord],
+        },
+        Program {
             test: "an_enum_is_assigned_whole_from_another_variant",
             source: format!(
                 "{LOG}enum C {{ Red, Green }};\nfunction code(c: C): i32 {{ return match (c) {{ C.Red => 1i32, C.Green => 2i32 }}; }}\nlet mut c: C = C.Red;\nc = C.Green;\nif (code(c) == 2i32) {{ log(\"assigned\"); }}\n"
