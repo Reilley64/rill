@@ -2998,7 +2998,7 @@ fn an_option_i32_propagation_is_refused_at_its_question_site_even_when_the_call_
     )]);
 }
 
-const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 63] = [
+const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 66] = [
     (
         "enum-staged-arg-return",
         r#"import std::log;
@@ -3784,6 +3784,39 @@ enum C { Red, Green }
 function g(a: &R, k: i32): i32 { return a.n + k; }
 function f(c: C): i32 { let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = "x string, long enough"; append(&mut x, &" and grown"); let k = g(&R { s: x, n: 4i32 }, match (c) { C.Red => { continue; }, C.Green => 3i32 }); } return i; }
 if (f(C.Red) == 4i32 && f(C.Green) == 4i32) { log("ok"); } else { log("WRONG"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-return",
+        r#"import std::log;
+enum C { Red, Blue }
+enum V { Text(string), None }
+function h(a: V, b: i32): i32 { return b; }
+function f(c: C): i32 { return h(V.Text("a string that is long enough to be on the heap for sure"), match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
+if (f(C.Red) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-loop-break",
+        r#"import std::log;
+enum C { Red, Blue }
+enum V { Text(string), None }
+function h(a: V, b: i32): i32 { return b; }
+function f(b: C): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let v = h(V.Text("a string that is long enough to be on the heap for sure"), match (b) { C.Red => { break; }, _ => 2i32 }); return v * 10i32 + n; } return n; }
+if (f(C.Red) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-loop-continue",
+        r#"import std::log;
+enum C { Red, Blue }
+enum V { Text(string), None }
+function h(a: V, b: i32): i32 { return b; }
+function f(b: C): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let v = h(V.Text("a string that is long enough to be on the heap for sure"), match (b) { C.Red => { continue; }, _ => 2i32 }); t = t + v; } return t + n; }
+if (f(C.Red) == 4i32) { log("ok"); }
 "#,
         b"ok\n",
     ),
