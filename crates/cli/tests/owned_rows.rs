@@ -529,6 +529,69 @@ fn an_owned_enum_moved_on_one_path_and_assigned_on_the_other_releases_each_paths
 }
 
 #[test]
+fn an_owned_enum_built_as_a_temporary_behind_a_reference_is_released_after_the_call() {
+    let test = "an_owned_enum_built_as_a_temporary_behind_a_reference_is_released_after_the_call";
+    let source = "import std::log;
+import std::string::append;
+import std::panic;
+type R = { s: string; n: i32; };
+type T2 = { a: string; b: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string), Mix(i32, string, bool), None }
+enum W { Rec(R), Two(T2), Inner(V), Named { s: string; k: i32; }, Zero }
+type F = { v: V; t: string; n: i32; };
+enum C { Red, Green }
+function st(n: i32): V { let mut x = \"built at run time, long\"; append(&mut x, &\" and grown\"); match (n) { 1i32 => { return V.Text(x); }, 2i32 => { let mut y = \"second of both, long\"; append(&mut y, &\" and grown\"); return V.Both(x, y); }, 3i32 => { return V.Mix(7i32, x, true); }, 4i32 => { return V.Num(9i32); }, _ => { return V.None; } }; }
+function k(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function kr(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function f(n: i32): i32 { return kr(&st(n)); }
+if (f(1i32) == 1i32 && f(2i32) == 2i32 && f(3i32) == 7i32 && f(4i32) == 9i32 && f(5i32) == 0i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn an_owned_enum_temporary_is_released_on_every_exit_from_a_later_argument() {
+    let test = "an_owned_enum_temporary_is_released_on_every_exit_from_a_later_argument";
+    let source = "import std::log;
+import std::string::append;
+import std::panic;
+type R = { s: string; n: i32; };
+type T2 = { a: string; b: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string), Mix(i32, string, bool), None }
+enum W { Rec(R), Two(T2), Inner(V), Named { s: string; k: i32; }, Zero }
+type F = { v: V; t: string; n: i32; };
+enum C { Red, Green }
+function st(n: i32): V { let mut x = \"built at run time, long\"; append(&mut x, &\" and grown\"); match (n) { 1i32 => { return V.Text(x); }, 2i32 => { let mut y = \"second of both, long\"; append(&mut y, &\" and grown\"); return V.Both(x, y); }, 3i32 => { return V.Mix(7i32, x, true); }, 4i32 => { return V.Num(9i32); }, _ => { return V.None; } }; }
+function k(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function kr(v: &V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(n) => n, V.Both(_, _) => 2i32, V.Mix(a, _, b) => a, V.None => 0i32 }; }
+function h(v: &V, n: i32): i32 { return kr(v) + n; }
+function f(c: C): i32 { return h(&st(2i32), match (c) { C.Red => { return 9i32; }, C.Green => 3i32 }); }
+if (f(C.Red) == 9i32 && f(C.Green) == 5i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn an_option_of_an_owning_record_built_as_a_temporary_behind_a_reference_is_released() {
+    let test = "an_option_of_an_owning_record_built_as_a_temporary_behind_a_reference_is_released";
+    let source = "import std::log;
+import std::option::Option;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32), Both(string, string), None }
+enum W { Opt(Option<R>), Pair(string, Option<V>), Zero }
+type F = { o: Option<R>; n: i32; };
+enum C { Red, Num(i32) }
+function eat(s: string): i32 { log(s); return 1i32; }
+function sr(): Option<R> { let mut a = \"text a, long enough for the heap\"; append(&mut a, &\" +a\"); return Option.Some(R { s: a, n: 2i32 }); }
+function nr(): Option<R> { return Option.None; }
+function f(o: &Option<R>): i32 { return match (o) { Option.Some(_) => 1i32, Option.None => 0i32 }; }
+if (f(&sr()) == 1i32 && f(&nr()) == 0i32) { log(\"ok\"); } else { log(\"WRONG\"); }
+";
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
 fn oe22_a_match_through_a_reference_to_an_enum_field_stays_r0605() {
     let test = "oe22_a_match_through_a_reference_to_an_enum_field_stays_r0605";
     let installation = Installation::stage(test);

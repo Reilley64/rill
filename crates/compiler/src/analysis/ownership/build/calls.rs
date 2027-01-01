@@ -1100,14 +1100,17 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         }
         let owned =
             crate::analysis::typed::owned_record(self.types.typed, stage_ty, 0, self.budget)?;
+        let owned_enum =
+            crate::analysis::typed::owned_enum(self.types.typed, stage_ty, 0, self.budget)?;
         if !(self.scalar_record(stage_ty)?
             || crate::analysis::typed::admitted_enum(self.types.typed, stage_ty, 0, self.budget)?
-            || owned)
+            || owned
+            || owned_enum)
         {
             return Ok(None);
         }
         let backing = self.slot(producer, stage_ty)?;
-        if self.program.slots[backing].moves && !owned {
+        if self.program.slots[backing].moves && !owned && !owned_enum {
             return Err(Stop::Pending(arg));
         }
         Ok(Some((producer, backing)))
