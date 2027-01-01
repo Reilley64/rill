@@ -771,6 +771,7 @@ pub(in crate::analysis) fn scalar_record(
 ) -> Work<bool> {
     record_inventory(
         typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
         ty,
         depth,
         budget,
@@ -786,6 +787,7 @@ enum RecordAdmission {
 
 fn record_inventory(
     inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
@@ -819,14 +821,14 @@ fn record_inventory(
     if matches!(admission, RecordAdmission::Scalar) {
         for field in fields {
             budget.step(1)?;
-            if !field_inventory(inventory, &field.ty, depth + 1, budget, admission)? {
+            if !field_inventory(inventory, option, &field.ty, depth + 1, budget, admission)? {
                 return Ok(false);
             }
         }
     } else {
         budget.step(1 + fields.len())?;
         for field in fields {
-            if !field_inventory(inventory, &field.ty, depth + 1, budget, admission)? {
+            if !field_inventory(inventory, option, &field.ty, depth + 1, budget, admission)? {
                 return Ok(false);
             }
         }
@@ -836,6 +838,7 @@ fn record_inventory(
 
 fn field_inventory(
     inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
@@ -843,12 +846,12 @@ fn field_inventory(
 ) -> Work<bool> {
     match ty.as_ref() {
         TypeTerm::Primitive(p) => Ok(matches!(p.name(), "i32" | "bool")),
-        TypeTerm::Variant { .. } => admitted_enum_inventory(inventory, ty, depth, budget),
+        TypeTerm::Variant { .. } => admitted_enum_inventory(inventory, option, ty, depth, budget),
         TypeTerm::Nominal { .. } => {
-            if admitted_enum_inventory(inventory, ty, depth, budget)? {
+            if admitted_enum_inventory(inventory, option, ty, depth, budget)? {
                 return Ok(true);
             }
-            record_inventory(inventory, ty, depth, budget, admission)
+            record_inventory(inventory, option, ty, depth, budget, admission)
         }
         _ => Ok(false),
     }
@@ -921,7 +924,13 @@ pub(in crate::analysis) fn admitted_enum(
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
-    admitted_enum_inventory(typed.inventory(), ty, depth, budget)
+    admitted_enum_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+    )
 }
 
 // docs/rfcs/0005-types-records-enums-and-inference.md
@@ -993,6 +1002,7 @@ pub(in crate::analysis) fn enum_variant_facts<'g>(
 
 fn admitted_enum_inventory(
     inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
@@ -1012,8 +1022,25 @@ fn admitted_enum_inventory(
     else {
         return Ok(false);
     };
-    if !arguments.is_empty()
-        || declaration.kind != crate::loader::DeclarationKind::Enum
+    let is_option = option.is_some_and(|role| std::ptr::eq(*declaration, &role.id));
+    if declaration.kind != crate::loader::DeclarationKind::Enum {
+        return Ok(false);
+    }
+    if is_option {
+        let [argument] = arguments.as_slice() else {
+            return Ok(false);
+        };
+        if !field_inventory(
+            inventory,
+            option,
+            argument,
+            depth + 1,
+            budget,
+            RecordAdmission::Payload,
+        )? {
+            return Ok(false);
+        }
+    } else if !arguments.is_empty()
         || declaration.module.origin != crate::loader::Origin::Application
     {
         return Ok(false);
@@ -1021,7 +1048,7 @@ fn admitted_enum_inventory(
     let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
         return Ok(false);
     };
-    if !facts.binders.is_empty() || inventory.custom_dispose(declaration) {
+    if !is_option && (!facts.binders.is_empty() || inventory.custom_dispose(declaration)) {
         return Ok(false);
     }
     let Some(variants) = enum_variant_facts(inventory, ty, budget)? else {
@@ -1036,8 +1063,14 @@ fn admitted_enum_inventory(
             Payload::Unit => {}
             Payload::Tuple(types) => {
                 for ty in types {
-                    if !field_inventory(inventory, ty, depth + 1, budget, RecordAdmission::Payload)?
-                    {
+                    if !field_inventory(
+                        inventory,
+                        option,
+                        ty,
+                        depth + 1,
+                        budget,
+                        RecordAdmission::Payload,
+                    )? {
                         return Ok(false);
                     }
                 }
@@ -1046,6 +1079,7 @@ fn admitted_enum_inventory(
                 for member in members {
                     if !field_inventory(
                         inventory,
+                        option,
                         &member.ty,
                         depth + 1,
                         budget,
@@ -1145,7 +1179,15 @@ mod scalar_record_tests {
         let g = nominal_of(&graph, "G", vec![dummy.clone()]);
         let tag = nominal_of(&graph, "Tag", vec![dummy.clone()]);
         let mut asks = |ty: &Type, depth: usize| {
-            record_inventory(&inventory, ty, depth, &mut budget, RecordAdmission::Scalar).unwrap()
+            record_inventory(
+                &inventory,
+                None,
+                ty,
+                depth,
+                &mut budget,
+                RecordAdmission::Scalar,
+            )
+            .unwrap()
         };
 
         assert!(asks(&p, 0), "a scalar record admits");

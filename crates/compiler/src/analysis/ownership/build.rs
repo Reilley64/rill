@@ -1325,9 +1325,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let TypeTerm::Nominal { declaration, .. } = ty.as_ref() else {
             return Ok(false);
         };
-        if !crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)?
-            || self.types.admitted_option(ty).is_some()
-        {
+        if !crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? {
             return Ok(false);
         }
         let headers = &self.types.typed.inventory().type_facts().declarations;

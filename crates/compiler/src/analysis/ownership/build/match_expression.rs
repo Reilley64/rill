@@ -678,19 +678,18 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             _ => carrier.clone(),
         };
         let declaration = match scratch_ty.as_ref() {
-            TypeTerm::Nominal {
-                declaration,
-                arguments,
-            } if arguments.is_empty() && declaration.kind == DeclarationKind::Enum => *declaration,
+            TypeTerm::Nominal { declaration, .. } if declaration.kind == DeclarationKind::Enum => {
+                *declaration
+            }
             TypeTerm::Variant { parent, .. } => {
                 let TypeTerm::Nominal {
                     declaration: parent_id,
-                    arguments,
+                    ..
                 } = parent.as_ref()
                 else {
                     return Err(Stop::Pending(node));
                 };
-                if !arguments.is_empty() || parent_id.kind != DeclarationKind::Enum {
+                if parent_id.kind != DeclarationKind::Enum {
                     return Err(Stop::Pending(node));
                 }
                 *parent_id
