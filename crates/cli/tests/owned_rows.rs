@@ -146,3 +146,14 @@ fn or07_a_record_with_a_string_used_after_it_was_moved_stays_r0200() {
         "a record with a string moved into a function stays moved"
     );
 }
+
+#[test]
+fn or08_a_record_whole_write_replacing_its_string_runs_with_zero_live_allocations() {
+    let test = "or08_a_record_whole_write_replacing_its_string_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction f(): i32 { let mut x = \"or08 first string alpha\"; append(&mut x, &\" and grows at run time\"); let mut y = \"or08 second string beta\"; append(&mut y, &\" and grown as well\"); let mut r = R { s: x, n: 2i32 }; r = R { s: y, n: 5i32 }; log(r.s); return r.n; }\nlet n = f();\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"or08 second string beta and grown as well\n",
+        "{test}: the whole-write's new text"
+    );
+}

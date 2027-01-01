@@ -567,7 +567,7 @@ impl<'a, 'g> Facts<'a, 'g> {
         if leaf != *incoming_ty {
             return Ok(false);
         }
-        self.scalar_record(&leaf, 0, budget)
+        Ok(self.scalar_record(&leaf, 0, budget)? || self.owned_record(&leaf, 0, budget)?)
     }
 
     fn install_admitted_enum(
