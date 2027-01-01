@@ -391,15 +391,11 @@ fn oe12_an_owned_binder_behind_a_scalar_guard_runs_with_zero_live_allocations() 
 }
 
 #[test]
-fn oe13_an_option_of_a_record_stays_r0605() {
-    let test = "oe13_an_option_of_a_record_stays_r0605";
-    let installation = Installation::stage(test);
+fn oe13_an_option_of_a_record_runs_with_zero_live_allocations() {
+    let test = "oe13_an_option_of_a_record_runs_with_zero_live_allocations";
     let source = "import std::log;\nimport std::option::Option;\ntype R = { s: string; n: i32; };\nfunction f(o: Option<R>): i32 { return match (o) { Option.Some(r) => r.n, Option.None => 0i32 }; }\nif (f(Option.Some(R { s: \"oe13 pinned text alpha\", n: 2i32 })) == 2i32 && f(Option.None) == 0i32) { log(\"ok\"); }\n";
-    assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:5:77",
-        "an Option of a record stays refused in this pass"
-    );
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
@@ -795,4 +791,93 @@ fn oe49_a_guard_reading_the_whole_value_of_a_scalar_enum_runs_with_both_answers(
     let source = "import std::log;\nenum C { Red, Num(i32) }\nfunction g(c: C): bool { return match (c) { C.Red => true, C.Num(_) => false }; }\nfunction f(c: C): i32 { return match (c) { w if g(w) => 1i32, _ => 0i32 }; }\nif (f(C.Red) == 1i32 && f(C.Num(5)) == 0i32) { log(\"ok\"); }\n";
     let output = run_owned_record_form(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe50_an_option_of_an_owned_enum_runs_some_and_none_at_zero_live_allocations() {
+    let test = "oe50_an_option_of_an_owned_enum_runs_some_and_none_at_zero_live_allocations";
+    let source = "import std::log;\nimport std::option::Option;\nimport std::string::append;\nenum V { Text(string), Num(i32) }\nfunction show(s: string): i32 { log(s); return 1i32; }\nfunction showv(v: V): i32 { return match (v) { V.Text(s) => show(s), V.Num(n) => n }; }\nfunction f(o: Option<V>): i32 { return match (o) { Option.Some(v) => showv(v), Option.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe50 opt text alpha\"; append(&mut x, &\" grown\"); return f(Option.Some(V.Text(x))); }\nif (g() == 1i32 && f(Option.None) == 0i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe50 opt text alpha grown\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe51_a_wildcard_over_an_option_of_a_record_runs_with_zero_live_allocations() {
+    let test = "oe51_a_wildcard_over_an_option_of_a_record_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::option::Option;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction f(o: Option<R>): i32 { return match (o) { Option.Some(_) => 1i32, Option.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe51 wild text alpha\"; append(&mut x, &\" grown\"); return f(Option.Some(R { s: x, n: 2i32 })); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe52_a_guard_reading_an_owned_option_binder_stays_r0605() {
+    let test = "oe52_a_guard_reading_an_owned_option_binder_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::option::Option;\ntype R = { s: string; n: i32; };\nfunction f(o: Option<R>): i32 { return match (o) { Option.Some(r) if r.n > 0i32 => 1i32, Option.Some(_) => 2i32, Option.None => 0i32 }; }\nif (f(Option.Some(R { s: \"oe52 pinned text alpha\", n: 2i32 })) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:70",
+        "the guard runs before the payload is taken, so reading the owned binder stays refused"
+    );
+}
+
+#[test]
+fn oe53_a_guard_over_an_option_arm_that_does_not_read_the_binder_runs() {
+    let test = "oe53_a_guard_over_an_option_arm_that_does_not_read_the_binder_runs";
+    let source = "import std::log;\nimport std::option::Option;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction f(o: Option<R>, k: i32): i32 { return match (o) { Option.Some(r) if k > 0i32 => 1i32, _ => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe53 guard text alpha\"; append(&mut x, &\" grown\"); return f(Option.Some(R { s: x, n: 2i32 }), 1i32); }\nif (g() == 1i32 && f(Option.Some(R { s: \"second\", n: 3i32 }), 0i32) == 0i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe54_an_exit_from_an_option_arm_that_holds_its_binder_runs_with_zero_live_allocations() {
+    let test =
+        "oe54_an_exit_from_an_option_arm_that_holds_its_binder_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::option::Option;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nfunction f(o: Option<R>): i32 { return match (o) { Option.Some(r) => { log(\"held\"); return 1i32; }, Option.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe54 exit text alpha\"; append(&mut x, &\" grown\"); return f(Option.Some(R { s: x, n: 4i32 })); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"held\nok\n", "{test}: program output");
+}
+
+#[test]
+fn oe55_an_option_of_a_record_stored_in_a_record_field_runs_with_zero_live_allocations() {
+    let test =
+        "oe55_an_option_of_a_record_stored_in_a_record_field_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::string::append;\nimport std::option::Option;\ntype R = { s: string; n: i32; };\ntype Holder = { o: Option<R>; n: i32 };\nfunction f(h: Holder): i32 { return h.n; }\nfunction g(): i32 { let mut x = \"oe55 field text alpha\"; append(&mut x, &\" grown\"); let h = Holder { o: Option.Some(R { s: x, n: 2i32 }), n: 5i32 }; return f(h); }\nif (g() == 5i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe56_an_option_of_an_option_of_a_record_runs_with_zero_live_allocations() {
+    let test = "oe56_an_option_of_an_option_of_a_record_runs_with_zero_live_allocations";
+    let source = "import std::log;\nimport std::option::Option;\ntype R = { s: string; n: i32; };\nfunction f(o: Option<Option<R>>): i32 { return match (o) { Option.Some(inner) => match (inner) { Option.Some(r) => r.n, Option.None => 1i32 }, Option.None => 0i32 }; }\nif (f(Option.Some(Option.Some(R { s: \"oe56 nested text alpha\", n: 2i32 }))) == 2i32 && f(Option.None) == 0i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn oe57_an_option_of_a_reference_keeps_its_refusal() {
+    let test = "oe57_an_option_of_a_reference_keeps_its_refusal";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::option::Option;\nfunction f(x: i32): i32 { let o = Option.Some(&x); return 1i32; }\nif (f(2i32) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:3:31",
+        "an Option of a reference keeps its old path and answer"
+    );
+}
+
+#[test]
+fn oe58_an_option_of_a_record_with_a_custom_disposer_keeps_its_refusal() {
+    let test = "oe58_an_option_of_a_record_with_a_custom_disposer_keeps_its_refusal";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nimport std::option::Option;\ntype R = { s: string; n: i32; };\nimplement dispose(value: R): void {}\nfunction f(o: Option<R>): i32 { return 1i32; }\nif (f(Option.Some(R { s: \"oe58 disposer text alpha\", n: 2i32 })) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:6:7",
+        "a custom disposer stays out of the generated glue, per decision 6"
+    );
 }

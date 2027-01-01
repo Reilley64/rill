@@ -1003,17 +1003,74 @@ pub(in crate::analysis) fn needs_drop(
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
-    needs_drop_inventory(typed.inventory(), ty, depth, budget)
+    needs_drop_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+    )
+}
+
+fn option_owned_argument(option: Option<&super::Declaration>, ty: &Type<'_>) -> bool {
+    let Some(option) = option else {
+        return false;
+    };
+    let parent = match ty.as_ref() {
+        TypeTerm::Variant { parent, .. } => parent.as_ref(),
+        other @ TypeTerm::Nominal { .. } => other,
+        _ => return false,
+    };
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = parent
+    else {
+        return false;
+    };
+    if !std::ptr::eq(*declaration, &option.id) || arguments.len() != 1 {
+        return false;
+    }
+    matches!(
+        arguments[0].as_ref(),
+        TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+    )
 }
 
 fn needs_drop_inventory(
     inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
     ty: &Type<'_>,
     depth: usize,
     budget: &mut Budget,
 ) -> Work<bool> {
     if let TypeTerm::Primitive(prim) = ty.as_ref() {
         return Ok(prim.name() == "string");
+    }
+    if option_owned_argument(option, ty) {
+        let Some(variants) = enum_variant_facts(inventory, ty, budget)? else {
+            return Ok(false);
+        };
+        for variant in variants.iter() {
+            match &variant.payload {
+                Payload::Tuple(types) => {
+                    for member in types {
+                        if needs_drop_inventory(inventory, option, member, depth + 1, budget)? {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Payload::Record(members) => {
+                    for member in members {
+                        if needs_drop_inventory(inventory, option, &member.ty, depth + 1, budget)? {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Payload::Unit => {}
+            }
+        }
+        return Ok(false);
     }
     if depth > SCALAR_RECORD_DEPTH {
         return Ok(false);
@@ -1050,14 +1107,20 @@ fn needs_drop_inventory(
                     Payload::Unit => {}
                     Payload::Tuple(types) => {
                         for member in types {
-                            if needs_drop_inventory(inventory, member, depth + 1, budget)? {
+                            if needs_drop_inventory(inventory, option, member, depth + 1, budget)? {
                                 return Ok(true);
                             }
                         }
                     }
                     Payload::Record(members) => {
                         for member in members {
-                            if needs_drop_inventory(inventory, &member.ty, depth + 1, budget)? {
+                            if needs_drop_inventory(
+                                inventory,
+                                option,
+                                &member.ty,
+                                depth + 1,
+                                budget,
+                            )? {
                                 return Ok(true);
                             }
                         }
@@ -1068,7 +1131,7 @@ fn needs_drop_inventory(
         }
         DeclarationShape::Record { fields } => {
             for field in fields {
-                if needs_drop_inventory(inventory, &field.ty, depth + 1, budget)? {
+                if needs_drop_inventory(inventory, option, &field.ty, depth + 1, budget)? {
                     return Ok(true);
                 }
             }
@@ -1194,6 +1257,7 @@ fn admitted_enum_inventory(
     if variants.len() > ENUM_VARIANT_LIMIT {
         return Ok(false);
     }
+    let owned_payload = owned && (!is_option || option_owned_argument(option, ty));
     budget.step(1 + variants.len())?;
     for variant in variants.iter() {
         match &variant.payload {
@@ -1207,7 +1271,7 @@ fn admitted_enum_inventory(
                         depth + 1,
                         budget,
                         RecordAdmission::Payload,
-                        owned && !is_option,
+                        owned_payload,
                     )? {
                         return Ok(false);
                     }
@@ -1222,7 +1286,7 @@ fn admitted_enum_inventory(
                         depth + 1,
                         budget,
                         RecordAdmission::Payload,
-                        owned && !is_option,
+                        owned_payload,
                     )? {
                         return Ok(false);
                     }
@@ -1373,7 +1437,7 @@ mod scalar_record_tests {
         );
 
         let mut needs = |ty: &Type, depth: usize| {
-            needs_drop_inventory(&inventory, ty, depth, &mut budget).unwrap()
+            needs_drop_inventory(&inventory, None, ty, depth, &mut budget).unwrap()
         };
         let es = nominal_of(&graph, "ES", vec![]);
         let ei = nominal_of(&graph, "EI", vec![]);
@@ -1430,6 +1494,7 @@ mod scalar_record_tests {
             enum WW { W(i64) }
             type DS = { v: string };
             implement dispose(value: DS): void {}
+            enum Opt<T> { Some(T), None }
             ",
         );
         let limits = AnalysisLimits::default();
@@ -1453,6 +1518,16 @@ mod scalar_record_tests {
         ] {
             rows.push((name, nominal_of(&graph, name, vec![]), holds_string));
         }
+        let opt_decl = graph
+            .modules()
+            .iter()
+            .flat_map(|m| &m.declarations)
+            .find(|d| d.name.as_deref() == Some("Opt"))
+            .unwrap();
+        let s_ty = nominal_of(&graph, "S", vec![]);
+        let i_ty = nominal_of(&graph, "I", vec![]);
+        rows.push(("OptS", nominal_of(&graph, "Opt", vec![s_ty]), true));
+        rows.push(("OptI", nominal_of(&graph, "Opt", vec![i_ty]), false));
         for (name, ty, holds_string) in &rows {
             for depth in 0..=SCALAR_RECORD_DEPTH {
                 let mut budget = Budget {
@@ -1461,7 +1536,7 @@ mod scalar_record_tests {
                 };
                 let admitted = record_inventory(
                     &inventory,
-                    None,
+                    Some(opt_decl),
                     ty,
                     depth,
                     &mut budget,
@@ -1469,9 +1544,18 @@ mod scalar_record_tests {
                     true,
                 )
                 .unwrap()
-                    || admitted_enum_inventory(&inventory, None, ty, depth, &mut budget, true)
+                    || admitted_enum_inventory(
+                        &inventory,
+                        Some(opt_decl),
+                        ty,
+                        depth,
+                        &mut budget,
+                        true,
+                    )
+                    .unwrap();
+                let needs =
+                    needs_drop_inventory(&inventory, Some(opt_decl), ty, depth, &mut budget)
                         .unwrap();
-                let needs = needs_drop_inventory(&inventory, ty, depth, &mut budget).unwrap();
                 assert!(
                     !admitted || !holds_string || needs,
                     "{name} at depth {depth}: admitted as owned while holding a string, yet it needs no drop"
