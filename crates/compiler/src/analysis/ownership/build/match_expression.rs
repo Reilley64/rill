@@ -180,6 +180,7 @@ struct WalkedArm<'x, 'g> {
     arm: &'x Arm<'g>,
     tests: Vec<InnerTest<'g>>,
     binders: Vec<ArmBinder<'g>>,
+    unbound: Vec<(usize, NodeId, Type<'g>)>,
 }
 
 struct WalkState<'a, 'g> {
@@ -187,6 +188,7 @@ struct WalkState<'a, 'g> {
     used: Vec<bool>,
     tests: Vec<InnerTest<'g>>,
     members: Vec<ArmBinder<'g>>,
+    unbound: Vec<(usize, NodeId, Type<'g>)>,
     slot_node: NodeId,
 }
 
@@ -234,13 +236,16 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if dead {
                 continue;
             }
-            let Some((tests, binders)) = self.walk_arm_pattern(arm, &carrier, &variants)? else {
+            let Some((tests, binders, unbound)) =
+                self.walk_arm_pattern(arm, &carrier, &variants)?
+            else {
                 return Ok(None);
             };
             live.push(WalkedArm {
                 arm,
                 tests,
                 binders,
+                unbound,
             });
         }
         let Some(last) = live.last() else {
@@ -257,12 +262,18 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         arm: &'x Arm<'g>,
         carrier: &Type<'g>,
         variants: &[crate::analysis::VariantFacts<'g>],
-    ) -> ResultOf<Option<(Vec<InnerTest<'g>>, Vec<ArmBinder<'g>>)>> {
+    ) -> ResultOf<
+        Option<(
+            Vec<InnerTest<'g>>,
+            Vec<ArmBinder<'g>>,
+            Vec<(usize, NodeId, Type<'g>)>,
+        )>,
+    > {
         let nodes = &self.module.syntax.nodes;
         self.budget.step(1)?;
         match arm.pattern.pattern.as_ref() {
             Pattern::Wildcard if arm.pattern.binders.is_empty() => {
-                Ok(Some((Vec::new(), Vec::new())))
+                Ok(Some((Vec::new(), Vec::new(), Vec::new())))
             }
             Pattern::Any if arm.pattern.binders.len() == 1 => {
                 let binder = &arm.pattern.binders[0];
@@ -278,6 +289,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         site: arm.site.node,
                         path: Vec::new(),
                     }],
+                    Vec::new(),
                 )))
             }
             Pattern::Constructor(Constructor::Variant(id), sub, _) => {
@@ -291,7 +303,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     if !arm.pattern.binders.is_empty() {
                         return Ok(None);
                     }
-                    return Ok(Some((Vec::new(), Vec::new())));
+                    return Ok(Some((Vec::new(), Vec::new(), Vec::new())));
                 }
                 let (types, members): (Vec<Type<'g>>, Vec<&'g Declaration>) = match &found.payload {
                     Payload::Tuple(types) => (types.clone(), Vec::new()),
@@ -313,6 +325,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     used: vec![false; arm.pattern.binders.len()],
                     tests: Vec::new(),
                     members: Vec::new(),
+                    unbound: Vec::new(),
                     slot_node: pattern_node,
                 };
                 let walked = self.walk_sub_patterns(
@@ -327,7 +340,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if !walked || state.used.iter().any(|paired| !paired) {
                     return Ok(None);
                 }
-                Ok(Some((state.tests, state.members)))
+                Ok(Some((state.tests, state.members, state.unbound)))
             }
             _ => Ok(None),
         }
@@ -517,7 +530,14 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 });
                 Ok(true)
             }
-            Pattern::Wildcard => Ok(nodes[position.site].kind == NodeKind::Wildcard),
+            Pattern::Wildcard => {
+                if let [Projection::VariantPayload { index, .. }] = position.path.as_slice() {
+                    state
+                        .unbound
+                        .push((*index, position.site, position.ty.clone()));
+                }
+                Ok(nodes[position.site].kind == NodeKind::Wildcard)
+            }
             Pattern::Constructor(Constructor::Boolean(found), sub, Some(literal))
                 if sub.is_empty()
                     && matches!(position.ty.as_ref(), TypeTerm::Primitive(p) if p.name() == "bool") =>
@@ -749,13 +769,30 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 .iter()
                 .filter(|binder| !binder.path.is_empty())
                 .collect();
+            let by_ref = matches!(carrier.as_ref(), TypeTerm::Reference { mutable: false, .. });
+            let mut owned: Vec<(usize, &'g DeclarationId, Slot)> = Vec::new();
+            let mut scalar_members: Vec<(&ArmBinder<'g>, Slot)> = Vec::new();
             let mut binder_slots: Vec<Slot> = Vec::new();
             binder_slots.extend(whole_slot);
             for member in &members {
-                if crate::analysis::typed::needs_drop(self.types.typed, &member.ty, 0, self.budget)?
-                {
+                let owns = crate::analysis::typed::needs_drop(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
+                )?;
+                if owns && (arm.guard.is_some() || by_ref) {
                     return Err(Stop::Pending(node));
                 }
+                let owned_entry = if owns {
+                    let [Projection::VariantPayload { variant, index }] = member.path.as_slice()
+                    else {
+                        return Err(Stop::Pending(node));
+                    };
+                    Some((*index, *variant))
+                } else {
+                    None
+                };
                 let slot = self.local(member.declaration, member.site, &member.ty)?;
                 if self.nested_record_storage(&member.ty)? {
                     self.budget.reserve(1)?;
@@ -765,6 +802,10 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                         .insert(member.declaration, slot);
                 }
                 binder_slots.push(slot);
+                match owned_entry {
+                    Some((index, variant)) => owned.push((index, variant, slot)),
+                    None => scalar_members.push((member, slot)),
+                }
             }
             let mut after_body = next;
             for &slot in binder_slots.iter().rev() {
@@ -774,29 +815,41 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             for &slot in &binder_slots {
                 arm_exits = self.end_binder_on_exits(node, slot, arm_exits)?;
             }
-            let body = self.arm_body(arm, into, after_body, arm_exits, depth + 1)?;
-            let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
-            let entry = match arm.guard {
-                Some(guard) => {
-                    let fail = match fail_end {
-                        Some(previous) => previous,
-                        None => return Err(Stop::Pending(node)),
-                    };
-                    let mut fail = fail;
-                    for &slot in binder_slots.iter().rev() {
-                        fail = self.emit(node, Action::End(slot), Edges::Next(fail))?;
+            let mut temps: Vec<Slot> = Vec::new();
+            let mut take_into: Vec<(usize, Slot)> = Vec::new();
+            let take_variant = if !owned.is_empty() && arm.guard.is_none() {
+                let variant = owned[0].1;
+                for &(index, _, slot) in &owned {
+                    take_into.push((index, slot));
+                }
+                for (index, site, ty) in &walked.unbound {
+                    if crate::analysis::typed::needs_drop(self.types.typed, ty, 0, self.budget)? {
+                        let temp = self.slot(*site, ty)?;
+                        take_into.push((*index, temp));
+                        temps.push(temp);
                     }
-                    let continuation = self.condition(guard, end, fail, depth + 1)?;
-                    if !members.is_empty() || !tests.is_empty() {
-                        let reads: Vec<(&ArmBinder<'g>, Slot)> = members
-                            .iter()
-                            .copied()
-                            .zip(
-                                binder_slots[whole_slot.is_some() as usize..]
-                                    .iter()
-                                    .copied(),
-                            )
-                            .collect();
+                }
+                Some(variant)
+            } else {
+                None
+            };
+            let body = self.arm_body(arm, into, after_body, arm_exits, depth + 1)?;
+            let entry = match take_variant {
+                Some(variant) => {
+                    let mut after_take = body;
+                    for &temp in temps.iter().rev() {
+                        after_take = self.emit(node, Action::End(temp), Edges::Next(after_take))?;
+                    }
+                    let take = self.emit(
+                        node,
+                        Action::TakeVariantPayload {
+                            operand: scratch,
+                            variant,
+                            into: take_into,
+                        },
+                        Edges::Next(after_take),
+                    )?;
+                    if !scalar_members.is_empty() || !tests.is_empty() {
                         self.member_reads(
                             node,
                             carrier,
@@ -806,58 +859,82 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                                 tests,
                                 fail_end,
                                 boolean_ty: boolean_ty.as_ref(),
-                                reads: &reads,
+                                reads: &scalar_members,
                             },
-                            continuation,
-                        )?
-                    } else if let Some(slot) = whole_slot {
-                        self.emit(
-                            node,
-                            Action::Read {
-                                from: scratch,
-                                into: Some(slot),
-                            },
-                            Edges::Next(continuation),
+                            take,
                         )?
                     } else {
-                        continuation
+                        take
                     }
                 }
                 None => {
-                    if !members.is_empty() || !tests.is_empty() {
-                        let reads: Vec<(&ArmBinder<'g>, Slot)> = members
-                            .iter()
-                            .copied()
-                            .zip(
-                                binder_slots[whole_slot.is_some() as usize..]
-                                    .iter()
-                                    .copied(),
-                            )
-                            .collect();
-                        self.member_reads(
-                            node,
-                            carrier,
-                            scratch,
-                            arm.site.node,
-                            &ArmReads {
-                                tests,
-                                fail_end,
-                                boolean_ty: boolean_ty.as_ref(),
-                                reads: &reads,
-                            },
-                            end,
-                        )?
-                    } else if let Some(slot) = whole_slot {
-                        self.emit(
-                            node,
-                            Action::Read {
-                                from: scratch,
-                                into: Some(slot),
-                            },
-                            Edges::Next(end),
-                        )?
-                    } else {
-                        end
+                    let end = self.emit(node, Action::End(scratch), Edges::Next(body))?;
+                    match arm.guard {
+                        Some(guard) => {
+                            let fail = match fail_end {
+                                Some(previous) => previous,
+                                None => return Err(Stop::Pending(node)),
+                            };
+                            let mut fail = fail;
+                            for &slot in binder_slots.iter().rev() {
+                                fail = self.emit(node, Action::End(slot), Edges::Next(fail))?;
+                            }
+                            let continuation = self.condition(guard, end, fail, depth + 1)?;
+                            if !scalar_members.is_empty() || !tests.is_empty() {
+                                self.member_reads(
+                                    node,
+                                    carrier,
+                                    scratch,
+                                    arm.site.node,
+                                    &ArmReads {
+                                        tests,
+                                        fail_end,
+                                        boolean_ty: boolean_ty.as_ref(),
+                                        reads: &scalar_members,
+                                    },
+                                    continuation,
+                                )?
+                            } else if let Some(slot) = whole_slot {
+                                self.emit(
+                                    node,
+                                    Action::Read {
+                                        from: scratch,
+                                        into: Some(slot),
+                                    },
+                                    Edges::Next(continuation),
+                                )?
+                            } else {
+                                continuation
+                            }
+                        }
+                        None => {
+                            if !scalar_members.is_empty() || !tests.is_empty() {
+                                self.member_reads(
+                                    node,
+                                    carrier,
+                                    scratch,
+                                    arm.site.node,
+                                    &ArmReads {
+                                        tests,
+                                        fail_end,
+                                        boolean_ty: boolean_ty.as_ref(),
+                                        reads: &scalar_members,
+                                    },
+                                    end,
+                                )?
+                            } else if let Some(slot) = whole_slot {
+                                self.emit(
+                                    node,
+                                    Action::Read {
+                                        from: scratch,
+                                        into: Some(slot),
+                                    },
+                                    Edges::Next(end),
+                                )?
+                            } else {
+                                end
+                            }
+                        }
                     }
                 }
             };

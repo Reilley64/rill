@@ -1087,6 +1087,13 @@ pub enum Operation<'g> {
         operand: Place<'g>,
         into: Place<'g>,
     },
+    /// Vacate a proved variant carrier and initialise the slot of each of
+    /// its owned members; the payload bytes move, nothing is released.
+    TakeVariantPayload {
+        operand: Place<'g>,
+        variant: &'g DeclarationId,
+        into: Vec<(usize, Place<'g>)>,
+    },
     EndEmptyOption(Place<'g>),
     ConstructVariant {
         variant: &'g DeclarationId,
@@ -3010,6 +3017,11 @@ enum Action<'g> {
     TakeOptionPayload {
         operand: Slot,
         into: Slot,
+    },
+    TakeVariantPayload {
+        operand: Slot,
+        variant: &'g DeclarationId,
+        into: Vec<(usize, Slot)>,
     },
     EndEmptyOption(Slot),
     ConstructVariant {

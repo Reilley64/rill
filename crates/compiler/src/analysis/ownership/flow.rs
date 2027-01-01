@@ -318,6 +318,7 @@ fn liveness(
             Action::TestVariant { operand, .. } => use_one(Some(operand), None),
             Action::CopyOptionPayload { operand, into }
             | Action::TakeOptionPayload { operand, into } => use_one(Some(operand), Some(into)),
+            Action::TakeVariantPayload { operand, .. } => use_one(Some(operand), None),
             Action::ConstructVariant { payload, into, .. } => use_one(payload, Some(into)),
             Action::ConstructResultError { payload, into, .. } => {
                 use_one(Some(payload), Some(into))

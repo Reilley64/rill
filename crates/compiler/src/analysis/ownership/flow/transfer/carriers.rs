@@ -99,6 +99,64 @@ pub(super) fn end_empty_option<'a, 'g>(
     )?))
 }
 
+pub(super) fn take_variant_payload<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame {
+        module,
+        slots,
+        live,
+        ..
+    } = *frame;
+    let Step {
+        pc, node, action, ..
+    } = step;
+    let Action::TakeVariantPayload {
+        operand,
+        variant,
+        into,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    require_initialized(slots, state, operand, node, budget)?;
+    forbid_custom_partial(slots, state, operand, node)?;
+    conflict(
+        slots,
+        state,
+        &live[pc],
+        operand,
+        (node, Conflict::Release),
+        Access::Exclusive,
+        budget,
+    )?;
+    let region = slots[operand].storage(operand);
+    budget.step(region.len())?;
+    for member in region {
+        state[member] = State::Moved(node);
+    }
+    retire_loans(slots, state, &[operand], budget)?;
+    let empty = Held::default();
+    let mut targets = Vec::with_capacity(into.len());
+    for (index, slot) in into {
+        budget.reserve(1)?;
+        let target = slots[slot].storage(slot);
+        budget.step(target.len())?;
+        for member in target {
+            state[member] = State::Initialized(empty.clone());
+        }
+        targets.push((index, place_of(slots, module, slot, budget)?));
+    }
+    Ok(Operation::TakeVariantPayload {
+        operand: place_of(slots, module, operand, budget)?,
+        variant,
+        into: targets,
+    })
+}
+
 pub(super) fn construct_variant<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,

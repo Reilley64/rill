@@ -375,15 +375,11 @@ fn oe10_a_failing_guard_falls_through_and_the_scrutinee_is_dropped() {
 }
 
 #[test]
-fn oe11_an_owned_binder_in_a_pattern_stays_r0605() {
-    let test = "oe11_an_owned_binder_in_a_pattern_stays_r0605";
-    let installation = Installation::stage(test);
+fn oe11_an_owned_binder_in_a_pattern_runs_with_zero_live_allocations() {
+    let test = "oe11_an_owned_binder_in_a_pattern_runs_with_zero_live_allocations";
     let source = "import std::log;\nenum V { Text(string), None }\nfunction f(v: V): i32 { return match (v) { V.Text(s) => 1i32, _ => 0i32 }; }\nlet v = V.Text(\"oe11 pinned text alpha\");\nif (f(v) == 1i32) { log(\"ok\"); }\n";
-    assert_eq!(
-        check_shape(&installation, &source),
-        "R0605:3:32",
-        "taking the string out of a match stays refused in this pass"
-    );
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
 
 #[test]
@@ -576,5 +572,107 @@ fn oe27_a_guarded_whole_value_binder_of_an_owned_enum_stays_r0605() {
         check_shape(&installation, &source),
         "R0605:4:40",
         "a guarded whole-value binder moves the scrutinee before the guard has answered, until the take step lands"
+    );
+}
+
+#[test]
+fn oe28_an_owned_binder_in_a_pattern_takes_the_string_out_of_the_match() {
+    let test = "oe28_an_owned_binder_in_a_pattern_takes_the_string_out_of_the_match";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Text(string), None }\nfunction show(s: string): i32 { log(s); return 1i32; }\nfunction f(v: V): i32 { return match (v) { V.Text(s) => show(s), V.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe28 take text alpha\"; append(&mut x, &\" and grown\"); return f(V.Text(x)); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe28 take text alpha and grown\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe29_two_owned_binders_take_both_strings_out_of_the_match() {
+    let test = "oe29_two_owned_binders_take_both_strings_out_of_the_match";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Both(string, string), None }\nfunction show2(a: string, b: string): i32 { log(a); log(b); return 2i32; }\nfunction f(v: V): i32 { return match (v) { V.Both(a, b) => show2(a, b), V.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe29 first text alpha\"; append(&mut x, &\" one\"); let mut y = \"oe29 second text beta\"; append(&mut y, &\" two\"); return f(V.Both(x, y)); }\nif (g() == 2i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe29 first text alpha one\noe29 second text beta two\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe30_an_owned_binder_beside_a_scalar_binder_takes_the_string_out() {
+    let test = "oe30_an_owned_binder_beside_a_scalar_binder_takes_the_string_out";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Mix(i32, string, bool), None }\nfunction show_mix(n: i32, s: string): i32 { if (n == 7i32) { log(s); return 1i32; } return 0i32; }\nfunction f(v: V): i32 { return match (v) { V.Mix(n, s, _) => show_mix(n, s), V.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe30 mix text alpha\"; append(&mut x, &\" grown\"); return f(V.Mix(7i32, x, true)); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe30 mix text alpha grown\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe31_a_wildcard_over_an_owned_member_takes_it_into_a_temporary_that_is_dropped() {
+    let test = "oe31_a_wildcard_over_an_owned_member_takes_it_into_a_temporary_that_is_dropped";
+    let source = "import std::log;\nimport std::string::append;\nenum V { Both(string, string), None }\nfunction show(a: string): i32 { log(a); return 1i32; }\nfunction f(v: V): i32 { return match (v) { V.Both(a, _) => show(a), V.None => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe31 kept text alpha\"; append(&mut x, &\" one\"); let mut y = \"oe31 dropped text beta\"; append(&mut y, &\" two\"); return f(V.Both(x, y)); }\nif (g() == 1i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe31 kept text alpha one\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe32_an_owned_record_binder_takes_the_record_out_of_the_match() {
+    let test = "oe32_an_owned_record_binder_takes_the_record_out_of_the_match";
+    let source = "import std::log;\nimport std::string::append;\ntype R = { s: string; n: i32; };\nenum W { Rec(R), Plain }\nfunction show_r(r: R): i32 { log(r.s); return r.n; }\nfunction f(w: W): i32 { return match (w) { W.Rec(r) => show_r(r), W.Plain => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe32 rec text alpha\"; append(&mut x, &\" grown\"); return f(W.Rec(R { s: x, n: 4i32 })); }\nif (g() == 4i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe32 rec text alpha grown\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe33_named_field_owned_binders_take_their_members_out_of_the_match() {
+    let test = "oe33_named_field_owned_binders_take_their_members_out_of_the_match";
+    let source = "import std::log;\nimport std::string::append;\nenum W { Named { s: string; k: i32 }, Zero }\nfunction show_n(s: string, k: i32): i32 { log(s); return k; }\nfunction f(w: W): i32 { return match (w) { W.Named { s, k } => show_n(s, k), W.Zero => 0i32 }; }\nfunction g(): i32 { let mut x = \"oe33 named text alpha\"; append(&mut x, &\" grown\"); return f(W.Named { s: x, k: 5i32 }); }\nif (g() == 5i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(
+        output.stdout, b"oe33 named text alpha grown\nok\n",
+        "{test}: program output"
+    );
+}
+
+#[test]
+fn oe34_an_owned_binder_deeper_than_a_direct_member_stays_r0605() {
+    let test = "oe34_an_owned_binder_deeper_than_a_direct_member_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\ntype R = { s: string; n: i32; };\nenum W { Rec(R), Plain }\nfunction f(w: W): i32 { return match (w) { W.Rec({ s: s, n: q }) => 1i32, W.Plain => 0i32 }; }\nlet w = W.Rec(R { s: \"oe34 pinned text alpha\", n: 2i32 });\nif (f(w) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:32",
+        "an owned binder deeper than a direct member stays refused in this pass"
+    );
+}
+
+#[test]
+fn oe35_an_owned_binder_in_a_nested_variant_stays_r0605() {
+    let test = "oe35_an_owned_binder_in_a_nested_variant_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Text(string), Num(i32) }\nenum W { Inner(V), Zero }\nfunction f(w: W): i32 { return match (w) { W.Inner(V.Text(s)) => 1i32, W.Inner(_) => 0i32, W.Zero => 2i32 }; }\nlet w = W.Inner(V.Text(\"oe35 pinned text alpha\"));\nif (f(w) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:4:32",
+        "an owned binder in a nested variant stays refused in this pass"
+    );
+}
+
+#[test]
+fn oe36_an_owned_binder_through_a_reference_stays_r0605() {
+    let test = "oe36_an_owned_binder_through_a_reference_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = "import std::log;\nenum V { Text(string), None }\nfunction kr(v: &V): i32 { return match (v) { V.Text(s) => 1i32, _ => 0i32 }; }\nlet v = V.Text(\"oe36 pinned text alpha\");\nif (kr(&v) == 1i32) { log(\"ok\"); }\n";
+    assert_eq!(
+        check_shape(&installation, &source),
+        "R0605:3:34",
+        "an owned binder behind a reference stays out, per decision 9"
     );
 }

@@ -1714,6 +1714,34 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             Operation::TakeOptionPayload { operand, into } => {
                 self.take_payload(frame, operand, Some(into), site)?;
             }
+            Operation::TakeVariantPayload {
+                operand,
+                variant,
+                into,
+            } => {
+                let operand = self.place(frame, operand, site)?;
+                let Repr::Enum { variants, .. } = &operand.layout.repr else {
+                    return Err(BackendError::unsupported(site, "a payload of a non-enum"));
+                };
+                let index = variants
+                    .iter()
+                    .position(|entry| entry.declaration == variant.ordinal)
+                    .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
+                for (member_index, place) in into {
+                    let member = variants[index].payload.get(*member_index).ok_or_else(|| {
+                        BackendError::internal("a member the variant does not have")
+                    })?;
+                    let target = self.place(frame, place, site)?;
+                    if target.ty != member.ty {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "a payload moved into a place of another type",
+                        ));
+                    }
+                    let from = self.offset(operand.ptr, member.offset)?;
+                    self.copy_bytes(target.ptr, from, target.layout.size)?;
+                }
+            }
             Operation::TakeResultSuccess { operand, into } => {
                 self.take_payload(frame, operand, into.as_ref(), site)?;
             }

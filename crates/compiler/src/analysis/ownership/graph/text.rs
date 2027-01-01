@@ -2064,6 +2064,23 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
+            Operation::TakeVariantPayload {
+                operand,
+                variant,
+                into,
+            } => {
+                let targets: Vec<String> = into
+                    .iter()
+                    .map(|(index, place)| format!("{index}={}", self.place_ref(place)))
+                    .collect();
+                let line = format!(
+                    "TakeVariantPayload operand={} variant={} into=[{}]",
+                    self.place_ref(operand),
+                    self.decl(variant),
+                    targets.join(",")
+                );
+                self.push(indent, line);
+            }
             Operation::EndEmptyOption(place) => {
                 let text = self.place_ref(place);
                 let line = format!("EndEmptyOption {text}");

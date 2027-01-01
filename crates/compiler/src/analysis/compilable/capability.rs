@@ -1447,6 +1447,9 @@ fn operation<'g>(
         Operation::TakeOptionPayload { operand, into } => {
             (plain(operand) && plain(into)).then_some(Shape::TakePayload)
         }
+        Operation::TakeVariantPayload { operand, into, .. } => (plain(operand)
+            && into.iter().all(|(_, place)| plain(place)))
+        .then_some(Shape::TakePayload),
         Operation::TakeResultSuccess { operand, into } => {
             (plain(operand) && into.as_ref().is_none_or(plain)).then_some(Shape::TakePayload)
         }

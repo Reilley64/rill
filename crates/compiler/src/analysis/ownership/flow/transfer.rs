@@ -133,6 +133,9 @@ pub(super) fn transfer<'a, 'g>(
         Action::TakeOptionPayload { .. } => {
             carriers::take_option_payload(frame, step, state, budget)?
         }
+        Action::TakeVariantPayload { .. } => {
+            carriers::take_variant_payload(frame, step, state, budget)?
+        }
         Action::EndEmptyOption(_) => carriers::end_empty_option(frame, step, state, budget)?,
         Action::ConstructVariant { .. } => carriers::construct_variant(frame, step, state, budget)?,
         Action::ConstructResultError { .. } => {
