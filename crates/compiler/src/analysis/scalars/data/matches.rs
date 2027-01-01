@@ -62,9 +62,7 @@ pub(in crate::analysis) fn dead_enum_arms(
                     Pattern::Constructor(Constructor::Variant(id), sub, _)
                         if sub.iter().all(pattern_covers_whole) =>
                     {
-                        if let Some(at) = position(id)
-                            && !covered[at]
-                        {
+                        if let Some(at) = position(id) {
                             covered[at] = true;
                             remaining -= 1;
                         }
