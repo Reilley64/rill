@@ -890,10 +890,10 @@ fn field_inventory(
             Ok(matches!(p.name(), "i32" | "bool") || (owned && p.name() == "string"))
         }
         TypeTerm::Variant { .. } => {
-            admitted_enum_inventory(inventory, option, ty, depth, budget, false)
+            admitted_enum_inventory(inventory, option, ty, depth, budget, owned)
         }
         TypeTerm::Nominal { .. } => {
-            if admitted_enum_inventory(inventory, option, ty, depth, budget, false)? {
+            if admitted_enum_inventory(inventory, option, ty, depth, budget, owned)? {
                 return Ok(true);
             }
             record_inventory(inventory, option, ty, depth, budget, admission, owned)
@@ -992,8 +992,90 @@ pub(in crate::analysis) fn owned_enum(
         ty,
         depth,
         budget,
-        false,
+        true,
     )
+}
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn needs_drop(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    needs_drop_inventory(typed.inventory(), ty, depth, budget)
+}
+
+fn needs_drop_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    if depth > SCALAR_RECORD_DEPTH {
+        return Ok(false);
+    }
+    let declaration = match ty.as_ref() {
+        TypeTerm::Primitive(prim) => {
+            return Ok(prim.name() == "string");
+        }
+        TypeTerm::Variant { parent, .. } => match parent.as_ref() {
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } if arguments.is_empty() => declaration,
+            _ => return Ok(false),
+        },
+        TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } if arguments.is_empty() => declaration,
+        _ => return Ok(false),
+    };
+    if inventory.custom_dispose(declaration) {
+        return Ok(false);
+    }
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(false);
+    };
+    budget.step(1)?;
+    match &facts.shape {
+        DeclarationShape::Enum { variants } => {
+            if variants.len() > ENUM_VARIANT_LIMIT {
+                return Ok(false);
+            }
+            budget.reserve(variants.len())?;
+            for variant in variants {
+                match &variant.payload {
+                    Payload::Unit => {}
+                    Payload::Tuple(types) => {
+                        for member in types {
+                            if needs_drop_inventory(inventory, member, depth + 1, budget)? {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                    Payload::Record(members) => {
+                        for member in members {
+                            if needs_drop_inventory(inventory, &member.ty, depth + 1, budget)? {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(false)
+        }
+        DeclarationShape::Record { fields } => {
+            for field in fields {
+                if needs_drop_inventory(inventory, &field.ty, depth + 1, budget)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        DeclarationShape::Function { .. } => Ok(false),
+    }
 }
 
 // docs/rfcs/0005-types-records-enums-and-inference.md
@@ -1125,7 +1207,7 @@ fn admitted_enum_inventory(
                         depth + 1,
                         budget,
                         RecordAdmission::Payload,
-                        owned,
+                        owned && !is_option,
                     )? {
                         return Ok(false);
                     }
@@ -1140,7 +1222,7 @@ fn admitted_enum_inventory(
                         depth + 1,
                         budget,
                         RecordAdmission::Payload,
-                        owned,
+                        owned && !is_option,
                     )? {
                         return Ok(false);
                     }
@@ -1218,6 +1300,13 @@ mod scalar_record_tests {
             type G<T> = { v: T };
             type Tag<T> = { x: i32 };
             enum E { Tup(i32) }
+            enum ES { Text(string) }
+            enum EI { Num(i32) }
+            enum ER { Rec(S) }
+            type LS = { a: i32; inner: S };
+            enum ER2 { Rec(LS) }
+            type WE = { e: ES };
+            enum WW { W(i64) }
             ",
         );
         let limits = AnalysisLimits::default();
@@ -1280,5 +1369,25 @@ mod scalar_record_tests {
             !asks_owned(&w, 0),
             "an i64 field refuses in the owned walk too"
         );
+
+        let mut needs = |ty: &Type, depth: usize| {
+            needs_drop_inventory(&inventory, ty, depth, &mut budget).unwrap()
+        };
+        let es = nominal_of(&graph, "ES", vec![]);
+        let ei = nominal_of(&graph, "EI", vec![]);
+        let er = nominal_of(&graph, "ER", vec![]);
+        let er2 = nominal_of(&graph, "ER2", vec![]);
+        let we = nominal_of(&graph, "WE", vec![]);
+        let ww = nominal_of(&graph, "WW", vec![]);
+        let ls = nominal_of(&graph, "LS", vec![]);
+        assert!(!needs(&p, 0), "a scalar-only record does not");
+        assert!(needs(&srec, 0), "a record with a string field needs drop");
+        assert!(needs(&es, 0), "an enum with a string variant needs drop");
+        assert!(!needs(&ei, 0), "a scalar-only enum does not");
+        assert!(needs(&er, 0), "a record in a variant needs drop when it owns a string");
+        assert!(needs(&er2, 0), "a record in a record in a variant needs drop");
+        assert!(needs(&we, 0), "an owning enum in a record needs drop");
+        assert!(!needs(&ww, 0), "an enum whose only member is an i64 does not");
+        assert!(!needs(&ls, 17), "the depth guard refuses in the owned walk too");
     }
 }
