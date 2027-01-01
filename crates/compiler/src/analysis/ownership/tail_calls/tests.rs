@@ -649,3 +649,107 @@ fn the_definitions_index_is_scanned_once_per_function() {
         );
     }
 }
+
+#[test]
+fn a_variant_payload_that_borrows_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let local = fixture.place(1);
+    let holder = fixture.place(2);
+    let argument = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Borrow {
+                source: local,
+                holder: holder.clone(),
+                exclusive: false,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::ConstructVariant {
+                variant: &fixture.callee,
+                payload: Some(holder),
+                into: argument.clone(),
+            },
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
+}
+
+#[test]
+fn an_install_of_a_borrow_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let local = fixture.place(1);
+    let holder = fixture.place(2);
+    let argument = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Borrow {
+                source: local,
+                holder: holder.clone(),
+                exclusive: false,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::Install {
+                target: argument.clone(),
+                incoming: holder,
+            },
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
+}
+
+#[test]
+fn an_append_target_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let target = fixture.place(1);
+    let text = fixture.place(2);
+    let argument = fixture.place(3);
+    let blocks = vec![
+        fixture.block(Operation::AppendText { target, text }, Terminator::Goto(1)),
+        fixture.block(
+            Operation::Copy {
+                from: fixture.place(1),
+                into: Some(argument.clone()),
+            },
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
+}
+
+#[test]
+fn a_place_with_no_definition_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let argument = fixture.place(1);
+    let blocks = vec![fixture.block(
+        fixture.call(vec![argument.clone()], Some(fixture.place(2))),
+        Terminator::Return,
+    )];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[argument], &defs));
+}
+
+#[test]
+fn a_parameter_passed_on_directly_is_eligible() {
+    let fixture = Fixture::new();
+    let parameter = fixture.place(1);
+    let blocks = vec![fixture.block(
+        fixture.call(vec![parameter.clone()], Some(fixture.place(2))),
+        Terminator::Return,
+    )];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
+    assert!(!tail_arguments_borrow(&[parameter], &defs));
+}
