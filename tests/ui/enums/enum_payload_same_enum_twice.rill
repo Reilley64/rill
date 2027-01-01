@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum D { On, Off(i32), Dim(bool, C) }
+enum E { Big(i32, i32), Small(bool) }
+type P = { x: i32; y: i32; };
+type Q = { p: P; d: D; k: i32; };
+enum M { Mix(D, E, i32, bool), Rec(Q), Both(P, P), Same(D, D), One(E), None }
+enum W { Wrap(M), Bare }
+function h(a: string, b: i32): i32 { return b; }
+function q(x: i32, y: i32, d: D, k: i32): M { return M.Rec(Q { p: P { x: x, y: y }, d: d, k: k }); }
+function f(m: M): i32 { return match (m) { M.Same(D.Off(a), D.Off(b)) => a * 10i32 + b, M.Same(D.Dim(a, C.Red), D.Dim(true, c)) => if (a) match (c) { C.Blue => 3i32, _ => 2i32 } else 1i32, M.Same(D.On, D.On) => 50i32, M.Same(D.On, _) => 60i32, M.Same(_, D.On) => 70i32, _ => 0i32 }; }
+if (f(M.Same(D.Off(1i32), D.Off(2i32))) == 12i32 && f(M.Same(D.Dim(true, C.Red), D.Dim(true, C.Blue))) == 3i32 && f(M.Same(D.Dim(false, C.Red), D.Dim(true, C.Blue))) == 1i32 && f(M.Same(D.Dim(true, C.Red), D.Dim(false, C.Blue))) == 0i32 && f(M.Same(D.On, D.On)) == 50i32 && f(M.Same(D.On, D.Off(1i32))) == 60i32 && f(M.Same(D.Off(1i32), D.On)) == 70i32) { log("ok"); }

@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Rect(i32, i32), Empty }
+function f(s: S): i32 { return match (s) { S.Rect(a, 5i32) => a, S.Rect(5i32, b) => b * 10i32, S.Rect(a, b) => a * 100i32 + b, _ => 0i32 }; }
+if (f(S.Rect(5i32, 5i32)) == 5i32 && f(S.Rect(5i32, 6i32)) == 60i32 && f(S.Rect(1i32, 2i32)) == 102i32) { log("ok"); }

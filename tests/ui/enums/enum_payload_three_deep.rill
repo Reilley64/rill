@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+type L = { a: P; b: bool; c: C; };
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), Pt(P), Deep(L), Col(C), Num(i32), None }
+enum V { Move { dx: i32; at: P }, Hold { s: S; on: bool }, Stop }
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function mp(x: i32, y: i32): P { return P { x: x, y: y }; }
+function no(k: i32): bool { log("guard"); return k > 100i32; }
+function h(a: string, b: i32): i32 { return b; }
+function f(m: M): i32 { return match (m) { M.Deep({ a: { x: 1i32, y: k }, b: true, c: _ }) => k, M.Deep({ a: { x: j, y: _ }, b: _, c: C.Blue }) => j * 10i32, M.Deep({ a: p, b: _, c: c }) => p.y * 100i32 + n(c), _ => 9i32 }; } function d(x: i32, y: i32, b: bool, c: C): M { return M.Deep(L { a: mp(x, y), b: b, c: c }); }
+if (f(d(1i32, 2i32, true, C.Red)) == 2i32 && f(d(1i32, 2i32, false, C.Blue)) == 10i32 && f(d(3i32, 4i32, true, C.Green)) == 402i32) { log("ok"); }

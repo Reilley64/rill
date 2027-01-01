@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum D { On, Off(i32), Dim(bool, C) }
+enum E { Big(i32, i32), Small(bool) }
+type P = { x: i32; y: i32; };
+type Q = { p: P; d: D; k: i32; };
+enum M { Mix(D, E, i32, bool), Rec(Q), Both(P, P), Same(D, D), One(E), None }
+enum W { Wrap(M), Bare }
+function h(a: string, b: i32): i32 { return b; }
+function q(x: i32, y: i32, d: D, k: i32): M { return M.Rec(Q { p: P { x: x, y: y }, d: d, k: k }); }
+function f(m: M): i32 { return match (m) { M.Mix(D.Off(a), E.Big(b, 2i32), 3i32, true) => a * 10i32 + b, M.Mix(D.Dim(true, C.Blue), E.Small(false), k, _) => k, M.Mix(D.On, E.Big(1i32, c), _, false) => c * 100i32, M.Mix(_, _, k, _) => 0i32 - k, _ => 9i32 }; }
+if (f(M.Mix(D.Off(4i32), E.Big(5i32, 2i32), 3i32, true)) == 45i32 && f(M.Mix(D.Dim(true, C.Blue), E.Small(false), 7i32, true)) == 7i32 && f(M.Mix(D.Dim(true, C.Red), E.Small(false), 7i32, true)) == -7i32 && f(M.Mix(D.On, E.Big(1i32, 6i32), 8i32, false)) == 600i32 && f(M.Mix(D.Off(4i32), E.Big(5i32, 2i32), 3i32, false)) == -3i32 && f(M.Mix(D.Off(4i32), E.Small(true), 3i32, true)) == -3i32) { log("ok"); }

@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+type L = { a: P; b: bool; c: C; };
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), Pt(P), Deep(L), Col(C), Num(i32), None }
+enum V { Move { dx: i32; at: P }, Hold { s: S; on: bool }, Stop }
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function mp(x: i32, y: i32): P { return P { x: x, y: y }; }
+function no(k: i32): bool { log("guard"); return k > 100i32; }
+function h(a: string, b: i32): i32 { return b; }
+function f(): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 6i32) { i = i + 1i32; let m = if (i == 2i32) M.Num(2i32) else if (i == 5i32) M.Pair(true, 5i32) else M.Pair(false, i); let v = match (m) { M.Num(2i32) => { continue; }, M.Pair(true, _) => { break; }, M.Pair(false, k) => k, _ => 0i32 }; t = t + v; } return t * 10i32 + i; }
+if (f() == 85i32) { log("ok"); }

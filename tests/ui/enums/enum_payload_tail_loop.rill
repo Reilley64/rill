@@ -1,14 +1,14 @@
 //@ run-pass
 import std::log;
 enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+type L = { a: P; b: bool; c: C; };
 enum S { Circle(i32), Rect(i32, i32), Empty }
-enum M { Empty, Flag(bool), Num(i32), Pair(bool, i32), Tri(i32, bool, i32), Col(C), Sh(S) }
-type R = { a: bool; s: S; n: i32; };
-type O = { r: R; k: i32; };
+enum M { Pair(bool, i32), Two(S, S), Pt(P), Deep(L), Col(C), Num(i32), None }
+enum V { Move { dx: i32; at: P }, Hold { s: S; on: bool }, Stop }
 function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
-function sv(s: S): i32 { return match (s) { S.Circle(r) => r, S.Rect(w, h) => w * 10i32 + h, S.Empty => 0i32 }; }
-function mv(m: M): i32 { return match (m) { M.Empty => 1i32, M.Flag(b) => if (b) 2i32 else 3i32, M.Num(k) => k, M.Pair(b, k) => if (b) k else 0i32 - k, M.Tri(a, b, c) => if (b) a * 100i32 + c else 7i32, M.Col(c) => n(c) * 1000i32, M.Sh(s) => sv(s) + 5000i32 }; }
-function lg(k: i32): i32 { log("eval"); return k; }
+function mp(x: i32, y: i32): P { return P { x: x, y: y }; }
+function no(k: i32): bool { log("guard"); return k > 100i32; }
 function h(a: string, b: i32): i32 { return b; }
-function f(s: S, k: i32): i32 { if (k == 0i32) { return sv(s); } return f(match (s) { S.Rect(w, h) => S.Rect(h, w), x => x }, k - 1i32); }
-if (f(S.Rect(1i32, 2i32), 1001i32) == 21i32) { log("ok"); }
+function f(m: M, k: i32): i32 { if (k == 0i32) { return match (m) { M.Two(S.Circle(a), S.Empty) => a, M.Two(S.Empty, S.Circle(a)) => a * 10i32, _ => 0i32 }; } return f(match (m) { M.Two(S.Circle(a), S.Empty) => M.Two(S.Empty, S.Circle(a)), M.Two(S.Empty, S.Circle(a)) => M.Two(S.Circle(a), S.Empty), x => x }, k - 1i32); }
+if (f(M.Two(S.Circle(3i32), S.Empty), 1001i32) == 30i32) { log("ok"); }
