@@ -1,0 +1,4 @@
+import std::log;
+enum B { One(bool, i32), Nil }
+function f(b: B): i32 { return match (b) { B.One(true, k) => k, B.One(false, k) => k * 2i32, B.Nil => 9i32 }; }
+if (f(B.One(false, 3i32)) == 6i32 && f(B.Nil) == 9i32) { log("ok"); }
