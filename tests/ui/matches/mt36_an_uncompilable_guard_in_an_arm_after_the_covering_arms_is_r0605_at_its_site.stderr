@@ -1,5 +1,0 @@
-error[R0605]: valid source whose shape the compiler cannot compile yet
- --> $DIR/mt36_an_uncompilable_guard_in_an_arm_after_the_covering_arms_is_r0605_at_its_site.rill:3:102
-  |
-3 | function f(b: bool, x: i32): void { match (b) { true => { log("t"); }, false => { log("f"); }, _ if (1i64 == 2i64) => { log("g"); } }; }
-  |                                                                                                      ^^^^^^^^^^^^

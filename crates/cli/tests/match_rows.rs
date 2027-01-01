@@ -57,9 +57,9 @@ fn check_shape(installation: &Installation, source: &str) -> String {
 }
 
 #[test]
-fn mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit() {
-    let test = "mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit";
-    let installation = Installation::stage(test);
+fn mt47_a_large_match_with_guarded_wildcard_arms_after_both_literals_is_dead_and_passes() {
+    let test =
+        "mt47_a_large_match_with_guarded_wildcard_arms_after_both_literals_is_dead_and_passes";
     let arms: Vec<String> = (0..101)
         .map(|i| format!("_ if (x == {i}) => {{ log(\"g{i}\"); }}"))
         .collect();
@@ -67,14 +67,8 @@ fn mt47_a_large_match_with_a_guarded_wildcard_may_stop_at_the_analysis_limit() {
         "import std::log;\nfunction f(b: bool, x: i32): void {{ match (b) {{ true => {{ log(\"t\"); }}, false => {{ log(\"f\"); }}, {} }}; }}\nf(true, 5); f(false, 0);\n",
         arms.join(", ")
     );
-    let output = installation.check(&source);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    let report = stderr(&output);
-    assert!(
-        report.contains("analysis is incomplete") && report.contains("analysis limit"),
-        "{}",
-        report
-    );
+    let output = run_without_live_allocations(test, &source);
+    assert_eq!(output.stdout, b"t\nf\n", "{}", "{test}: program output");
 }
 
 fn run_without_live_allocations(test: &str, source: &str) -> Output {

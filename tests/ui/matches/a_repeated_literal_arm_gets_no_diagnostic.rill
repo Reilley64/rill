@@ -1,4 +1,5 @@
 //@ run-pass
 import std::log;
 function pick(a: i32): void { match (a) { 1 => { log("first"); }, 1 => { log("second"); }, _ => { log("other"); } }; }
+//~^ WARN R0703 match arm that can never be selected
 pick(1);

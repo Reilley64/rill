@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function take(s: string): void { log(s); }
+function f(v: i32, x: i32): void { let s = "a"; match (v) { 1 => { log("n"); }, 1 if (x == 0) => { take(s); }, _ => { log("n"); } }; take(s); }
+//~^ WARN R0703 match arm that can never be selected

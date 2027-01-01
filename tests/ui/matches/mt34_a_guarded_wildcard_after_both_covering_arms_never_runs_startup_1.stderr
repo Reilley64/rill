@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt34_a_guarded_wildcard_after_both_covering_arms_never_runs_startup_1.rill:3:96
+  |
+3 | function f(b: bool, x: i32): void { match (b) { true => { log("t"); }, false => { log("f"); }, _ if (x == 0) => { log("g"); } }; }
+  |                                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -74,6 +74,38 @@ pub(in crate::analysis) fn dead_enum_arms(
         })
         .collect()
 }
+
+pub(in crate::analysis) fn dead_scalar_arms(matched: &Match<'_>) -> Vec<bool> {
+    let mut wild = false;
+    let mut seen: Vec<(bool, u128)> = Vec::new();
+    let (mut yes, mut no) = (false, false);
+    matched
+        .arms
+        .iter()
+        .map(|arm| {
+            let pattern = arm.pattern.pattern.as_ref();
+            let key = match pattern {
+                Pattern::Constructor(Constructor::Integer { negative, magnitude }, _, _) => {
+                    Some((*negative, *magnitude as u128))
+                }
+                _ => None,
+            };
+            let dead = wild
+                || (yes && no)
+                || key.is_some_and(|key| seen.contains(&key))
+                || matches!(pattern, Pattern::Constructor(Constructor::Boolean(v), _, _) if if *v { yes } else { no });
+            if !dead && arm.guard.is_none() {
+                match pattern {
+                    Pattern::Any | Pattern::Wildcard => wild = true,
+                    Pattern::Constructor(Constructor::Boolean(true), _, _) => yes = true,
+                    Pattern::Constructor(Constructor::Boolean(false), _, _) => no = true,
+                    _ => seen.extend(key),
+                }
+            }
+            dead
+        })
+        .collect()
+}
 // docs/rfcs/0005-types-records-enums-and-inference.md
 fn pattern_covers_whole(pattern: &Arc<Pattern<'_>>) -> bool {
     match pattern.as_ref() {
