@@ -132,15 +132,20 @@ taken only when every earlier clause held:
    a copy, move or reborrow source, a borrow, a static borrow, a value the
    operation builds (an initialization, scalar arithmetic or comparison, a
    variant built without a payload), an install's incoming value, a variant's
-   payload, or a call result, which borrows only when the result type can
-   hold a reference, answered structurally from the layout with a visited set
-   for recursive types. It seeds the borrowing roots and propagates along
-   the copy edges with a worklist. The index is built on the first call site
-   that reaches this clause and shared over the function's call sites;
-   answering an argument is a lookup.
+   payload, or a call or dereference result, which borrows only when the read
+   type can hold a reference, answered structurally from the layout with a
+   visited set of whole types for recursive types. It seeds the borrowing
+   roots — every definition that borrows, and every source that is neither
+   defined nor a parameter — and propagates along the copy edges with a
+   worklist. The index is built on the first call site that reaches this
+   clause and shared over the function's call sites; answering an argument is
+   a lookup.
    `the_definitions_index_is_scanned_once_per_function`
    (`crates/compiler/src/analysis/ownership/tail_calls/tests.rs`) fails when
-   the scan grows with the traced shapes or a query rescans.
+   the scan grows with the traced shapes or a query rescans, and
+   `a_function_with_several_self_calls_builds_one_index`
+   (`crates/codegen-llvm/tests/tail_index.rs`) fails when the call sites of
+   one function build more than one index.
 
 `tail_call_blocks` builds the slot index (`mir.slot_index()`) once per
 function and hands it to the target resolution and the argument filter; the

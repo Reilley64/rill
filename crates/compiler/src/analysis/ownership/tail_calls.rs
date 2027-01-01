@@ -1,6 +1,16 @@
 use super::{Block, Cleanup, Mir, Operation, Place, RetainedPlace, Terminator};
 use crate::parser::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static DEFINITIONS_BUILT: AtomicUsize = AtomicUsize::new(0);
+
+/// The number of definition indexes built in this process. A tool that shares
+/// one index over the call sites of a function reads the difference around
+/// lowering: each function with a candidate call builds one.
+pub fn definitions_built() -> usize {
+    DEFINITIONS_BUILT.load(Ordering::Relaxed)
+}
 
 fn tail_owes_nothing(blocks: &[Block<'_>], at: usize) -> bool {
     let Some(call) = blocks.get(at) else {
@@ -99,6 +109,7 @@ impl Definitions {
         parameter_nodes: &[NodeId],
         result_holds: impl Fn(&Place<'g>) -> bool,
     ) -> Self {
+        DEFINITIONS_BUILT.fetch_add(1, Ordering::Relaxed);
         let mut defined: BTreeSet<NodeId> = BTreeSet::new();
         let mut seeds: BTreeSet<NodeId> = BTreeSet::new();
         let mut dependents: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
@@ -134,7 +145,7 @@ impl Definitions {
                 }
                 Operation::Borrow { holder, .. } => record(holder, Definition::Borrow),
                 Operation::BorrowStatic { holder, .. } => record(holder, Definition::BorrowStatic),
-                Operation::AppendText { target, .. } => record(target, Definition::Borrow),
+                Operation::AppendText { target, .. } => record(target, Definition::Value),
                 Operation::CommitListText { into, .. }
                 | Operation::CommitListRecordText { into, .. }
                 | Operation::CommitListI32 { into, .. }
@@ -191,13 +202,13 @@ impl Definitions {
                 | Operation::CopyThrough {
                     into: Some(into), ..
                 }
-                | Operation::Dereference {
-                    into: Some(into), ..
-                }
                 | Operation::TakeResultSuccess {
                     into: Some(into), ..
                 } => record(into, Definition::Other),
                 Operation::Call {
+                    into: Some(into), ..
+                }
+                | Operation::Dereference {
                     into: Some(into), ..
                 } => {
                     if result_holds(into) {
@@ -270,7 +281,12 @@ impl Definitions {
             }
         }
         let mut borrows = seeds.clone();
-        let mut stack: Vec<NodeId> = seeds.into_iter().collect();
+        for source in dependents.keys() {
+            if !defined.contains(source) && !parameter_nodes.contains(source) {
+                borrows.insert(*source);
+            }
+        }
+        let mut stack: Vec<NodeId> = borrows.iter().copied().collect();
         while let Some(root) = stack.pop() {
             if let Some(dependent) = dependents.get(&root) {
                 for &dependent in dependent {

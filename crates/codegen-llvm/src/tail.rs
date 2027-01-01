@@ -6,10 +6,8 @@ use crate::types::{Repr, Type};
 use compiler::analysis::ownership::{
     Definitions, Mir, Operation, Place, SlotIndex, is_self_tail_call as tail_rule,
 };
-use compiler::loader::DeclarationOrdinal;
 use compiler::parser::NodeId;
 use std::cell::OnceCell;
-use std::collections::BTreeSet;
 
 #[allow(
     clippy::too_many_arguments,
@@ -69,24 +67,21 @@ fn result_holds_reference(
     let Some(resolved) = Type::resolve(term, substitution) else {
         return true;
     };
-    holds_reference(facts, &resolved, &mut BTreeSet::new())
+    holds_reference(facts, &resolved, &mut Vec::new())
 }
 
-fn holds_reference(
-    facts: &Facts<'_, '_>,
-    ty: &Type,
-    seen: &mut BTreeSet<DeclarationOrdinal>,
-) -> bool {
+fn holds_reference(facts: &Facts<'_, '_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
     match ty {
         Type::Reference { .. } => true,
         Type::Tuple(elements) => elements
             .iter()
             .any(|element| holds_reference(facts, element, seen)),
         Type::Primitive(_) => false,
-        Type::Nominal { declaration, .. } => {
-            if !seen.insert(declaration.0.ordinal) {
-                return true;
+        Type::Nominal { .. } => {
+            if seen.contains(ty) {
+                return false;
             }
+            seen.push(ty.clone());
             let Some(layout) = facts.layout(ty) else {
                 return true;
             };
@@ -210,5 +205,69 @@ mod tests {
     #[test]
     fn an_owned_string_argument_is_not_looked_at() {
         assert!(!type_can_hold_reference(&Type::Primitive("string")));
+    }
+}
+
+#[cfg(test)]
+mod holds_tests {
+    use super::holds_reference;
+    use crate::facts::Facts;
+    use crate::types::{Declared, Type};
+    use compiler::analysis::AnalysisLimits;
+    use compiler::analysis::typed::analyze_typed;
+    use compiler::loader::{Limits, Prelude, Request, Selector, load};
+
+    #[test]
+    fn a_nested_option_of_a_reference_holds() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let request = Request {
+            entry: root.join("tests/ui/tail_calls/eligible_option_forward.rill"),
+            standard_root: root.join("stdlib"),
+            prelude: Prelude {
+                copy: Selector {
+                    module: "core.rill".into(),
+                    name: "copy".into(),
+                },
+                dispose: Selector {
+                    module: "core.rill".into(),
+                    name: "dispose".into(),
+                },
+            },
+            target: "tail-holds-tests".into(),
+            options: Default::default(),
+            test_mode: false,
+            limits: Limits::default(),
+        };
+        let graph = load(request).expect("the test program loads");
+        let typed = analyze_typed(&graph, AnalysisLimits::default())
+            .expect_finished("the typed run finishes");
+        let facts = Facts::new(&graph, &typed);
+        let mut option = None;
+        for module in graph.modules() {
+            for declaration in &module.declarations {
+                if declaration.name.as_deref() == Some("Option") {
+                    option = Some(declaration.id.clone());
+                }
+            }
+        }
+        let option = option.expect("the program loads Option");
+        let reference = Type::Reference {
+            mutable: false,
+            referent: Box::new(Type::Primitive("i32")),
+        };
+        let inner = Type::Nominal {
+            declaration: Declared(option.clone()),
+            arguments: vec![reference],
+        };
+        let outer = Type::Nominal {
+            declaration: Declared(option.clone()),
+            arguments: vec![inner],
+        };
+        assert!(holds_reference(&facts, &outer, &mut Vec::new()));
+        let plain = Type::Nominal {
+            declaration: Declared(option),
+            arguments: vec![Type::Primitive("i32")],
+        };
+        assert!(!holds_reference(&facts, &plain, &mut Vec::new()));
     }
 }

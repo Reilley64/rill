@@ -708,7 +708,7 @@ fn an_install_of_a_borrow_is_not_a_tail_call() {
 }
 
 #[test]
-fn an_append_target_is_not_a_tail_call() {
+fn an_append_target_stays_eligible() {
     let fixture = Fixture::new();
     let target = fixture.place(1);
     let text = fixture.place(2);
@@ -725,7 +725,25 @@ fn an_append_target_is_not_a_tail_call() {
     ];
     let mir = fixture.mir(blocks);
     let defs = Definitions::collect(&mir, &[], |_| true);
-    assert!(tail_arguments_borrow(&[argument], &defs));
+    assert!(!tail_arguments_borrow(&[argument], &defs));
+}
+
+#[test]
+fn a_copy_of_a_place_nobody_defines_is_not_a_tail_call() {
+    let fixture = Fixture::new();
+    let unknown = fixture.place(9);
+    let argument = fixture.place(1);
+    let blocks = vec![fixture.block(
+        Operation::Copy {
+            from: unknown.clone(),
+            into: Some(argument.clone()),
+        },
+        Terminator::Return,
+    )];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[unknown], &defs), "the place itself");
+    assert!(tail_arguments_borrow(&[argument], &defs), "a copy of it");
 }
 
 #[test]

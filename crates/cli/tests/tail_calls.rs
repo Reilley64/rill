@@ -111,7 +111,12 @@ fn stdout(output: &Output) -> String {
 
 const ELIGIBLE: &[&str] = &[
     "eligible_aggregate",
+    "eligible_binder_passed_on",
+    "eligible_binder_record",
     "eligible_bool_and",
+    "eligible_call_opt_opt",
+    "eligible_call_two_same_fields",
+    "eligible_field_from_ref",
     "eligible_forward_let",
     "eligible_generic",
     "eligible_if_else",
@@ -121,6 +126,7 @@ const ELIGIBLE: &[&str] = &[
     "eligible_match",
     "eligible_mut_string",
     "eligible_nested",
+    "eligible_option_binder",
     "eligible_option_forward",
     "eligible_option_none",
     "eligible_option_some",
