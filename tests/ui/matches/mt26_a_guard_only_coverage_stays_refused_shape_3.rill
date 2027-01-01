@@ -1,5 +1,0 @@
-//@ check-fail
-import std::log;
-function f(b: bool, x: i32): void { match (b) { true if (x == 0) => { log("g"); }, true => { log("t"); }, false => { log("f"); } }; }
-//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
-f(true, 5);

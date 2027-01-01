@@ -212,3 +212,28 @@ fn a_failing_member_test_of_a_payload_match_leaves_no_live_allocation() {
     let output = run_without_live_allocations(test, source);
     assert_eq!(output.stdout, b"ok\n", "{test}: program output");
 }
+
+#[test]
+fn a_guarded_literal_match_that_returns_a_value_is_accepted_runs_and_leaves_no_live_allocation() {
+    let test = "a_guarded_literal_match_that_returns_a_value_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): i32 { return match (b) { true if (x == 0i32) => 1i32, true => 2i32, false => 3i32 }; }\nif (f(true, 0i32) == 1i32 && f(true, 1i32) == 2i32 && f(false, 0i32) == 3i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}
+
+#[test]
+fn a_guarded_literal_match_with_a_return_inside_an_arm_is_accepted_runs_and_leaves_no_live_allocation()
+ {
+    let test = "a_guarded_literal_match_with_a_return_inside_an_arm_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): i32 { let s = \"a\"; match (b) { true if (x == 0i32) => { return 1i32; }, true => { log(\"t\"); }, false => { return 3i32; } }; take(s); return 2i32; }\nif (f(true, 0i32) == 1i32 && f(true, 1i32) == 2i32 && f(false, 0i32) == 3i32) { log(\"ok\"); } else { log(\"WRONG\"); }\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"t\na\nok\n", "{test}: program output");
+}
+
+#[test]
+fn a_guarded_literal_match_that_moves_in_an_arm_is_accepted_runs_and_leaves_no_live_allocation() {
+    let test = "a_guarded_literal_match_that_moves_in_an_arm_is_accepted_runs_and_leaves_no_live_allocation";
+    let source = "import std::log;\nfunction take(s: string): void { log(s); }\nfunction f(b: bool, x: i32): void { let s = \"a\"; match (b) { true if (x == 0i32) => { take(s); }, true => { log(\"t\"); }, false => { log(\"f\"); } }; }\nf(true, 0i32); f(true, 1i32); f(false, 0i32); f(false, 1i32);\n";
+    let output = run_without_live_allocations(test, source);
+    assert_eq!(output.stdout, b"a\nt\nf\nf\n", "{test}: program output");
+}

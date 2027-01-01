@@ -1121,7 +1121,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             }
             None if !info.boolean => return Err(pending()),
             None => {
-                if !matched.arms.iter().any(is_wildcard) {
+                if !matched.arms.iter().any(is_wildcard)
+                    && matched.arms.iter().all(|arm| arm.guard.is_none())
+                {
                     return self.bool_complete_match(node, matched, info, into, next, depth);
                 }
                 live = coverage(true)
