@@ -187,3 +187,7 @@ refuses an enum of more than 256 variants with R0605, so the wider branches desc
 layouts the rule does not admit today. The Open item above about the tag width past
 256 variants stays open for a slice that admits wider tags. This note does not change
 the text above.
+
+## Note (2027-01-01): a place possibly initialised at a join is shown for the slice 4 record forms (ri-qlh.191.4)
+
+The Open item above asks whether the checked MIR can leave a place possibly initialised at a join, which would need a drop flag. Decision 12 of spec ri-qlh.191 keeps such a place unsupported and uses no drop flags. The record forms of ri-qlh.191.4 — a record that owns a string built, moved, returned, passed by &, rebuilt, whole-written and field-written, and a value moved on one path of a conditional and not the other — clean up with one block per program point and state, so a join of unequal initialisation states lands in separate blocks and the MIR's drops release each string once; they need no drop flag. Not shown: no one has searched for a shape where two states meet unequal in one block, so the Open item stays open for that shape. This note does not change the text above.
