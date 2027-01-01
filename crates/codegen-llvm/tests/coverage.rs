@@ -243,6 +243,16 @@ fn programs() -> Vec<Program> {
             stderr: "",
             covers: &[Shape::ConstructVariant],
         },
+        Program {
+            test: "an_owning_enum_is_built_and_dropped_through_its_glue",
+            source: format!(
+                "{LOG}enum V {{ Text(string), Num(i32), None }}\nlet v = V.Text(\"an owning enum string\");\nlog(\"built\");\n"
+            ),
+            status: 0,
+            stdout: "built\n",
+            stderr: "",
+            covers: &[Shape::ConstructVariant, Shape::DropEnum],
+        },
     ]
 }
 
@@ -353,6 +363,11 @@ fn a_string_literal_is_initialized_and_logged() {
 #[test]
 fn an_enum_unit_variant_is_built_and_matched() {
     lowers("an_enum_unit_variant_is_built_and_matched");
+}
+
+#[test]
+fn an_owning_enum_is_built_and_dropped_through_its_glue() {
+    lowers("an_owning_enum_is_built_and_dropped_through_its_glue");
 }
 
 #[test]

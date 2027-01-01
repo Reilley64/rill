@@ -66,6 +66,7 @@ declare_shapes! {
     Cleanup,
     EndStorage = "A cleanup action that ends storage and does nothing else.",
     DropText,
+    DropEnum = "Release the heap an owning enum or record value holds, through its drop glue.",
     Branch,
     InitializeInteger,
     InitializeBoolean,
@@ -754,6 +755,10 @@ impl<'a, 'g> Facts<'a, 'g> {
         super::super::typed::owned_enum(self.typed, ty, depth, budget)
     }
 
+    fn needs_drop(&self, ty: &Type<'g>, depth: usize, budget: &mut Budget) -> Work<bool> {
+        super::super::typed::needs_drop(self.typed, ty, depth, budget)
+    }
+
     fn place_is_admitted_record(
         &self,
         slots: &mut Slots<'_, 'g>,
@@ -778,6 +783,21 @@ impl<'a, 'g> Facts<'a, 'g> {
             return Ok(false);
         };
         self.owned_enum(&leaf, 0, budget)
+    }
+
+    fn place_leaf_is_owned_enum(
+        &self,
+        slots: &mut Slots<'_, 'g>,
+        place: &Place<'_>,
+        budget: &mut Budget,
+    ) -> Work<bool> {
+        let Some(root) = slots.get(place.root.node, budget)? else {
+            return Ok(false);
+        };
+        let Some(leaf) = self.field_leaf_type(root, place.path.steps(), budget)? else {
+            return Ok(false);
+        };
+        Ok(self.owned_enum(&leaf, 0, budget)? && self.needs_drop(&leaf, 0, budget)?)
     }
 
     fn place_is_admitted_member(
@@ -1607,7 +1627,13 @@ fn operation<'g>(
         Operation::Drop(place) => {
             let text = (plain(place) && facts.place_is_string(slots, place.root.node, budget)?)
                 || (!plain(place) && facts.member_place_is_string(slots, place, budget)?);
-            text.then_some(Shape::DropText)
+            if text {
+                Some(Shape::DropText)
+            } else if facts.place_leaf_is_owned_enum(slots, place, budget)? {
+                Some(Shape::DropEnum)
+            } else {
+                None
+            }
         }
     };
     match shape {
@@ -1630,7 +1656,13 @@ fn cleanup<'g>(
         Cleanup::Drop(place) => {
             let text = (plain(place) && facts.place_is_string(slots, place.root.node, budget)?)
                 || (!plain(place) && facts.member_place_is_string(slots, place, budget)?);
-            text.then_some(Shape::DropText)
+            if text {
+                Some(Shape::DropText)
+            } else if facts.place_leaf_is_owned_enum(slots, place, budget)? {
+                Some(Shape::DropEnum)
+            } else {
+                None
+            }
         }
         Cleanup::DisposeListText { operand, .. } => {
             plain(operand).then_some(Shape::DisposeListText)
