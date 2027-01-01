@@ -1052,9 +1052,11 @@ fn needs_drop_inventory(
             return Ok(false);
         };
         for variant in variants.iter() {
+            budget.step(1)?;
             match &variant.payload {
                 Payload::Tuple(types) => {
                     for member in types {
+                        budget.step(1)?;
                         if needs_drop_inventory(inventory, option, member, depth + 1, budget)? {
                             return Ok(true);
                         }
@@ -1062,6 +1064,7 @@ fn needs_drop_inventory(
                 }
                 Payload::Record(members) => {
                     for member in members {
+                        budget.step(1)?;
                         if needs_drop_inventory(inventory, option, &member.ty, depth + 1, budget)? {
                             return Ok(true);
                         }

@@ -360,10 +360,16 @@ fn liveness(
             let read = read.flat_map(|&root| slots[root].storage(root));
             for slot in there.iter().copied().chain(read) {
                 budget.step(1)?;
-                let taken_target = matches!(&instruction.action, Action::TakeVariantPayload { into, .. }
-                if into.iter().any(|&(_, target)| {
-                    target == slot || slots[target].storage(target).contains(&slot)
-                }));
+                let mut taken_target = false;
+                if let Action::TakeVariantPayload { into, .. } = &instruction.action {
+                    for &(_, target) in into.iter() {
+                        budget.step(1)?;
+                        if target == slot || slots[target].storage(target).contains(&slot) {
+                            taken_target = true;
+                            break;
+                        }
+                    }
+                }
                 if !killed.is_some_and(|target| {
                     target == slot
                         || !matches!(instruction.action, Action::Init(_))
