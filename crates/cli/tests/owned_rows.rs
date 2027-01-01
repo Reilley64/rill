@@ -788,3 +788,11 @@ fn oe48_moving_a_field_out_of_a_taken_record_binder_runs_with_zero_live_allocati
         "{test}: program output"
     );
 }
+
+#[test]
+fn oe49_a_guard_reading_the_whole_value_of_a_scalar_enum_runs_with_both_answers() {
+    let test = "oe49_a_guard_reading_the_whole_value_of_a_scalar_enum_runs_with_both_answers";
+    let source = "import std::log;\nenum C { Red, Num(i32) }\nfunction g(c: C): bool { return match (c) { C.Red => true, C.Num(_) => false }; }\nfunction f(c: C): i32 { return match (c) { w if g(w) => 1i32, _ => 0i32 }; }\nif (f(C.Red) == 1i32 && f(C.Num(5)) == 0i32) { log(\"ok\"); }\n";
+    let output = run_owned_record_form(test, source);
+    assert_eq!(output.stdout, b"ok\n", "{test}: program output");
+}

@@ -176,6 +176,12 @@ struct ArmBinder<'g> {
     path: Vec<Projection<'g>>,
 }
 
+struct WalkedPattern<'g> {
+    tests: Vec<InnerTest<'g>>,
+    binders: Vec<ArmBinder<'g>>,
+    member_sites: Vec<(usize, NodeId)>,
+}
+
 struct WalkedArm<'x, 'g> {
     arm: &'x Arm<'g>,
     tests: Vec<InnerTest<'g>>,
@@ -236,8 +242,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             if dead {
                 continue;
             }
-            let Some((tests, binders, member_sites)) =
-                self.walk_arm_pattern(arm, &carrier, &variants)?
+            let Some(WalkedPattern {
+                tests,
+                binders,
+                member_sites,
+            }) = self.walk_arm_pattern(arm, &carrier, &variants)?
             else {
                 return Ok(None);
             };
@@ -262,29 +271,31 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         arm: &'x Arm<'g>,
         carrier: &Type<'g>,
         variants: &[crate::analysis::VariantFacts<'g>],
-    ) -> ResultOf<Option<(Vec<InnerTest<'g>>, Vec<ArmBinder<'g>>, Vec<(usize, NodeId)>)>> {
+    ) -> ResultOf<Option<WalkedPattern<'g>>> {
         let nodes = &self.module.syntax.nodes;
         self.budget.step(1)?;
         match arm.pattern.pattern.as_ref() {
-            Pattern::Wildcard if arm.pattern.binders.is_empty() => {
-                Ok(Some((Vec::new(), Vec::new(), Vec::new())))
-            }
+            Pattern::Wildcard if arm.pattern.binders.is_empty() => Ok(Some(WalkedPattern {
+                tests: Vec::new(),
+                binders: Vec::new(),
+                member_sites: Vec::new(),
+            })),
             Pattern::Any if arm.pattern.binders.len() == 1 => {
                 let binder = &arm.pattern.binders[0];
                 if !binder.projections.is_empty() || binder.mutable || binder.ty != *carrier {
                     return Ok(None);
                 }
                 self.budget.reserve(1)?;
-                Ok(Some((
-                    Vec::new(),
-                    vec![ArmBinder {
+                Ok(Some(WalkedPattern {
+                    tests: Vec::new(),
+                    binders: vec![ArmBinder {
                         declaration: binder.declaration,
                         ty: binder.ty.clone(),
                         site: arm.site.node,
                         path: Vec::new(),
                     }],
-                    Vec::new(),
-                )))
+                    member_sites: Vec::new(),
+                }))
             }
             Pattern::Constructor(Constructor::Variant(id), sub, _) => {
                 let Some(found) = variants
@@ -297,7 +308,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     if !arm.pattern.binders.is_empty() {
                         return Ok(None);
                     }
-                    return Ok(Some((Vec::new(), Vec::new(), Vec::new())));
+                    return Ok(Some(WalkedPattern {
+                        tests: Vec::new(),
+                        binders: Vec::new(),
+                        member_sites: Vec::new(),
+                    }));
                 }
                 let (types, members): (Vec<Type<'g>>, Vec<&'g Declaration>) = match &found.payload {
                     Payload::Tuple(types) => (types.clone(), Vec::new()),
@@ -334,7 +349,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 if !walked || state.used.iter().any(|paired| !paired) {
                     return Ok(None);
                 }
-                Ok(Some((state.tests, state.members, state.member_sites)))
+                Ok(Some(WalkedPattern {
+                    tests: state.tests,
+                    binders: state.members,
+                    member_sites: state.member_sites,
+                }))
             }
             _ => Ok(None),
         }
