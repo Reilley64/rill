@@ -270,7 +270,14 @@ def collect(sha, now):
                     missing.discard(run["workflowName"])
     jobs.sort(key=lambda job: (list(LABELS).index(job["workflow"]), job["platform"], job["attempt"]))
     attach_logs(sha, jobs)
-    return jobs, [workflow for workflow in LABELS if workflow in missing]
+    absent = [workflow for workflow in LABELS if workflow in missing]
+    if MACOS in runs:
+        promotion = {(job["workflow"], job["platform"]) for job in jobs
+                     if job["run"] == runs[MACOS]["databaseId"] and not job["superseded"]}
+        platforms = {"macos-15", "macos-15-intel" if (SCAFFOLD, "macos-15-intel") in promotion else "ubuntu-24.04"}
+        if promotion != {(workflow, platform) for workflow in LABELS for platform in platforms}:
+            absent.append(MACOS)
+    return jobs, absent
 
 
 def log_columns(job):

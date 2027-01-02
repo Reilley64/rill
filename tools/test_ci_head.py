@@ -145,6 +145,21 @@ class CiHeadTest(unittest.TestCase):
         attempts[300, 1][0]["conclusion"] = "failure"
         self.assertIn("red: scaffold macos-15", self.report()[1])
 
+    def test_promotion_needs_both_suites_on_both_platforms(self):
+        runs, attempts, logs = self.green_head()
+        runs[SHA].append(run(ci_head.MACOS, 300, status="queued", conclusion=""))
+        promotion = []
+        for number in [100, 200]:
+            jobs = attempts[number, 1]
+            promotion.extend([jobs[0], jobs[2]])
+            attempts[number, 1] = [jobs[1]]
+        self.install(FakeGithub(runs, attempts, logs))
+        for count in range(4):
+            attempts[300, 1] = promotion[:count]
+            self.assertIn("no result", self.report()[1])
+        attempts[300, 1] = promotion
+        self.assertIn("green on 3", self.report()[1])
+
     def test_green_head_prints_a_line_per_job_and_a_green_verdict(self):
         runs, attempts, logs = self.green_head()
         self.install(FakeGithub(runs, attempts, logs))
