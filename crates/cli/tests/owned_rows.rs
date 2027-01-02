@@ -1649,7 +1649,82 @@ let n = N { r: R { s: "self string, long enough", n: 1i32 }, t: "kept string, lo
 let q = f(n);
 log(q.r.s);
 "#;
-    assert_eq!(check_shape(&installation, source), "R0605:5:30");
+    assert_eq!(check_shape(&installation, source), "R0605:5:43");
+}
+
+#[test]
+fn an_owned_enum_field_base_rebuild_reading_its_own_enum_stays_r0605() {
+    let test = "an_owned_enum_field_base_rebuild_reading_its_own_enum_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+enum V { Text(string), None }
+type R = { v: V; n: i32; };
+function f(): i32 { let v = V.Text("self enum text long enough"); let r = R { v: v, n: 4i32 }; let q = R { ...r, v: r.v }; return q.n; }
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0605:4:104");
+}
+
+#[test]
+fn an_option_field_base_rebuild_reading_its_own_option_stays_r0605() {
+    let test = "an_option_field_base_rebuild_reading_its_own_option_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::option::Option;
+type R = { s: string; n: i32; };
+type H = { o: Option<R>; n: i32; };
+function f(): i32 { let o = Option.Some(R { s: "self option text long enough", n: 4i32 }); let h = H { o: o, n: 2i32 }; let q = H { ...h, o: h.o }; return q.n; }
+if (f() == 2i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0605:5:129");
+}
+
+#[test]
+fn a_custom_disposer_field_base_rebuild_stays_refused() {
+    let test = "a_custom_disposer_field_base_rebuild_stays_refused";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+type R = { s: string; n: i32; };
+type N = { r: R; t: i32; };
+implement dispose(value: R): void {}
+function f(): i32 { let n = N { r: R { s: "disposer text long enough", n: 4i32 }, t: 2i32 }; let q = R { ...n.r, n: 7i32 }; return q.n; }
+if (f() == 7i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0605:5:25");
+}
+
+#[test]
+fn a_nested_record_rebuild_moves_an_owned_field_base_and_keeps_its_sibling() {
+    let test = "a_nested_record_rebuild_moves_an_owned_field_base_and_keeps_its_sibling";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function show(s: string): i32 { log(&s); return 1i32; }
+function mn(k: i32): N { let mut x = "x string, long enough"; append(&mut x, &" and grown"); let mut y = "y string, long enough"; append(&mut y, &" and grown"); return N { r: R { s: x, n: k }, t: y }; }
+function f(): i32 { let n = mn(4i32); let q = R { ...n.r, n: 7i32 }; return show(q.s) + show(n.t) + q.n; }
+if (f() == 9i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"x string, long enough and grown\ny string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn a_nested_record_rebuild_moving_its_field_base_makes_a_whole_use_r0200() {
+    let test = "a_nested_record_rebuild_moving_its_field_base_makes_a_whole_use_r0200";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function mn(k: i32): N { let mut x = "x string, long enough"; append(&mut x, &" and grown"); let mut y = "y string, long enough"; append(&mut y, &" and grown"); return N { r: R { s: x, n: k }, t: y }; }
+function f(): i32 { let n = mn(4i32); let q = R { ...n.r, n: 7i32 }; return q.n + n.r.n; }
+if (f() == 14i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0200:6:83");
 }
 
 #[test]

@@ -3198,11 +3198,75 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 assert_eq!(finding.related.span.bytes(), related.as_bytes(), "{name}");
                 assert!(finding.related.span.end() <= finding.site.span.start());
             }
+            let nested = lower("nested");
+            assert_eq!(nested.completion(), Completion::Checked, "nested");
+            let mir = nested.mir().expect("an owning field base moves in place");
+            let operations: Vec<_> = linear(mir, mir.entry)
+                .into_iter()
+                .filter(|operation| {
+                    !matches!(operation, Operation::None)
+                        && !matches!(operation, Operation::Cleanup(actions) if actions.is_empty())
+                })
+                .collect();
+            let [
+                Operation::Move {
+                    from: replacement,
+                    into: Some(stage),
+                },
+                Operation::Drop(displaced),
+                Operation::Install { target, incoming },
+                Operation::Move {
+                    from: child,
+                    into: Some(saved),
+                },
+                Operation::Cleanup(saved_exit),
+                Operation::Cleanup(base_exit),
+            ] = operations.as_slice()
+            else {
+                panic!("expected stage, displacement, install, handoff and exits")
+            };
+            let field_names = |place: &compiler::analysis::ownership::Place<'_>| {
+                place
+                    .path
+                    .steps()
+                    .iter()
+                    .map(|projection| match projection {
+                        compiler::analysis::ownership::Projection::Field(field) => {
+                            field.name.as_deref().unwrap().to_owned()
+                        }
+                        other => panic!("unexpected projection {other:?}"),
+                    })
+                    .collect::<Vec<String>>()
+            };
+            assert_eq!(replacement.root.span.bytes(), b"replacement: string");
+            assert!(replacement.path.is_root());
+            assert_eq!(stage.root.node, incoming.root.node);
+            assert!(stage.path.is_root() && incoming.path.is_root());
+            assert_ne!(incoming.root.node, target.root.node);
+            assert_eq!(*displaced, *target);
+            assert_eq!(displaced.root.span.bytes(), b"base: Outer");
+            assert_eq!(field_names(displaced), ["child", "last"].map(str::to_owned));
+            assert_eq!(child.root.node, target.root.node);
+            assert_eq!(field_names(child), ["child".to_owned()]);
+            assert_eq!(saved.root.span.bytes(), b"saved");
+            assert!(saved.path.is_root());
+            assert_eq!(saved_exit.len(), 4);
+            assert!(matches!(
+                saved_exit.as_slice(),
+                [Obligation::Drop(last), Obligation::EndStorage(mark), Obligation::Drop(keep), Obligation::EndStorage(whole)]
+                if [last, mark, keep].iter().zip(["last", "mark", "keep"]).all(|(place, name)| {
+                    place.root.node == saved.root.node && field_names(place) == [name.to_owned()]
+                }) && whole.root.node == saved.root.node && whole.path.is_root()
+            ));
+            assert!(matches!(
+                base_exit.as_slice(),
+                [Obligation::EndStorage(base)]
+                if base.root.span.bytes() == b"base: Outer" && base.path.is_root()
+            ));
             for (name, site) in [
                 ("repair", "Pack { ...base, last: replacement }"),
                 ("moveOriginal", "base.last"),
                 ("computed", "Pack { ...pass(base), last: replacement }"),
-                ("nested", "Pack { ...base.child, last: replacement }"),
                 (
                     "interrupted",
                     "Pack { ...base, last: replacement, mark: gate? }",

@@ -4767,6 +4767,21 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .iter()
                     .all(|projection| matches!(projection, PathProjection::Field(_)))
         });
+        if base_facts.access == Access::Owned && field_projection {
+            let child = self.read_value_place(base_node, base_facts)?;
+            if self.program.slots[child].moves {
+                if !crate::analysis::typed::owned_record(
+                    self.types.typed,
+                    &base_facts.ty,
+                    0,
+                    self.budget,
+                )? {
+                    return Ok(None);
+                }
+                let path = base_facts.path.clone().ok_or(Stop::Pending(base_node))?;
+                return Ok(Some(RebuildBase::InPlace { place: child, path }));
+            }
+        }
         if !field_projection || !admitted {
             return Ok(None);
         }
@@ -4890,12 +4905,26 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         .iter()
                         .all(|projection| matches!(projection, PathProjection::Field(_)))
                     {
-                        let on_base = base_path
-                            .as_ref()
-                            .is_some_and(|path| source.root == path.root);
-                        if on_base && owns_text(&facts.ty) {
-                            let [PathProjection::Field(member)] = source.projections.as_slice()
-                            else {
+                        let remaining = base_path.as_ref().and_then(|path| {
+                            (source.root == path.root)
+                                .then(|| {
+                                    source
+                                        .projections
+                                        .as_slice()
+                                        .strip_prefix(path.projections.as_slice())
+                                })
+                                .flatten()
+                        });
+                        if remaining.is_some()
+                            && (owns_text(&facts.ty)
+                                || crate::analysis::typed::owned_record(
+                                    self.types.typed,
+                                    &facts.ty,
+                                    0,
+                                    self.budget,
+                                )?)
+                        {
+                            let Some([PathProjection::Field(member)]) = remaining else {
                                 return Err(Stop::Pending(value));
                             };
                             Some(self.field(value, from, member)?)
