@@ -71,8 +71,11 @@ def resolve(ref):
 
 
 def fetch_runs(sha):
-    fields = "databaseId,workflowName,attempt,status,conclusion,event,createdAt,displayTitle"
-    return json.loads(gh("run", "list", "--commit", sha, "--limit", "100", "--json", fields))
+    path = f"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100"
+    pages = json.loads(gh("api", path, "--paginate", "--slurp"))
+    return [dict(databaseId=row["id"], workflowName=row["name"], attempt=row["run_attempt"],
+                 createdAt=row["created_at"], displayTitle=row["display_title"], conclusion=row["conclusion"])
+            for page in pages for row in page["workflow_runs"]]
 
 
 def fetch_attempt(run_id, attempt):

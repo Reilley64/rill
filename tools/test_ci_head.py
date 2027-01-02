@@ -1,5 +1,6 @@
 import datetime
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -236,6 +237,16 @@ class CiHeadTest(unittest.TestCase):
             self.assertEqual(ci_head.latest_runs([checked, edited]), {workflow: checked})
             edited.update(status="queued", conclusion="", displayTitle="Metadata only")
             self.assertEqual(ci_head.latest_runs([checked, edited]), {workflow: checked})
+
+    def test_a_page_of_metadata_edits_does_not_hide_engineering(self):
+        checked = dict(name=ci_head.NATIVE, id=1, run_attempt=1, created_at="2026-12-02T01:00:00Z",
+                       display_title="Native", conclusion="success")
+        edited = dict(checked, id=2, display_title="Metadata only", conclusion=None)
+        pages = [{"workflow_runs": [edited] * 100}, {"workflow_runs": [checked]}]
+        with patch.object(ci_head, "gh", return_value=json.dumps(pages)) as gh:
+            latest = ci_head.latest_runs(ci_head.fetch_runs(SHA))
+        self.assertIn("--paginate", gh.call_args.args)
+        self.assertEqual(latest[ci_head.NATIVE]["databaseId"], 1)
 
     def test_a_run_without_jobs_is_not_green(self):
         runs = [run(name, i, status="queued", conclusion="") for i, name in enumerate(ci_head.LABELS)]
