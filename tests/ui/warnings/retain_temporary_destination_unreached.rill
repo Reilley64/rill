@@ -1,0 +1,21 @@
+//@ check-pass
+import std::{List, Result, Err};
+import std::channel::{Receiver, Sender};
+import std::convert::{into, tryInto};
+import std::error::formatError;
+import std::iter::iterate;
+import std::mutex::LockGuard;
+import std::number::ParseError;
+import std::option::{Option, map as mapOption};
+import std::result::{isOk, map as mapResult};
+import std::shared::Shared;
+
+type User = { id: i32 };
+function retain<D, S>(dst: D, source: S): void;
+implement retain(dst: &mut List<&User>, source: &User): void { while (true) {} }
+//~^ WARN R0702 this implementation of `retain` was not fully checked
+function make(): User { return User { id: 1 }; }
+function call(dst: &mut List<&User>): void { retain(dst, &make()); }
+//~^ WARN R0702 the function `call` was not fully checked
+function literal(dst: &mut List<&User>): void { retain(dst, &User { id: 1 }); }
+//~^ WARN R0702 the function `literal` was not fully checked

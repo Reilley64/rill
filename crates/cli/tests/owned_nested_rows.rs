@@ -36,6 +36,20 @@ fn run_nested_form(test: &str, source: &str, expected_stdout: &[u8]) {
     );
 }
 
+fn check_nested_form(test: &str, source: &str) -> (String, String) {
+    let installation = Installation::stage(test);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, source).unwrap();
+    let mut command = Command::new(installation.root.join("bin/rill"));
+    command.args(["check", entry.to_str().unwrap()]);
+    command.current_dir(installation.root.join("app"));
+    let output =
+        rill_test_support::run_staged(&mut command).expect("run the staged rill executable");
+    let report = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    (entry.to_string_lossy().into_owned(), report)
+}
+
 #[test]
 fn nested_owned_record_whole_assignment_builds_then_replaces() {
     let test = "nested_owned_record_whole_assignment_builds_then_replaces";
@@ -86,6 +100,36 @@ if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
         test,
         source,
         b"x string, long enough and grown\nz string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn a_nested_record_rebuild_through_a_shared_reference_stays_r0605() {
+    let test = "a_nested_record_rebuild_through_a_shared_reference_stays_r0605";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type K = { r: R; n: i32; };
+type DK = { k: K; u: string; };
+function mkR(n: i32): R { let mut s = "r string, long enough for the heap"; append(&mut s, &" +r"); return R { s: s, n: n }; }
+function mkK(n: i32): K { return K { r: mkR(n), n: n }; }
+function mkDK(n: i32): DK { let mut u = "u string, long enough for the heap"; append(&mut u, &" +u"); return DK { k: mkK(n), u: u }; }
+function h(d: &DK): K { return K { ...d.k, n: 7i32 }; }
+function f(): i32 { let d = mkDK(4i32); let q = h(&d); return q.n; }
+if (f() == 7i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    let (entry, report) = check_nested_form(test, source);
+    let source_line = "function h(d: &DK): K { return K { ...d.k, n: 7i32 }; }";
+    let expression = "K { ...d.k, n: 7i32 }";
+    let column = source_line.find(expression).unwrap() + 1;
+    let expected = format!(
+        "error[R0605]: valid source whose shape the compiler cannot compile yet\n --> {entry}:9:{column}\n  |\n9 | {source_line}\n  | {}{}\n",
+        " ".repeat(column - 1),
+        "^".repeat(expression.len()),
+    );
+    assert_eq!(
+        report, expected,
+        "{test}: the refusal must stay at the rebuild expression"
     );
 }
 

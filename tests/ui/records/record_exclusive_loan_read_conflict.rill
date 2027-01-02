@@ -1,0 +1,15 @@
+//@ check-fail
+import std::log;
+type R = { n: i32; };
+function set(slot: &mut &R, v: &R): void { *slot = v; }
+function f(): i32 {
+  let a = R { n: 1i32 };
+  let b = R { n: 2i32 };
+  let mut r = &a;
+  let m = &mut r;
+  let k = r.n;
+//~^ ERROR R0201 conflicting access
+  set(m, &b);
+  return k + r.n;
+}
+if (f() == 3i32) { log("ok"); } else { log("WRONG"); }

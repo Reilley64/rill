@@ -2173,6 +2173,27 @@ f(0i32);
 }
 
 #[test]
+fn a_call_returning_a_reference_beside_an_owned_temporary_argument_stays_r0605() {
+    let test = "a_call_returning_a_reference_beside_an_owned_temporary_argument_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; n: i32; };
+type S = { a: i32; n: i32; };
+type M = { s: S; n: i32; };
+enum V { Text(string), Num(i32) }
+function mk(): R { let mut x = "text r, long enough for the heap"; append(&mut x, &" +r"); return R { s: x, n: 4i32 }; }
+function mn(): N { return N { r: mk(), n: 1i32 }; }
+function gr(r: &R): i32 { return r.n; }
+function pk(r: &R, b: &bool): &bool { return b; }
+function f(): i32 { let b = true; let p = pk(&mk(), &b); if (*p) { return 4i32; } return 0i32; }
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0605:12:47");
+}
+
+#[test]
 fn a_literal_write_to_a_string_two_levels_down_stays_r0605() {
     let test = "a_literal_write_to_a_string_two_levels_down_stays_r0605";
     let installation = Installation::stage(test);
