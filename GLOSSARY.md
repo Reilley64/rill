@@ -228,6 +228,14 @@ _Avoid_: object literal, structural record
 A temporary loan of existing borrowed access, restricting conflicting use of the original access until the loan is no longer needed.
 _Avoid_: copy, new owner
 
+**Refinement admission**:
+Acceptance of a refinement-type value where its underlying base or an implied refinement type is expected, with no conversion and no run-time effect. It applies to owned values and read-only borrows, never to mutable borrows or generic arguments. Proposed in [RFC 0012](docs/rfcs/0012-predicate-refinement-types.md#admission).
+_Avoid_: conversion, cast, subtyping, bare "admission"
+
+**Refinement type**:
+A named type holding the values of an integer type that satisfy a declared predicate, enforced by the compiler. It keeps its base's representation and does not select an overload. Proposed in [RFC 0012](docs/rfcs/0012-predicate-refinement-types.md).
+_Avoid_: type alias, subset type, newtype, literal type
+
 **Retained cause**:
 A uniquely owned underlying error preserved with its origin and complete cause chain. Retention requires display, borrow-freedom, sendability and shareability evidence, independently of the outer error.
 _Avoid_: erased unchecked error, stack trace, shared Report
@@ -315,6 +323,14 @@ _Avoid_: routing hostname, authenticated client account, resolver identity
 **Unique violation**:
 A reported primary-key or unique-key collision, including composite keys whose values are unique as a tuple. The category does not guarantee that every backend supplies the key's column names.
 _Avoid_: duplicate UUID, individually unique columns, automatic retry
+
+**Underlying base**:
+The integer primitive type at the end of a refinement type's chain of bases. A refinement declared over another refinement shares that refinement's underlying base. Proposed in [RFC 0012](docs/rfcs/0012-predicate-refinement-types.md#declaration).
+_Avoid_: parent type, supertype
+
+**Value set**:
+The exact set of underlying-base values that belong to a refinement type. One refinement implies another when both share an underlying base and the first value set is inside the second. Proposed in [RFC 0012](docs/rfcs/0012-predicate-refinement-types.md#value-sets-and-implication).
+_Avoid_: range, domain
 
 **Wait registration**:
 A one-shot scoped dependency that asks a progress driver to signal when retained work might advance. It carries no operation result and must quiesce before the driver is mutated again.
