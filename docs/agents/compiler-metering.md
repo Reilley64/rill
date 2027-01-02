@@ -132,9 +132,11 @@ taken only when every earlier clause held:
    a copy, move or reborrow source, a borrow, a static borrow, a value the
    operation builds (an initialization, scalar arithmetic or comparison, a
    variant built without a payload), an install's incoming value, a variant's
-   payload, or a call or dereference result, which borrows only when the read
-   type can hold a reference, answered structurally from the layout with a
-   visited set of whole types for recursive types. It seeds the borrowing
+   payload (a taken payload follows its operand), or a call or dereference
+   result, which borrows only when the read type can hold a reference, answered
+   structurally from the layout with a visited set of whole types for recursive
+   types. A `TestVariant` reads a tag through its path and defines no place. It
+   seeds the borrowing
    roots — every definition that borrows, and every source that is neither
    defined nor a parameter — and propagates along the copy edges with a
    worklist. The index is built on the first call site that reaches this

@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function st(n: i32): V { let mut x = "text v, long enough for the heap"; append(&mut x, &" +v"); return V.Text(x); }
+function show(s: string): i32 { log(s); return 7i32; }
+function f(v: V, n: i32): i32 { if (n == 0i32) { return match (v) { V.Text(s) => show(s), V.Num(k) => k }; } return match (v) { V.Text(s) => f(V.Text(s), n - 1i32), V.Num(k) => k }; }
+let r = f(st(1i32), 10000000i32);
+if (r == 7i32) { log(&"ok"); } else { log(&"wrong"); }

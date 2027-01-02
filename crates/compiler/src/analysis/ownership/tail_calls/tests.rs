@@ -1,6 +1,6 @@
 use super::super::CallArguments;
 use super::*;
-use crate::analysis::ownership::PlaceSteps;
+use crate::analysis::ownership::{PlaceSteps, Projection};
 use crate::analysis::scalars::Site;
 use crate::loader::{ModuleKey, Origin};
 use crate::source::Snapshot;
@@ -770,4 +770,134 @@ fn a_parameter_passed_on_directly_is_eligible() {
     let mir = fixture.mir(blocks);
     let defs = Definitions::collect(&mir, &[1], |_| true);
     assert!(!tail_arguments_borrow(&[parameter], &defs));
+}
+
+#[test]
+fn a_taken_variant_payload_from_a_parameter_is_eligible() {
+    let fixture = Fixture::new();
+    let operand = fixture.place(1);
+    let first = fixture.place(2);
+    let second = fixture.place(3);
+    let blocks = vec![fixture.block(
+        Operation::TakeVariantPayload {
+            operand,
+            variant: &fixture.callee,
+            into: vec![(0, first.clone()), (1, second.clone())],
+            release: vec![],
+        },
+        Terminator::Return,
+    )];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
+    assert!(!tail_arguments_borrow(&[first, second], &defs));
+}
+
+#[test]
+fn a_taken_variant_payload_follows_a_moved_operand() {
+    let fixture = Fixture::new();
+    let parameter = fixture.place(1);
+    let operand = fixture.place(2);
+    let payload = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Move {
+                from: parameter,
+                into: Some(operand.clone()),
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::TakeVariantPayload {
+                operand,
+                variant: &fixture.callee,
+                into: vec![(0, payload.clone())],
+                release: vec![],
+            },
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
+    assert!(!tail_arguments_borrow(&[payload], &defs));
+}
+
+#[test]
+fn a_taken_variant_payload_of_a_borrow_is_not_eligible() {
+    let fixture = Fixture::new();
+    let local = fixture.place(1);
+    let operand = fixture.place(2);
+    let payload = fixture.place(3);
+    let blocks = vec![
+        fixture.block(
+            Operation::Borrow {
+                source: local,
+                holder: operand.clone(),
+                exclusive: false,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::TakeVariantPayload {
+                operand,
+                variant: &fixture.callee,
+                into: vec![(0, payload.clone())],
+                release: vec![],
+            },
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[payload], &defs));
+}
+
+#[test]
+fn a_dereference_result_uses_its_read_type() {
+    let fixture = Fixture::new();
+    let from = fixture.place(1);
+    let into = fixture.place(2);
+    let blocks = vec![fixture.block(
+        Operation::Dereference {
+            from,
+            path: PlaceSteps::root(),
+            into: Some(into.clone()),
+        },
+        Terminator::Return,
+    )];
+    let mir = fixture.mir(blocks);
+    let holds = Definitions::collect(&mir, &[], |_| true);
+    assert!(tail_arguments_borrow(&[into.clone()], &holds));
+    let plain = Definitions::collect(&mir, &[], |_| false);
+    assert!(!tail_arguments_borrow(&[into], &plain));
+}
+
+#[test]
+fn a_non_root_variant_test_does_not_borrow_its_operand() {
+    let fixture = Fixture::new();
+    let operand = fixture.place(1);
+    let argument = fixture.place(2);
+    let path = PlaceSteps::of(vec![Projection::VariantPayload {
+        variant: &fixture.callee,
+        index: 0,
+    }]);
+    let blocks = vec![
+        fixture.block(
+            Operation::TestVariant {
+                operand: operand.clone(),
+                path,
+                success: &fixture.callee,
+            },
+            Terminator::Goto(1),
+        ),
+        fixture.block(
+            Operation::Copy {
+                from: operand,
+                into: Some(argument.clone()),
+            },
+            Terminator::Return,
+        ),
+    ];
+    let mir = fixture.mir(blocks);
+    let defs = Definitions::collect(&mir, &[1], |_| true);
+    assert!(!tail_arguments_borrow(&[argument], &defs));
 }

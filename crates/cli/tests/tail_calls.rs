@@ -45,9 +45,16 @@ impl Workspace {
     }
 
     fn rill(&self, args: &[&str]) -> Output {
+        self.rill_env(&[], args)
+    }
+
+    fn rill_env(&self, env: &[(&str, &str)], args: &[&str]) -> Output {
         let mut command = Command::new(&self.rill);
         command.args(args).current_dir(&self.work);
         command.env("TMPDIR", &self.temporary);
+        for &(key, value) in env {
+            command.env(key, value);
+        }
         let label = format!("rill {}", args.join(" "));
         rill_test_support::run_staged_in_own_group(
             &mut command,
@@ -140,6 +147,9 @@ const ELIGIBLE: &[&str] = &[
     "eligible_record_sum",
     "eligible_record_swap",
     "eligible_scalars",
+    "eligible_string_move",
+    "eligible_string_rebuild_let",
+    "eligible_string_take",
     "eligible_strings",
     "eligible_swap_args",
     "eligible_variant_forward",
@@ -160,6 +170,10 @@ const INELIGIBLE: &[&str] = &[
     "ineligible_loop_work",
     "ineligible_owned_local",
     "ineligible_owned_alive_record",
+    "ineligible_string_alive_after",
+    "ineligible_string_new_built",
+    "ineligible_string_new_call",
+    "ineligible_string_owned_new",
     "ineligible_unmoved_param",
 ];
 
@@ -283,17 +297,50 @@ fn string_owning_eligible_programs_leave_no_live_allocation() {
         "eligible_generic",
         "eligible_many_params",
         "eligible_aggregate",
+        "eligible_string_move",
+        "eligible_string_rebuild_let",
+        "eligible_string_take",
     ] {
         let source = ui_tree().join(format!("{name}.rill"));
         let expected = fs::read_to_string(ui_tree().join(format!("{name}.run.stdout")))
             .unwrap_or_else(|error| panic!("{name}: no recorded output: {error}"));
-        let output = workspace.rill(&[
-            "run",
-            "--stack-size",
-            "64KiB",
-            "--check-allocations",
-            source.to_str().unwrap(),
-        ]);
+        let output = workspace.rill_env(
+            &[("MallocScribble", "1"), ("MallocGuardEdges", "1")],
+            &[
+                "run",
+                "--stack-size",
+                "64KiB",
+                "--check-allocations",
+                source.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
+        assert_eq!(stdout(&output), expected, "{name}");
+        assert_eq!(
+            stderr(&output),
+            "live allocations: 0\n",
+            "{name}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn string_owning_ordinary_programs_leave_no_live_allocation() {
+    let workspace = Workspace::new("ordinary-allocations");
+    for name in [
+        "ordinary_string_new_call",
+        "ordinary_string_new_built",
+        "ordinary_string_owned_new",
+        "ordinary_string_alive_after",
+    ] {
+        let source = ui_tree().join(format!("{name}.rill"));
+        let expected = fs::read_to_string(ui_tree().join(format!("{name}.run.stdout")))
+            .unwrap_or_else(|error| panic!("{name}: no recorded output: {error}"));
+        let output = workspace.rill_env(
+            &[("MallocScribble", "1"), ("MallocGuardEdges", "1")],
+            &["run", "--check-allocations", source.to_str().unwrap()],
+        );
         assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
         assert_eq!(stdout(&output), expected, "{name}");
         assert_eq!(

@@ -190,9 +190,9 @@ impl Definitions {
                     Some(payload) => record(into, Definition::Source(payload.clone())),
                     None => record(into, Definition::Value),
                 },
-                Operation::TakeVariantPayload { into, .. } => {
+                Operation::TakeVariantPayload { operand, into, .. } => {
                     for (_, place) in into {
-                        record(place, Definition::Other);
+                        record(place, Definition::Source(operand.clone()));
                     }
                 }
                 Operation::AdvanceOwnedListI32 {
@@ -311,7 +311,8 @@ impl Definitions {
 
     /// Whether `place` borrows storage of the activation whose MIR was
     /// indexed, following definitions through copies, moves, reborrows,
-    /// installs and variant payloads.
+    /// installs and variant payloads. A taken variant payload follows its
+    /// operand; an unlisted producer remains a borrow.
     pub fn borrows(&self, place: &Place<'_>) -> bool {
         let node = place.root.node;
         self.borrows.contains(&node)
