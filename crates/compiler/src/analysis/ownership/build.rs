@@ -926,14 +926,12 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &outer.ty,
                     0,
                     self.budget,
-                )? || (variant_member
-                    && crate::analysis::typed::owned_record(
-                        self.types.typed,
-                        &outer.ty,
-                        0,
-                        self.budget,
-                    )?)
-                {
+                )? || crate::analysis::typed::owned_record(
+                    self.types.typed,
+                    &outer.ty,
+                    0,
+                    self.budget,
+                )? {
                     self.nested_record_region_at(node, &outer.ty, depth + 1, variant_member)?
                         .ok_or(Stop::Pending(node))?
                 } else {
@@ -1827,7 +1825,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     {
                         return Err(Stop::Pending(value));
                     }
-                    if !crate::analysis::typed::scalar_record(
+                    if !crate::analysis::typed::owned_record(
                         self.types.typed,
                         &facts.ty,
                         0,
@@ -1875,7 +1873,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 {
                     return Err(Stop::Pending(value));
                 }
-                if !crate::analysis::typed::scalar_record(
+                if !crate::analysis::typed::owned_record(
                     self.types.typed,
                     &value_facts.ty,
                     0,
@@ -4852,6 +4850,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     0,
                     self.budget,
                 )? && !crate::analysis::typed::owned_enum(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
+                )? && !crate::analysis::typed::owned_record(
                     self.types.typed,
                     &member.ty,
                     0,

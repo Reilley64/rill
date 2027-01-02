@@ -1635,3 +1635,45 @@ f();
 ";
     run_owned_assign_form(test, source, b"pair option in field gamma and grown\n");
 }
+
+#[test]
+fn a_nested_record_rebuild_reading_its_own_inner_record_stays_r0605() {
+    let test = "a_nested_record_rebuild_reading_its_own_inner_record_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function f(n: N): N { return N { ...n, r: n.r }; }
+let n = N { r: R { s: "self string, long enough", n: 1i32 }, t: "kept string, long enough" };
+let q = f(n);
+log(q.r.s);
+"#;
+    assert_eq!(check_shape(&installation, source), "R0605:5:30");
+}
+
+#[test]
+fn a_nested_record_rebuild_can_read_another_records_inner_record() {
+    let test = "a_nested_record_rebuild_can_read_another_records_inner_record";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 {
+    let mut x = "other replacement, long enough"; append(&mut x, &" and grown");
+    let mut y = "other kept, long enough"; append(&mut y, &" and grown");
+    let mut z = "other sibling, long enough"; append(&mut z, &" and grown");
+    let n = N { r: R { s: "old replacement, long enough", n: 1i32 }, t: y };
+    let other = N { r: R { s: x, n: 2i32 }, t: z };
+    let q = N { ...n, r: other.r };
+    return show(q.r.s) + show(q.t) + show(other.t) + q.r.n;
+}
+if (f() == 5i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"other replacement, long enough and grown\nother kept, long enough and grown\nother sibling, long enough and grown\nok\n",
+    );
+}

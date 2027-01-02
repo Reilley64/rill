@@ -159,11 +159,19 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                     && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
             );
+            let deeper = lower("deeper", default);
+            let mir = deeper.mir().expect("a deeper owned record lowers");
+            assert_eq!(
+                render_path(mir, mir.entry),
+                [
+                    "cleanup [drop value: Deeper.child.sibling; drop value: Deeper.child.child.text; end value: Deeper.child.child; end value: Deeper.child; end value: Deeper]",
+                    "none",
+                ]
+            );
             for (name, at) in [
                 ("borrow", b"value".as_slice()),
                 ("protectedSibling", b"value: GuardRoot"),
                 ("customChild", b"value: CustomChild"),
-                ("deeper", b"value: Deeper"),
                 ("referenceLeaf", b"value: RefRoot"),
             ] {
                 let report = lower(name, default);
@@ -750,6 +758,11 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
                 let mut saved = seed;
                 saved.child = fresh.child;
             }
+            function projectedThenWhole(seed: Outer, fresh: Outer): Outer {
+                let mut saved = seed;
+                saved.child = fresh.child;
+                return fresh;
+            }
             function construct(seed: Outer, first: string, last: string): void {
                 let mut saved = seed;
                 saved.child = Inner { first: first, flag: false, last: last };
@@ -909,19 +922,59 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
             assert_eq!(finding.site.span.bytes(), b"saved");
             assert_eq!(finding.related.span.bytes(), b"saved.child");
             assert!(finding.related.span.start() < finding.site.span.start());
+            let projected = lower("projected", default);
+            let mir = projected.mir().expect("a projected owned child moves");
+            assert_eq!(
+                render_path(mir, mir.entry),
+                [
+                    "move seed: Outer -> saved",
+                    "move fresh: Outer.child -> fresh.child",
+                    "cleanup [drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child]",
+                    "install saved.child <- fresh.child",
+                    "cleanup [drop saved.sibling; drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child; end saved]",
+                    "cleanup [drop fresh: Outer.sibling; end fresh: Outer]",
+                    "none",
+                ]
+            );
+            let constructed = lower("construct", default);
+            let mir = constructed
+                .mir()
+                .expect("an owned child can be constructed");
+            assert_eq!(
+                render_path(mir, mir.entry),
+                [
+                    "move seed: Outer -> saved",
+                    "move first: string -> Inner { first: first, flag: false, last: last }.first",
+                    "init Inner { first: first, flag: false, last: last }.flag",
+                    "move last: string -> Inner { first: first, flag: false, last: last }.last",
+                    "init Inner { first: first, flag: false, last: last }",
+                    "cleanup [drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child]",
+                    "install saved.child <- Inner { first: first, flag: false, last: last }",
+                    "cleanup [drop saved.sibling; drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child; end saved]",
+                    "cleanup []",
+                    "none",
+                ]
+            );
+            let projected_then_whole = lower("projectedThenWhole", default);
+            assert_eq!(
+                projected_then_whole.completion(),
+                Completion::SourceRejected
+            );
+            assert!(projected_then_whole.mir().is_none());
+            let [finding] = projected_then_whole.findings() else {
+                panic!("expected one whole-use rejection after a projected move")
+            };
+            assert_eq!(finding.code(), "R0200");
+            assert_eq!(finding.site.span.bytes(), b"fresh");
+            assert_eq!(finding.related.span.bytes(), b"fresh.child");
             for (name, site) in [
                 ("movedRoot", b"saved.child = fresh;".as_slice()),
                 ("scalar", b"saved.sibling"),
-                ("projected", b"fresh.child"),
-                (
-                    "construct",
-                    b"Inner { first: first, flag: false, last: last }",
-                ),
             ] {
                 let report = lower(name, default);
-                assert_eq!(report.completion(), Completion::Incomplete);
+                assert_eq!(report.completion(), Completion::Incomplete, "{name}");
                 assert!(report.mir().is_none());
-                assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
+                assert_eq!(report.blocked_at().unwrap().span.bytes(), site, "{name}");
             }
         },
     );

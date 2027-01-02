@@ -870,12 +870,24 @@ fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
     use compiler::analysis::ownership::{Place, Projection};
     let place = |place: &Place<'_>| {
         let root = String::from_utf8_lossy(place.root.span.bytes()).into_owned();
-        match (place.path.steps(), place.field()) {
-            ([], _) => root,
-            ([Projection::Field(_)], Some(field)) => {
-                format!("{root}.{}", field.name.as_deref().unwrap())
+        match place.path.steps() {
+            [] => root,
+            steps
+                if steps
+                    .iter()
+                    .all(|step| matches!(step, Projection::Field(_))) =>
+            {
+                let path = steps
+                    .iter()
+                    .map(|step| match step {
+                        Projection::Field(field) => field.name.as_deref().unwrap(),
+                        _ => unreachable!(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(".");
+                format!("{root}.{path}")
             }
-            (steps, _) => panic!("unexpected projection {steps:?}"),
+            steps => panic!("unexpected projection {steps:?}"),
         }
     };
     linear(mir, pc)
