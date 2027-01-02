@@ -866,7 +866,7 @@ fn a_dereference_result_uses_its_read_type() {
     )];
     let mir = fixture.mir(blocks);
     let holds = Definitions::collect(&mir, &[], |_| true);
-    assert!(tail_arguments_borrow(&[into.clone()], &holds));
+    assert!(tail_arguments_borrow(std::slice::from_ref(&into), &holds));
     let plain = Definitions::collect(&mir, &[], |_| false);
     assert!(!tail_arguments_borrow(&[into], &plain));
 }
