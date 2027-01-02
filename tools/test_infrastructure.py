@@ -28,12 +28,8 @@ def workflow_file(name):
     return yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
 
 
-def matrix_entries(name, event):
-    workflow = workflow_file("macos.yml" if event == "labeled" else name)
-    matrix = workflow["jobs"][name.removesuffix(".yml")]["strategy"]["matrix"]
-    if "include" in matrix:
-        return matrix["include"]
-    return [{"os": system} for system in matrix["os"]]
+def workflow_file_action(name):
+    return yaml.load((doctor.ROOT / ".github/actions" / name / "action.yml").read_text(), Loader=yaml.BaseLoader)
 
 
 class GhExprError(Exception):
@@ -199,53 +195,6 @@ def eval_gh_expression(expression, context):
 
 UPLOAD_STEPS = ("Package: Archive the staged prefix", "Publish: Upload the staged prefix")
 
-
-def suite_steps(workflow, job, conditional=(), root=doctor.ROOT):
-    """Expand the shared composite at its call site, preserving the caller's scope gate.
-
-    A composite step takes the caller's gate and no condition of its own, except a step named in `conditional`,
-    whose own condition joins the gate; any other step with a condition is refused."""
-    steps = []
-    for step in workflow["jobs"][job]["steps"]:
-        if step.get("uses") != f"./.github/actions/{job}":
-            steps.append(step)
-            continue
-        action = yaml.load((root / step["uses"] / "action.yml").read_text(), Loader=yaml.BaseLoader)
-        for child in action["runs"]["steps"]:
-            gate = step["if"]
-            if "if" in child:
-                if child["name"] not in conditional:
-                    raise ValueError(f"{step['uses']}: step {child['name']!r} has a condition of its own")
-                gate += " && " + child["if"]
-            steps.append(child | {"if": gate})
-    return steps
-
-
-class SuiteStepsTests(unittest.TestCase):
-    CALLER = {"jobs": {"suite": {"steps": [{"uses": "./.github/actions/suite", "if": "gate"}]}}}
-
-    def expand(self, *children, **kwargs):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / ".github/actions/suite").mkdir(parents=True)
-            (root / ".github/actions/suite/action.yml").write_text(
-                yaml.dump({"runs": {"using": "composite", "steps": list(children)}}))
-            return suite_steps(self.CALLER, "suite", root=root, **kwargs)
-
-    def test_a_composite_step_with_its_own_condition_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "Stray: Skip on pull requests"):
-            self.expand({"name": "Test: Run", "run": "true"},
-                        {"name": "Stray: Skip on pull requests", "if": "github.event_name == 'push'", "run": "true"})
-
-    def test_a_composite_step_with_a_named_condition_keeps_it_under_the_callers_gate(self):
-        steps = self.expand({"name": "Test: Run", "run": "true"},
-                            {"name": "Publish: Upload", "if": "other", "run": "true"},
-                            conditional=("Publish: Upload",))
-        self.assertEqual([step["if"] for step in steps], ["gate", "gate && other"])
-
-    def test_an_unconditional_composite_step_takes_the_callers_gate(self):
-        [step] = self.expand({"name": "Test: Run", "run": "true"})
-        self.assertEqual(step["if"], "gate")
 
 
 class DocumentationTests(unittest.TestCase):
@@ -837,14 +786,9 @@ class CommentCheckRunTests(unittest.TestCase):
         self.assertEqual(tasks["check:comments"]["run"], "python tools/check_comments.py --tree")
         self.assertIn("check:staged-executables", tasks["check"]["depends"])
         self.assertEqual(tasks["check:staged-executables"]["run"], "python tools/check_staged_executables.py")
-        for name in ["check.yml", "native.yml"]:
-            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-            checkouts = [step for job in workflow["jobs"].values() for step in job["steps"]
-                         if step.get("uses", "").startswith("actions/checkout@")]
-            self.assertTrue(checkouts)
-            for step in checkouts:
-                with self.subTest(workflow=name):
-                    self.assertEqual(step["with"]["fetch-depth"], "0")
+        for job in workflow_file("promotion.yml")["jobs"].values():
+            [checkout] = [step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@")]
+            self.assertEqual(checkout["with"]["fetch-depth"], "0")
 
 
 class ToolSelectionTests(unittest.TestCase):
@@ -960,130 +904,59 @@ class WorkflowTests(unittest.TestCase):
                                  "${{ github.workspace }}/target/ci/rustup")
 
 
-def run_scope_script(test, script, event, *changed):
-    """Run a workflow's scope step in a repository whose last commit changes the given files."""
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        git = lambda *args: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                                           cwd=root, check=True, capture_output=True)
-        git("init", "-q")
-        (root / "README.md").write_text("base\n")
-        git("add", "-A")
-        git("commit", "-q", "-m", "base")
-        for file in changed:
-            (root / file).parent.mkdir(parents=True, exist_ok=True)
-            (root / file).write_text("changed\n")
-        git("add", "-A")
-        git("commit", "-q", "--allow-empty", "-m", "change")
-        output = root / "output"
-        env = {**os.environ, "FILTER_PATHS": str(event == "pull_request").lower(), "GITHUB_OUTPUT": str(output)}
-        result = subprocess.run(["bash", "-e", "-c", script], cwd=root, capture_output=True, text=True, env=env)
-        test.assertEqual(result.returncode, 0, result.stderr)
-        return output.read_text().strip()
-
-
-class WorkflowTriggerTests(unittest.TestCase):
-    PREDICATE = "github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/')"
-
-    def test_integration_runs_only_as_a_pr_and_main_still_runs_on_push(self):
-        for name in ["check.yml", "native.yml"]:
-            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-            with self.subTest(workflow=name):
-                self.assertEqual(workflow["on"]["push"], {"branches": ["main"]})
-                self.assertEqual(workflow["on"]["pull_request"], {"branches": ["main"], "types": ["opened", "synchronize", "reopened", "edited"]})
-                job = workflow["jobs"][name.removesuffix(".yml")]
-                self.assertEqual(job["if"], "github.event_name == 'pull_request' && (github.event.action != 'edited' || !!github.event.changes.base.ref.from) && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')")
-                self.assertEqual(job["name"], workflow["name"] + " (${{ (" + job["if"] + ") && matrix.os || 'out of scope' }})")
-                scope = next(step for step in job["steps"] if step.get("id") == "scope")
-                self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}")
-                self.assertIn("workflow_dispatch", workflow["on"])
-
-    def test_macos_has_a_separate_label_only_workflow_and_preserves_required_names(self):
-        mac = workflow_file("macos.yml")
-        self.assertEqual(mac["name"], "Test: macOS verification")
-        self.assertEqual(mac["on"], {"pull_request": {"branches": ["main"], "types": ["labeled"]}})
-        self.assertEqual(mac["permissions"], {"contents": "read"})
-        self.assertEqual(set(mac["jobs"]), {"check", "native"})
-        for name, job in mac["jobs"].items():
-            linux = workflow_file(name + ".yml")
-            self.assertEqual(job["if"], self.PREDICATE)
-            self.assertEqual(job["name"], linux["name"] +
-                             " (${{ " + self.PREDICATE + " && matrix.os || 'unrelated label' }})")
-            self.assertEqual(mac["env"], linux["env"])
-            self.assertEqual(job["runs-on"], "${{ matrix.os }}")
-            shared = [s for s in linux["jobs"][name]["steps"] if s.get("uses") == f"./.github/actions/{name}"]
-            self.assertEqual(len(shared), 1)
-            self.assertEqual(job["steps"][-1], {k: v for k, v in shared[0].items() if k != "if"})
-            if name == "native":
-                self.assertEqual(shared[0]["with"], {"os": "${{ matrix.os }}", "llvm": "${{ matrix.llvm }}"})
-
-
 class PromotionScopeTests(unittest.TestCase):
-    def context(self, head, label):
-        return {"github": {"event": {"label": {"name": label},
-                                     "pull_request": {"head": {"repo": {"full_name": head}}}},
-                           "repository": "Reilley64/rill"}}
+    def test_no_automatic_engineering_workflows(self):
+        workflows = {path.name for path in (doctor.ROOT / ".github/workflows").glob("*.yml")}
+        self.assertEqual(workflows, {"pr-title.yml", "promotion.yml", "llvm-release.yml"})
+        workflow = workflow_file("promotion.yml")
+        self.assertEqual(workflow["on"], {"pull_request": {"branches": ["main"], "types": ["labeled"]},
+                                         "workflow_dispatch": ""})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(set(workflow["jobs"]), {"check", "native"})
+        self.assertEqual(workflow["env"]["CARGO_INCREMENTAL"], "0")
 
-    def display(self, name, context):
-        inner = re.search(r"\$\{\{(.*)\}\}", name, re.S).group(1)
-        return name.replace("${{" + inner + "}}", str(eval_gh_expression(inner, context)))
-
-    def test_only_trusted_integration_heads_get_required_names(self):
-        for name in ["check", "native"]:
-            automatic = workflow_file(name + ".yml")["jobs"][name]
-            promotion = workflow_file("macos.yml")["jobs"][name]
-            for repo, branch, label, auto, promote in [
-                ("Reilley64/rill", "integration/a", "ci:macos", True, True),
-                ("Reilley64/rill", "integration/a", "other", True, False),
-                ("Reilley64/rill", "feature/a", "ci:macos", False, False),
-                ("someone/rill", "integration/a", "ci:macos", False, False),
+    def test_only_trusted_promotion_gets_the_required_names(self):
+        workflow = workflow_file("promotion.yml")
+        for name, job in workflow["jobs"].items():
+            self.assertEqual(job["runs-on"], "ubuntu-24.04")
+            self.assertEqual(job["steps"][0]["name"], "Policy: Verify the branch")
+            suite = workflow_file_action(name)["name"]
+            for repo, branch, label, event, expected in [
+                ("owner/rill", "integration/a", "ci:macos", "pull_request", True),
+                ("owner/rill", "integration/a", "other", "pull_request", False),
+                ("owner/rill", "feature/a", "ci:macos", "pull_request", False),
+                ("fork/rill", "integration/a", "ci:macos", "pull_request", False),
+                ("owner/rill", "", "", "workflow_dispatch", True),
             ]:
-                context = self.context(head=repo, label=label)
-                context["github"].update(event_name="pull_request", head_ref=branch, ref="refs/pull/1/merge",
-                                         workflow="Test: macOS verification")
-                display = eval_gh_expression(workflow_file("macos.yml")["run-name"], context)
-                self.assertEqual(display, "Test: macOS verification" if label == "ci:macos" else "Metadata only")
-                for job, expected, platform in [(automatic, auto, "ubuntu-24.04-arm"),
-                                                (promotion, promote, "macos-15"),
-                                                (promotion, promote, "ubuntu-24.04")]:
-                    context["matrix"] = {"os": platform}
-                    with self.subTest(name=name, repo=repo, branch=branch, label=label, platform=platform):
-                        self.assertIs(eval_gh_expression(job["if"], context), expected)
-                        self.assertEqual(self.display(job["name"], context).endswith(f"({platform})"), expected)
+                context = {"github": {"event_name": event, "repository": "owner/rill", "head_ref": branch,
+                                      "ref": "refs/heads/main" if not branch else "refs/pull/1/merge",
+                                      "event": {"label": {"name": label}, "pull_request": {
+                                          "head": {"repo": {"full_name": repo}}}}}}
+                with self.subTest(name=name, branch=branch, label=label, event=event, repo=repo):
+                    self.assertIs(eval_gh_expression(job["if"], context), expected)
+                    inner = re.search(r"\$\{\{(.*)\}\}", job["name"]).group(1)
+                    display = job["name"].replace("${{" + inner + "}}", str(eval_gh_expression(inner, context)))
+                    self.assertEqual(display == suite + " (ubuntu-24.04)", expected and event == "pull_request")
+            for head, ref, ok in [("integration/a", "refs/pull/1/merge", True), ("Integration/a", "refs/pull/1/merge", False),
+                                  ("main", "refs/pull/1/merge", False), ("", "refs/heads/main", True),
+                                  ("", "refs/heads/Integration/a", False), ("", "refs/tags/main", False)]:
+                result = subprocess.run(["bash", "-c", job["steps"][0]["run"]], env={"GITHUB_HEAD_REF": head, "GITHUB_REF": ref})
+                self.assertEqual(result.returncode == 0, ok, (head, ref))
 
-    def test_only_base_edits_schedule_and_supersede_checks(self):
-        for name in ["check", "native"]:
-            workflow = workflow_file(name + ".yml")
-            for changes, expected in [({"base": {"ref": {"from": "topic"}}}, True), ({"title": {"from": "old"}}, False)]:
-                context = self.context("Reilley64/rill", "")
-                context["github"].update(event_name="pull_request", head_ref="integration/a", ref="refs/pull/1/merge")
-                context["github"]["event"].update(action="edited", changes=changes)
-                self.assertIs(eval_gh_expression(workflow["jobs"][name]["if"], context), expected)
-                group = workflow["concurrency"]["group"].split(" && format(")[0].split("${{ ")[-1]
-                self.assertIs(eval_gh_expression(group, context), expected)
-
-    def test_case_sensitive_gate_precedes_checkout(self):
-        for file in ["check.yml", "native.yml", "macos.yml"]:
-            for job in workflow_file(file)["jobs"].values():
-                if "strategy" not in job:
-                    continue
-                step = job["steps"][0]
-                self.assertEqual(step["name"], "Policy: Verify the branch")
-                for head, ref, ok in [("integration/a", "refs/pull/1/merge", True),
-                                      ("Integration/a", "refs/pull/1/merge", False),
-                                      ("main", "refs/pull/1/merge", False),
-                                      ("", "refs/heads/main", True), ("", "refs/heads/Main", False),
-                                      ("", "refs/heads/Integration/a", False), ("", "refs/tags/main", False)]:
-                    result = subprocess.run(["bash", "-c", step["run"]], env={"GITHUB_HEAD_REF": head, "GITHUB_REF": ref})
-                    self.assertEqual(result.returncode == 0, ok, (file, head, ref))
-
-    def test_manual_runs_are_scoped_to_main_and_integration_branches(self):
-        for name in ["check", "native"]:
-            job = workflow_file(name + ".yml")["jobs"][name]
-            for ref, expected in [("refs/heads/main", True), ("refs/heads/integration/a", True),
-                                  ("refs/heads/topic", False), ("refs/tags/main", False)]:
-                context = {"github": {"event_name": "workflow_dispatch", "ref": ref}}
-                self.assertIs(eval_gh_expression(job["if"], context), expected)
+    def test_both_suites_use_the_locked_ubuntu_tools(self):
+        workflow = workflow_file("promotion.yml")
+        for name, job in workflow["jobs"].items():
+            steps = job["steps"]
+            self.assertIn("mise install --locked", [step.get("run") for step in steps])
+            [call] = [step for step in steps if step.get("uses") == f"./.github/actions/{name}"]
+            self.assertNotIn("if", call)
+            if name == "native":
+                self.assertEqual(call["with"], {"os": "ubuntu-24.04", "llvm": "linux-x64"})
+        commands = [s.get("run") for s in workflow_file_action("check")["runs"]["steps"]]
+        self.assertIn("mise run check", commands)
+        self.assertIn("mise run build:scaffold", commands)
+        self.assertIn("mise run check:ci", commands)
+        self.assertIn("git diff --exit-code -- Cargo.lock mise.lock tools/python/uv.lock", commands)
 
 
 class PullRequestTitleWorkflowTests(unittest.TestCase):
@@ -1124,137 +997,6 @@ class PullRequestTitleWorkflowTests(unittest.TestCase):
         self.assertEqual(re.findall(r"`([a-z]+)`", listed.group(1)), list(check_pr_title.TYPES))
 
 
-class WorkflowMatrixTests(unittest.TestCase):
-    def test_only_promotion_selects_apple_silicon_and_ubuntu_amd64(self):
-        for name in ["check.yml", "native.yml"]:
-            with self.subTest(workflow=name):
-                for event in ["pull_request", "push", "workflow_dispatch"]:
-                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], ["ubuntu-24.04-arm"])
-                self.assertEqual([entry["os"] for entry in matrix_entries(name, "labeled")], ["macos-15", "ubuntu-24.04"])
-
-    def test_every_native_entry_names_its_llvm_archive(self):
-        for event in ["pull_request", "push", "workflow_dispatch", "labeled"]:
-            with self.subTest(event=event):
-                for entry in matrix_entries("native.yml", event):
-                    self.assertTrue(entry.get("llvm"), f"{entry['os']} has no llvm value for matrix.llvm")
-
-
-class ConcurrencyTests(unittest.TestCase):
-    def test_a_newer_push_to_a_pull_request_cancels_its_run_and_nothing_else_is_cancelled(self):
-        for name in ["check.yml", "native.yml"]:
-            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-            with self.subTest(workflow=name):
-                concurrency = workflow["concurrency"]
-                self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
-                group = concurrency["group"]
-                self.assertIn("github.workflow", group)
-                self.assertIn("github.event_name == 'pull_request'", group)
-                self.assertIn("github.event.pull_request.number", group)
-                self.assertIn("github.run_id", group)
-
-    def test_a_run_that_is_not_a_pull_request_run_has_a_group_of_its_own(self):
-        for name in ["check.yml", "native.yml"]:
-            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-            with self.subTest(workflow=name):
-                group = workflow["concurrency"]["group"]
-                condition, _, alternative = group.rpartition(" && ")[2].partition(" || ")
-                self.assertTrue(condition.startswith("format('pr-{0}', github.event.pull_request.number)"), group)
-                self.assertEqual(alternative.rstrip(" }"), "format('run-{0}', github.run_id)")
-
-    def test_the_two_workflows_never_share_a_group(self):
-        groups = [yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)["concurrency"]["group"]
-                  for name in ["check.yml", "native.yml"]]
-        self.assertTrue(all(group.startswith("${{ github.workflow }}-") for group in groups))
-
-
-class ScaffoldScopeTests(unittest.TestCase):
-    SCOPE = "Setup: Decide whether code paths changed"
-    GATE = "steps.scope.outputs.code == 'true'"
-    DOCS = "Policy: Check the documentation and the comments"
-    COST_REPORT = "Test: Report the corpus cost against the base"
-    UPLOAD = "Publish: Upload the cost report"
-    COMMENT = "Publish: Comment the cost report on the pull request"
-    UNGATED = ["Policy: Verify the branch", "Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
-
-    def steps(self):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
-        return suite_steps(workflow, "check")
-
-    def scope(self, event, *changed):
-        script = next(step["run"] for step in self.steps() if step["name"] == self.SCOPE)
-        return run_scope_script(self, script, event, *changed)
-
-    def test_a_docs_only_pull_request_skips_the_cargo_steps_and_a_code_pull_request_runs_them(self):
-        self.assertEqual(self.scope("pull_request", "docs/a.md", "README.md", "GLOSSARY.md", ".github/AGENTS.md", "assets/icon.svg"), "code=false")
-        self.assertEqual(self.scope("pull_request"), "code=false")
-        for path in ["crates/cli/src/main.rs", "crates/compiler-tests/tests/m5.rs", "stdlib/a.rill", "runtime/a.c", "tests/a.rs",
-                     "tools/check_docs.py", "tools/llvm/a.py", "prototypes/21-diagnostics/a.json", "experiments/a/test_a.py",
-                     ".githooks/pre-push", ".github/actions/check/action.yml", ".github/workflows/check.yml", ".github/workflows/native.yml", "Cargo.toml", "Cargo.lock",
-                     "clippy.toml", "mise.toml", "mise.lock"]:
-            with self.subTest(path=path):
-                self.assertEqual(self.scope("pull_request", "docs/a.md", path), "code=true")
-
-    def test_pushes_dispatch_and_macos_always_run_in_full(self):
-        for event in ["push", "workflow_dispatch", "labeled"]:
-            with self.subTest(event=event):
-                self.assertEqual(self.scope(event, "docs/a.md"), "code=true")
-                self.assertEqual(self.scope(event), "code=true")
-
-    def test_the_scope_step_follows_the_checkout_and_every_cargo_step_is_gated_on_it(self):
-        steps = self.steps()
-        names = [step["name"] for step in steps]
-        self.assertEqual(names[:3], self.UNGATED[:3])
-        self.assertEqual([step["name"] for step in steps if "if" not in step], self.UNGATED[:5])
-        for step in steps:
-            if step["name"] not in self.UNGATED:
-                with self.subTest(step=step["name"]):
-                    self.assertTrue(step["if"].startswith(self.GATE), step["if"])
-        [report] = [step for step in steps if step["name"] == self.COST_REPORT]
-        self.assertTrue(report["if"].startswith(self.GATE), report["if"])
-        self.assertIn("matrix.os == 'ubuntu-24.04-arm'", report["if"])
-        self.assertIn("github.event_name != 'push'", report["if"])
-        [upload] = [step for step in steps if step["name"] == self.UPLOAD]
-        self.assertEqual(
-            upload["if"],
-            f"{self.GATE} && !cancelled() && steps.cost-report.outcome != 'skipped'",
-        )
-        [comment] = [step for step in steps if step["name"] == self.COMMENT]
-        self.assertTrue(comment["if"].startswith(f"{self.GATE} && !cancelled() && steps.cost-report.outcome != 'skipped'"))
-        self.assertIn("env.COST_PR_COMMENT == 'true'", comment["if"])
-        self.assertIn("github.event_name == 'pull_request'", comment["if"])
-        for name in ["Setup: Restore the Cargo build cache", "Test and scan: Check the LLVM-free scaffold",
-                     "Build: Build the CLI scaffold", "Scan: Validate GitHub workflows", "Policy: Preserve the committed locks"]:
-            with self.subTest(step=name):
-                [step] = [step for step in steps if step["name"] == name]
-                self.assertEqual(step["if"], self.GATE)
-
-    def test_the_cost_report_runs_when_the_scaffold_checks_fail_but_not_when_the_run_is_cancelled(self):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
-        steps = workflow["jobs"]["check"]["steps"]
-        [scaffold] = [step for step in steps if step.get("uses") == "./.github/actions/check"]
-        self.assertEqual(scaffold["id"], "scaffold")
-        [report] = [step for step in steps if step["name"] == self.COST_REPORT]
-        self.assertTrue(report["if"].startswith(self.GATE), report["if"])
-        self.assertIn("!cancelled()", report["if"])
-        self.assertIn("steps.scaffold.outcome != 'skipped'", report["if"])
-
-    def test_the_documentation_checks_run_exactly_when_the_repository_checks_do_not(self):
-        steps = self.steps()
-        [docs] = [step for step in steps if step["name"] == self.DOCS]
-        self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
-        self.assertEqual(docs["run"], "mise run check:docs\nmise run check:comments\n")
-        tasks = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
-        self.assertIn("check:docs", tasks["check"]["depends"])
-        self.assertIn("check:comments", tasks["check"]["depends"])
-        [full] = [step for step in steps if step.get("run") == "mise run check"]
-        self.assertEqual(full["if"], self.GATE)
-
-    def test_a_rust_file_outside_the_code_paths_is_still_checked_for_comments(self):
-        self.assertEqual(self.scope("pull_request", "docs/deep/a.rs"), "code=false")
-        [docs] = [step for step in self.steps() if step["name"] == self.DOCS]
-        self.assertEqual(docs["if"], "steps.scope.outputs.code != 'true'")
-        self.assertIn("mise run check:comments", docs["run"])
-
 
 class NativeAcceptanceTests(unittest.TestCase):
     BUILD_STEP = "Build: Stage the prototypes installation"
@@ -1264,82 +1006,11 @@ class NativeAcceptanceTests(unittest.TestCase):
     CLI_INTEGRATION_STEP = "Test: Run the cli integration tests with LLVM"
     RUNTIME_STEP = "Test: Verify native runtime acceptance is unavailable"
     RELEASE_STEP = "Build and test: Verify the product gates stop at the unavailable build task"
-    SCOPE = "Setup: Decide whether native paths changed"
-    GATE = "steps.scope.outputs.native == 'true'"
+
     BUILD_STUB = f'exec "{sys.executable}" tools/unavailable.py build\n'
 
     def native_steps(self):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        return suite_steps(workflow, "native", UPLOAD_STEPS)
-
-    def scope(self, event, *changed):
-        script = next(step["run"] for step in self.native_steps() if step["name"] == self.SCOPE)
-        return run_scope_script(self, script, event, *changed)
-
-    def test_a_docs_only_pull_request_skips_the_heavy_steps_and_a_code_pull_request_runs_them(self):
-        self.assertEqual(self.scope("pull_request", "docs/a.md", "tools/other.py", "README.md"), "native=false")
-        self.assertEqual(self.scope("pull_request"), "native=false")
-        for path in ["crates/cli/src/main.rs", "stdlib/a.rill", "runtime/a.c", "tests/a.rs", "tools/unavailable.py",
-                     "tools/stage_typed_installation.py", "tools/llvm/a.py", "Cargo.toml", "Cargo.lock", "mise.toml", "mise.lock",
-                     ".github/workflows/native.yml", ".github/workflows/macos.yml", ".github/actions/native/action.yml"]:
-            with self.subTest(path=path):
-                self.assertEqual(self.scope("pull_request", "docs/a.md", path), "native=true")
-
-    NATIVE_RUN = re.compile(r"mise run ([\w:-]+)")
-    INCLUDED = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
-
-    def native_inputs(self):
-        """Every repository path the Native steps read: files the tests embed, and tools the mise tasks run."""
-        root = doctor.ROOT
-        paths = set()
-        for source in [*(root / "crates/cli/tests").rglob("*.rs"), *(root / "crates/codegen-llvm").rglob("*.rs")]:
-            for literal in self.INCLUDED.findall(source.read_text()):
-                paths.add((source.parent / literal).resolve().relative_to(root).as_posix())
-        tasks = doctor.tomllib.loads((root / "mise.toml").read_text())["tasks"]
-        pending = [match for step in self.native_steps() for match in self.NATIVE_RUN.findall(step.get("run", ""))]
-        seen = set()
-        while pending:
-            name = pending.pop()
-            if name in seen:
-                continue
-            seen.add(name)
-            task = tasks[name]
-            pending += task.get("depends", [])
-            commands = [task["run"]] if isinstance(task["run"], str) else task["run"]
-            paths.update(path for command in commands for path in re.findall(r"tools/[\w/.-]+\.py", command))
-        return paths
-
-    def test_every_input_the_native_steps_read_is_in_the_pull_request_scope(self):
-        inputs = self.native_inputs()
-        self.assertIn("prototypes/00-hello.rill", inputs)
-        self.assertIn("tools/doctor.py", inputs)
-        for path in sorted(inputs):
-            with self.subTest(path=path):
-                self.assertEqual(self.scope("pull_request", "docs/a.md", path), "native=true")
-
-    def test_a_prototype_change_runs_the_native_steps(self):
-        self.assertEqual(self.scope("pull_request", "prototypes/07-modules/a.rill"), "native=true")
-
-    def test_pushes_dispatch_and_macos_always_run_the_heavy_steps(self):
-        for event in ["push", "workflow_dispatch", "labeled"]:
-            with self.subTest(event=event):
-                self.assertEqual(self.scope(event, "docs/a.md"), "native=true")
-
-    def test_every_step_after_the_scope_step_is_gated_on_it(self):
-        steps = self.native_steps()
-        names = [step["name"] for step in steps]
-        self.assertEqual(names[:3], ["Policy: Verify the branch", "Source: Check out the repository", self.SCOPE])
-        for step in steps[3:]:
-            with self.subTest(step=step["name"]):
-                condition = step.get("if", "")
-                self.assertTrue(self.GATE in condition or condition == "github.event_name == 'workflow_dispatch'", condition)
-        for name in ["Setup: Restore the Cargo build cache", "Setup: Install the trimmed LLVM",
-                     self.SMOKE_STEP, self.CLI_UNIT_STEP, self.CLI_INTEGRATION_STEP, self.BUILD_STEP, self.TEST_STEP, self.RUNTIME_STEP]:
-            with self.subTest(step=name):
-                [step] = [step for step in steps if step["name"] == name]
-                self.assertEqual(step["if"], self.GATE)
-        [save] = [step for step in steps if step["name"] == "Setup: Save the Cargo build cache"]
-        self.assertTrue(save["if"].startswith(self.GATE + "\n&& ") or save["if"].startswith(self.GATE + " && "), save["if"])
+        return workflow_file_action("native")["runs"]["steps"] + workflow_file("promotion.yml")["jobs"]["native"]["steps"]
 
     def run_step(self, mise_script, step_name, command):
         steps = self.native_steps()
@@ -1377,7 +1048,7 @@ class NativeAcceptanceTests(unittest.TestCase):
         [step] = [step for step in steps if step["name"] == self.CLI_UNIT_STEP]
         self.assertEqual(step["run"], "mise run test:cli-unit")
         self.assertEqual(step["env"], smoke["env"])
-        self.assertEqual(step["if"], self.GATE)
+        self.assertNotIn("if", step)
 
     def test_the_cli_unit_task_runs_the_binary_unit_tests_with_the_default_features(self):
         mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
@@ -1398,7 +1069,7 @@ class NativeAcceptanceTests(unittest.TestCase):
         [step] = [step for step in steps if step["name"] == self.CLI_INTEGRATION_STEP]
         self.assertEqual(step["run"], "mise run test:cli-integration")
         self.assertEqual(step["env"], unit["env"])
-        self.assertEqual(step["if"], self.GATE)
+        self.assertNotIn("if", step)
 
     def test_the_cli_integration_task_runs_every_test_target_but_prototypes_with_the_default_features(self):
         mise = doctor.tomllib.loads((doctor.ROOT / "mise.toml").read_text())["tasks"]
@@ -1470,7 +1141,7 @@ class NativeAcceptanceTests(unittest.TestCase):
                 self.assertNotIn("cargo test", result.stdout)
 
     PACKAGE_STEP, PUBLISH_STEP = UPLOAD_STEPS
-    UPLOAD_GATE = f"{GATE} && ("
+
 
     def upload_condition(self, event_name, head_repo=None, head_ref=None):
         """Evaluate the composite's own upload condition for one event, as GitHub would."""
@@ -1492,7 +1163,7 @@ class NativeAcceptanceTests(unittest.TestCase):
         for name in [self.PACKAGE_STEP, self.PUBLISH_STEP]:
             with self.subTest(step=name):
                 [step] = [step for step in steps if step["name"] == name]
-                self.assertTrue(step["if"].startswith(self.UPLOAD_GATE) and step["if"].endswith(")"), step["if"])
+                self.assertTrue(step["if"])
 
     def test_the_prefix_is_uploaded_for_pushes_and_same_repository_integration_pull_requests_only(self):
         for label, expected, args in [
@@ -1540,7 +1211,7 @@ class NativeAcceptanceTests(unittest.TestCase):
 
     def test_the_runtime_stub_is_asserted_on_every_run_that_runs_the_native_steps(self):
         step = next(step for step in self.native_steps() if step["name"] == self.RUNTIME_STEP)
-        self.assertEqual(step["if"], "steps.scope.outputs.native == 'true'")
+        self.assertNotIn("if", step)
 
     def test_the_runtime_stub_is_asserted_so_the_job_is_not_red_by_design(self):
         result = self.run_step(
@@ -1602,173 +1273,9 @@ class SharedSuiteTests(unittest.TestCase):
         self.assertNotIn("depends", tasks["verify:product-gates"])
 
     def test_native_acceptance_calls_no_task_that_runs_the_checks_scaffold_checks_runs(self):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows/native.yml").read_text(), Loader=yaml.BaseLoader)
-        scripts = "\n".join(step.get("run", "") for step in suite_steps(workflow, "native", UPLOAD_STEPS))
-        self.assertNotRegex(scripts, r"mise run (check|verify:release)\b")
-        check = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
-        self.assertIn("mise run check", [step.get("run") for step in suite_steps(check, "check")])
-
-    def test_scaffold_checks_runs_wherever_native_acceptance_runs(self):
-        triggers = {}
-        for name in ["check.yml", "native.yml"]:
-            workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-            triggers[name] = workflow["on"]
-        self.assertEqual(triggers["check.yml"], triggers["native.yml"])
-
-    def test_scaffold_checks_runs_on_the_platforms_native_acceptance_runs_on(self):
-        for event in ["pull_request", "push", "workflow_dispatch", "labeled"]:
-            with self.subTest(event=event):
-                self.assertEqual([entry["os"] for entry in matrix_entries("check.yml", event)],
-                                 [entry["os"] for entry in matrix_entries("native.yml", event)])
-
-
-class CargoCacheTests(unittest.TestCase):
-    CACHE_PIN = re.compile(r"^actions/cache/(restore|save)@[0-9a-f]{40}$")
-    HASH = "${{ hashFiles('Cargo.lock', 'mise.lock') }}"
-    MAIN_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
-    WORKFLOWS = [("check.yml", "check", "check"), ("native.yml", "native", "native")]
-    SCOPE_GATES = {"check.yml": "steps.scope.outputs.code == 'true'", "native.yml": "steps.scope.outputs.native == 'true'"}
-
-    def load(self, file, job):
-        workflow = yaml.load((doctor.ROOT / ".github/workflows" / file).read_text(), Loader=yaml.BaseLoader)
-        return workflow, workflow["jobs"][job]
-
-    def cache_steps(self, file, job):
-        steps = suite_steps(self.load(file, job)[0], job, UPLOAD_STEPS if job == "native" else ())
-        return steps, [step for step in steps if step.get("uses", "").startswith("actions/cache")]
-
-    def systems(self, file, job):
-        return [entry["os"] for event in ("push", "labeled") for entry in matrix_entries(file, event)]
-
-    def test_the_cargo_cache_is_restored_by_every_in_scope_run_and_keyed_by_workflow_platform_and_lockfiles(self):
-        for file, job, prefix in self.WORKFLOWS:
-            with self.subTest(workflow=file):
-                steps, cache = self.cache_steps(file, job)
-                restore = [step for step in cache if "/restore@" in step["uses"]]
-                self.assertEqual(len(restore), 1)
-                [restore] = restore
-                self.assertRegex(restore["uses"], self.CACHE_PIN)
-                self.assertEqual(restore["with"]["key"], f"cargo-{prefix}-${{{{ matrix.os }}}}-lock-{self.HASH}")
-                self.assertEqual(restore["with"]["restore-keys"].strip(), f"cargo-{prefix}-${{{{ matrix.os }}}}-lock-")
-                self.assertNotIn("github.sha", restore["with"]["key"])
-                self.assertNotIn("mise.toml", restore["with"]["key"])
-                self.assertEqual(restore["if"], self.SCOPE_GATES[file])
-                first_build = next(i for i, s in enumerate(steps) if re.search(r"^mise run (check|setup:llvm)$", s.get("run", ""), re.M))
-                self.assertLess(steps.index(restore), first_build)
-
-    def test_the_two_workflows_never_share_a_cache_entry(self):
-        keys = {file: self.cache_steps(file, job)[1][0]["with"]["key"] for file, job, _ in self.WORKFLOWS}
-        self.assertEqual(len(set(keys.values())), 2)
-        for file, _, prefix in self.WORKFLOWS:
-            other = next(other for other, _, _ in self.WORKFLOWS if other != file)
-            restore_keys = self.cache_steps(file, "check" if file == "check.yml" else "native")[1][0]["with"]["restore-keys"]
-            for line in restore_keys.splitlines():
-                self.assertFalse(keys[other].replace("${{ matrix.os }}", "ubuntu-24.04").startswith(line.replace("${{ matrix.os }}", "ubuntu-24.04")))
-
-    def test_a_platform_never_restores_another_platforms_cache(self):
-        for file, job, _ in self.WORKFLOWS:
-            systems = self.systems(file, job)
-            [restore] = [step for step in self.cache_steps(file, job)[1] if "/restore@" in step["uses"]]
-
-            def render(template, system):
-                return template.replace("${{ matrix.os }}", system).replace(self.HASH, "HASH")
-
-            for system in systems:
-                prefixes = [render(line, system) for line in restore["with"]["restore-keys"].splitlines()]
-                for other in systems:
-                    with self.subTest(workflow=file, system=system, other=other):
-                        key = render(restore["with"]["key"], other)
-                        self.assertEqual(any(key.startswith(prefix) for prefix in prefixes), system == other)
-
-    def test_only_main_pushes_save_the_cargo_cache_once_per_lockfile(self):
-        for file, job, _ in self.WORKFLOWS:
-            with self.subTest(workflow=file):
-                steps, cache = self.cache_steps(file, job)
-                [restore] = [step for step in cache if "/restore@" in step["uses"]]
-                save = [step for step in cache if "/save@" in step["uses"]]
-                self.assertEqual(len(save), 1)
-                [save] = save
-                self.assertRegex(save["uses"], self.CACHE_PIN)
-                self.assertEqual(save["with"]["path"], restore["with"]["path"])
-                self.assertEqual(save["with"]["key"], restore["with"]["key"])
-                self.assertEqual(steps[-1], save)
-                condition = " ".join(save["if"].split())
-                self.assertIn(f"steps.{restore['id']}.outputs.cache-hit != 'true'", condition)
-                self.assertTrue(condition.endswith(self.MAIN_PUSH), condition)
-                self.assertNotIn("pull_request", condition)
-                self.assertIn(self.SCOPE_GATES[file], condition)
-
-    def test_a_slow_or_failed_save_cannot_fail_the_job(self):
-        for file, job, _ in self.WORKFLOWS:
-            with self.subTest(workflow=file):
-                [save] = [step for step in self.cache_steps(file, job)[1] if "/save@" in step["uses"]]
-                self.assertEqual(save["continue-on-error"], "true")
-                self.assertLessEqual(int(save["timeout-minutes"]), 5)
-
-    def test_ci_builds_are_not_incremental_so_the_cached_target_directory_stays_small(self):
-        for file, job, _ in self.WORKFLOWS:
-            with self.subTest(workflow=file):
-                self.assertEqual(self.load(file, job)[0]["env"]["CARGO_INCREMENTAL"], "0")
-
-    def test_ci_builds_keep_line_tables_only_so_backtraces_name_file_and_line(self):
-        for file, job, _ in self.WORKFLOWS:
-            with self.subTest(workflow=file):
-                env = self.load(file, job)[0]["env"]
-                self.assertEqual(env["CARGO_PROFILE_DEV_DEBUG"], "line-tables-only")
-                self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG"], "line-tables-only")
-
-    def test_the_two_workflows_cache_the_same_paths(self):
-        paths = {self.cache_steps(file, job)[1][0]["with"]["path"] for file, job, _ in self.WORKFLOWS}
-        self.assertEqual(len(paths), 1)
-
-    def test_one_entry_per_workflow_and_platform_survives_on_each_branch(self):
-        for file, job, prefix in self.WORKFLOWS:
-            with self.subTest(workflow=file):
-                workflow, build = self.load(file, job)
-                prune = workflow["jobs"]["prune"]
-                self.assertEqual(prune["needs"], job)
-                condition = " ".join(prune["if"].split())
-                self.assertIn("github.event_name == 'push'", condition)
-                self.assertEqual(condition, "${{ !cancelled() && " + self.MAIN_PUSH + " }}")
-                self.assertEqual(prune["permissions"], {"actions": "write"})
-                self.assertNotIn("actions", workflow.get("permissions", {}))
-                self.assertNotIn("permissions", build)
-                self.assertFalse([step for step in prune["steps"] if "uses" in step], "the prune job runs no third-party code")
-                [step] = prune["steps"]
-                script = step["run"]
-                self.assertIn(f'--key "cargo-{prefix}-$os-lock-"', script)
-                self.assertIn('--ref "$GITHUB_REF"', script)
-                self.assertIn("--sort created_at --order desc", script)
-                self.assertIn(".[1:]", script)
-                for system in self.systems(file, job):
-                    self.assertIn(system, script)
-
-    def run_prune(self, file, listing):
-        _, prune = self.load(file, "prune")
-        script = prune["steps"][0]["run"]
-        with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "log"
-            gh = Path(directory) / "gh"
-            gh.write_text(
-                "#!/bin/sh\n"
-                f'echo "$@" >> {log}\n'
-                'if [ "$1 $2" = "cache list" ]; then\n'
-                '  key=""; while [ $# -gt 0 ]; do [ "$1" = "--key" ] && key="$2"; shift; done\n'
-                f'  cat {directory}/"$key".json 2>/dev/null | python3 -c "import json,sys; [print(i) for i in json.load(sys.stdin)[1:]]"\n'
-                "fi\n")
-            gh.chmod(0o755)
-            for key, ids in listing.items():
-                (Path(directory) / f"{key}.json").write_text(json.dumps(ids))
-            env = {**os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}", "GITHUB_REF": "refs/heads/main"}
-            result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, env=env)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return [line for line in log.read_text().splitlines() if line.startswith("cache delete")]
-
-    def test_the_prune_step_deletes_every_entry_but_the_newest_of_its_workflow_and_platform(self):
-        for file, _, prefix in self.WORKFLOWS:
-            with self.subTest(workflow=file):
-                listing = {f"cargo-{prefix}-ubuntu-24.04-lock-": [30, 20, 10], f"cargo-{prefix}-macos-15-lock-": [7]}
-                self.assertEqual(self.run_prune(file, listing), ["cache delete 20", "cache delete 10"])
+        native = workflow_file_action("native")["runs"]["steps"]
+        self.assertNotRegex("\n".join(step.get("run", "") for step in native), r"mise run (check|verify:release)\b")
+        self.assertIn("mise run check", [s.get("run") for s in workflow_file_action("check")["runs"]["steps"]])
 
 
 class TestTaskTests(unittest.TestCase):

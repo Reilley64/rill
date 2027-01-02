@@ -73,12 +73,12 @@ These are the Conventional Commits types this repository uses, by the owner's de
 
 ## Promotion checks
 
-A maintainer or delegated planner applies `ci:macos` to a same-repository integration PR targeting `main` after review. This requests both Apple Silicon and Ubuntu AMD64 on hosted runners. A new head needs a fresh label event.
+A maintainer or delegated planner applies `ci:macos` to a reviewed same-repository integration PR targeting `main`. This compatibility label starts Ubuntu AMD64 on GitHub Actions; the planner separately requests Apple Silicon on TeamCity. A new head needs fresh requests.
 
 ## Changes and verification
 
 Check required GitHub status contexts before changing job display names.
-Keep every required context: the jobs of `check.yml` and `native.yml` on Ubuntu ARM64 for same-repository integration PR updates targeting `main`, those of a separate `macos.yml` on Apple Silicon and Ubuntu AMD64 for a fresh `ci:macos` label, and the title check `Test: Pull request title`, a required context beside them. Both paths use the suites in `.github/actions/`. Keep the label event out of the automatic workflows. Integration branches get one automatic matrix through the PR, never a duplicate push run. Only main pushes write and prune caches. Verify the event contract with `WorkflowTriggerTests` and `WorkflowMatrixTests` in `tools/test_infrastructure.py`.
+Keep the two `promotion.yml` jobs named `Test: Scaffold checks (ubuntu-24.04)` and `Test: Native acceptance (ubuntu-24.04)` for the label event, and keep `Test: Pull request title` on every PR. Manual runs must not satisfy required checks. TeamCity owns both Ubuntu ARM64 checks on `main` and integration PRs, and both Apple Silicon checks at promotion. Verify the event contract with `PromotionScopeTests` in `tools/test_infrastructure.py`.
 Report unavailable configuration checks rather than assuming they are clear.
 
 For formatting-only edits, compare parsed YAML before and after.

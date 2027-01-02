@@ -1,10 +1,11 @@
-name: "Test: macOS verification"
+name: "Test: Ubuntu AMD64 verification"
 run-name: ${{ github.event.label.name == 'ci:macos' && github.workflow || 'Metadata only' }}
 
 on:
   pull_request:
     branches: [main]
     types: [labeled]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,15 +20,10 @@ env:
 
 jobs:
   check:
-    name: "Test: Scaffold checks (${{ github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') && matrix.os || 'unrelated label' }})"
-    if: github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/')
-    runs-on: ${{ matrix.os }}
+    name: "Test: Scaffold checks (${{ github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') && 'ubuntu-24.04' || 'not promotion' }})"
+    if: github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/'))
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04]
 
     steps:
       - name: "Policy: Verify the branch"
@@ -53,36 +49,14 @@ jobs:
       - name: "Setup: Install the locked tools"
         run: mise install --locked
 
-      - name: "Setup: Restore the Cargo build cache"
-        id: cargo-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: |
-            target/debug
-            target/*/debug
-            target/ci/cargo/registry
-          key: cargo-check-${{ matrix.os }}-lock-${{ hashFiles('Cargo.lock', 'mise.lock') }}
-          restore-keys: |
-            cargo-check-${{ matrix.os }}-lock-
-
       - name: "Test: Scaffold checks"
-        id: scaffold
         uses: ./.github/actions/check
 
   native:
-    name: "Test: Native acceptance (${{ github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') && matrix.os || 'unrelated label' }})"
-    if: github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/')
-    runs-on: ${{ matrix.os }}
+    name: "Test: Native acceptance (${{ github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') && 'ubuntu-24.04' || 'not promotion' }})"
+    if: github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/'))
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            llvm: macos-arm64
-          - os: ubuntu-24.04
-            llvm: linux-x64
 
     steps:
       - name: "Policy: Verify the branch"
@@ -107,21 +81,20 @@ jobs:
 
       - name: "Setup: Install the locked tools"
         run: mise install --locked
-
-      - name: "Setup: Restore the Cargo build cache"
-        id: cargo-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: |
-            target/debug
-            target/*/debug
-            target/ci/cargo/registry
-          key: cargo-native-${{ matrix.os }}-lock-${{ hashFiles('Cargo.lock', 'mise.lock') }}
-          restore-keys: |
-            cargo-native-${{ matrix.os }}-lock-
 
       - name: "Test: Native acceptance"
         uses: ./.github/actions/native
         with:
-          os: ${{ matrix.os }}
-          llvm: ${{ matrix.llvm }}
+          os: ubuntu-24.04
+          llvm: linux-x64
+
+      - name: "Build and test: Verify the product gates stop at the unavailable build task"
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          status=0
+          output=$(mise run verify:product-gates 2>&1) || status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 2 ] || ! grep -qF 'build is not implemented in this scaffold' <<<"$output"; then
+            echo "::error::verify:product-gates no longer stops at the build stub (exit $status). Replace this assertion with the real product run if the build exists or its message changed."
+            exit 1
+          fi
