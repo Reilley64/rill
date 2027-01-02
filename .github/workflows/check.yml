@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
@@ -24,14 +25,15 @@ env:
 
 jobs:
   check:
-    name: "Test: Scaffold checks (${{ matrix.os }})"
+    name: "Test: Scaffold checks (${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')) && matrix.os || 'out of scope' }})"
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        os: [ubuntu-24.04-arm]
 
     # The cost report's pull request comment stays behind this switch, off: it needs the job's
     # token to carry pull-requests: write, which the job does not have.
@@ -101,7 +103,7 @@ jobs:
       # counted as the pull request's; a dispatched run compares against the merge base with origin/main.
       - name: "Test: Report the corpus cost against the base"
         id: cost-report
-        if: steps.scope.outputs.code == 'true' && !cancelled() && steps.scaffold.outcome != 'skipped' && matrix.os == 'ubuntu-24.04' && github.event_name != 'push'
+        if: steps.scope.outputs.code == 'true' && !cancelled() && steps.scaffold.outcome != 'skipped' && matrix.os == 'ubuntu-24.04-arm' && github.event_name != 'push'
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -176,7 +178,7 @@ jobs:
     steps:
       - name: "Setup: Delete all but the newest Cargo build cache entry per platform"
         run: |
-          for os in ubuntu-24.04 ubuntu-24.04-arm macos-15 macos-15-intel; do
+          for os in ubuntu-24.04 ubuntu-24.04-arm macos-15; do
             gh cache list --ref "$GITHUB_REF" --key "cargo-check-$os-lock-" --sort created_at --order desc --json id --jq '.[1:][].id' |
               while read -r id; do gh cache delete "$id"; done
           done

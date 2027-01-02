@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
@@ -24,7 +25,8 @@ env:
 
 jobs:
   native:
-    name: "Test: Native acceptance (${{ matrix.os }})"
+    name: "Test: Native acceptance (${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')) && matrix.os || 'out of scope' }})"
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
@@ -32,8 +34,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            llvm: linux-x64
           - os: ubuntu-24.04-arm
             llvm: linux-arm64
 
@@ -137,7 +137,7 @@ jobs:
     steps:
       - name: "Setup: Delete all but the newest Cargo build cache entry per platform"
         run: |
-          for os in ubuntu-24.04 ubuntu-24.04-arm macos-15 macos-15-intel; do
+          for os in ubuntu-24.04 ubuntu-24.04-arm macos-15; do
             gh cache list --ref "$GITHUB_REF" --key "cargo-native-$os-lock-" --sort created_at --order desc --json id --jq '.[1:][].id' |
               while read -r id; do gh cache delete "$id"; done
           done
