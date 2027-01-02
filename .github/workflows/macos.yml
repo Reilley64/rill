@@ -1,4 +1,5 @@
 name: "Test: macOS verification"
+run-name: ${{ github.event.label.name == 'ci:macos' && github.workflow || 'Metadata only' }}
 
 on:
   pull_request:

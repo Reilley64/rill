@@ -1039,7 +1039,10 @@ class PromotionScopeTests(unittest.TestCase):
                 ("someone/rill", "integration/a", "ci:macos", False, False),
             ]:
                 context = self.context(head=repo, label=label)
-                context["github"].update(event_name="pull_request", head_ref=branch, ref="refs/pull/1/merge")
+                context["github"].update(event_name="pull_request", head_ref=branch, ref="refs/pull/1/merge",
+                                         workflow="Test: macOS verification")
+                display = eval_gh_expression(workflow_file("macos.yml")["run-name"], context)
+                self.assertEqual(display, "Test: macOS verification" if label == "ci:macos" else "Metadata only")
                 for job, expected, platform in [(automatic, auto, "ubuntu-24.04-arm"),
                                                 (promotion, promote, "macos-15"),
                                                 (promotion, promote, "ubuntu-24.04")]:
