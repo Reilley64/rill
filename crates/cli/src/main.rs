@@ -100,10 +100,17 @@ fn act(invocation: Invocation) -> ExitCode {
         #[cfg(feature = "llvm")]
         Invocation::Test {
             entry,
+            check_allocations,
             report_format,
             report_file,
             stack_size,
-        } => test(entry, report_format, report_file, stack_size.bytes()),
+        } => test(
+            entry,
+            check_allocations,
+            report_format,
+            report_file,
+            stack_size.bytes(),
+        ),
         #[cfg(not(feature = "llvm"))]
         Invocation::Build { .. } => unavailable("build"),
         #[cfg(not(feature = "llvm"))]
@@ -129,6 +136,7 @@ fn stack_size_setting(stack_size: StackSize) -> Option<DriverError> {
 #[cfg(feature = "llvm")]
 fn test(
     entry: String,
+    check_allocations: bool,
     report_format: Option<ReportFormat>,
     report_file: Option<String>,
     stack_size: u64,
@@ -148,7 +156,12 @@ fn test(
         (false, Some(_)) => return fail("--report-file applies only to --report-format jsonl"),
         (_, file) => file.clone(),
     };
-    compile::test(&entry, report_file.as_deref(), stack_size)
+    compile::test(
+        &entry,
+        check_allocations,
+        report_file.as_deref(),
+        stack_size,
+    )
 }
 
 fn unavailable(command: &str) -> ExitCode {

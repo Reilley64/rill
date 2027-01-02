@@ -23,6 +23,7 @@ use std::process::{Command, ExitCode, Stdio};
 const CHECKING_ARCHIVE: &str = "librill_runtime_checking.a";
 const PRODUCT_ARCHIVE: &str = "librill_runtime.a";
 const TEST_ARCHIVE: &str = "librill_runtime_test.a";
+const TEST_CHECKING_ARCHIVE: &str = "librill_runtime_test_checking.a";
 
 const BACKEND_FAILURE: u8 = 3;
 const CC_FAILURE: u8 = 1;
@@ -108,7 +109,12 @@ pub fn run(
     })
 }
 
-pub fn test(entry: &str, report_file: Option<&str>, stack_size: u64) -> ExitCode {
+pub fn test(
+    entry: &str,
+    check_allocations: bool,
+    report_file: Option<&str>,
+    stack_size: u64,
+) -> ExitCode {
     let sink = match report_file {
         Some(path) if Path::new(entry).is_file() => {
             match Sink::open(path, entry, installation_prefix().as_deref()) {
@@ -129,8 +135,14 @@ pub fn test(entry: &str, report_file: Option<&str>, stack_size: u64) -> ExitCode
         check::with_test_program(
             entry,
             &mut &reporting,
-            |graph, typed, program| match test_built(graph, typed, program, &reporting, stack_size)
-            {
+            |graph, typed, program| match test_built(
+                graph,
+                typed,
+                program,
+                &reporting,
+                check_allocations,
+                stack_size,
+            ) {
                 Ok(code) => code,
                 Err(failure) => failure.report(),
             },
@@ -291,6 +303,7 @@ fn test_built(
     typed: &TypedReport<'_>,
     program: &TestProgram<'_, '_>,
     reporting: &RefCell<Reporting>,
+    check_allocations: bool,
     stack_size: u64,
 ) -> Result<ExitCode, Failure> {
     let expectations: Vec<Expectation> = program
@@ -316,11 +329,16 @@ fn test_built(
     codegen_llvm::emit_test_object(graph, typed, program, stack_size, &object)
         .map_err(backend_failure)?;
     let executable = scratch.0.join("tests");
-    link(&object, &executable, TEST_ARCHIVE)?;
+    let archive = if check_allocations {
+        TEST_CHECKING_ARCHIVE
+    } else {
+        TEST_ARCHIVE
+    };
+    link(&object, &executable, archive)?;
     let mut command = Command::new(&executable);
     standard_streams::leave_closed_as_the_caller_left_them(&mut command);
     interrupt::report_signals();
-    let run = driver::run_tests(command, &expectations);
+    let run = driver::run_tests(command, &expectations, check_allocations);
     drop(scratch);
     let code = match run {
         Ok(run) => {

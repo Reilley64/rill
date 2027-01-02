@@ -1297,6 +1297,7 @@ class TestTaskTests(unittest.TestCase):
             "cargo clippy --locked --no-default-features -p compiler -p compiler-tests -p ide -p lsp -p cli -p rill-collection -p rill-error-storage -p rill-runtime -p rill-test-support --all-targets -- -D warnings",
             "cargo clippy --locked -p rill-runtime --features checking --all-targets -- -D warnings",
             "cargo clippy --locked -p rill-runtime --features test-entry --all-targets -- -D warnings",
+            "cargo clippy --locked -p rill-runtime --features checking,test-entry --all-targets -- -D warnings",
         ])
 
 
@@ -1389,7 +1390,7 @@ class StageTypedInstallationTests(unittest.TestCase):
             built = Path(scratch)
             for name in ["rill", "m4_8_installed", "librill_ownership.rlib"]:
                 (built / name).write_text(name)
-            for directory in ["product", "checking", "test-entry"]:
+            for directory in ["product", "checking", "test-entry", "test-checking"]:
                 (built / directory).mkdir()
                 (built / directory / "librill_runtime.a").write_text(directory)
             features = []
@@ -1399,7 +1400,8 @@ class StageTypedInstallationTests(unittest.TestCase):
                 if "--features" in command:
                     feature = command[command.index("--features") + 1]
                     features.append(feature)
-                    archive = f"{feature}/librill_runtime.a"
+                    directory = "test-checking" if feature == "checking,test-entry" else feature
+                    archive = f"{directory}/librill_runtime.a"
                     stdout.append({"reason": "compiler-artifact", "target": {"name": "rill_runtime", "kind": ["staticlib"]},
                                    "filenames": [str(built / archive)]})
                 else:
@@ -1430,7 +1432,10 @@ class StageTypedInstallationTests(unittest.TestCase):
                 self.assertEqual(staged["librill_runtime.a"], "product")
                 self.assertEqual(staged["librill_runtime_test.a"], "test-entry")
                 self.assertEqual(staged.get("librill_runtime_checking.a"), "checking" if llvm else None)
+                self.assertEqual(staged.get("librill_runtime_test_checking.a"), "test-checking" if llvm else None)
                 self.assertIn("test-entry", features)
+                if llvm:
+                    self.assertIn("checking,test-entry", features)
 
 
 if __name__ == "__main__":

@@ -498,7 +498,11 @@ fn the_installation_holds_the_test_runtime_archive_beside_the_product_archive() 
         .unwrap()
         .join("lib/rill/runtime")
         .join(TARGET);
-    for name in ["librill_runtime.a", "librill_runtime_test.a"] {
+    for name in [
+        "librill_runtime.a",
+        "librill_runtime_test.a",
+        "librill_runtime_test_checking.a",
+    ] {
         assert!(directory.join(name).is_file(), "no {name} in {directory:?}");
     }
 }
@@ -526,12 +530,32 @@ fn a_missing_runtime_archive_names_the_archive_the_build_needs() {
             stderr(&output)
         );
     }
+    let mut command = Command::new(installation.root.join("bin/rill"));
+    command
+        .arg("test")
+        .arg("--check-allocations")
+        .arg(&source)
+        .current_dir(&installation.root);
+    let output = rill_test_support::run_staged(&mut command).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains(&format!(
+            "lib/rill/runtime/{TARGET}/librill_runtime_test_checking.a"
+        )),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
 fn check_allocations_is_in_no_help_text() {
     let workspace = Workspace::new("check-help");
-    for args in [&["--help"][..], &["build", "--help"], &["run", "--help"]] {
+    for args in [
+        &["--help"][..],
+        &["build", "--help"],
+        &["run", "--help"],
+        &["test", "--help"],
+    ] {
         let output = workspace.rill(args);
         let text = format!(
             "{}{}",

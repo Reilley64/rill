@@ -13,6 +13,7 @@ doctest = false
 [features]
 # The checking archive behind the hidden `--check-allocations`: counts live allocations and reports them
 # at exit, and exports `rill_rt_entry_stack_region` for tests. No product archive enables it.
+# The test-checking archive is the only build with both features.
 checking = []
 test-entry = []
 

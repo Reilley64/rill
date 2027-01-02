@@ -71,12 +71,13 @@ fn only_descriptor_3_carries_the_result_pipe_into_the_program() {
         .stdin(File::open(path.join("stdin")).unwrap())
         .stdout(File::create(path.join("stdout")).unwrap())
         .stderr(File::create(path.join("stderr")).unwrap());
-    let run = driver::run_tests(command, &[]).unwrap();
+    let run = driver::run_tests(command, &[], false).unwrap();
     assert_eq!(
         run,
         Run {
             report: Report {
                 results: Vec::new(),
+                live: Vec::new(),
                 summary: Some(0),
                 ending: Ending::Complete,
             },

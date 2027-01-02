@@ -51,6 +51,7 @@ pub enum Ending {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Report {
     pub results: Vec<Outcome>,
+    pub live: Vec<u64>,
     pub summary: Option<u64>,
     pub ending: Ending,
 }
@@ -66,14 +67,24 @@ const PANIC_STATUS: i32 = 101;
 const ENDED_EARLY: u8 = 1;
 const IMPOSSIBLE_RECORD: u8 = 3;
 
-pub fn run_tests(mut command: Command, expectations: &[Expectation]) -> io::Result<Run> {
+pub fn run_tests(
+    mut command: Command,
+    expectations: &[Expectation],
+    check_allocations: bool,
+) -> io::Result<Run> {
     let (reader, writer) = io::pipe()?;
     let descriptor = writer.as_raw_fd();
     // SAFETY: the closure runs between `fork` and `exec` and calls only `dup2` and `fcntl`, which
     // are async-signal-safe and touch no memory but their own.
     unsafe { command.pre_exec(move || result_channel(descriptor)) };
     interrupt::report_signals();
-    let finished = spawn_and_read(&mut command, writer, reader, expectations.len());
+    let finished = spawn_and_read(
+        &mut command,
+        writer,
+        reader,
+        expectations.len(),
+        check_allocations,
+    );
     let interrupted = interrupt::finish_reporting();
     let (read, status) = finished?;
     let ending = match (interrupted, read.impossible) {
@@ -85,6 +96,7 @@ pub fn run_tests(mut command: Command, expectations: &[Expectation]) -> io::Resu
     Ok(Run {
         report: Report {
             results: read.results,
+            live: read.live,
             summary: read.summary,
             ending,
         },
@@ -113,10 +125,11 @@ fn spawn_and_read(
     writer: PipeWriter,
     reader: PipeReader,
     count: usize,
+    check_allocations: bool,
 ) -> io::Result<(Read, ExitStatus)> {
     let mut child = interrupt::spawn(command)?;
     drop(writer);
-    let read = read_records(reader, count);
+    let read = read_records(reader, count, check_allocations);
     let status = child.wait();
     interrupt::clear_child();
     Ok((read?, status?))
@@ -126,11 +139,12 @@ fn spawn_and_read(
 struct Read {
     started: bool,
     results: Vec<Outcome>,
+    live: Vec<u64>,
     summary: Option<u64>,
     impossible: Option<Impossible>,
 }
 
-fn read_records(reader: PipeReader, count: usize) -> io::Result<Read> {
+fn read_records(reader: PipeReader, count: usize, check_allocations: bool) -> io::Result<Read> {
     let mut reader = BufReader::new(reader);
     let mut read = Read::default();
     let mut line = Vec::new();
@@ -143,7 +157,7 @@ fn read_records(reader: PipeReader, count: usize) -> io::Result<Read> {
             continue;
         }
         let accepted = if line.pop() == Some(b'\n') {
-            read.accept(&line, count)
+            read.accept(&line, count, check_allocations)
         } else {
             Err(Impossible::TruncatedLine)
         };
@@ -152,7 +166,12 @@ fn read_records(reader: PipeReader, count: usize) -> io::Result<Read> {
 }
 
 impl Read {
-    fn accept(&mut self, line: &[u8], count: usize) -> Result<(), Impossible> {
+    fn accept(
+        &mut self,
+        line: &[u8],
+        count: usize,
+        check_allocations: bool,
+    ) -> Result<(), Impossible> {
         let line = std::str::from_utf8(line).ok();
         if !self.started {
             if line != Some("rill-test 1") {
@@ -167,8 +186,18 @@ impl Read {
         let line = line.ok_or(Impossible::Malformed)?;
         let fields: Vec<&str> = line.split(' ').collect();
         let received = u64::try_from(self.results.len()).unwrap_or(u64::MAX);
+        let live_received = u64::try_from(self.live.len()).unwrap_or(u64::MAX);
         let count = u64::try_from(count).unwrap_or(u64::MAX);
         match fields[..] {
+            ["live", index, live] if check_allocations => {
+                let index = number(index)?;
+                let live = number(live)?;
+                if index != received || index != live_received || index >= count {
+                    return Err(Impossible::OutOfOrder);
+                }
+                self.live.push(live);
+                Ok(())
+            }
             ["result", index, outcome, ref suffix @ ..] => {
                 let index = number(index)?;
                 let outcome = match (outcome, suffix) {
@@ -177,7 +206,10 @@ impl Read {
                     ("fail", suffix) => Outcome::Fail(Some(operands(suffix)?)),
                     _ => return Err(Impossible::Malformed),
                 };
-                if index != received || index >= count {
+                if index != received
+                    || index >= count
+                    || (check_allocations && self.live.len() != self.results.len() + 1)
+                {
                     return Err(Impossible::OutOfOrder);
                 }
                 self.results.push(outcome);
@@ -305,6 +337,15 @@ mod tests {
     }
 
     fn observe_with_input(script: &str, count: usize, input: &str) -> Observed {
+        observe_with_input_and_allocations(script, count, input, false)
+    }
+
+    fn observe_with_input_and_allocations(
+        script: &str,
+        count: usize,
+        input: &str,
+        check_allocations: bool,
+    ) -> Observed {
         let scratch = Scratch::create().unwrap();
         let path = scratch.0.clone();
         let mut command = Command::new("/bin/sh");
@@ -315,7 +356,7 @@ mod tests {
             .stdin(File::open(write_input(&path, input)).unwrap())
             .stdout(File::create(path.join("stdout")).unwrap())
             .stderr(File::create(path.join("stderr")).unwrap());
-        let run = run_tests(command, &expectations(count)).unwrap();
+        let run = run_tests(command, &expectations(count), check_allocations).unwrap();
         let observed = Observed {
             run,
             stdout: fs::read(path.join("stdout")).unwrap(),
@@ -344,10 +385,15 @@ mod tests {
         observe(script, count).run
     }
 
+    fn run_checked(script: &str, count: usize) -> Run {
+        observe_with_input_and_allocations(script, count, "", true).run
+    }
+
     fn report(results: &[Outcome], summary: Option<u64>, ending: Ending, status: u8) -> Run {
         Run {
             report: Report {
                 results: results.to_vec(),
+                live: Vec::new(),
                 summary,
                 ending,
             },
@@ -359,6 +405,67 @@ mod tests {
         assert_eq!(
             run(script, count),
             report(results, None, Ending::Impossible(reason), 3),
+            "{script}"
+        );
+    }
+
+    #[test]
+    fn checked_run_accepts_a_live_record_before_the_result() {
+        let script = records(&["live 0 0", "result 0 pass", "summary 1"]);
+        let mut expected = report(&[Pass], Some(1), Ending::Complete, 0);
+        expected.report.live = vec![0];
+        assert_eq!(run_checked(&script, 1), expected);
+    }
+
+    #[test]
+    fn a_nonzero_live_count_does_not_change_the_run_status() {
+        let script = records(&["live 0 9", "result 0 pass", "summary 1"]);
+        let mut expected = report(&[Pass], Some(1), Ending::Complete, 0);
+        expected.report.live = vec![9];
+        assert_eq!(run_checked(&script, 1), expected);
+    }
+
+    #[test]
+    fn checked_run_rejects_every_misplaced_or_malformed_live_record() {
+        for (script, count, reason) in [
+            (
+                &records(&["live 0 0", "live 0 0", "result 0 pass"])[..],
+                2,
+                OutOfOrder,
+            ),
+            (&records(&["live 0 0", "live 1 0"])[..], 2, OutOfOrder),
+            (&records(&["result 0 pass", "summary 1"])[..], 2, OutOfOrder),
+            (&records(&["live 1 0", "result 1 pass"])[..], 2, OutOfOrder),
+            (
+                &records(&["live 0 0", "result 0 pass", "live 0 1", "summary 1"])[..],
+                2,
+                OutOfOrder,
+            ),
+            (
+                &records(&["live 0 0", "result 0 pass", "live 1 0", "summary 1"])[..],
+                1,
+                OutOfOrder,
+            ),
+            (
+                &records(&["live 0 nope", "result 0 pass"])[..],
+                2,
+                Malformed,
+            ),
+            (&records(&["live 0 0", "summary 0"])[..], 1, SummaryCount),
+        ] {
+            let run = run_checked(script, count);
+            assert_eq!(
+                (run.status, run.report.ending),
+                (3, Ending::Impossible(reason)),
+                "{script}"
+            );
+        }
+        impossible(&records(&["live 0 0"]), 1, &[], Malformed);
+        let script = format!("{} exit 0", records(&["live 0 0"]));
+        let run = run_checked(&script, 1);
+        assert_eq!(
+            (run.status, run.report.ending),
+            (3, Ending::Impossible(NoSummary)),
             "{script}"
         );
     }
@@ -869,7 +976,7 @@ mod tests {
             .arg(records(&["summary 0"]))
             .current_dir(&scratch.0)
             .stdin(Stdio::null());
-        let run = run_tests(command, &[]).unwrap();
+        let run = run_tests(command, &[], false).unwrap();
         assert_eq!(run.status, 0);
         assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 0);
     }

@@ -198,9 +198,11 @@ pub(crate) fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
     static PRODUCT: OnceLock<PathBuf> = OnceLock::new();
     static CHECKING: OnceLock<PathBuf> = OnceLock::new();
     static TEST: OnceLock<PathBuf> = OnceLock::new();
+    static TEST_CHECKING: OnceLock<PathBuf> = OnceLock::new();
     let archive = match feature {
         None => &PRODUCT,
         Some("checking") => &CHECKING,
+        Some("test-checking") => &TEST_CHECKING,
         Some(_) => &TEST,
     };
     archive.get_or_init(|| {
@@ -217,7 +219,11 @@ pub(crate) fn runtime_archive(feature: Option<&'static str>) -> &'static Path {
         let mut build = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
         build.args(["build", "--locked", "-p", "rill-runtime"]);
         if let Some(feature) = feature {
-            build.args(["--features", feature]);
+            let cargo_features = match feature {
+                "test-checking" => "checking,test-entry",
+                other => other,
+            };
+            build.args(["--features", cargo_features]);
             target_directory.push(format!("{feature}-runtime"));
             built = target_directory.join(profile_directory.file_name().unwrap());
         }
@@ -254,6 +260,11 @@ pub(crate) fn install_runtime_archive(root: &Path) {
     fs::copy(
         runtime_archive(Some("test-entry")),
         directory.join("librill_runtime_test.a"),
+    )
+    .unwrap();
+    fs::copy(
+        runtime_archive(Some("test-checking")),
+        directory.join("librill_runtime_test_checking.a"),
     )
     .unwrap();
 }

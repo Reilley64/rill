@@ -6,11 +6,6 @@
 //! constant generated code provides and the runtime rounds up to a page, and returns 0. In the
 //! `test-entry` build, `main` instead calls each generated expectation once and writes a result
 //! record per Boolean to file descriptor 3.
-#[cfg(all(feature = "checking", feature = "test-entry"))]
-compile_error!(
-    "the test runtime does not count allocations: enable `checking` or `test-entry`, not both"
-);
-
 #[cfg(feature = "checking")]
 mod counting;
 mod entry_stack;
@@ -90,7 +85,7 @@ extern "C" fn run_startup() {
 #[cfg(not(feature = "checking"))]
 fn report_live_allocations() {}
 
-#[cfg(feature = "checking")]
+#[cfg(all(feature = "checking", not(feature = "test-entry")))]
 fn report_live_allocations() {
     if let Some(live) = counting::stop() {
         let mut line = [0u8; 48];
@@ -99,6 +94,11 @@ fn report_live_allocations() {
         let length = 48 - free.len();
         let _ = descriptor(2).write_all(&line[..length]);
     }
+}
+
+#[cfg(all(feature = "checking", feature = "test-entry"))]
+fn report_live_allocations() {
+    test_entry::panic_live_allocations();
 }
 
 #[cfg(not(feature = "test-entry"))]

@@ -1,7 +1,11 @@
+#[cfg(feature = "checking")]
+use crate::counting;
 use crate::{descriptor, entry_stack, panic_exit};
 use std::ffi::{c_char, c_int};
 use std::fmt::{self, Write as _};
 use std::io::Write;
+#[cfg(feature = "checking")]
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
 
 const CHANNEL: c_int = 3;
@@ -9,6 +13,7 @@ const U64_DIGITS: usize = u64::MAX.ilog10() as usize + 1;
 const I32_WIDTH: usize = 1 + i32::MIN.unsigned_abs().ilog10() as usize + 1;
 const HEADER: &str = "rill-test 1\n";
 const RESULT: &str = "result ";
+const LIVE: &str = "live ";
 const PASS: &str = " pass\n";
 const FAIL: &str = " fail";
 const FAIL_LEFT_I32: &str = " left i32 ";
@@ -27,7 +32,13 @@ const LONGEST_RESULT: usize = RESULT.len()
     + I32_WIDTH
     + END.len();
 const LONGEST_SUMMARY: usize = SUMMARY.len() + U64_DIGITS + END.len();
-const LONGEST_RECORD: usize = LONGEST_RESULT;
+const I64_DIGITS: usize = 1 + i64::MAX.ilog10() as usize + 1;
+const LONGEST_LIVE: usize = LIVE.len() + U64_DIGITS + 1 + I64_DIGITS + END.len();
+const LONGEST_RECORD: usize = if LONGEST_RESULT > LONGEST_LIVE {
+    LONGEST_RESULT
+} else {
+    LONGEST_LIVE
+};
 const POSIX_PIPE_BUF: usize = 512;
 const _: () = assert!(
     RESULT.len() + U64_DIGITS + PASS.len() <= LONGEST_RESULT
@@ -41,6 +52,7 @@ const _: () = assert!(
             + END.len()
             <= LONGEST_RESULT
         && HEADER.len() <= LONGEST_RECORD
+        && LONGEST_LIVE <= LONGEST_RECORD
         && LONGEST_SUMMARY <= LONGEST_RECORD
         && LONGEST_RECORD <= POSIX_PIPE_BUF
 );
@@ -52,6 +64,10 @@ const I32_OPERAND: u8 = 0;
 const BOOL_OPERAND: u8 = 1;
 const UNREPORTED_OPERAND: u8 = u8::MAX;
 
+#[cfg(feature = "checking")]
+const NO_EXPECTATION: u64 = u64::MAX;
+#[cfg(feature = "checking")]
+static CURRENT: AtomicU64 = AtomicU64::new(NO_EXPECTATION);
 static OPERANDS: [AtomicI64; 2] = [AtomicI64::new(UNREPORTED), AtomicI64::new(UNREPORTED)];
 static OPERAND_TAGS: [AtomicU8; 2] = [
     AtomicU8::new(UNREPORTED_OPERAND),
@@ -141,16 +157,46 @@ extern "C" fn run_expectations() {
                 .add(position)
         };
         take_operands();
+        #[cfg(feature = "checking")]
+        CURRENT.store(index, Ordering::Relaxed);
+        #[cfg(feature = "checking")]
+        counting::start();
         let passed = expectation();
+        #[cfg(feature = "checking")]
+        let live = counting::stop();
+        #[cfg(feature = "checking")]
+        CURRENT.store(NO_EXPECTATION, Ordering::Relaxed);
         let operands = take_operands();
         let verdict = if passed {
             Verdict::Pass
         } else {
             Verdict::Fail(operands)
         };
+        #[cfg(feature = "checking")]
+        if let Some(live) = live {
+            send(Record::Live {
+                index,
+                count: i64::try_from(live).unwrap_or(i64::MAX),
+            });
+        }
         send(Record::Result { index, verdict });
     }
     send(Record::Summary { count });
+}
+
+#[cfg(feature = "checking")]
+pub(crate) fn panic_live_allocations() {
+    let index = CURRENT.swap(NO_EXPECTATION, Ordering::Relaxed);
+    if index == NO_EXPECTATION {
+        return;
+    }
+    let Some(live) = counting::stop() else {
+        return;
+    };
+    let _ = write(Record::Live {
+        index,
+        count: i64::try_from(live).unwrap_or(i64::MAX),
+    });
 }
 
 enum Verdict {
@@ -160,8 +206,18 @@ enum Verdict {
 
 enum Record {
     Header,
-    Result { index: u64, verdict: Verdict },
-    Summary { count: u64 },
+    #[cfg(feature = "checking")]
+    Live {
+        index: u64,
+        count: i64,
+    },
+    Result {
+        index: u64,
+        verdict: Verdict,
+    },
+    Summary {
+        count: u64,
+    },
 }
 
 struct Line {
@@ -182,13 +238,15 @@ fn bool_word(value: i32) -> &'static str {
     if value == 0 { "false" } else { "true" }
 }
 
-fn send(record: Record) {
+fn write(record: Record) -> std::io::Result<()> {
     let mut line = Line {
         bytes: [0; LONGEST_RECORD],
         length: 0,
     };
     let _ = match record {
         Record::Header => line.write_str(HEADER),
+        #[cfg(feature = "checking")]
+        Record::Live { index, count } => write!(line, "{LIVE}{index} {count}{END}"),
         Record::Result { index, verdict } => match verdict {
             Verdict::Pass => write!(line, "{RESULT}{index}{PASS}"),
             Verdict::Fail(None) => write!(line, "{RESULT}{index}{FAIL}{END}"),
@@ -212,10 +270,11 @@ fn send(record: Record) {
         },
         Record::Summary { count } => write!(line, "{SUMMARY}{count}{END}"),
     };
-    if descriptor(CHANNEL)
-        .write_all(&line.bytes[..line.length])
-        .is_err()
-    {
+    descriptor(CHANNEL).write_all(&line.bytes[..line.length])
+}
+
+fn send(record: Record) {
+    if write(record).is_err() {
         panic_exit(b"test result channel is not writable");
     }
 }

@@ -228,6 +228,7 @@ enum Archive {
     Product,
     Checking,
     Test,
+    TestChecking,
 }
 
 fn static_library(archive_kind: Archive) -> PathBuf {
@@ -238,10 +239,12 @@ fn built_library(archive_kind: Archive) -> Result<PathBuf, String> {
     static PRODUCT: OnceLock<Result<PathBuf, String>> = OnceLock::new();
     static CHECKING: OnceLock<Result<PathBuf, String>> = OnceLock::new();
     static TEST: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    static TEST_CHECKING: OnceLock<Result<PathBuf, String>> = OnceLock::new();
     let cell = match archive_kind {
         Archive::Product => &PRODUCT,
         Archive::Checking => &CHECKING,
         Archive::Test => &TEST,
+        Archive::TestChecking => &TEST_CHECKING,
     };
     cell.get_or_init(|| build_static_library(archive_kind))
         .clone()
@@ -271,6 +274,11 @@ fn build_static_library(archive_kind: Archive) -> Result<PathBuf, String> {
             build.arg(target_directory.join("test-runtime"));
             build.args(["--features", "test-entry"]);
             target_directory.join("test-runtime")
+        }
+        Archive::TestChecking => {
+            build.arg(target_directory.join("test-checking-runtime"));
+            build.args(["--features", "checking,test-entry"]);
+            target_directory.join("test-checking-runtime")
         }
         Archive::Product => {
             build.arg(target_directory);
@@ -483,7 +491,12 @@ fn the_runtime_reserves_the_stack_size_constant_rounded_up_to_a_page() {
 
 #[test]
 fn every_archive_references_the_stack_size_constant_and_none_defines_it() {
-    for archive in [Archive::Product, Archive::Checking, Archive::Test] {
+    for archive in [
+        Archive::Product,
+        Archive::Checking,
+        Archive::Test,
+        Archive::TestChecking,
+    ] {
         let path = static_library(archive);
         assert!(
             undefined_symbols(&path).contains("rill_stack_size"),
@@ -641,42 +654,54 @@ fn undefined_symbols(archive: &Path) -> String {
 }
 
 #[test]
-fn only_the_test_archive_references_the_test_symbols_and_never_the_startup_symbols() {
-    let product = undefined_symbols(&static_library(Archive::Product));
-    let checking = undefined_symbols(&static_library(Archive::Checking));
-    let test = undefined_symbols(&static_library(Archive::Test));
-    for name in ["rill_test_count", "rill_tests"] {
-        assert!(test.contains(name), "the test archive references no {name}");
-        assert!(
-            !product.contains(name) && !checking.contains(name),
-            "a product or checking archive references {name}"
-        );
+fn only_the_test_archives_reference_the_test_symbols_and_never_the_startup_symbols() {
+    for archive in [Archive::Test, Archive::TestChecking] {
+        let undefined = undefined_symbols(&static_library(archive));
+        for name in ["rill_test_count", "rill_tests"] {
+            assert!(
+                undefined.contains(name),
+                "the {archive:?} archive references no {name}"
+            );
+        }
+        for name in ["rill_startup", "rill_startup_cleanup"] {
+            assert!(
+                !undefined.contains(name),
+                "the {archive:?} archive references {name}:\n{undefined}"
+            );
+        }
+        let defined = defined_symbols(&static_library(archive));
+        for name in [
+            "main",
+            "rill_rt_allocate",
+            "rill_rt_write_line",
+            "rill_rt_panic",
+        ] {
+            assert!(
+                defined.contains(name),
+                "the {archive:?} archive defines no {name}"
+            );
+        }
+        for name in ["rill_test_count", "rill_tests", "rill_startup"] {
+            assert!(
+                !defined.contains(name),
+                "the {archive:?} archive defines {name}"
+            );
+        }
     }
-    for name in ["rill_startup", "rill_startup_cleanup"] {
-        assert!(
-            product.contains(name),
-            "the product archive references no {name}"
-        );
-        assert!(
-            checking.contains(name),
-            "the checking archive references no {name}"
-        );
-        assert!(
-            !test.contains(name),
-            "the test archive references {name}:\n{test}"
-        );
-    }
-    let defined = defined_symbols(&static_library(Archive::Test));
-    for name in [
-        "main",
-        "rill_rt_allocate",
-        "rill_rt_write_line",
-        "rill_rt_panic",
-    ] {
-        assert!(defined.contains(name), "the test archive defines no {name}");
-    }
-    for name in ["rill_test_count", "rill_tests", "rill_startup"] {
-        assert!(!defined.contains(name), "the test archive defines {name}");
+    for archive in [Archive::Product, Archive::Checking] {
+        let undefined = undefined_symbols(&static_library(archive));
+        for name in ["rill_test_count", "rill_tests"] {
+            assert!(
+                !undefined.contains(name),
+                "a product or checking archive references {name}"
+            );
+        }
+        for name in ["rill_startup", "rill_startup_cleanup"] {
+            assert!(
+                undefined.contains(name),
+                "the {archive:?} archive references no {name}"
+            );
+        }
     }
 }
 
@@ -698,6 +723,8 @@ size_t rill_rt_arg_count(void);
 size_t rill_rt_env_count(void);
 _Noreturn void rill_rt_panic(const uint8_t *ptr, size_t len);
 void rill_rt_test_operand_i32(uint32_t side, int32_t value);
+uint8_t *rill_rt_allocate(size_t size, size_t align);
+void rill_rt_release(uint8_t *ptr, size_t size, size_t align);
 
 void rill_startup(void) {
     static const char text[] = "startup called\n";
@@ -765,6 +792,41 @@ static bool nothing_captured(void) {
 }
 const uint64_t rill_test_count = 1;
 bool (*const rill_tests[])(void) = { nothing_captured };
+#elif defined(ALLOCATIONS)
+static void hold(size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        uint8_t *block = rill_rt_allocate(16, 8);
+        block[0] = 1;
+    }
+}
+static bool two(void) { hold(2); return true; }
+static bool zero(void) {
+    uint8_t *block = rill_rt_allocate(16, 8);
+    rill_rt_release(block, 16, 8);
+    return false;
+}
+static bool one(void) { hold(1); return true; }
+const uint64_t rill_test_count = 3;
+bool (*const rill_tests[])(void) = { two, zero, one };
+#elif defined(CHECKING_PANICS)
+static bool panics(void) {
+    uint8_t *block = rill_rt_allocate(16, 8);
+    block[0] = 1;
+    const char *message = "boom";
+    rill_rt_panic((const uint8_t *)message, strlen(message));
+}
+const uint64_t rill_test_count = 1;
+bool (*const rill_tests[])(void) = { panics };
+#elif defined(CHECKING_UNWRITABLE)
+static bool panics(void) {
+    uint8_t *block = rill_rt_allocate(16, 8);
+    block[0] = 1;
+    close(3);
+    const char *message = "boom";
+    rill_rt_panic((const uint8_t *)message, strlen(message));
+}
+const uint64_t rill_test_count = 1;
+bool (*const rill_tests[])(void) = { panics };
 #elif defined(PANICS)
 static bool fine(void) { return true; }
 static bool panics(void) {
@@ -800,7 +862,11 @@ fn test_executable(scenario: &str) -> PathBuf {
 }
 
 fn build_test_executable(scenario: &str) -> Result<PathBuf, String> {
-    let archive = built_library(Archive::Test)?;
+    let archive = if scenario == "ALLOCATIONS" || scenario.starts_with("CHECKING_") {
+        built_library(Archive::TestChecking)?
+    } else {
+        built_library(Archive::Test)?
+    };
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("harness-test-entry");
     fs::create_dir_all(&directory).map_err(|error| format!("harness directory: {error}"))?;
     let source = directory.join("expectations.c");
@@ -879,6 +945,17 @@ fn each_expectation_runs_once_in_order_and_a_record_follows_it() {
 }
 
 #[test]
+fn checked_test_entry_counts_each_expectation_from_zero() {
+    let run = run_with_results(&test_executable("ALLOCATIONS"), |_| {});
+    assert_eq!(
+        String::from_utf8_lossy(&run.records),
+        "rill-test 1\nlive 0 2\nresult 0 pass\nlive 1 0\nresult 1 fail\nlive 2 1\nresult 2 pass\nsummary 3\n"
+    );
+    assert_silent(&run);
+    assert_eq!(run.output.status.code(), Some(0));
+}
+
+#[test]
 fn only_a_failed_expectation_sends_the_operands_it_reported_and_the_next_starts_clean() {
     let run = run_with_results(&test_executable("OPERANDS"), |_| {});
     assert_eq!(
@@ -890,9 +967,11 @@ fn only_a_failed_expectation_sends_the_operands_it_reported_and_the_next_starts_
 }
 
 #[test]
-fn only_the_test_archive_defines_the_operand_report() {
+fn only_the_test_archives_define_the_operand_report() {
     let name = "rill_rt_test_operand_i32";
-    assert!(defined_symbols(&static_library(Archive::Test)).contains(name));
+    for archive in [Archive::Test, Archive::TestChecking] {
+        assert!(defined_symbols(&static_library(archive)).contains(name));
+    }
     for archive in [Archive::Product, Archive::Checking] {
         assert!(!defined_symbols(&static_library(archive)).contains(name));
     }
@@ -914,6 +993,24 @@ fn arguments_and_environment_are_not_captured() {
     assert_eq!(run.records, b"rill-test 1\nresult 0 pass\nsummary 1\n");
     assert_silent(&run);
     assert_eq!(run.output.status.code(), Some(0));
+}
+
+#[test]
+fn checked_test_entry_reports_live_after_a_panic_without_a_result() {
+    let run = run_with_results(&test_executable("CHECKING_PANICS"), |_| {});
+    assert_eq!(run.records, b"rill-test 1\nlive 0 1\n");
+    assert_eq!(run.output.stdout, b"");
+    assert_eq!(run.output.stderr, b"panic: boom\n");
+    assert_eq!(run.output.status.code(), Some(101));
+}
+
+#[test]
+fn checked_panic_with_an_unwritable_channel_does_not_panic_again() {
+    let run = run_with_results(&test_executable("CHECKING_UNWRITABLE"), |_| {});
+    assert_eq!(run.records, b"rill-test 1\n");
+    assert_eq!(run.output.stdout, b"");
+    assert_eq!(run.output.stderr, b"panic: boom\n");
+    assert_eq!(run.output.status.code(), Some(101));
 }
 
 #[test]

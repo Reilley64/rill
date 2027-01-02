@@ -215,10 +215,6 @@ fn t10_an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_ru
             vec!["test", "--color", "auto", &entry],
             "Error: `--color` is not expected in this context\n",
         ),
-        (
-            vec!["test", "--check-allocations", &entry],
-            "Error: `--check-allocations` is not expected in this context\n",
-        ),
     ] {
         let output = workspace.rill(&args);
         assert_eq!(

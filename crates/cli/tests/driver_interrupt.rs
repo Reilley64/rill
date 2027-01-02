@@ -75,7 +75,7 @@ fn helper() -> ! {
             expression: format!("e{index}"),
         })
         .collect();
-    let run = driver::run_tests(command, &expectations).unwrap();
+    let run = driver::run_tests(command, &expectations, false).unwrap();
     drop(scratch);
     fs::write(std::env::var_os(REPORT).unwrap(), format!("{run:?}")).unwrap();
     std::process::exit(i32::from(run.status));
@@ -136,7 +136,7 @@ fn interrupted(signal: i32, status: i32, records: &str, results: &str) {
     assert_eq!(
         fs::read_to_string(&report).unwrap(),
         format!(
-            "Run {{ report: Report {{ results: [{results}], summary: None, ending: Interrupted({signal}) }}, status: {status} }}"
+            "Run {{ report: Report {{ results: [{results}], live: [], summary: None, ending: Interrupted({signal}) }}, status: {status} }}"
         )
     );
     assert_eq!(
@@ -206,7 +206,7 @@ fn together(signals: [i32; 2]) {
     let text = fs::read_to_string(&report).unwrap();
     assert!(
         text.starts_with(
-            "Run { report: Report { results: [Pass, Fail(None)], summary: None, ending: Interrupted("
+            "Run { report: Report { results: [Pass, Fail(None)], live: [], summary: None, ending: Interrupted("
         ),
         "{text}"
     );

@@ -2225,3 +2225,149 @@ if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
 "#;
     run_owned_assign_form(test, named, b"ok\n");
 }
+
+#[test]
+fn checked_test_reports_zero_for_owned_temporaries_and_records() {
+    let test = "checked_test_reports_zero_for_owned_temporaries_and_records";
+    let installation = Installation::stage(test);
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    let source = r#"import std::log;
+import std::panic;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32) }
+function mk(n: i32): R { let mut x = "text r, long enough for the heap"; append(&mut x, &" +r"); return R { s: x, n: n }; }
+function st(n: i32): V { let mut x = "text v, long enough for the heap"; append(&mut x, &" +v"); return V.Text(x); }
+function size(r: R): i32 { return r.n; }
+function peek(r: &R): i32 { return r.n; }
+function one(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(k) => k }; }
+function boom(r: R): i32 { panic("inside"); return r.n; }
+expect size(mk(4i32)) == 4i32;
+expect size(mk(4i32)) == 5i32;
+expect peek(&mk(4i32)) == 4i32;
+expect one(st(1i32)) == 1i32;
+expect 1i32 == 1i32;
+"#;
+    fs::write(&entry, source).unwrap();
+    let output = installation.rill(&["test", "--check-allocations", entry.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stderr(&output));
+    let location = entry.display();
+    let expected = format!(
+        "{location}:12:8: pass\n  live allocations: 0\n{location}:13:8: fail: size(mk(4i32)) == 5i32\n  left 4, right 5\n  live allocations: 0\n{location}:14:8: pass\n  live allocations: 0\n{location}:15:8: pass\n  live allocations: 0\n{location}:16:8: pass\n  live allocations: 0\nrill: 5 discovered, 5 evaluated, 4 passed, 1 failed\n"
+    );
+    assert_eq!(stderr(&output), expected);
+}
+
+#[test]
+fn checked_test_reports_live_allocations_after_an_owned_record_panics() {
+    let test = "checked_test_reports_live_allocations_after_an_owned_record_panics";
+    let installation = Installation::stage(test);
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    let source = r#"import std::log;
+import std::panic;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum V { Text(string), Num(i32) }
+function mk(n: i32): R { let mut x = "text r, long enough for the heap"; append(&mut x, &" +r"); return R { s: x, n: n }; }
+function st(n: i32): V { let mut x = "text v, long enough for the heap"; append(&mut x, &" +v"); return V.Text(x); }
+function size(r: R): i32 { return r.n; }
+function peek(r: &R): i32 { return r.n; }
+function one(v: V): i32 { return match (v) { V.Text(_) => 1i32, V.Num(k) => k }; }
+function boom(r: R): i32 { panic("inside"); return r.n; }
+expect size(mk(4i32)) == 4i32;
+expect size(mk(4i32)) == 5i32;
+expect peek(&mk(4i32)) == 4i32;
+expect one(st(1i32)) == 1i32;
+expect boom(mk(4i32)) == 4i32;
+expect 2i32 == 2i32;
+"#;
+    fs::write(&entry, source).unwrap();
+    let output = installation.rill(&["test", "--check-allocations", entry.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stderr(&output));
+    let location = entry.display();
+    let expected = format!(
+        "panic: inside\n{location}:12:8: pass\n  live allocations: 0\n{location}:13:8: fail: size(mk(4i32)) == 5i32\n  left 4, right 5\n  live allocations: 0\n{location}:14:8: pass\n  live allocations: 0\n{location}:15:8: pass\n  live allocations: 0\nrill: 6 discovered, 4 evaluated, 3 passed, 1 failed\nrill: ended early: the test program panicked\nrill: first expectation without a record: {location}:16:8: boom(mk(4i32)) == 4i32\n  live allocations: 2\n"
+    );
+    assert_eq!(stderr(&output), expected);
+}
+
+#[test]
+fn checked_test_reports_zero_for_plain_string_temporaries() {
+    let test = "checked_test_reports_zero_for_plain_string_temporaries";
+    let installation = Installation::stage(test);
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    let source = r#"function take(s: string): i32 { return 4i32; }
+expect take("plain temporary string, long enough for the heap") == 4i32;
+expect take("plain temporary string, long enough for the heap") == 5i32;
+"#;
+    fs::write(&entry, source).unwrap();
+    let output = installation.rill(&["test", "--check-allocations", entry.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let location = entry.display();
+    let expected = format!(
+        "{location}:2:8: pass\n  live allocations: 0\n{location}:3:8: fail: take(\"plain temporary string, long enough for the heap\") == 5i32\n  left 4, right 5\n  live allocations: 0\nrill: 2 discovered, 2 evaluated, 1 passed, 1 failed\n"
+    );
+    assert_eq!(stderr(&output), expected);
+}
+
+#[test]
+fn checked_test_jsonl_and_status_match_without_the_option() {
+    let test = "checked_test_jsonl_and_status_match_without_the_option";
+    let installation = Installation::stage(test);
+    support::install_runtime_archive(&installation.root);
+    let entry = installation.root.join("app/main.rill");
+    fs::write(&entry, "expect true;\nexpect false;\n").unwrap();
+    let plain_report =
+        std::env::temp_dir().join(format!("{test}-plain-{}.jsonl", std::process::id()));
+    let checked_report =
+        std::env::temp_dir().join(format!("{test}-checked-{}.jsonl", std::process::id()));
+    let plain = installation.rill(&[
+        "test",
+        "--report-format",
+        "jsonl",
+        "--report-file",
+        plain_report.to_str().unwrap(),
+        entry.to_str().unwrap(),
+    ]);
+    let checked = installation.rill(&[
+        "test",
+        "--check-allocations",
+        "--report-format",
+        "jsonl",
+        "--report-file",
+        checked_report.to_str().unwrap(),
+        entry.to_str().unwrap(),
+    ]);
+    assert_eq!(plain.status.code(), Some(1), "{}", stderr(&plain));
+    assert_eq!(
+        checked.status.code(),
+        plain.status.code(),
+        "{}",
+        stderr(&checked)
+    );
+    assert!(
+        !stderr(&plain).contains("live allocations"),
+        "{}",
+        stderr(&plain)
+    );
+    assert_eq!(stderr(&checked).matches("live allocations: 0").count(), 2);
+    let normalize = |text: String| {
+        let mut lines = Vec::new();
+        for line in text.lines() {
+            let (prefix, rest) = line.split_once("\"runId\":\"").unwrap();
+            let (_, suffix) = rest.split_once('"').unwrap();
+            lines.push(format!("{prefix}\"runId\":\"<runId>\"{suffix}"));
+        }
+        lines.join("\n") + "\n"
+    };
+    let plain_json = fs::read_to_string(&plain_report).unwrap();
+    let checked_json = fs::read_to_string(&checked_report).unwrap();
+    assert_eq!(normalize(plain_json), normalize(checked_json));
+    fs::remove_file(plain_report).unwrap();
+    fs::remove_file(checked_report).unwrap();
+}

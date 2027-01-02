@@ -50,6 +50,11 @@ def test_entry_runtime_archive() -> Path:
     return feature_runtime_archive("test-entry", "test-runtime")
 
 
+def test_checking_runtime_archive() -> Path:
+    """The runtime archive built with both features for checked test runs."""
+    return feature_runtime_archive("checking,test-entry", "test-checking-runtime")
+
+
 def stage(prefix: Path, llvm: bool = False) -> None:
     if prefix.exists():
         raise ValueError(f"installation prefix already exists: {prefix}")
@@ -83,6 +88,7 @@ def stage(prefix: Path, llvm: bool = False) -> None:
     }
     if llvm:
         inputs[f"{runtime}/librill_runtime_checking.a"] = checking_runtime_archive()
+        inputs[f"{runtime}/librill_runtime_test_checking.a"] = test_checking_runtime_archive()
     else:
         inputs["bin/m4_8_installed"] = executables["m4_8_installed"]
     for source_list in SOURCE_LISTS:

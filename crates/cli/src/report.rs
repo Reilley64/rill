@@ -25,7 +25,7 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
         ))
         .text();
     }
-    for (expectation, outcome) in expectations.iter().zip(&report.results) {
+    for (index, (expectation, outcome)) in expectations.iter().zip(&report.results).enumerate() {
         let Expectation {
             location,
             expression,
@@ -40,6 +40,9 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
                 rendered_value(right)
             ),
         };
+        if let Some(live) = report.live.get(index) {
+            let _ = writeln!(text, "  live allocations: {live}");
+        }
     }
     let passed = report
         .results
@@ -69,6 +72,11 @@ pub fn render(expectations: &[Expectation], report: &Report) -> String {
             text,
             "rill: first expectation without a record: {location}: {expression}"
         );
+        if matches!(report.ending, Ending::Panicked)
+            && let Some(live) = report.live.get(report.results.len())
+        {
+            let _ = writeln!(text, "  live allocations: {live}");
+        }
     }
     text
 }
@@ -441,6 +449,7 @@ mod tests {
     fn report(results: &[Outcome], ending: Ending) -> Report {
         Report {
             results: results.to_vec(),
+            live: Vec::new(),
             summary: None,
             ending,
         }
@@ -455,6 +464,19 @@ mod tests {
         assert_eq!(
             render(&expectations(), &report),
             "a.rill:1:8: pass\na.rill:2:8: fail: e2\na.rill:3:8: pass\nrill: 3 discovered, 3 evaluated, 2 passed, 1 failed\n"
+        );
+    }
+
+    #[test]
+    fn a_checked_report_prints_live_allocations_for_every_expectation() {
+        let mut report = report(
+            &[Outcome::Pass, Outcome::Fail(None), Outcome::Pass],
+            Ending::Complete,
+        );
+        report.live = vec![0, 2, 0];
+        assert_eq!(
+            render(&expectations(), &report),
+            "a.rill:1:8: pass\n  live allocations: 0\na.rill:2:8: fail: e2\n  live allocations: 2\na.rill:3:8: pass\n  live allocations: 0\nrill: 3 discovered, 3 evaluated, 2 passed, 1 failed\n"
         );
     }
 
@@ -489,6 +511,26 @@ mod tests {
             render(&expectations(), &report),
             "a.rill:1:8: fail: e1\n  left true, right false\nrill: 3 discovered, 1 evaluated, 0 passed, 1 failed\n"
         );
+    }
+
+    #[test]
+    fn a_checked_panic_prints_the_pending_count_but_other_early_ends_do_not() {
+        let mut panicked = report(&[Outcome::Pass], Ending::Panicked);
+        panicked.live = vec![0, 4];
+        assert_eq!(
+            render(&expectations(), &panicked),
+            "a.rill:1:8: pass\n  live allocations: 0\nrill: 3 discovered, 1 evaluated, 1 passed, 0 failed\nrill: ended early: the test program panicked\nrill: first expectation without a record: a.rill:2:8: e2\n  live allocations: 4\n"
+        );
+        for ending in [Ending::Signaled(9), Ending::Interrupted(2)] {
+            let mut early = report(&[Outcome::Pass], ending);
+            early.live = vec![0, 4];
+            let text = render(&expectations(), &early);
+            assert!(
+                text.contains("first expectation without a record"),
+                "{text}"
+            );
+            assert!(!text.contains("live allocations: 4"), "{text}");
+        }
     }
 
     #[test]
@@ -740,6 +782,17 @@ mod tests {
                 r#"{"schemaVersion":1,"runId":"r","sequence":"1","kind":"toolFailure","context":null,"failure":{"code":"R9000","message":"the test program's records cannot be correct: the program exited with status 7","phase":"driver","analysisTrusted":false}}"#,
                 r#"{"schemaVersion":1,"runId":"r","sequence":"2","kind":"summary","context":null,"summary":{"operation":"test","phase":"driver","outcome":"failed","analysisComplete":true,"reportComplete":false,"countsExact":false,"counts":{"errors":"0","warnings":"0","expectationsDiscovered":"3","expectationsEvaluated":"0","expectationsPassed":"0","expectationsFailed":"0","omittedPrimaryReports":"0"},"reason":"the program exited with status 7"}}"#,
             ]
+        );
+    }
+
+    #[test]
+    fn jsonl_is_identical_when_live_counts_are_present() {
+        let plain = report(&[Outcome::Pass, Outcome::Fail(None)], Ending::Complete);
+        let mut checked = report(&[Outcome::Pass, Outcome::Fail(None)], Ending::Complete);
+        checked.live = vec![0, 7];
+        assert_eq!(
+            jsonl_run("r".to_owned(), &expectations(), &located(), &plain),
+            jsonl_run("r".to_owned(), &expectations(), &located(), &checked)
         );
     }
 

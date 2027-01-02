@@ -30,6 +30,7 @@ pub(crate) enum Invocation {
     },
     Test {
         entry: String,
+        check_allocations: bool,
         report_format: Option<ReportFormat>,
         report_file: Option<String>,
         stack_size: StackSize,
@@ -187,6 +188,7 @@ pub(crate) fn root() -> bpaf::OptionParser<Invocation> {
     .descr(RUN_DESCR)
     .command("run");
     let test = construct!(Invocation::Test {
+        check_allocations(check_allocations()),
         report_format(
             long("report-format")
                 .argument::<ReportFormat>("format")
@@ -308,6 +310,23 @@ mod tests {
         assert!(help.contains("Usage: rill"), "{help}");
         assert!(help.contains("error[R0603]"), "{help}");
         assert!(!help.contains("check-allocations"), "{help}");
+    }
+
+    #[test]
+    fn test_accepts_the_hidden_allocation_option_in_any_position_and_when_repeated() {
+        for words in [
+            &["test", "--check-allocations", "entry.rill"][..],
+            &["test", "entry.rill", "--check-allocations"][..],
+            &[
+                "test",
+                "--check-allocations",
+                "entry.rill",
+                "--check-allocations",
+            ][..],
+        ] {
+            let parsed = root().run_inner(bpaf::Args::from(words).set_name("rill"));
+            assert!(parsed.is_ok(), "{words:?}: {parsed:?}");
+        }
     }
 
     fn failure_of(words: &[&str]) -> Option<String> {

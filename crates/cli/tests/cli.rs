@@ -58,6 +58,7 @@ fn help_is_real_and_describes_scaffold_status() {
         for command in ["build", "check", "run", "test", "lsp"] {
             assert!(help.contains(command), "{help}");
         }
+        assert!(!help.contains("check-allocations"), "{help}");
         let markers = help.matches("not implemented").count();
         if cfg!(feature = "llvm") {
             assert_eq!(markers, 1, "{help}");
@@ -101,6 +102,10 @@ fn help_of_every_command_exits_zero_on_standard_output() {
             let output = rill(&[command, spelling]);
             assert_eq!(output.status.code(), Some(0), "{output:?}");
             assert!(!output.stdout.is_empty(), "{output:?}");
+            assert!(
+                !String::from_utf8_lossy(&output.stdout).contains("check-allocations"),
+                "{output:?}"
+            );
             assert!(output.stderr.is_empty(), "{output:?}");
         }
     }
@@ -366,6 +371,16 @@ fn a_typo_of_the_hidden_option_does_not_suggest_it() {
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
     let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 error message");
+    assert!(!stderr.contains("error["), "{stderr}");
+    assert!(!stderr.contains("check-allocations"), "{stderr}");
+}
+
+#[test]
+fn a_typo_of_the_hidden_option_does_not_suggest_it_for_test() {
+    let output = rill(&["test", "--check-allocation", "entry.rill"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!stderr.contains("error["), "{stderr}");
     assert!(!stderr.contains("check-allocations"), "{stderr}");
 }
