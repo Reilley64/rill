@@ -1,7 +1,7 @@
 """Print one line per job of both CI suites for a commit, then one verdict line.
 
 `ci_head.py [sha]` reads the newest run of `Test: Scaffold checks` and of `Test: Native acceptance` for the commit
-(default: the head of the current branch on origin) and the optional macOS verification run through `gh`. Each job of the run's latest attempt gets a line:
+(default: the head of the current branch on origin) and the optional promotion run through `gh`. Each job of the run's latest attempt gets a line:
 workflow, platform, run, the attempt it ran in, conclusion, duration, steps run, and what its log says (tests passed,
 FAILED and panicked counts, the named checks). A job that ran no step is `not acquired`, not red. A job of an earlier
 attempt that no later attempt replaced and did not succeed is listed as superseded. Completed job logs are fetched once
@@ -71,8 +71,11 @@ def resolve(ref):
 
 
 def fetch_runs(sha):
-    fields = "databaseId,workflowName,attempt,status,conclusion,event,createdAt"
-    return json.loads(gh("run", "list", "--commit", sha, "--limit", "100", "--json", fields))
+    path = f"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100"
+    pages = json.loads(gh("api", path, "--paginate", "--slurp"))
+    return [dict(databaseId=row["id"], workflowName=row["name"], attempt=row["run_attempt"],
+                 createdAt=row["created_at"], displayTitle=row["display_title"], conclusion=row["conclusion"])
+            for page in pages for row in page["workflow_runs"]]
 
 
 def fetch_attempt(run_id, attempt):
@@ -206,6 +209,8 @@ def describe(job, workflow, run_id, attempt, now):
 def latest_runs(runs):
     newest = {}
     for run in runs:
+        if run["conclusion"] == "skipped" or run.get("displayTitle") == "Metadata only":
+            continue
         name = run["workflowName"]
         if (name in LABELS or name == MACOS) and (name not in newest or (run["createdAt"], run["databaseId"]) > (newest[name]["createdAt"], newest[name]["databaseId"])):
             newest[name] = run
@@ -256,13 +261,23 @@ def attach_logs(sha, jobs):
 def collect(sha, now):
     runs = latest_runs(fetch_runs(sha))
     jobs = []
+    missing = set(LABELS)
     for run in runs.values():
         for job in collect_run(run, now):
-            if job["workflow"] in LABELS and job["platform"] != "unrelated label":
+            if job["workflow"] in LABELS and job["platform"] not in ("unrelated label", "out of scope"):
                 jobs.append(job)
+                if not job["superseded"]:
+                    missing.discard(run["workflowName"])
     jobs.sort(key=lambda job: (list(LABELS).index(job["workflow"]), job["platform"], job["attempt"]))
     attach_logs(sha, jobs)
-    return jobs, [workflow for workflow in LABELS if workflow not in runs]
+    absent = [workflow for workflow in LABELS if workflow in missing]
+    if MACOS in runs:
+        promotion = {(job["workflow"], job["platform"]) for job in jobs
+                     if job["run"] == runs[MACOS]["databaseId"] and not job["superseded"]}
+        platforms = {"macos-15", "macos-15-intel" if (SCAFFOLD, "macos-15-intel") in promotion else "ubuntu-24.04"}
+        if promotion != {(workflow, platform) for workflow in LABELS for platform in platforms}:
+            absent.append(MACOS)
+    return jobs, absent
 
 
 def log_columns(job):

@@ -1,17 +1,19 @@
 name: "Test: Native acceptance"
+run-name: ${{ github.event.action == 'edited' && !github.event.changes.base.ref.from && 'Metadata only' || github.workflow }}
 
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened]
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || !!github.event.changes.base.ref.from) && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Explicit homes keep nested mise commands on the same Rustup provider.
@@ -24,7 +26,8 @@ env:
 
 jobs:
   native:
-    name: "Test: Native acceptance (${{ matrix.os }})"
+    name: "Test: Native acceptance (${{ (github.event_name == 'pull_request' && (github.event.action != 'edited' || !!github.event.changes.base.ref.from) && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')) && matrix.os || 'out of scope' }})"
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || !!github.event.changes.base.ref.from) && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
@@ -32,12 +35,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            llvm: linux-x64
           - os: ubuntu-24.04-arm
             llvm: linux-arm64
 
     steps:
+      - name: "Policy: Verify the branch"
+        run: |
+          if [[ -n "$GITHUB_HEAD_REF" ]]; then
+            [[ "$GITHUB_HEAD_REF" == integration/?* ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/integration/?* ]]
+          fi
+
       # A pull request run checks out the merge commit. Its first parent is the
       # base, so the history lists the pull request's changed files.
       - name: "Source: Check out the repository"
@@ -137,7 +146,7 @@ jobs:
     steps:
       - name: "Setup: Delete all but the newest Cargo build cache entry per platform"
         run: |
-          for os in ubuntu-24.04 ubuntu-24.04-arm macos-15 macos-15-intel; do
+          for os in ubuntu-24.04 ubuntu-24.04-arm macos-15; do
             gh cache list --ref "$GITHUB_REF" --key "cargo-native-$os-lock-" --sort created_at --order desc --json id --jq '.[1:][].id' |
               while read -r id; do gh cache delete "$id"; done
           done
