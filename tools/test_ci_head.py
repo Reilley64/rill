@@ -1,5 +1,6 @@
 import datetime
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -144,6 +145,46 @@ class CiHeadTest(unittest.TestCase):
         attempts[300, 1][0]["conclusion"] = "failure"
         self.assertIn("red: scaffold macos-15", self.report()[1])
 
+    def test_teamcity_reports_the_latest_status_and_requires_promotion_pairs(self):
+        rows = [dict(context=f"TeamCity: {name[6:]} (ubuntu-24.04-arm)", state="success",
+                     creator={"id": 376583781}, target_url="https://teamcity.tail893c25.ts.net/buildConfiguration/Rill_Arm" + suite.title() + "/43")
+                for name, suite in ci_head.LABELS.items()]
+        with patch.object(ci_head, "fetch_runs", return_value=[]), patch.object(ci_head, "gh", side_effect=lambda *a: json.dumps(rows)):
+            self.assertIn("reported statuses", self.report()[1])
+            self.assertIn("green", self.report()[1])
+            rows.insert(0, dict(rows[0], state="pending", target_url="https://teamcity.tail893c25.ts.net/build/44"))
+            self.assertIn("running", self.report()[1])
+            rows[0]["state"] = "failure"
+            self.assertIn("red", self.report()[1])
+            rows[0]["creator"] = {"id": 1}
+            self.assertIn("no result", self.report()[1])
+            rows.pop(0)
+            reports, _ = ci_head.collect(SHA, NOW)
+            historical = dict(reports[0], analysis={"ok_names": {"passed"}})
+            comparison = ci_head.compare_lines(SHA, OTHER, reports, [historical])
+            self.assertIn("unavailable", "\n".join(comparison))
+            self.assertNotIn("- passed", "\n".join(comparison))
+            rows.extend([dict(row, context=row["context"].replace("ubuntu-24.04-arm", "macOS ARM64"),
+                              target_url=row["target_url"].replace("Rill_Arm", "Rill_Mac")) for row in rows])
+            self.assertIn("no result", self.report()[1])
+            with patch.object(ci_head, "fetch_runs", return_value=[run(ci_head.PROMOTION, 7)]), patch.object(ci_head, "fetch_attempt", return_value=[]):
+                self.assertIn("no result", self.report()[1])
+
+    def test_promotion_needs_both_suites_on_both_platforms(self):
+        runs, attempts, logs = self.green_head()
+        runs[SHA].append(run(ci_head.MACOS, 300, status="queued", conclusion=""))
+        promotion = []
+        for number in [100, 200]:
+            jobs = attempts[number, 1]
+            promotion.extend([jobs[0], jobs[2]])
+            attempts[number, 1] = [jobs[1]]
+        self.install(FakeGithub(runs, attempts, logs))
+        for count in range(4):
+            attempts[300, 1] = promotion[:count]
+            self.assertIn("no result", self.report()[1])
+        attempts[300, 1] = promotion
+        self.assertIn("green on 3", self.report()[1])
+
     def test_green_head_prints_a_line_per_job_and_a_green_verdict(self):
         runs, attempts, logs = self.green_head()
         self.install(FakeGithub(runs, attempts, logs))
@@ -228,6 +269,30 @@ class CiHeadTest(unittest.TestCase):
         self.install(FakeGithub(runs, attempts, logs))
         _, verdict = self.report()
         self.assertEqual(verdict, f"verdict {SHA[:8]}: no result: no run of {ci_head.NATIVE}")
+
+    def test_a_skipped_metadata_edit_does_not_replace_the_latest_engineering_run(self):
+        for workflow in [ci_head.SCAFFOLD, ci_head.NATIVE, ci_head.MACOS]:
+            checked = run(workflow, 1)
+            edited = run(workflow, 2, conclusion="skipped")
+            self.assertEqual(ci_head.latest_runs([checked, edited]), {workflow: checked})
+            edited.update(status="queued", conclusion="", displayTitle="Metadata only")
+            self.assertEqual(ci_head.latest_runs([checked, edited]), {workflow: checked})
+
+    def test_a_page_of_metadata_edits_does_not_hide_engineering(self):
+        checked = dict(name=ci_head.NATIVE, id=1, run_attempt=1, created_at="2026-12-02T01:00:00Z",
+                       display_title="Native", conclusion="success")
+        edited = dict(checked, id=2, display_title="Metadata only", conclusion=None)
+        pages = [{"workflow_runs": [edited] * 100}, {"workflow_runs": [checked]}]
+        with patch.object(ci_head, "gh", return_value=json.dumps(pages)) as gh:
+            latest = ci_head.latest_runs(ci_head.fetch_runs(SHA))
+        self.assertIn("--paginate", gh.call_args.args)
+        self.assertEqual(latest[ci_head.NATIVE]["databaseId"], 1)
+
+    def test_a_run_without_jobs_is_not_green(self):
+        runs = [run(name, i, status="queued", conclusion="") for i, name in enumerate(ci_head.LABELS)]
+        with patch.object(ci_head, "fetch_runs", return_value=runs), patch.object(ci_head, "fetch_attempt", return_value=[]):
+            jobs, missing = ci_head.collect(SHA, NOW)
+        self.assertIn("no result", ci_head.verdict(SHA, jobs, missing))
 
     def test_the_newest_run_of_a_workflow_decides(self):
         runs, attempts, logs = self.green_head()
