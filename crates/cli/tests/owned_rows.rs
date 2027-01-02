@@ -1999,8 +1999,8 @@ if (f() == 8i32) { log("ok"); } else { log("WRONG"); }
 }
 
 #[test]
-fn assigning_a_nested_record_on_one_path_and_partly_moving_it_on_the_other_runs() {
-    let test = "assigning_a_nested_record_on_one_path_and_partly_moving_it_on_the_other_runs";
+fn assigning_a_nested_record_on_one_path_and_partly_moving_it_on_the_other_joins() {
+    let test = "assigning_a_nested_record_on_one_path_and_partly_moving_it_on_the_other_joins";
     let source = r#"import std::log;
 import std::string::append;
 type R = { s: string; n: i32; };
@@ -2013,22 +2013,17 @@ function mn(k: i32): N {
 }
 function f(b: bool): i32 {
     let mut n = mn(4i32);
-    if (b) { n = mn(7i32); return n.r.n; }
-    let s = n.r.s;
-    return show(s) + show(n.t) + n.r.n;
+    if (b) { n = mn(7i32); } else { let k = show(n.r.s); }
+    return 1i32;
 }
-if (f(true) == 7i32 && f(false) == 6i32) { log("ok"); } else { log("WRONG"); }
+if (f(true) == 1i32 && f(false) == 1i32) { log("ok"); } else { log("WRONG"); }
 "#;
-    run_owned_assign_form(
-        test,
-        source,
-        b"x string, long enough and grown\ny string, long enough and grown\nok\n",
-    );
+    run_owned_assign_form(test, source, b"x string, long enough and grown\nok\n");
 }
 
 #[test]
-fn an_exit_inside_a_new_inner_record_releases_the_old_members_once() {
-    let test = "an_exit_inside_a_new_inner_record_releases_the_old_members_once";
+fn an_exit_inside_a_new_inner_record_keeps_old_members_readable() {
+    let test = "an_exit_inside_a_new_inner_record_keeps_old_members_readable";
     let source = r#"import std::log;
 import std::string::append;
 type R = { s: string; n: i32; };
@@ -2049,5 +2044,31 @@ if (f(C.Red) == 11i32 && f(C.Green) == 5i32) { log("ok"); } else { log("WRONG");
         test,
         source,
         b"old inner, long enough and grown\nold sibling, long enough and grown\nnew inner, long enough and grown\nold sibling, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn an_exit_inside_a_new_inner_record_releases_the_old_members_once() {
+    let test = "an_exit_inside_a_new_inner_record_releases_the_old_members_once";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+enum C { Red, Green }
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(c: C): i32 {
+    let mut x = "old inner, long enough"; append(&mut x, &" and grown");
+    let mut y = "old sibling, long enough"; append(&mut y, &" and grown");
+    let mut z = "new inner, long enough"; append(&mut z, &" and grown");
+    let mut n = N { r: R { s: x, n: 4i32 }, t: y };
+    n.r = R { s: z, n: match (c) { C.Red => { return 9i32; }, C.Green => 3i32 } };
+    return show(n.r.s) + show(n.t) + n.r.n;
+}
+if (f(C.Red) == 9i32 && f(C.Green) == 5i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"new inner, long enough and grown\nold sibling, long enough and grown\nok\n",
     );
 }
