@@ -167,7 +167,11 @@ fn effect(block: &Block<'_>, typed: &TypedReport<'_>) -> Option<String> {
         },
         Operation::Call { .. } => format!("call {site}"),
         Operation::Dispose { operand, .. } => format!("dispose {}", place(operand)),
-        Operation::TestVariant { operand, success } => {
+        Operation::TestVariant {
+            operand,
+            path: _,
+            success,
+        } => {
             format!("test {} for {}", place(operand), variant(*success))
         }
         Operation::CopyOptionPayload { operand, into } => {

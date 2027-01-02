@@ -1,5 +1,0 @@
-error[R0605]: valid source whose shape the compiler cannot compile yet
- --> $DIR/enum_payload_string_member_refused.rill:3:5
-  |
-3 | let q = Q.N;
-  |     ^

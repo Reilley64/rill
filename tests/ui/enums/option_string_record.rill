@@ -1,4 +1,4 @@
-//@ check-fail
+//@ run-pass
 import std::log;
 import std::option::Option;
 enum C { Red, Green, Blue }
@@ -11,4 +11,3 @@ function h(a: string, b: i32): i32 { return b; }
 function u(a: Option<i32>, d: i32): i32 { return match (a) { Option.Some(k) => k, Option.None => d }; }
 type T = { s: string; };
 let a: Option<T> = Option.Some(T { s: "x" }); let k = match (a) { Option.Some(_) => 1i32, Option.None => 0i32 }; if (k == 1i32) { log("ran"); }
-//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

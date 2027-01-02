@@ -171,6 +171,11 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         {
             Some(Definition::Other)
         }
+        Operation::TakeVariantPayload { into, .. }
+            if into.iter().any(|(_, place)| names(place)) =>
+        {
+            Some(Definition::Other)
+        }
         Operation::AdvanceOwnedListI32 {
             into: Some(into), ..
         }
@@ -298,6 +303,7 @@ fn definition_of<'g>(operation: &Operation<'g>, place: &Place<'_>) -> Option<Def
         | Operation::CallRetainingWithOptionBool { .. }
         | Operation::CopyOptionPayload { .. }
         | Operation::TakeOptionPayload { .. }
+        | Operation::TakeVariantPayload { .. }
         | Operation::ConstructVariant { .. }
         | Operation::ConstructResultError { .. }
         | Operation::TakeResultSuccess { .. }

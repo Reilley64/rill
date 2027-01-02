@@ -134,7 +134,7 @@ fn check_paths<'g>(
     } else {
         let test = path.last().unwrap();
         assert!(
-            matches!(&test.operation, Operation::TestVariant { operand: tested, success }
+            matches!(&test.operation, Operation::TestVariant { operand: tested, path: _, success }
             if same_place(tested, operand) && *success == &option.some.id)
         );
         let Terminator::Branch { yes, no } = test.terminator.clone() else {

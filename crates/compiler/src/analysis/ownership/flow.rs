@@ -318,6 +318,7 @@ fn liveness(
             Action::TestVariant { operand, .. } => use_one(Some(operand), None),
             Action::CopyOptionPayload { operand, into }
             | Action::TakeOptionPayload { operand, into } => use_one(Some(operand), Some(into)),
+            Action::TakeVariantPayload { operand, .. } => use_one(Some(operand), None),
             Action::ConstructVariant { payload, into, .. } => use_one(payload, Some(into)),
             Action::ConstructResultError { payload, into, .. } => {
                 use_one(Some(payload), Some(into))
@@ -359,11 +360,22 @@ fn liveness(
             let read = read.flat_map(|&root| slots[root].storage(root));
             for slot in there.iter().copied().chain(read) {
                 budget.step(1)?;
+                let mut taken_target = false;
+                if let Action::TakeVariantPayload { into, .. } = &instruction.action {
+                    for &(_, target) in into.iter() {
+                        budget.step(1)?;
+                        if target == slot || slots[target].storage(target).contains(&slot) {
+                            taken_target = true;
+                            break;
+                        }
+                    }
+                }
                 if !killed.is_some_and(|target| {
                     target == slot
                         || !matches!(instruction.action, Action::Init(_))
                             && slots[target].storage(target).contains(&slot)
-                }) && cleaned.binary_search(&slots[slot].owner).is_err()
+                }) && !taken_target
+                    && cleaned.binary_search(&slots[slot].owner).is_err()
                     && !here.contains(&slot)
                 {
                     budget.reserve(1)?;

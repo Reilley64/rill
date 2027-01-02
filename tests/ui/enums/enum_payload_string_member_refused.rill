@@ -1,4 +1,0 @@
-//@ check-fail
-enum Q { T(string), N }
-let q = Q.N;
-//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

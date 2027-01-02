@@ -3,7 +3,7 @@ use crate::facts::{Bridge, Facts, Signature};
 use crate::mono::{self, Instance};
 use crate::syntax;
 use crate::tail;
-use crate::types::{Declared, Layout, Passing, Repr, Type, kind_tag, origin_tag};
+use crate::types::{Declared, Layout, Member, Passing, Repr, Type, Variant, kind_tag, origin_tag};
 use compiler::analysis::compilable::{CheckedBody, CompilableProgram, TestProgram};
 use compiler::analysis::ownership::{
     Block, Cleanup, Mir, Operation, Place, Projection, SlotIndex, Terminator,
@@ -431,13 +431,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         }
     }
 
-    fn admitted_scalar_layout(&self, ty: &Type) -> Result<bool, BackendError> {
+    fn admitted_storage_layout(&self, ty: &Type) -> Result<bool, BackendError> {
         match self.layout(ty)?.repr {
             Repr::Int(_) => Ok(true),
             Repr::Enum { .. } => Ok(true),
+            Repr::Text => Ok(self.facts.is_string_or_bytes(ty)),
             Repr::Record(members) => {
                 for member in members {
-                    if !self.admitted_scalar_layout(&member.ty)? {
+                    if !self.admitted_storage_layout(&member.ty)? {
                         return Ok(false);
                     }
                 }
@@ -599,7 +600,12 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     built(self.builder.build_unconditional_branch(target(next)?))?;
                 }
                 Terminator::Branch { yes, no } => {
-                    let Operation::TestVariant { operand, success } = &block.operation else {
+                    let Operation::TestVariant {
+                        operand,
+                        path,
+                        success,
+                    } = &block.operation
+                    else {
                         return Err(BackendError::unsupported(
                             block.site,
                             "a branch that is not a variant test",
@@ -613,11 +619,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                             referent,
                         } => {
                             let pointer = self.load_pointer(operand.ptr)?;
-                            resolved = Slot {
-                                ptr: pointer,
-                                layout: self.layout(referent)?,
-                                ty: (**referent).clone(),
-                            };
+                            resolved = self.walk_members(
+                                Slot {
+                                    ptr: pointer,
+                                    layout: self.layout(referent)?,
+                                    ty: (**referent).clone(),
+                                },
+                                path.steps(),
+                                block.site,
+                            )?;
                             &resolved
                         }
                         _ => &operand,
@@ -1036,7 +1046,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                     }
                     Repr::Record(members) => {
                         for member in members {
-                            if !self.admitted_scalar_layout(&member.ty)? {
+                            if !self.admitted_storage_layout(&member.ty)? {
                                 return Err(BackendError::unsupported(
                                     site,
                                     "an initialization of this type",
@@ -1186,6 +1196,15 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
                         built(self.builder.build_store(target.ptr, value))?;
                     }
                     Repr::Record(_) | Repr::Enum { .. } => {
+                        if target.ty != incoming.ty {
+                            return Err(BackendError::unsupported(
+                                site,
+                                "an installation of this type",
+                            ));
+                        }
+                        self.copy_bytes(target.ptr, incoming.ptr, target.layout.size)?;
+                    }
+                    Repr::Text => {
                         if target.ty != incoming.ty {
                             return Err(BackendError::unsupported(
                                 site,
@@ -1703,6 +1722,45 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             }
             Operation::TakeOptionPayload { operand, into } => {
                 self.take_payload(frame, operand, Some(into), site)?;
+            }
+            Operation::TakeVariantPayload {
+                operand,
+                variant,
+                into,
+                release,
+            } => {
+                let operand = self.place(frame, operand, site)?;
+                let Repr::Enum { variants, .. } = &operand.layout.repr else {
+                    return Err(BackendError::unsupported(site, "a payload of a non-enum"));
+                };
+                let index = variants
+                    .iter()
+                    .position(|entry| entry.declaration == variant.ordinal)
+                    .ok_or_else(|| BackendError::internal("a variant the enum does not have"))?;
+                for (member_index, place) in into {
+                    let member = variants[index].payload.get(*member_index).ok_or_else(|| {
+                        BackendError::internal("a member the variant does not have")
+                    })?;
+                    let target = self.place(frame, place, site)?;
+                    if target.ty != member.ty {
+                        return Err(BackendError::unsupported(
+                            site,
+                            "a payload moved into a place of another type",
+                        ));
+                    }
+                    let from = self.offset(operand.ptr, member.offset)?;
+                    self.copy_bytes(target.ptr, from, target.layout.size)?;
+                }
+                for member_index in release.iter().rev() {
+                    let member = variants[index].payload.get(*member_index).ok_or_else(|| {
+                        BackendError::internal("a member the variant does not have")
+                    })?;
+                    let glue = self.drop_glue(&member.ty, site)?.ok_or_else(|| {
+                        BackendError::internal("an owned member with no drop glue")
+                    })?;
+                    let address = self.offset(operand.ptr, member.offset)?;
+                    built(self.builder.build_call(glue, &[address.into()], ""))?;
+                }
             }
             Operation::TakeResultSuccess { operand, into } => {
                 self.take_payload(frame, operand, into.as_ref(), site)?;
@@ -2269,7 +2327,9 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         } else {
             return match self.layout(ty)?.repr {
                 Repr::Unit | Repr::Int(_) | Repr::View | Repr::Pointer => Ok(None),
-                _ => Err(BackendError::unsupported(site, "a drop of this value")),
+                Repr::Text => Err(BackendError::unsupported(site, "a drop of this value")),
+                Repr::Record(members) => self.record_glue(ty, site, &members),
+                Repr::Enum { tag_bits, variants } => self.enum_glue(ty, site, tag_bits, &variants),
             };
         };
         if let Some(function) = self.module.get_function(&name) {
@@ -2331,6 +2391,150 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             self.builder.position_at_end(done);
             built(self.builder.build_return(None))?;
         }
+        if let Some(resume) = resume {
+            self.builder.position_at_end(resume);
+        }
+        Ok(Some(function))
+    }
+
+    fn owns_heap(&self, ty: &Type, site: Site<'_>) -> Result<bool, BackendError> {
+        if self.facts.is_string_or_bytes(ty) {
+            return Ok(true);
+        }
+        match self.layout(ty)?.repr {
+            Repr::Record(members) => {
+                for member in &members {
+                    if self.owns_heap(&member.ty, site)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
+            Repr::Enum { variants, .. } => {
+                for variant in &variants {
+                    for member in &variant.payload {
+                        if self.owns_heap(&member.ty, site)? {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Ok(false)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn record_glue(
+        &mut self,
+        ty: &Type,
+        site: Site<'_>,
+        members: &[Member],
+    ) -> Result<Option<FunctionValue<'ctx>>, BackendError> {
+        if !self.owns_heap(ty, site)? {
+            return Ok(None);
+        }
+        let name = format!("rill.drop.{}", self.facts.glue_name(ty));
+        if let Some(function) = self.module.get_function(&name) {
+            return Ok(Some(function));
+        }
+        let resume = self.builder.get_insert_block();
+        let function = self.module.add_function(
+            &name,
+            self.context
+                .void_type()
+                .fn_type(&[self.pointer.into()], false),
+            Some(Linkage::Internal),
+        );
+        let entry = self.context.append_basic_block(function, "entry");
+        self.builder.position_at_end(entry);
+        let at = function
+            .get_nth_param(0)
+            .map(|parameter| parameter.into_pointer_value())
+            .ok_or_else(|| BackendError::internal("a drop glue lost its parameter"))?;
+        for member in members.iter().rev() {
+            if self.owns_heap(&member.ty, site)? {
+                let glue = self
+                    .drop_glue(&member.ty, site)?
+                    .ok_or_else(|| BackendError::internal("an owned member with no drop glue"))?;
+                let address = self.offset(at, member.offset)?;
+                built(self.builder.build_call(glue, &[address.into()], ""))?;
+            }
+        }
+        built(self.builder.build_return(None))?;
+        if let Some(resume) = resume {
+            self.builder.position_at_end(resume);
+        }
+        Ok(Some(function))
+    }
+
+    fn enum_glue(
+        &mut self,
+        ty: &Type,
+        site: Site<'_>,
+        tag_bits: u32,
+        variants: &[Variant],
+    ) -> Result<Option<FunctionValue<'ctx>>, BackendError> {
+        if !self.owns_heap(ty, site)? {
+            return Ok(None);
+        }
+        let name = format!("rill.drop.{}", self.facts.glue_name(ty));
+        if let Some(function) = self.module.get_function(&name) {
+            return Ok(Some(function));
+        }
+        let resume = self.builder.get_insert_block();
+        let function = self.module.add_function(
+            &name,
+            self.context
+                .void_type()
+                .fn_type(&[self.pointer.into()], false),
+            Some(Linkage::Internal),
+        );
+        let entry = self.context.append_basic_block(function, "entry");
+        self.builder.position_at_end(entry);
+        let at = function
+            .get_nth_param(0)
+            .map(|parameter| parameter.into_pointer_value())
+            .ok_or_else(|| BackendError::internal("a drop glue lost its parameter"))?;
+        let tag = built(self.builder.build_load(self.int(tag_bits), at, "tag"))?.into_int_value();
+        let done = self.context.append_basic_block(function, "done");
+        let mut checks = Vec::with_capacity(variants.len());
+        let mut cases = Vec::with_capacity(variants.len());
+        for _ in variants {
+            checks.push(self.context.append_basic_block(function, "check"));
+            cases.push(self.context.append_basic_block(function, "case"));
+        }
+        built(self.builder.build_unconditional_branch(checks[0]))?;
+        for (index, variant) in variants.iter().enumerate() {
+            let rest = if index + 1 < variants.len() {
+                checks[index + 1]
+            } else {
+                done
+            };
+            self.builder.position_at_end(checks[index]);
+            let expected = tag.get_type().const_int(index as u64, false);
+            let condition =
+                built(
+                    self.builder
+                        .build_int_compare(IntPredicate::EQ, tag, expected, "variant"),
+                )?;
+            built(
+                self.builder
+                    .build_conditional_branch(condition, cases[index], rest),
+            )?;
+            self.builder.position_at_end(cases[index]);
+            for member in variant.payload.iter().rev() {
+                if self.owns_heap(&member.ty, site)? {
+                    let glue = self.drop_glue(&member.ty, site)?.ok_or_else(|| {
+                        BackendError::internal("an owned member with no drop glue")
+                    })?;
+                    let address = self.offset(at, member.offset)?;
+                    built(self.builder.build_call(glue, &[address.into()], ""))?;
+                }
+            }
+            built(self.builder.build_unconditional_branch(done))?;
+        }
+        self.builder.position_at_end(done);
+        built(self.builder.build_return(None))?;
         if let Some(resume) = resume {
             self.builder.position_at_end(resume);
         }

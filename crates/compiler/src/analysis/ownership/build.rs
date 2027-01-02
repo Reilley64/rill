@@ -856,7 +856,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
     }
 
     fn nested_record_region(&mut self, node: NodeId, ty: &Type<'g>) -> ResultOf<Option<Slot>> {
-        self.nested_record_region_at(node, ty, 0)
+        self.nested_record_region_at(node, ty, 0, false)
     }
 
     fn nested_record_region_at(
@@ -864,6 +864,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         node: NodeId,
         ty: &Type<'g>,
         depth: usize,
+        variant_member: bool,
     ) -> ResultOf<Option<Slot>> {
         if depth > crate::analysis::typed::SCALAR_RECORD_DEPTH {
             return Err(Stop::Pending(node));
@@ -879,7 +880,10 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 break;
             }
         }
-        if !nested && !crate::analysis::typed::scalar_record(self.types.typed, ty, 0, self.budget)?
+        if !nested
+            && !crate::analysis::typed::scalar_record(self.types.typed, ty, 0, self.budget)?
+            && !((variant_member || depth > 0)
+                && crate::analysis::typed::owned_record(self.types.typed, ty, 0, self.budget)?)
         {
             return Ok(None);
         }
@@ -922,8 +926,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &outer.ty,
                     0,
                     self.budget,
+                )? || crate::analysis::typed::owned_record(
+                    self.types.typed,
+                    &outer.ty,
+                    0,
+                    self.budget,
                 )? {
-                    self.nested_record_region_at(node, &outer.ty, depth + 1)?
+                    self.nested_record_region_at(node, &outer.ty, depth + 1, variant_member)?
                         .ok_or(Stop::Pending(node))?
                 } else {
                     return Err(Stop::Pending(node));
@@ -1057,9 +1066,13 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 (true, StorageCleanup::Unlowered)
             }
             TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
-                if crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? =>
+                if crate::analysis::typed::owned_enum(self.types.typed, ty, 0, self.budget)? =>
             {
-                (false, StorageCleanup::End)
+                if crate::analysis::typed::needs_drop(self.types.typed, ty, 0, self.budget)? {
+                    (true, StorageCleanup::Drop)
+                } else {
+                    (false, StorageCleanup::End)
+                }
             }
             TypeTerm::Nominal { .. } => {
                 if self.nested_record_storage(ty)? {
@@ -1326,7 +1339,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let TypeTerm::Nominal { declaration, .. } = ty.as_ref() else {
             return Ok(false);
         };
-        if !crate::analysis::typed::admitted_enum(self.types.typed, ty, 0, self.budget)? {
+        if !crate::analysis::typed::owned_enum(self.types.typed, ty, 0, self.budget)? {
             return Ok(false);
         }
         let headers = &self.types.typed.inventory().type_facts().declarations;
@@ -1388,7 +1401,11 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
             ) && self.admitted_enum_member(ty)?
             {
-                StorageCleanup::End
+                if crate::analysis::typed::needs_drop(self.types.typed, ty, 0, self.budget)? {
+                    StorageCleanup::Drop
+                } else {
+                    StorageCleanup::End
+                }
             } else {
                 return Err(Stop::Pending(node));
             };
@@ -1808,7 +1825,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     {
                         return Err(Stop::Pending(value));
                     }
-                    if !crate::analysis::typed::scalar_record(
+                    if !crate::analysis::typed::owned_record(
                         self.types.typed,
                         &facts.ty,
                         0,
@@ -1856,7 +1873,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 {
                     return Err(Stop::Pending(value));
                 }
-                if !crate::analysis::typed::scalar_record(
+                if !crate::analysis::typed::owned_record(
                     self.types.typed,
                     &value_facts.ty,
                     0,
@@ -1868,6 +1885,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             };
             self.budget.step(1)?;
             return Ok((child, AssignmentPlan::Exact(&produced.ty)));
+        }
+        if facts.access == Access::Owned
+            && facts.place == TypedPlace::Writable
+            && path.root.kind == DeclarationKind::Binding
+            && owns_text(&facts.ty)
+            && let [PathProjection::Field(field)] = path.projections.as_slice()
+            && let Some(root) = self.nested_record_root(path)?
+        {
+            return Ok((self.field(left, root, field)?, AssignmentPlan::General));
         }
         if facts.access == Access::Owned
             && facts.place == TypedPlace::Writable
@@ -2137,6 +2163,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut after = next;
         for index in (0..data.arguments.len()).rev() {
             let child = self.variant_payload_member(node, staging, declaration, index)?;
+            if crate::analysis::typed::needs_drop(
+                self.types.typed,
+                &member_tys[index],
+                0,
+                self.budget,
+            )? {
+                continue;
+            }
             after = self.emit(node, Action::End(child), Edges::Next(after))?;
         }
         let construct = self.emit(
@@ -2192,7 +2226,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             {
                 self.slot(node, member_ty)?
             } else {
-                self.nested_record_region_at(node, member_ty, depth + 1)?
+                self.nested_record_region_at(node, member_ty, depth + 1, true)?
                     .ok_or(Stop::Pending(node))?
             };
             self.embed_member(root, child, Projection::VariantPayload { variant, index })?;
@@ -2263,6 +2297,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let mut after = next;
         for index in (0..member_tys.len()).rev() {
             let child = self.variant_payload_member(node, staging, declaration, index)?;
+            if crate::analysis::typed::needs_drop(
+                self.types.typed,
+                &member_tys[index],
+                0,
+                self.budget,
+            )? {
+                continue;
+            }
             after = self.emit(node, Action::End(child), Edges::Next(after))?;
         }
         let construct = self.emit(
@@ -2858,7 +2900,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         } else {
                             next
                         };
-                        self.stage_named_transfer(value, into, tail, temporary, depth + 1)
+                        self.stage_named_transfer(value, into, tail, temporary, depth + 1, false)
                     }
                     Binding::IrrefutableProduct {
                         facts,
@@ -2990,8 +3032,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         Some(ExpressionProof::NestedTupleSource(from)),
                     );
                 }
-                let stage =
-                    self.stage_named_transfer(value, incoming, displace, temporary, depth + 1)?;
+                let proof = self.rebuild_transfer_proof(value)?;
+                let stage = self.stage_named_transfer(
+                    value,
+                    incoming,
+                    displace,
+                    temporary,
+                    depth + 1,
+                    proof,
+                )?;
                 if let AssignmentPlan::NestedRecordLeaf { child, .. } = source {
                     return self.emit(
                         node,
@@ -3012,7 +3061,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                             Action::CheckCallableReturn(output),
                             Edges::Next(returning),
                         )?;
-                        return self.stage_named_transfer(value, output, checked, None, depth + 1);
+                        let proof = self.rebuild_transfer_proof(value)?;
+                        return self.stage_named_transfer(
+                            value,
+                            output,
+                            checked,
+                            None,
+                            depth + 1,
+                            proof,
+                        );
                     }
                     if matches!(result.as_ref(), TypeTerm::Primitive(p) if p.name() == "void") {
                         return self.expression_statement(node, value, returning, exits, depth);
@@ -3077,8 +3134,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     };
                     let outer = self.result_call;
                     self.result_call = forwarded.then_some(projected);
-                    let staged =
-                        self.stage_named_transfer(value, output, finish, temporary, depth + 1);
+                    let proof = self.rebuild_transfer_proof(value)?;
+                    let staged = self.stage_named_transfer(
+                        value,
+                        output,
+                        finish,
+                        temporary,
+                        depth + 1,
+                        proof,
+                    );
                     self.result_call = outer;
                     staged
                 } else {
@@ -3466,7 +3530,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         let scratch = if self.projection_over_construction(base, false)?
             && self.types.record_fields(ty.as_ref()).is_some()
         {
-            self.nested_record_region_at(base, &ty, 0)?
+            self.nested_record_region_at(base, &ty, 0, false)?
                 .ok_or(Stop::Pending(node))?
         } else {
             self.slot(base, &ty)?
@@ -3487,18 +3551,31 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         next: Pc,
         temporary: Option<ProjectedTemporary>,
         depth: usize,
+        rebuild: bool,
     ) -> ResultOf<Pc> {
         if temporary.is_some() {
             self.stage_value(value, into, next, temporary, depth)
         } else {
-            self.expression_with_proof(
-                value,
-                Some(into),
-                next,
-                depth,
-                Some(ExpressionProof::NamedNestedTupleLeaf),
-            )
+            let proof = if rebuild {
+                ExpressionProof::NamedRecordRebuild
+            } else {
+                ExpressionProof::NamedNestedTupleLeaf
+            };
+            self.expression_with_proof(value, Some(into), next, depth, Some(proof))
         }
+    }
+
+    fn rebuild_transfer_proof(&mut self, value: NodeId) -> ResultOf<bool> {
+        let ungrouped = self.ungroup(value)?;
+        if self.module.syntax.nodes[ungrouped].kind == NodeKind::Construction {
+            let facts = self.value(ungrouped)?;
+            if let Some(DataExpression::Construction(data)) = facts.data.as_ref()
+                && data.base.is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn stage_value(
@@ -4129,7 +4206,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if let Some(DataExpression::Construction(data)) = &facts.data
             && matches!(data.ty.as_ref(), TypeTerm::Variant { .. })
-            && crate::analysis::typed::admitted_enum(self.types.typed, &data.ty, 0, self.budget)?
+            && crate::analysis::typed::owned_enum(self.types.typed, &data.ty, 0, self.budget)?
         {
             let TypeTerm::Variant { declaration, .. } = data.ty.as_ref() else {
                 return Err(Stop::Pending(node));
@@ -4385,6 +4462,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                                     0,
                                     self.budget,
                                 )?
+                                || (!exclusive
+                                    && path.projections.is_empty()
+                                    && crate::analysis::typed::owned_record(
+                                        self.types.typed,
+                                        referent,
+                                        0,
+                                        self.budget,
+                                    )?)
                         )
                     {
                         let mut current = root;
@@ -4478,7 +4563,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                 }
                 if let Some(base) = data.base {
                     let base_node = self.ungroup(base)?;
-                    let admitted = crate::analysis::typed::scalar_record(
+                    let admitted = crate::analysis::typed::owned_record(
                         self.types.typed,
                         &data.ty,
                         0,
@@ -4545,7 +4630,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         {
             return Ok(false);
         }
-        Ok(crate::analysis::typed::scalar_record(
+        Ok(crate::analysis::typed::owned_record(
             self.types.typed,
             ty,
             0,
@@ -4699,6 +4784,21 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     .iter()
                     .all(|projection| matches!(projection, PathProjection::Field(_)))
         });
+        if base_facts.access == Access::Owned && field_projection {
+            let child = self.read_value_place(base_node, base_facts)?;
+            if self.program.slots[child].moves {
+                if !crate::analysis::typed::owned_record(
+                    self.types.typed,
+                    &base_facts.ty,
+                    0,
+                    self.budget,
+                )? {
+                    return Ok(None);
+                }
+                let path = base_facts.path.clone().ok_or(Stop::Pending(base_node))?;
+                return Ok(Some(RebuildBase::InPlace { place: child, path }));
+            }
+        }
         if !field_projection || !admitted {
             return Ok(None);
         }
@@ -4781,6 +4881,16 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                     &member.ty,
                     0,
                     self.budget,
+                )? && !crate::analysis::typed::owned_enum(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
+                )? && !crate::analysis::typed::owned_record(
+                    self.types.typed,
+                    &member.ty,
+                    0,
+                    self.budget,
                 )? {
                     return Err(Stop::Pending(value));
                 }
@@ -4812,12 +4922,26 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                         .iter()
                         .all(|projection| matches!(projection, PathProjection::Field(_)))
                     {
-                        let on_base = base_path
-                            .as_ref()
-                            .is_some_and(|path| source.root == path.root);
-                        if on_base && owns_text(&facts.ty) {
-                            let [PathProjection::Field(member)] = source.projections.as_slice()
-                            else {
+                        let remaining = base_path.as_ref().and_then(|path| {
+                            (source.root == path.root)
+                                .then(|| {
+                                    source
+                                        .projections
+                                        .as_slice()
+                                        .strip_prefix(path.projections.as_slice())
+                                })
+                                .flatten()
+                        });
+                        if remaining.is_some()
+                            && (owns_text(&facts.ty)
+                                || crate::analysis::typed::owned_record(
+                                    self.types.typed,
+                                    &facts.ty,
+                                    0,
+                                    self.budget,
+                                )?)
+                        {
+                            let Some([PathProjection::Field(member)]) = remaining else {
                                 return Err(Stop::Pending(value));
                             };
                             Some(self.field(value, from, member)?)

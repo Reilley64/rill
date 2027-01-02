@@ -553,8 +553,14 @@ fn constructed_nested_record_pattern_cleans_named_binding_on_option_exits() {
             };
             let prefix = straight_blocks(mir, mir.entry);
             let (test, setup) = prefix.split_last().unwrap();
-            let (Operation::TestVariant { operand, success }, Terminator::Branch { yes, no }) =
-                (&test.operation, test.terminator.clone())
+            let (
+                Operation::TestVariant {
+                    operand,
+                    path: _,
+                    success,
+                },
+                Terminator::Branch { yes, no },
+            ) = (&test.operation, test.terminator.clone())
             else {
                 panic!("postfix Option must test a variant with two feasible exits");
             };

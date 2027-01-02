@@ -1,5 +1,0 @@
-error[R0605]: valid source whose shape the compiler cannot compile yet
- --> $DIR/option_string_record_refused.rill:13:5
-   |
-13 | let a: Option<T> = Option.Some(T { s: "x" }); let k = match (a) { Option.Some(_) => 1i32, Option.None => 0i32 }; if (k == 1i32) { log("ran"); }
-   |     ^

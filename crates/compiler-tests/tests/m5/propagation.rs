@@ -1107,7 +1107,7 @@ fn option_pipe_propagates_the_staged_call_output_once() {
                 matches!(route.as_slice(), [
                 Operation::Move { from: owner, into: Some(owner_stage) },
                 Operation::Copy { from: input, into: Some(input_stage) },
-                Operation::Call { callee: pass, .. }, Operation::TestVariant { operand, success },
+                Operation::Call { callee: pass, .. }, Operation::TestVariant { operand, path: _, success },
             ] if owner.root.span.bytes() == b"taken: string" && owner_stage.root.span.bytes() == b"taken"
                 && input.root.span.bytes() == b"input: Option<bool>" && input_stage.root.span.bytes() == b"input"
                 && *pass == &declaration("pass").id && *success == &role.some.id
@@ -1267,6 +1267,7 @@ fn scalar_infix_wraps_only_failure_and_preserves_the_cause() {
             let (
                 Operation::TestVariant {
                     operand: staged_left,
+                    path: _,
                     success,
                 },
                 Terminator::Branch { yes, no },
@@ -1758,7 +1759,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                 panic!();
             };
             assert!(
-                matches!(&test.operation, Operation::TestVariant { operand, success }
+                matches!(&test.operation, Operation::TestVariant { operand, path: _, success }
                 if operand.root.node == held.root.node && *success == &role.ok.id)
             );
             let failure = straight_blocks(mir, no);
@@ -1838,7 +1839,7 @@ fn returning_wrap_rhs_forwards_instead_of_wrapping() {
                             matches!(&call.operation, Operation::Call { callee, .. } if *callee == id("marker"))
                         );
                         assert!(
-                            matches!(&test.operation, Operation::TestVariant { operand, success }
+                            matches!(&test.operation, Operation::TestVariant { operand, path: _, success }
                             if operand.root.node == call.site.node && *success == &role.ok.id)
                         );
                         call
@@ -2036,7 +2037,11 @@ fn fresh_scalar_error_keeps_constructor_origin_through_postfix() {
                 if name == "early" {
                     let branch = path.last().unwrap();
                     let (
-                        Operation::TestVariant { operand, success },
+                        Operation::TestVariant {
+                            operand,
+                            path: _,
+                            success,
+                        },
                         Terminator::Branch { yes, no },
                     ) = (&branch.operation, branch.terminator.clone())
                     else {
@@ -2438,7 +2443,7 @@ fn result_pipe_forwards_the_existing_wrapper_after_a_single_call() {
                     matches!(route.as_slice(), [
                     Operation::Move { from: taken, into: Some(taken_stage) },
                     Operation::Move { from: input, into: Some(input_stage) },
-                    Operation::Call { callee: pass, .. }, Operation::TestVariant { operand, success },
+                    Operation::Call { callee: pass, .. }, Operation::TestVariant { operand, path: _, success },
                 ] if taken.root.span.bytes() == b"taken: string" && taken_stage.root.span.bytes() == b"taken"
                     && input.root.span.bytes() == b"input: Result<bool, i32>" && input_stage.root.span.bytes() == b"input"
                     && *pass == &declaration("pass").id && *success == &role.ok.id
@@ -8751,7 +8756,14 @@ fn variant_edges(
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
         match (&block.operation, block.terminator.clone()) {
-            (Operation::TestVariant { operand, success }, Terminator::Branch { yes, no }) => {
+            (
+                Operation::TestVariant {
+                    operand,
+                    path: _,
+                    success,
+                },
+                Terminator::Branch { yes, no },
+            ) => {
                 assert_eq!(operand.root.span.bytes(), source);
                 assert_eq!(*success, expected);
                 return (yes, no);
