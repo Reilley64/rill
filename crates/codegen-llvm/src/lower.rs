@@ -2394,14 +2394,14 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         Ok(Some(function))
     }
 
-    fn owns_heap(&self, ty: &Type, site: Site<'_>) -> Result<bool, BackendError> {
+    fn owns_heap(&self, ty: &Type) -> Result<bool, BackendError> {
         if self.facts.is_string_or_bytes(ty) {
             return Ok(true);
         }
         match self.layout(ty)?.repr {
             Repr::Record(members) => {
                 for member in &members {
-                    if self.owns_heap(&member.ty, site)? {
+                    if self.owns_heap(&member.ty)? {
                         return Ok(true);
                     }
                 }
@@ -2410,7 +2410,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             Repr::Enum { variants, .. } => {
                 for variant in &variants {
                     for member in &variant.payload {
-                        if self.owns_heap(&member.ty, site)? {
+                        if self.owns_heap(&member.ty)? {
                             return Ok(true);
                         }
                     }
@@ -2427,7 +2427,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         site: Site<'_>,
         members: &[Member],
     ) -> Result<Option<FunctionValue<'ctx>>, BackendError> {
-        if !self.owns_heap(ty, site)? {
+        if !self.owns_heap(ty)? {
             return Ok(None);
         }
         let name = format!("rill.drop.{}", self.facts.glue_name(ty));
@@ -2449,7 +2449,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             .map(|parameter| parameter.into_pointer_value())
             .ok_or_else(|| BackendError::internal("a drop glue lost its parameter"))?;
         for member in members.iter().rev() {
-            if self.owns_heap(&member.ty, site)? {
+            if self.owns_heap(&member.ty)? {
                 let glue = self
                     .drop_glue(&member.ty, site)?
                     .ok_or_else(|| BackendError::internal("an owned member with no drop glue"))?;
@@ -2471,7 +2471,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
         tag_bits: u32,
         variants: &[Variant],
     ) -> Result<Option<FunctionValue<'ctx>>, BackendError> {
-        if !self.owns_heap(ty, site)? {
+        if !self.owns_heap(ty)? {
             return Ok(None);
         }
         let name = format!("rill.drop.{}", self.facts.glue_name(ty));
@@ -2520,7 +2520,7 @@ impl<'ctx> Emitter<'_, '_, 'ctx> {
             )?;
             self.builder.position_at_end(cases[index]);
             for member in variant.payload.iter().rev() {
-                if self.owns_heap(&member.ty, site)? {
+                if self.owns_heap(&member.ty)? {
                     let glue = self.drop_glue(&member.ty, site)?.ok_or_else(|| {
                         BackendError::internal("an owned member with no drop glue")
                     })?;

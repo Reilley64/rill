@@ -13,7 +13,7 @@ use std::cell::OnceCell;
     clippy::too_many_arguments,
     reason = "the rule's inputs are the MIR, the instance, the slot index, the target resolver, the parameter nodes, the type facts and the shared index"
 )]
-pub(crate) fn is_self_tail_call<'d>(
+pub(crate) fn is_self_tail_call(
     mir: &Mir<'_>,
     at: usize,
     instance: &Instance<Body>,
@@ -21,7 +21,7 @@ pub(crate) fn is_self_tail_call<'d>(
     target_resolver: impl FnOnce() -> Result<Instance<Body>, BackendError>,
     parameter_nodes: &[NodeId],
     facts: &Facts<'_, '_>,
-    definitions: &'d OnceCell<Definitions>,
+    definitions: &OnceCell<Definitions>,
 ) -> Result<bool, BackendError> {
     let Operation::Call { arguments, .. } = &mir.blocks[at].operation else {
         return Ok(false);
