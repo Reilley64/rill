@@ -145,6 +145,23 @@ class CiHeadTest(unittest.TestCase):
         attempts[300, 1][0]["conclusion"] = "failure"
         self.assertIn("red: scaffold macos-15", self.report()[1])
 
+    def test_teamcity_reports_the_latest_status_and_requires_promotion_pairs(self):
+        rows = [dict(context=f"TeamCity: {name[6:]} (ubuntu-24.04-arm)", state="success",
+                     creator={"id": 376583781}, target_url="https://teamcity.tail893c25.ts.net/buildConfiguration/Rill_Arm" + suite.title() + "/43")
+                for name, suite in ci_head.LABELS.items()]
+        with patch.object(ci_head, "fetch_runs", return_value=[]), patch.object(ci_head, "gh", side_effect=lambda *a: json.dumps(rows)):
+            self.assertIn("reported statuses", self.report()[1])
+            self.assertIn("green", self.report()[1])
+            rows.insert(0, dict(rows[0], state="pending", target_url="https://teamcity.tail893c25.ts.net/build/44"))
+            self.assertIn("running", self.report()[1])
+            rows[0]["state"] = "failure"
+            self.assertIn("red", self.report()[1])
+            rows[0]["creator"] = {"id": 1}
+            self.assertIn("no result", self.report()[1])
+            rows.pop(0)
+            with patch.object(ci_head, "fetch_runs", return_value=[run(ci_head.PROMOTION, 7)]), patch.object(ci_head, "fetch_attempt", return_value=[]):
+                self.assertIn("no result", self.report()[1])
+
     def test_promotion_needs_both_suites_on_both_platforms(self):
         runs, attempts, logs = self.green_head()
         runs[SHA].append(run(ci_head.MACOS, 300, status="queued", conclusion=""))
