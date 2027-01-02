@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+function f(o: Option<i32>, n: i32): i32 { if (n == 0i32) { return match (o) { Option.Some(k) => k, Option.None => 0i32 }; } return f(Option.Some(n), n - 1i32); }
+let r = f(Option.None, 10000000);
+if (r == 1i32) { log(&"ok"); } else { log(&"wrong"); }

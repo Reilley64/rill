@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_rebuild_argument_r0605.rill:6:34
+  |
+6 | function f(p: R): i32 { return g(R { ...p, n: 5i32 }); }
+  |                                  ^^^^^^^^^^^^^^^^^^^

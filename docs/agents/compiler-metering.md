@@ -123,16 +123,37 @@ taken only when every earlier clause held:
    (a reference, a nominal, a tuple holding one, a type the slot index does
    not carry, or a type that does not resolve) is traced into the borrow
    walk; the others are dropped.
-4. The borrow walk follows each traced place's definition and checks whether
-   it borrows storage of this activation. It scans all blocks once for each
-   distinct place it follows from a traced argument. The places already
-   followed are remembered for each traced argument, so a chain that several
-   arguments share is scanned once for each of them.
+4. The borrow walk answers each traced place from the function's definition
+   index: a place borrows storage of this activation when a recorded
+   definition borrows or is an unlisted producer, when a definition leads to
+   such a place, or when nothing defines it and it is not one of the
+   function's parameters. The index (`Definitions::collect` in the same
+   file) scans every block of the function once and records each definition:
+   a copy, move or reborrow source, a borrow, a static borrow, a value the
+   operation builds (an initialization, scalar arithmetic or comparison, a
+   variant built without a payload), an install's incoming value, a variant's
+   payload (a taken payload follows its operand), or a call or dereference
+   result, which borrows only when the read type can hold a reference, answered
+   structurally from the layout with a visited set of whole types for recursive
+   types. A `TestVariant` reads a tag through its path and defines no place. It
+   seeds the borrowing
+   roots — every definition that borrows, and every source that is neither
+   defined nor a parameter — and propagates along the copy edges with a
+   worklist. The index is built on the first call site that reaches this
+   clause and shared over the function's call sites; answering an argument is
+   a lookup.
+   `the_definitions_index_is_scanned_once_per_function`
+   (`crates/compiler/src/analysis/ownership/tail_calls/tests.rs`) fails when
+   the scan grows with the traced shapes or a query rescans, and
+   `a_function_with_several_self_calls_builds_one_index`
+   (`crates/codegen-llvm/tests/tail_index.rs`) fails when the call sites of
+   one function build more than one index.
 
 `tail_call_blocks` builds the slot index (`mir.slot_index()`) once per
 function and hands it to the target resolution and the argument filter; the
 cost is one `BTreeMap` build over the function's slot types. This is the
-index of this walk; `callees` builds its own, separately.
+index of this walk; `callees` builds its own, separately. The definition
+index is separate and lazy, as clause 4 says.
 
 The rule decides no admission: it returns `true` or `false`, or the error of
 the target's resolution, and the lowering acts on the answer. The analysis

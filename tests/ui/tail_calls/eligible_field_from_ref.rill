@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+type P = { x: i32; y: i32 };
+type Q = { a: P; b: P };
+enum C { Red, Green, Blue }
+enum M { Num(i32), Pair(i32, bool), Rec(P), None }
+function f(r: &P, q: P, n: i32): i32 { if (n == 0i32) { return q.x * 10i32 + q.y; } return f(r, P { x: r.y, y: q.x }, n - 1i32); }
+let base = P { x: 1i32, y: 2i32 };
+if (f(&base, P { x: 0i32, y: 0i32 }, 10000001i32) == 22i32) { log("ok"); } else { log("WRONG"); }

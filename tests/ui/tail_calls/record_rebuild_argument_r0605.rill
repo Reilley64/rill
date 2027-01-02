@@ -1,0 +1,11 @@
+//@ check-fail
+import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+function g(r: R): i32 { return r.n; }
+function f(p: R): i32 { return g(R { ...p, n: 5i32 }); }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let mut x = "direct argument text long enough";
+append(&mut x, &" and grown");
+let p = R { s: x, n: 1i32 };
+if (f(p) == 5i32) { log("ok"); }

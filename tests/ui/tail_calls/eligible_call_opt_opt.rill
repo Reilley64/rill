@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+type P = { x: i32; y: i32 };
+type Q = { a: P; b: P };
+enum C { Red, Green, Blue }
+enum M { Num(i32), Pair(i32, bool), Rec(P), None }
+function step(o: Option<Option<i32>>): Option<Option<i32>> { return match (o) { Option.Some(Option.Some(k)) => Option.Some(Option.Some(k + 1i32)), _ => Option.None }; }
+function f(o: Option<Option<i32>>, n: i32): i32 { if (n == 0i32) { return match (o) { Option.Some(Option.Some(k)) => k, _ => 0i32 }; } return f(step(o), n - 1i32); }
+if (f(Option.Some(Option.Some(0i32)), 10000001i32) == 10000001i32) { log("ok"); } else { log("WRONG"); }
