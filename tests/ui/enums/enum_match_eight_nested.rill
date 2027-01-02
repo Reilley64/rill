@@ -2,4 +2,11 @@
 import std::log;
 enum Color { Red, Green }
 function f(c: Color): i32 { return match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => match (c) { Color.Red => 1i32, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }, _ => 0i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+//~^^^ WARN R0703 match arm that can never be selected
+//~^^^^ WARN R0703 match arm that can never be selected
+//~^^^^^ WARN R0703 match arm that can never be selected
+//~^^^^^^ WARN R0703 match arm that can never be selected
+//~^^^^^^^ WARN R0703 match arm that can never be selected
 if (f(Color.Red) == 1i32) { log("ok"); }

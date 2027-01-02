@@ -1,0 +1,7 @@
+//@ check-fail
+import std::log;
+enum C { Red, Green, Blue }
+function f(c: C): i32 { let mut r = 0i32; match (c) { b => { r = 1i32; }, C.Red => { let x: bool = 1i32; r = 2i32; } }; return r; }
+//~^ ERROR R0100 the type of this value is not the type expected here
+let v = f(C.Red);
+if (v == 1i32) { log("ok"); }

@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/a_repeated_literal_arm_is_warned_about_and_the_first_runs.rill:3:67
+  |
+3 | function pick(a: i32): void { match (a) { 1 => { log("first"); }, 1 => { log("second"); }, _ => { log("other"); } }; }
+  |                                                                   ^^^^^^^^^^^^^^^^^^^^^^^

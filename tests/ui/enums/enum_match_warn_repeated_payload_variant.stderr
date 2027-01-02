@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_repeated_payload_variant.rill:4:62
+  |
+4 | function f(x: E): i32 { return match (x) { E.Num(_) => 1i32, E.Num(k) => k, _ => 3i32 }; }
+  |                                                              ^^^^^^^^^^^^^

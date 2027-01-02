@@ -402,6 +402,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 node,
                 Action::TestVariant {
                     operand: scratch,
+                    path: PlaceSteps::root(),
                     success: exit.success,
                 },
                 Edges::Branch { yes, no },

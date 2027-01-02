@@ -1,0 +1,7 @@
+//@ check-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum G<T> { Yes(T), No }
+function f(c: C): i32 { let k = match (c) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; let g: G<i32> = G.Yes(k); return k; }
+//~^ WARN R0702 the function `f` was not fully checked
+log("ok");

@@ -3,4 +3,6 @@ import std::log;
 enum Maybe<T> { Yes(T), No }
 enum Color { Red, Green }
 function f(c: Color): i32 { let mut r = 0i32; match (c) { _ => { r = 9i32; }, Color.Red => { let o: Maybe<i32> = Maybe.Yes(3i32); r = 1i32; }, Color.Green => { r = 2i32; } }; return r; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
 if (f(Color.Red) == 9i32) { log("ok"); }

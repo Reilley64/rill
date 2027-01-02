@@ -1,6 +1,5 @@
-//@ check-fail
+//@ run-pass
 type Named = { name: string };
 function use_n(n: &Named): void { }
 let n = Named { name: "x" };
 use_n(&n);
-//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

@@ -16,8 +16,6 @@ const PANIC_PATH: &str = "import std::option::Option;\nimport std::panic;\nfunct
 
 const NEVER_PATH: &str = "import std::option::Option;\nimport std::panic;\nfunction fail(message: string): never { panic(message); }\nfunction first(flag: bool): Option<string> { return Option.Some(\"a\"); }\nfunction f(): string { guard let value = first(true) else { fail(\"no\"); } return value; }\n";
 
-const DEAD_ARM: &str = "import std::log;\nfunction f(b: bool, x: i32): void { let mut i: i32 = 0; while (i < 3) { let s = \"s\"; match (b) { true => { match (b) { false => { log(\"no\"); }, true => { log(s); }, _ if (x == 0) => { log(\"d1\"); } }; }, false => { log(\"f\"); }, _ if (x == 0) => { let u = s; log(\"d2\"); } }; i = i + 1; } }\nf(true, 0); f(false, 0);\n";
-
 const MERGE: &str = "import std::log;\nimport std::panic;\nfunction f(flag: bool): void { let s = \"x\"; if (flag) { log(\"y\"); } else { panic(\"no\"); } }\n";
 
 const UNREACHED: &str =
@@ -213,30 +211,6 @@ fn a_never_call_path_that_gives_up_is_accepted() {
     with_program(
         "a_never_call_path_that_gives_up_is_accepted",
         NEVER_PATH,
-        |_graph, typed, module| {
-            let f = declaration(module, "f");
-            let report = graph(typed);
-            assert_eq!(
-                root_of(&report, f.node).ordinary_completion(),
-                Completion::Checked
-            );
-            assert!(
-                report
-                    .findings()
-                    .iter()
-                    .all(|finding| finding.code() != "R9000"),
-                "no internal failure: {:?}",
-                report.findings()
-            );
-        },
-    );
-}
-
-#[test]
-fn a_dead_arm_lowered_to_a_sink_is_accepted() {
-    with_program(
-        "a_dead_arm_lowered_to_a_sink_is_accepted",
-        DEAD_ARM,
         |_graph, typed, module| {
             let f = declaration(module, "f");
             let report = graph(typed);

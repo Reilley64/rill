@@ -159,11 +159,30 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                     && matches!(text.path.steps(), [Projection::Field(outer), Projection::Field(inner)]
                         if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
             );
+            let deeper = lower("deeper", default);
+            let mir = deeper.mir().expect("a deeper owned record lowers");
+            assert_eq!(
+                render_path(mir, mir.entry),
+                [
+                    "cleanup [drop value: Deeper.child.sibling; drop value: Deeper.child.child.text; end value: Deeper.child.child; end value: Deeper.child; end value: Deeper]",
+                    "none",
+                ]
+            );
+            let borrowed = lower("borrow", default);
+            assert_eq!(borrowed.completion(), Completion::Checked);
+            let borrowed_mir = borrowed.mir().expect("shared nested record borrow lowers");
+            assert_eq!(
+                render_path(borrowed_mir, borrowed_mir.entry),
+                [
+                    "borrow value: Outer -> held shared",
+                    "cleanup [end held]",
+                    "cleanup [drop value: Outer.sibling; drop value: Outer.child.text; end value: Outer.child; end value: Outer]",
+                    "none",
+                ]
+            );
             for (name, at) in [
-                ("borrow", b"value".as_slice()),
-                ("protectedSibling", b"value: GuardRoot"),
+                ("protectedSibling", b"value: GuardRoot".as_slice()),
                 ("customChild", b"value: CustomChild"),
-                ("deeper", b"value: Deeper"),
                 ("referenceLeaf", b"value: RefRoot"),
             ] {
                 let report = lower(name, default);
@@ -676,15 +695,33 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                             if &outer.id == field("Outer", "child") && &inner.id == field("Inner", "text")))
                 );
             }
-            for (name, site) in [
-                ("borrowedLocal", b"saved".as_slice()),
-                ("argument", b"value"),
-                ("result", b"give(value)"),
-            ] {
+            let borrowed = lower("borrowedLocal", default);
+            assert_eq!(borrowed.completion(), Completion::Checked);
+            let borrowed_mir = borrowed.mir().expect("shared nested borrow lowers");
+            assert_eq!(
+                render_path(borrowed_mir, borrowed_mir.entry),
+                [
+                    "move value: Outer -> saved",
+                    "borrow saved -> borrowed shared",
+                    "cleanup [end borrowed; drop saved.sibling; drop saved.child.text; end saved.child; end saved]",
+                    "cleanup []",
+                    "none",
+                ]
+            );
+            for name in ["argument", "result"] {
                 let report = lower(name, default);
-                assert_eq!(report.completion(), Completion::Incomplete);
-                assert!(report.mir().is_none());
-                assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
+                assert_eq!(report.completion(), Completion::Checked, "{name}");
+                let mir = report.mir().unwrap_or_else(|| panic!("{name} lowers now"));
+                assert!(
+                    linear(mir, mir.entry).iter().any(
+                        |op| matches!(op, Operation::Move { from, into: Some(_) } if from.path.is_root())
+                    ),
+                    "{name}: the whole value moves out to the callee"
+                );
+                assert!(
+                    path_drops(mir, mir.entry).is_empty(),
+                    "{name}: the value moves out, so nothing drops locally"
+                );
             }
         },
     );
@@ -740,6 +777,11 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
             function projected(seed: Outer, fresh: Outer): void {
                 let mut saved = seed;
                 saved.child = fresh.child;
+            }
+            function projectedThenWhole(seed: Outer, fresh: Outer): Outer {
+                let mut saved = seed;
+                saved.child = fresh.child;
+                return fresh;
             }
             function construct(seed: Outer, first: string, last: string): void {
                 let mut saved = seed;
@@ -900,20 +942,73 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
             assert_eq!(finding.site.span.bytes(), b"saved");
             assert_eq!(finding.related.span.bytes(), b"saved.child");
             assert!(finding.related.span.start() < finding.site.span.start());
-            for (name, site) in [
-                ("movedRoot", b"saved.child = fresh;".as_slice()),
-                ("scalar", b"saved.sibling"),
-                ("projected", b"fresh.child"),
-                (
-                    "construct",
-                    b"Inner { first: first, flag: false, last: last }",
-                ),
-            ] {
-                let report = lower(name, default);
-                assert_eq!(report.completion(), Completion::Incomplete);
-                assert!(report.mir().is_none());
-                assert_eq!(report.blocked_at().unwrap().span.bytes(), site);
-            }
+            let projected = lower("projected", default);
+            let mir = projected.mir().expect("a projected owned child moves");
+            assert_eq!(
+                render_path(mir, mir.entry),
+                [
+                    "move seed: Outer -> saved",
+                    "move fresh: Outer.child -> fresh.child",
+                    "cleanup [drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child]",
+                    "install saved.child <- fresh.child",
+                    "cleanup [drop saved.sibling; drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child; end saved]",
+                    "cleanup [drop fresh: Outer.sibling; end fresh: Outer]",
+                    "none",
+                ]
+            );
+            let constructed = lower("construct", default);
+            let mir = constructed
+                .mir()
+                .expect("an owned child can be constructed");
+            assert_eq!(
+                render_path(mir, mir.entry),
+                [
+                    "move seed: Outer -> saved",
+                    "move first: string -> Inner { first: first, flag: false, last: last }.first",
+                    "init Inner { first: first, flag: false, last: last }.flag",
+                    "move last: string -> Inner { first: first, flag: false, last: last }.last",
+                    "init Inner { first: first, flag: false, last: last }",
+                    "cleanup [drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child]",
+                    "install saved.child <- Inner { first: first, flag: false, last: last }",
+                    "cleanup [drop saved.sibling; drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child; end saved]",
+                    "cleanup []",
+                    "none",
+                ]
+            );
+            let projected_then_whole = lower("projectedThenWhole", default);
+            assert_eq!(
+                projected_then_whole.completion(),
+                Completion::SourceRejected
+            );
+            assert!(projected_then_whole.mir().is_none());
+            let [finding] = projected_then_whole.findings() else {
+                panic!("expected one whole-use rejection after a projected move")
+            };
+            assert_eq!(finding.code(), "R0200");
+            assert_eq!(finding.site.span.bytes(), b"fresh");
+            assert_eq!(finding.related.span.bytes(), b"fresh.child");
+            let scalar = lower("scalar", default);
+            assert_eq!(scalar.completion(), Completion::Checked);
+            let scalar_mir = scalar.mir().expect("nested sibling assignment lowers");
+            assert_eq!(
+                render_path(scalar_mir, scalar_mir.entry),
+                [
+                    "move seed: Outer -> saved",
+                    "move fresh: string -> fresh",
+                    "drop saved.sibling",
+                    "install saved.sibling <- fresh",
+                    "cleanup [drop saved.sibling; drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child; end saved]",
+                    "cleanup []",
+                    "none",
+                ]
+            );
+            let moved_root = lower("movedRoot", default);
+            assert_eq!(moved_root.completion(), Completion::Incomplete);
+            assert!(moved_root.mir().is_none());
+            assert_eq!(
+                moved_root.blocked_at().unwrap().span.bytes(),
+                b"saved.child = fresh;"
+            );
         },
     );
 }
@@ -1976,11 +2071,19 @@ fn nested_record_initializers_transfer_written_fields_into_canonical_storage() {
                 assert!(finding.related.span.start() < finding.site.span.start());
             }
             let report = lower("returned", default);
-            assert_eq!(report.completion(), Completion::Incomplete);
-            assert!(report.mir().is_none());
-            assert_eq!(
-                report.blocked_at().unwrap().span.bytes(),
-                b"Outer { first: early, sibling: \"sibling\", last: late }"
+            assert_eq!(report.completion(), Completion::Checked);
+            let mir = report
+                .mir()
+                .unwrap_or_else(|| panic!("a returned nested record lowers now"));
+            assert!(
+                linear(mir, mir.entry)
+                    .iter()
+                    .any(|op| matches!(op, Operation::Export(_))),
+                "returned: the nested record is exported"
+            );
+            assert!(
+                path_drops(mir, mir.entry).is_empty(),
+                "the nested record moves into the result, so nothing drops locally"
             );
             let report = lower("inline", default);
             assert_eq!(report.completion(), Completion::Checked);
@@ -2586,7 +2689,7 @@ fn interrupted_record_initialization_cleans_only_the_reached_fields() {
                 };
                 assert!(root(from, b"gate: Option<bool>") && root(carrier, b"gate"));
                 assert!(
-                    matches!(&split.operation, Operation::TestVariant { operand, success }
+                    matches!(&split.operation, Operation::TestVariant { operand, path: _, success }
                     if root(operand, b"gate") && operand.root.node == carrier.root.node && *success == &role.some.id)
                 );
                 let Terminator::Branch { yes, no } = split.terminator else {
@@ -3085,6 +3188,13 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 "copyOnly"
             );
             assert!(admitted_rebuild.mir().is_some());
+            let direct_rebuild = lower("direct");
+            assert_eq!(
+                direct_rebuild.completion(),
+                Completion::Checked,
+                "direct: the ticket admits a rebuild that replaces an owned field"
+            );
+            assert!(direct_rebuild.mir().is_some());
             for (name, code, site, related) in [
                 (
                     "reused",
@@ -3121,12 +3231,75 @@ fn flat_rebuild_distinguishes_moved_inputs_live_loans_and_unsupported_bases() {
                 assert_eq!(finding.related.span.bytes(), related.as_bytes(), "{name}");
                 assert!(finding.related.span.end() <= finding.site.span.start());
             }
+            let nested = lower("nested");
+            assert_eq!(nested.completion(), Completion::Checked, "nested");
+            let mir = nested.mir().expect("an owning field base moves in place");
+            let operations: Vec<_> = linear(mir, mir.entry)
+                .into_iter()
+                .filter(|operation| {
+                    !matches!(operation, Operation::None)
+                        && !matches!(operation, Operation::Cleanup(actions) if actions.is_empty())
+                })
+                .collect();
+            let [
+                Operation::Move {
+                    from: replacement,
+                    into: Some(stage),
+                },
+                Operation::Drop(displaced),
+                Operation::Install { target, incoming },
+                Operation::Move {
+                    from: child,
+                    into: Some(saved),
+                },
+                Operation::Cleanup(saved_exit),
+                Operation::Cleanup(base_exit),
+            ] = operations.as_slice()
+            else {
+                panic!("expected stage, displacement, install, handoff and exits")
+            };
+            let field_names = |place: &compiler::analysis::ownership::Place<'_>| {
+                place
+                    .path
+                    .steps()
+                    .iter()
+                    .map(|projection| match projection {
+                        compiler::analysis::ownership::Projection::Field(field) => {
+                            field.name.as_deref().unwrap().to_owned()
+                        }
+                        other => panic!("unexpected projection {other:?}"),
+                    })
+                    .collect::<Vec<String>>()
+            };
+            assert_eq!(replacement.root.span.bytes(), b"replacement: string");
+            assert!(replacement.path.is_root());
+            assert_eq!(stage.root.node, incoming.root.node);
+            assert!(stage.path.is_root() && incoming.path.is_root());
+            assert_ne!(incoming.root.node, target.root.node);
+            assert_eq!(*displaced, *target);
+            assert_eq!(displaced.root.span.bytes(), b"base: Outer");
+            assert_eq!(field_names(displaced), ["child", "last"].map(str::to_owned));
+            assert_eq!(child.root.node, target.root.node);
+            assert_eq!(field_names(child), ["child".to_owned()]);
+            assert_eq!(saved.root.span.bytes(), b"saved");
+            assert!(saved.path.is_root());
+            assert_eq!(saved_exit.len(), 4);
+            assert!(matches!(
+                saved_exit.as_slice(),
+                [Obligation::Drop(last), Obligation::EndStorage(mark), Obligation::Drop(keep), Obligation::EndStorage(whole)]
+                if [last, mark, keep].iter().zip(["last", "mark", "keep"]).all(|(place, name)| {
+                    place.root.node == saved.root.node && field_names(place) == [name.to_owned()]
+                }) && whole.root.node == saved.root.node && whole.path.is_root()
+            ));
+            assert!(matches!(
+                base_exit.as_slice(),
+                [Obligation::EndStorage(base)]
+                if base.root.span.bytes() == b"base: Outer" && base.path.is_root()
+            ));
             for (name, site) in [
                 ("repair", "Pack { ...base, last: replacement }"),
                 ("moveOriginal", "base.last"),
                 ("computed", "Pack { ...pass(base), last: replacement }"),
-                ("nested", "Pack { ...base.child, last: replacement }"),
-                ("direct", "Pack { ...base, last: replacement }"),
                 (
                     "interrupted",
                     "Pack { ...base, last: replacement, mark: gate? }",

@@ -1,0 +1,21 @@
+//@ check-fail
+import std::log;
+type T0 = { v: i32; w: i32; s: string; };
+type T1 = { n: T0; k: i32 };
+type T2 = { n: T1; k: i32 };
+type T3 = { n: T2; k: i32 };
+type T4 = { n: T3; k: i32 };
+type T5 = { n: T4; k: i32 };
+type T6 = { n: T5; k: i32 };
+type T7 = { n: T6; k: i32 };
+type T8 = { n: T7; k: i32 };
+type T9 = { n: T8; k: i32 };
+type T10 = { n: T9; k: i32 };
+type T11 = { n: T10; k: i32 };
+type T12 = { n: T11; k: i32 };
+type T13 = { n: T12; k: i32 };
+type T14 = { n: T13; k: i32 };
+type T15 = { n: T14; k: i32 };
+type T16 = { n: T15; k: i32 };
+if (T16 { n: T15 { n: T14 { n: T13 { n: T12 { n: T11 { n: T10 { n: T9 { n: T8 { n: T7 { n: T6 { n: T5 { n: T4 { n: T3 { n: T2 { n: T1 { n: T0 { v: 41i32, w: 1i32, s: "owned depth text long enough" }, k: 1i32 }, k: 2i32 }, k: 3i32 }, k: 4i32 }, k: 5i32 }, k: 6i32 }, k: 7i32 }, k: 8i32 }, k: 9i32 }, k: 10i32 }, k: 11i32 }, k: 12i32 }, k: 13i32 }, k: 14i32 }, k: 15i32 }, k: 16i32 }.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.v == 41i32) { log("deep"); }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

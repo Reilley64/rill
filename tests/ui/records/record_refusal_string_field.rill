@@ -1,4 +1,3 @@
-//@ check-fail
+//@ run-pass
 type S = { s: string };
 let s = S { s: "x" };
-//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

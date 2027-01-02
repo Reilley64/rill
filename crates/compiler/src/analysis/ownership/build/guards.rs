@@ -317,6 +317,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             node,
             Action::TestVariant {
                 operand: scratch,
+                path: PlaceSteps::root(),
                 success: &role.some.id,
             },
             Edges::Branch { yes, no },
@@ -401,6 +402,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             node,
             Action::TestVariant {
                 operand: scratch,
+                path: PlaceSteps::root(),
                 success: &role.ok.id,
             },
             Edges::Branch { yes, no },

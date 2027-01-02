@@ -571,8 +571,14 @@ fn installed_multi_module_borrow_join_and_early_exit() {
             let option = typed.option_role().unwrap();
             for arm in [through_yes, through_no] {
                 let join = arm.last().unwrap();
-                let (Operation::TestVariant { operand, success }, Terminator::Branch { yes, no }) =
-                    (&join.operation, join.terminator.clone())
+                let (
+                    Operation::TestVariant {
+                        operand,
+                        path: _,
+                        success,
+                    },
+                    Terminator::Branch { yes, no },
+                ) = (&join.operation, join.terminator.clone())
                 else {
                     panic!("expected the propagation split after each incoming path")
                 };
@@ -864,12 +870,24 @@ fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
     use compiler::analysis::ownership::{Place, Projection};
     let place = |place: &Place<'_>| {
         let root = String::from_utf8_lossy(place.root.span.bytes()).into_owned();
-        match (place.path.steps(), place.field()) {
-            ([], _) => root,
-            ([Projection::Field(_)], Some(field)) => {
-                format!("{root}.{}", field.name.as_deref().unwrap())
+        match place.path.steps() {
+            [] => root,
+            steps
+                if steps
+                    .iter()
+                    .all(|step| matches!(step, Projection::Field(_))) =>
+            {
+                let path = steps
+                    .iter()
+                    .map(|step| match step {
+                        Projection::Field(field) => field.name.as_deref().unwrap(),
+                        _ => unreachable!(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(".");
+                format!("{root}.{path}")
             }
-            (steps, _) => panic!("unexpected projection {steps:?}"),
+            steps => panic!("unexpected projection {steps:?}"),
         }
     };
     linear(mir, pc)
@@ -882,6 +900,17 @@ fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
                 from,
                 into: Some(into),
             } => format!("move {} -> {}", place(from), place(into)),
+            Operation::Drop(value) => format!("drop {}", place(value)),
+            Operation::Borrow {
+                source,
+                holder,
+                exclusive,
+            } => format!(
+                "borrow {} -> {} {}",
+                place(source),
+                place(holder),
+                if *exclusive { "exclusive" } else { "shared" }
+            ),
             Operation::Install { target, incoming } => {
                 format!("install {} <- {}", place(target), place(incoming))
             }

@@ -1,0 +1,33 @@
+//@ check-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum G<T> { Yes(T), No }
+function g(c: C): i32 { let k = match (c) { C.Red => 1i32, C.Red => 2i32, _ => 3i32 }; let q: G<i32> = G.Yes(k); return k; }
+//~^ WARN R0702 the function `g` was not fully checked
+function f1(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+//~^^^ WARN R0703 match arm that can never be selected
+function f2(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+//~^^^ WARN R0703 match arm that can never be selected
+function f3(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+//~^^^ WARN R0703 match arm that can never be selected
+function f4(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+//~^^^ WARN R0703 match arm that can never be selected
+function f5(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+//~^^^ WARN R0703 match arm that can never be selected
+function f6(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+//~^^^ WARN R0703 match arm that can never be selected
+function f7(c: C): i32 { return match (c) { _ => 1i32, C.Red => 2i32, C.Green => 3i32, C.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+log("ok");

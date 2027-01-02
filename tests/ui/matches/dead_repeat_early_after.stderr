@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/dead_repeat_early_after.rill:4:124
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true if (x == 0i32) => { log("tg"); }, true => { log("t"); }, true => { take(s); }, false => { log("f"); } }; take(s); }
+  |                                                                                                                            ^^^^^^^^^^^^^^^^^^^^

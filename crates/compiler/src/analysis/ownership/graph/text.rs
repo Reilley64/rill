@@ -2040,9 +2040,18 @@ impl<'g, 'a> Printer<'g, 'a> {
                 );
                 self.push(indent, line);
             }
-            Operation::TestVariant { operand, success } => {
+            Operation::TestVariant {
+                operand,
+                path,
+                success,
+            } => {
+                let member = if path.is_root() {
+                    String::new()
+                } else {
+                    format!(" path={}", self.steps_text(path.steps()))
+                };
                 let line = format!(
-                    "TestVariant operand={} success={}",
+                    "TestVariant operand={}{member} success={}",
                     self.place_ref(operand),
                     self.decl(success)
                 );
@@ -2061,6 +2070,29 @@ impl<'g, 'a> Printer<'g, 'a> {
                     "TakeOptionPayload operand={} into={}",
                     self.place_ref(operand),
                     self.place_ref(into)
+                );
+                self.push(indent, line);
+            }
+            Operation::TakeVariantPayload {
+                operand,
+                variant,
+                into,
+                release,
+            } => {
+                let targets: Vec<String> = into
+                    .iter()
+                    .map(|(index, place)| format!("{index}={}", self.place_ref(place)))
+                    .collect();
+                let line = format!(
+                    "TakeVariantPayload operand={} variant={} into=[{}] release=[{}]",
+                    self.place_ref(operand),
+                    self.decl(variant),
+                    targets.join(","),
+                    release
+                        .iter()
+                        .map(usize::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",")
                 );
                 self.push(indent, line);
             }

@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/bool_dead_repeat_type_error_reported.rill:3:112
+  |
+3 | function f(b: bool): void { match (b) { true => { log("t"); }, false => { log("f"); }, true => { let x: bool = 1i32; log("r"); } }; }
+  |                                                                                                                ^^^^

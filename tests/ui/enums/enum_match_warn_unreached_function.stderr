@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_unreached_function.rill:4:64
+  |
+4 | function unused(c: Color): i32 { return match (c) { _ => 1i32, Color.Red => 2i32 }; }
+  |                                                                ^^^^^^^^^^^^^^^^^

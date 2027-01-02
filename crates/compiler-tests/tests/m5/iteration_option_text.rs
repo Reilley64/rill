@@ -583,7 +583,7 @@ fn check_paths<'g>(
     };
     let split = reached.last().unwrap();
     assert!(
-        matches!(&split.operation, Operation::TestVariant { operand, success }
+        matches!(&split.operation, Operation::TestVariant { operand, path: _, success }
         if same_place(operand, stage) && *success == element.some)
     );
     let Terminator::Branch { yes, no } = split.terminator.clone() else {

@@ -1033,7 +1033,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         else {
             return Ok(false);
         };
-        Ok(crate::analysis::typed::scalar_record(
+        Ok(crate::analysis::typed::owned_record(
             self.types.typed,
             referent,
             0,
@@ -1049,7 +1049,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         else {
             return Ok(false);
         };
-        Ok(crate::analysis::typed::admitted_enum(
+        Ok(crate::analysis::typed::owned_enum(
             self.types.typed,
             referent,
             0,
@@ -1095,19 +1095,22 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         } else {
             return Ok(None);
         };
-        if produced.access != Access::Owned
-            || !(self.scalar_record(stage_ty)?
-                || crate::analysis::typed::admitted_enum(
-                    self.types.typed,
-                    stage_ty,
-                    0,
-                    self.budget,
-                )?)
+        if produced.access != Access::Owned {
+            return Ok(None);
+        }
+        let owned =
+            crate::analysis::typed::owned_record(self.types.typed, stage_ty, 0, self.budget)?;
+        let owned_enum =
+            crate::analysis::typed::owned_enum(self.types.typed, stage_ty, 0, self.budget)?;
+        if !(self.scalar_record(stage_ty)?
+            || crate::analysis::typed::admitted_enum(self.types.typed, stage_ty, 0, self.budget)?
+            || owned
+            || owned_enum)
         {
             return Ok(None);
         }
         let backing = self.slot(producer, stage_ty)?;
-        if self.program.slots[backing].moves {
+        if self.program.slots[backing].moves && !owned && !owned_enum {
             return Err(Stop::Pending(arg));
         }
         Ok(Some((producer, backing)))
@@ -1431,7 +1434,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !((record_destination || result_call) && shared_record_reference(&ty))
                 && !self.admitted_shared_record_argument(&ty)?
                 && !self.admitted_shared_enum_argument(&ty)?
-                && !crate::analysis::typed::admitted_enum(self.types.typed, &ty, 0, self.budget)?
+                && !crate::analysis::typed::owned_enum(self.types.typed, &ty, 0, self.budget)?
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {
                     return Err(Stop::Pending(arg));
@@ -1572,8 +1575,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 self.expression(producer, Some(backing), borrow_pc, depth + 1)?
             } else if position > 0 && self.is_exiting_value(arg) {
                 let mut prior_slots: Vec<Slot> = Vec::with_capacity(position);
-                for (j, _) in argument_staging_order(&call.arguments, pipe_formal).take(position) {
+                for (j, prior) in
+                    argument_staging_order(&call.arguments, pipe_formal).take(position)
+                {
                     prior_slots.push(self.program.calls[index].args[j]);
+                    if let Some((_, _, backing)) = temporary_borrows.iter().find(|t| t.0 == prior) {
+                        prior_slots.push(*backing);
+                    }
                 }
                 let wrapped = self.exits_ending_slots(node, &prior_slots, self.statement_exits)?;
                 let parent = std::mem::replace(&mut self.statement_exits, wrapped);

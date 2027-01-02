@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_known_variant_direct.rill:5:65
+  |
+5 | function f(): i32 { return match (E.Num(1i32)) { E.Num(k) => k, E.Pair(a, b) => a, E.None => 0i32 }; }
+  |                                                                 ^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_warn_known_variant_direct.rill:5:84
+  |
+5 | function f(): i32 { return match (E.Num(1i32)) { E.Num(k) => k, E.Pair(a, b) => a, E.None => 0i32 }; }
+  |                                                                                    ^^^^^^^^^^^^^^

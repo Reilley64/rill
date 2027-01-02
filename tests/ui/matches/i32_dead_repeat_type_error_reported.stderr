@@ -1,0 +1,5 @@
+error[R0100]: the type of this value is not the type expected here
+ --> $DIR/i32_dead_repeat_type_error_reported.rill:3:87
+  |
+3 | function f(v: i32): void { match (v) { 1i32 => { log("t"); }, 1i32 => { let x: bool = 1i32; log("r"); }, _ => { log("w"); } }; }
+  |                                                                                       ^^^^

@@ -1076,6 +1076,7 @@ pub enum Operation<'g> {
     },
     TestVariant {
         operand: Place<'g>,
+        path: PlaceSteps<'g>,
         success: &'g DeclarationId,
     },
     CopyOptionPayload {
@@ -1086,6 +1087,16 @@ pub enum Operation<'g> {
     TakeOptionPayload {
         operand: Place<'g>,
         into: Place<'g>,
+    },
+    /// Vacate a proved variant carrier and initialise the slot of each
+    /// owned member a binder takes; the `release` indices name the variant's
+    /// other owned members, which the backend releases in place at their
+    /// offsets.
+    TakeVariantPayload {
+        operand: Place<'g>,
+        variant: &'g DeclarationId,
+        into: Vec<(usize, Place<'g>)>,
+        release: Vec<usize>,
     },
     EndEmptyOption(Place<'g>),
     ConstructVariant {
@@ -1799,6 +1810,7 @@ fn checked_graph<'g>(
                     replacement: None,
                     empty_entry: None,
                     retains: false,
+                    dead_arms: Vec::new(),
                 })
         } else {
             let (selected, frame) = if is_disposer {
@@ -1918,6 +1930,7 @@ struct Lowered<'a, 'g> {
     replacement: Option<flow::ReplacementCandidate<'g>>,
     empty_entry: Option<Site<'g>>,
     retains: bool,
+    dead_arms: Vec<Site<'g>>,
 }
 
 #[derive(Default)]
@@ -3001,6 +3014,7 @@ enum Action<'g> {
     },
     TestVariant {
         operand: Slot,
+        path: PlaceSteps<'g>,
         success: &'g DeclarationId,
     },
     CopyOptionPayload {
@@ -3010,6 +3024,12 @@ enum Action<'g> {
     TakeOptionPayload {
         operand: Slot,
         into: Slot,
+    },
+    TakeVariantPayload {
+        operand: Slot,
+        variant: &'g DeclarationId,
+        into: Vec<(usize, Slot)>,
+        release: Vec<usize>,
     },
     EndEmptyOption(Slot),
     ConstructVariant {
@@ -3131,7 +3151,6 @@ enum Edges {
     Branch { yes: Pc, no: Pc },
     BranchOn { test: Slot, yes: Pc, no: Pc },
     End,
-    Sink,
     FinishStartup,
     FinishExpectation,
 }
@@ -3249,6 +3268,7 @@ struct Build<'a, 'g, 'b> {
     scalar_copy_read: Option<NodeId>,
     callable_evidence: build::CallableEvidence,
     consumed_receiver: Option<NodeId>,
+    dead_arms: Vec<Site<'g>>,
     budget: &'b mut Budget,
 }
 

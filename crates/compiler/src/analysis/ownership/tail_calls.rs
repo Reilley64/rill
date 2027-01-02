@@ -190,6 +190,11 @@ impl Definitions {
                     Some(payload) => record(into, Definition::Source(payload.clone())),
                     None => record(into, Definition::Value),
                 },
+                Operation::TakeVariantPayload { into, .. } => {
+                    for (_, place) in into {
+                        record(place, Definition::Other);
+                    }
+                }
                 Operation::AdvanceOwnedListI32 {
                     into: Some(into), ..
                 }

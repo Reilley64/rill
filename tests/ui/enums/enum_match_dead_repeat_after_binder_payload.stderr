@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_repeat_after_binder_payload.rill:5:110
+  |
+5 | function f(e: E): i32 { let mut r = 0i32; match (e) { E.Num(_) => { r = 1i32; }, E.Pair(a, b) => { r = a; }, E.Pair(c, _) => { let o: Maybe<i32> = Maybe.Yes(c); r = 9i32; }, E.None => { r = 3i32; } }; return r; }
+  |                                                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

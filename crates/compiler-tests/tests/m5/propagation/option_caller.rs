@@ -513,7 +513,7 @@ fn exclusive_relay_moves<'g>(
         panic!("branch on the relayed variant")
     };
     assert!(matches!(&test.operation,
-        Operation::TestVariant { operand, success } if same(operand, into) && *success == &option.some.id));
+        Operation::TestVariant { operand, path: _, success } if same(operand, into) && *success == &option.some.id));
     let success = linear(mir, yes);
     assert!(matches!(success.as_slice(),
         [Operation::TakeOptionPayload { operand, into: view },

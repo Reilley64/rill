@@ -6,6 +6,7 @@ function build_and_match(): i32 {
   return match (c) {
     Color.Red => 1i32,
     Color.Green => 2i32,
+//~^ WARN R0703 match arm that can never be selected
   };
 }
 let v = build_and_match();

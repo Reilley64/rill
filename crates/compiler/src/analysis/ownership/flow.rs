@@ -154,7 +154,7 @@ impl Edges {
             Self::Next(pc) => (Some(pc), None),
             Self::Branch { yes, no } => (Some(yes), Some(no)),
             Self::BranchOn { yes, no, .. } => (Some(yes), Some(no)),
-            Self::End | Self::Sink | Self::FinishStartup | Self::FinishExpectation => (None, None),
+            Self::End | Self::FinishStartup | Self::FinishExpectation => (None, None),
         };
         first.into_iter().chain(second)
     }
@@ -318,6 +318,7 @@ fn liveness(
             Action::TestVariant { operand, .. } => use_one(Some(operand), None),
             Action::CopyOptionPayload { operand, into }
             | Action::TakeOptionPayload { operand, into } => use_one(Some(operand), Some(into)),
+            Action::TakeVariantPayload { operand, .. } => use_one(Some(operand), None),
             Action::ConstructVariant { payload, into, .. } => use_one(payload, Some(into)),
             Action::ConstructResultError { payload, into, .. } => {
                 use_one(Some(payload), Some(into))
@@ -359,11 +360,22 @@ fn liveness(
             let read = read.flat_map(|&root| slots[root].storage(root));
             for slot in there.iter().copied().chain(read) {
                 budget.step(1)?;
+                let mut taken_target = false;
+                if let Action::TakeVariantPayload { into, .. } = &instruction.action {
+                    for &(_, target) in into.iter() {
+                        budget.step(1)?;
+                        if target == slot || slots[target].storage(target).contains(&slot) {
+                            taken_target = true;
+                            break;
+                        }
+                    }
+                }
                 if !killed.is_some_and(|target| {
                     target == slot
                         || !matches!(instruction.action, Action::Init(_))
                             && slots[target].storage(target).contains(&slot)
-                }) && cleaned.binary_search(&slots[slot].owner).is_err()
+                }) && !taken_target
+                    && cleaned.binary_search(&slots[slot].owner).is_err()
                     && !here.contains(&slot)
                 {
                     budget.reserve(1)?;
@@ -2392,6 +2404,7 @@ pub(super) fn run<'a, 'g>(
         program,
         contract,
         budget,
+        dead_arms,
         ..
     } = build;
     let typed = types.typed;
@@ -2587,7 +2600,7 @@ pub(super) fn run<'a, 'g>(
                     no: no_pc,
                 }
             }
-            Edges::End | Edges::Sink => Terminator::Return,
+            Edges::End => Terminator::Return,
             Edges::FinishStartup => Terminator::FinishStartup,
             Edges::FinishExpectation => Terminator::FinishExpectation,
         };
@@ -2669,6 +2682,7 @@ pub(super) fn run<'a, 'g>(
         replacement,
         empty_entry: None,
         retains,
+        dead_arms,
     })
 }
 

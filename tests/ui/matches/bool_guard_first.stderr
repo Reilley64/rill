@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/bool_guard_first.rill:4:150
+  |
+4 | function f(v: bool, x: i32): void { let s = "a"; match (v) { true if (x == 0) => { log("n"); }, true => { take(s); }, false => { log("n"); } }; take(s); }
+  |                                                                                                                                                      ^

@@ -2998,7 +2998,7 @@ fn an_option_i32_propagation_is_refused_at_its_question_site_even_when_the_call_
     )]);
 }
 
-const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 60] = [
+const EXIT_STAGED_ROWS: [(&str, &str, &[u8]); 71] = [
     (
         "enum-staged-arg-return",
         r#"import std::log;
@@ -3748,6 +3748,131 @@ enum C { Red, Blue }
 function h(a: i32, b: i32): i32 { return b; }
 function f(c: C): i32 { return h(7i32, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); }
 if (f(C.Red) == 5i32 && f(C.Blue) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "record-temp-arg-return",
+        r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum C { Red, Green }
+function g(a: &R, k: i32): i32 { return a.n + k; }
+function f(c: C): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); return g(&R { s: x, n: 4i32 }, match (c) { C.Red => { return 9i32; }, C.Green => 3i32 }); }
+if (f(C.Red) == 9i32 && f(C.Green) == 7i32) { log("ok"); } else { log("WRONG"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "record-temp-arg-break",
+        r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum C { Red, Green }
+function g(a: &R, k: i32): i32 { return a.n + k; }
+function f(c: C): i32 { let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = "x string, long enough"; append(&mut x, &" and grown"); let k = g(&R { s: x, n: 4i32 }, match (c) { C.Red => { break; }, C.Green => 3i32 }); } return i; }
+if (f(C.Red) == 1i32 && f(C.Green) == 4i32) { log("ok"); } else { log("WRONG"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "record-temp-arg-continue",
+        r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+enum C { Red, Green }
+function g(a: &R, k: i32): i32 { return a.n + k; }
+function f(c: C): i32 { let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut x = "x string, long enough"; append(&mut x, &" and grown"); let k = g(&R { s: x, n: 4i32 }, match (c) { C.Red => { continue; }, C.Green => 3i32 }); } return i; }
+if (f(C.Red) == 4i32 && f(C.Green) == 4i32) { log("ok"); } else { log("WRONG"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-return",
+        r#"import std::log;
+import std::string::append;
+enum C { Red, Blue }
+enum V { Pair(string, i32), None }
+function f(c: C): i32 { let mut x = "staged return text alpha"; append(&mut x, &" grown"); let v = V.Pair(x, match (c) { C.Red => { return 5i32; }, _ => 1i32 }); return 0i32; }
+if (f(C.Red) == 5i32 && f(C.Blue) == 0i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-loop-break",
+        r#"import std::log;
+import std::string::append;
+enum C { Red, Blue }
+enum V { Pair(string, i32), None }
+function f(c: C): i32 { let mut n = 0i32; while (n < 4i32) { n = n + 1i32; let mut x = "staged break text alpha"; append(&mut x, &" grown"); let v = V.Pair(x, match (c) { C.Red => { break; }, _ => 2i32 }); } return n; }
+if (f(C.Red) == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-loop-continue",
+        r#"import std::log;
+import std::string::append;
+enum C { Red, Blue }
+enum V { Pair(string, i32), None }
+function f(c: C): i32 { let mut n = 0i32; let mut t = 0i32; while (n < 4i32) { n = n + 1i32; let mut x = "staged cont text alpha"; append(&mut x, &" grown"); let v = V.Pair(x, match (c) { C.Red => { continue; }, _ => 2i32 }); t = t + 1i32; } return t + n; }
+if (f(C.Red) == 4i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "owning-variant-staged-record-field",
+        r#"import std::log;
+import std::string::append;
+enum C { Red, Blue }
+enum V { Recs { s: string; n: i32 }, None }
+function f(c: C): i32 { let mut x = "staged record text alpha"; append(&mut x, &" grown"); let v = V.Recs { s: x, n: match (c) { C.Red => { return 5i32; }, _ => 1i32 } }; return 0i32; }
+if (f(C.Blue) == 0i32 && f(C.Red) == 5i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-take-break-holds-its-binder",
+        r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function st(): V { let mut x = "break text, long enough to be on the heap for sure"; append(&mut x, &" and grown"); return V.Text(x); }
+function f(): i32 { let mut i = 0i32; let mut t = 0i32; while (i < 6i32) { i = i + 1i32; match (st()) { V.Text(s) => { break; }, V.Num(q) => { t = t + 1i32; } }; } return i + t; }
+if (f() == 1i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-take-continue-holds-its-binder",
+        r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function st(): V { let mut x = "continue text, long enough to be on the heap for sure"; append(&mut x, &" and grown"); return V.Text(x); }
+function f(): i32 { let mut i = 0i32; while (i < 6i32) { i = i + 1i32; let v = if (i < 3i32) st() else V.Num(i); match (v) { V.Text(s) => { continue; }, V.Num(q) => { break; } }; } return i; }
+if (f() == 3i32) { log("ok"); }
+"#,
+        b"ok\n",
+    ),
+    (
+        "enum-take-return-holds-its-binder",
+        r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function f(v: V): i32 { return match (v) { V.Text(s) => { log("held"); return 1i32; }, V.Num(n) => n }; }
+function g(): i32 { let mut x = "take return held text, long enough to be on the heap"; append(&mut x, &" and grown"); return f(V.Text(x)); }
+if (g() == 1i32) { log("ok"); }
+"#,
+        b"held\nok\n",
+    ),
+    (
+        "enum-take-return-moves-its-binder",
+        r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function eat(s: string): i32 { return 2i32; }
+function f(v: V): i32 { return match (v) { V.Text(s) => { return eat(s); }, V.Num(n) => n }; }
+function g(): i32 { let mut x = "take return moved text, long enough to be on the heap"; append(&mut x, &" and grown"); return f(V.Text(x)); }
+if (g() == 2i32) { log("ok"); }
 "#,
         b"ok\n",
     ),

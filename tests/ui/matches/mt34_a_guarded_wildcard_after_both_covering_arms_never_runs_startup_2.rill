@@ -1,5 +1,6 @@
 //@ run-pass
 import std::log;
 function g(b: bool, x: i32): i32 { return match (b) { true => 1i32, false => 2i32, _ if (x == 0) => 3i32 }; }
+//~^ WARN R0703 match arm that can never be selected
 function s(n: i32): void { if (n == 1i32) { log("1"); } if (n == 2i32) { log("2"); } if (n == 3i32) { log("3"); } }
 s(g(true, 5)); s(g(false, 5)); s(g(true, 0)); s(g(false, 0));

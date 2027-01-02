@@ -2,4 +2,5 @@
 import std::log;
 enum Color { Red, Green }
 function f(c: Color): i32 { let mut r = 0i32; match (c) { Color.Red => { r = 1i32; }, Color.Green => { r = 2i32; }, _ => { let s = "x"; let t = s; let u = s; r = 9i32; } }; return r; }
+//~^ WARN R0703 match arm that can never be selected
 if (f(Color.Green) == 2i32) { log("ok"); }

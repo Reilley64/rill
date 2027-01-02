@@ -21,14 +21,39 @@ pub(super) fn test_variant<'a, 'g>(
     state: &mut [State],
     budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
-    let Frame { module, slots, .. } = *frame;
-    let Step { node, action, .. } = step;
-    let Action::TestVariant { operand, success } = action else {
+    let Frame {
+        module,
+        slots,
+        live,
+        ..
+    } = *frame;
+    let Step {
+        pc, node, action, ..
+    } = step;
+    let Action::TestVariant {
+        operand,
+        path,
+        success,
+    } = action
+    else {
         unreachable!("dispatched on this action")
     };
     initialized(&state[operand], node)?;
+    if !path.is_root() {
+        conflict(
+            slots,
+            state,
+            &live[pc],
+            operand,
+            (node, Conflict::Access),
+            Access::Observe,
+            budget,
+        )?;
+        budget.reserve(path.steps().len())?;
+    }
     Ok(Operation::TestVariant {
         operand: place_of(slots, module, operand, budget)?,
+        path,
         success,
     })
 }
@@ -99,6 +124,66 @@ pub(super) fn end_empty_option<'a, 'g>(
     )?))
 }
 
+pub(super) fn take_variant_payload<'a, 'g>(
+    frame: &Frame<'_, 'a, 'g>,
+    step: Step<'g>,
+    state: &mut [State],
+    budget: &mut Budget,
+) -> ResultOf<Operation<'g>> {
+    let Frame {
+        module,
+        slots,
+        live,
+        ..
+    } = *frame;
+    let Step {
+        pc, node, action, ..
+    } = step;
+    let Action::TakeVariantPayload {
+        operand,
+        variant,
+        into,
+        release,
+    } = action
+    else {
+        unreachable!("dispatched on this action")
+    };
+    require_initialized(slots, state, operand, node, budget)?;
+    forbid_custom_partial(slots, state, operand, node)?;
+    conflict(
+        slots,
+        state,
+        &live[pc],
+        operand,
+        (node, Conflict::Release),
+        Access::Exclusive,
+        budget,
+    )?;
+    let region = slots[operand].storage(operand);
+    budget.step(region.len())?;
+    for member in region {
+        state[member] = State::Moved(node);
+    }
+    retire_loans(slots, state, &[operand], budget)?;
+    let empty = Held::default();
+    let mut targets = Vec::with_capacity(into.len());
+    for (index, slot) in into {
+        budget.reserve(1)?;
+        let target = slots[slot].storage(slot);
+        budget.step(target.len())?;
+        for member in target {
+            state[member] = State::Initialized(empty.clone());
+        }
+        targets.push((index, place_of(slots, module, slot, budget)?));
+    }
+    Ok(Operation::TakeVariantPayload {
+        operand: place_of(slots, module, operand, budget)?,
+        variant,
+        into: targets,
+        release,
+    })
+}
+
 pub(super) fn construct_variant<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
@@ -120,6 +205,22 @@ pub(super) fn construct_variant<'a, 'g>(
     state[into] = if let Some(payload) = payload {
         initialized(&state[payload], node)?;
         let value = std::mem::replace(&mut state[payload], State::Vacant);
+        for member in slots[payload].storage(payload).skip(1) {
+            budget.step(1)?;
+            if slots[member].parent != Some(payload) {
+                continue;
+            }
+            let mut owns = false;
+            for slot in slots[member].storage(member) {
+                budget.step(1)?;
+                owns |= matches!(slots[slot].cleanup, StorageCleanup::Drop);
+            }
+            if owns {
+                for slot in slots[member].storage(member) {
+                    state[slot] = State::Vacant;
+                }
+            }
+        }
         if matches!(
             slots[into].reference_option,
             Some(ReferenceOption::Shared | ReferenceOption::Exclusive)

@@ -1,0 +1,29 @@
+warning[R0702]: this implementation of `retain` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/retain_temporary_destination_unreached.rill:15:1
+   |
+15 | implement retain(dst: &mut List<&User>, source: &User): void { while (true) {} }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: the ownership check does not support a declaration of this form yet
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `call` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/retain_temporary_destination_unreached.rill:18:10
+   |
+18 | function call(dst: &mut List<&User>): void { retain(dst, &make()); }
+   |          ^^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/retain_temporary_destination_unreached.rill:18:59
+   |
+18 | function call(dst: &mut List<&User>): void { retain(dst, &make()); }
+   |                                                           ^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `literal` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/retain_temporary_destination_unreached.rill:20:10
+   |
+20 | function literal(dst: &mut List<&User>): void { retain(dst, &User { id: 1 }); }
+   |          ^^^^^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/retain_temporary_destination_unreached.rill:20:62
+   |
+20 | function literal(dst: &mut List<&User>): void { retain(dst, &User { id: 1 }); }
+   |                                                              ^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
