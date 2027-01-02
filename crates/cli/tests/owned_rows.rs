@@ -2072,3 +2072,135 @@ if (f(C.Red) == 9i32 && f(C.Green) == 5i32) { log("ok"); } else { log("WRONG"); 
         b"new inner, long enough and grown\nold sibling, long enough and grown\nok\n",
     );
 }
+
+#[test]
+fn an_owned_enum_inside_an_inner_record_is_built_and_released() {
+    let test = "an_owned_enum_inside_an_inner_record_is_built_and_released";
+    let source = r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+type F = { v: V; t: string; n: i32; };
+type G = { f: F; u: string; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut d = "text v, long enough for the heap"; append(&mut d, &" +v"); match (n) { 1i32 => { return V.Text(d); }, _ => { return V.Num(n); } }; }
+function mf(n: i32): F { let mut t = "text f, long enough for the heap"; append(&mut t, &" +f"); return F { v: st(n), t: t, n: n }; }
+function mg(n: i32): G { let mut u = "text g, long enough for the heap"; append(&mut u, &" +g"); return G { f: mf(n), u: u }; }
+function f(): i32 { let d = mg(1i32); return eat(d.u) + d.f.n; }
+if (f() == 2i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(test, source, b"text g, long enough for the heap +g\nok\n");
+}
+
+#[test]
+fn an_owned_enum_inside_an_inner_record_is_matched_and_released() {
+    let test = "an_owned_enum_inside_an_inner_record_is_matched_and_released";
+    let source = r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+type F = { v: V; t: string; n: i32; };
+type G = { f: F; u: string; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut d = "text v, long enough for the heap"; append(&mut d, &" +v"); match (n) { 1i32 => { return V.Text(d); }, _ => { return V.Num(n); } }; }
+function mf(n: i32): F { let mut t = "text f, long enough for the heap"; append(&mut t, &" +f"); return F { v: st(n), t: t, n: n }; }
+function mg(n: i32): G { let mut u = "text g, long enough for the heap"; append(&mut u, &" +g"); return G { f: mf(n), u: u }; }
+function f(): i32 { let d = mg(1i32); return match (d.f.v) { V.Text(s) => eat(s), V.Num(n) => n }; }
+if (f() == 1i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(test, source, b"text v, long enough for the heap +v\nok\n");
+}
+
+#[test]
+fn an_owned_enum_inside_an_inner_record_can_be_assigned_and_released() {
+    let test = "an_owned_enum_inside_an_inner_record_can_be_assigned_and_released";
+    let source = r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+type F = { v: V; t: string; n: i32; };
+type G = { f: F; u: string; };
+function eat(s: string): i32 { log(s); return 1i32; }
+function st(n: i32): V { let mut d = "text v, long enough for the heap"; append(&mut d, &" +v"); match (n) { 1i32 => { return V.Text(d); }, _ => { return V.Num(n); } }; }
+function mf(n: i32): F { let mut t = "text f, long enough for the heap"; append(&mut t, &" +f"); return F { v: st(n), t: t, n: n }; }
+function mg(n: i32): G { let mut u = "text g, long enough for the heap"; append(&mut u, &" +g"); return G { f: mf(n), u: u }; }
+function f(): i32 { let mut d = mg(1i32); d.f.v = st(5i32); return match (d.f.v) { V.Text(s) => eat(s), V.Num(n) => n }; }
+if (f() == 5i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn an_owned_enum_inside_an_inner_record_is_matched_through_a_reference() {
+    let test = "an_owned_enum_inside_an_inner_record_is_matched_through_a_reference";
+    let source = r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+type F = { v: V; t: string; n: i32; };
+type G = { f: F; n: i32; };
+function st(n: i32): V { let mut d = "text v, long enough for the heap"; append(&mut d, &" +v"); match (n) { 1i32 => { return V.Text(d); }, _ => { return V.Num(n); } }; }
+function mf(n: i32): F { let mut t = "text f, long enough for the heap"; append(&mut t, &" +f"); return F { v: st(n), t: t, n: n }; }
+function h(g: &G): i32 { return match (g.f.v) { V.Text(_) => 1i32, V.Num(n) => n }; }
+function f(): i32 { let d = G { f: mf(1i32), n: 2i32 }; return h(&d) + d.n; }
+if (f() == 3i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn a_match_inside_a_call_in_a_condition_runs_for_both_answers() {
+    let test = "a_match_inside_a_call_in_a_condition_runs_for_both_answers";
+    let source = r#"import std::log;
+import std::string::append;
+enum V { Text(string), Num(i32) }
+function eat(s: string): i32 { log(s); return 1i32; }
+function id(n: i32): i32 { return n; }
+function f(k: i32): void {
+    let mut x = "condition owned text, long enough for the heap";
+    append(&mut x, &" and grown");
+    let v = V.Text(x);
+    if (id(match (v) { V.Text(s) => eat(s), V.Num(n) => n }) == k) {
+        log("condition answer");
+    } else {
+        log("other answer");
+    }
+}
+f(1i32);
+f(0i32);
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"condition owned text, long enough for the heap and grown\ncondition answer\ncondition owned text, long enough for the heap and grown\nother answer\n",
+    );
+}
+
+#[test]
+fn a_literal_write_to_a_string_two_levels_down_stays_r0605() {
+    let test = "a_literal_write_to_a_string_two_levels_down_stays_r0605";
+    let installation = Installation::stage(test);
+    let literal = r#"import std::log;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function f(): i32 {
+    let mut n = N { r: R { s: "inner literal, long enough for the heap", n: 4i32 }, t: "outer text" };
+    n.r.s = "replacement literal";
+    return n.r.n;
+}
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, literal), "R0605:6:13");
+    let named = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function f(): i32 {
+    let mut old = "inner named, long enough for the heap";
+    append(&mut old, &" and grown");
+    let mut new = "replacement named, long enough for the heap";
+    append(&mut new, &" and grown");
+    let mut n = N { r: R { s: old, n: 4i32 }, t: "outer text" };
+    n.r.s = new;
+    return n.r.n;
+}
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(test, named, b"ok\n");
+}

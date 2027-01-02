@@ -882,7 +882,7 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
         }
         if !nested
             && !crate::analysis::typed::scalar_record(self.types.typed, ty, 0, self.budget)?
-            && !(variant_member
+            && !((variant_member || depth > 0)
                 && crate::analysis::typed::owned_record(self.types.typed, ty, 0, self.budget)?)
         {
             return Ok(None);
