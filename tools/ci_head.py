@@ -1,7 +1,7 @@
 """Print one line per job of both CI suites for a commit, then one verdict line.
 
 `ci_head.py [sha]` reads the newest run of `Test: Scaffold checks` and of `Test: Native acceptance` for the commit
-(default: the head of the current branch on origin) and the optional macOS verification run through `gh`. Each job of the run's latest attempt gets a line:
+(default: the head of the current branch on origin) and the optional promotion run through `gh`. Each job of the run's latest attempt gets a line:
 workflow, platform, run, the attempt it ran in, conclusion, duration, steps run, and what its log says (tests passed,
 FAILED and panicked counts, the named checks). A job that ran no step is `not acquired`, not red. A job of an earlier
 attempt that no later attempt replaced and did not succeed is listed as superseded. Completed job logs are fetched once
@@ -206,6 +206,8 @@ def describe(job, workflow, run_id, attempt, now):
 def latest_runs(runs):
     newest = {}
     for run in runs:
+        if run["conclusion"] == "skipped":
+            continue
         name = run["workflowName"]
         if (name in LABELS or name == MACOS) and (name not in newest or (run["createdAt"], run["databaseId"]) > (newest[name]["createdAt"], newest[name]["databaseId"])):
             newest[name] = run

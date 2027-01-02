@@ -990,9 +990,9 @@ class WorkflowTriggerTests(unittest.TestCase):
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
                 self.assertEqual(workflow["on"]["push"], {"branches": ["main"]})
-                self.assertEqual(workflow["on"]["pull_request"], {"branches": ["main"], "types": ["opened", "synchronize", "reopened"]})
+                self.assertEqual(workflow["on"]["pull_request"], {"branches": ["main"], "types": ["opened", "synchronize", "reopened", "edited"]})
                 job = workflow["jobs"][name.removesuffix(".yml")]
-                self.assertEqual(job["if"], "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')")
+                self.assertEqual(job["if"], "github.event_name == 'pull_request' && (github.event.action != 'edited' || !!github.event.changes.base.ref.from) && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')")
                 self.assertEqual(job["name"], workflow["name"] + " (${{ (" + job["if"] + ") && matrix.os || 'out of scope' }})")
                 scope = next(step for step in job["steps"] if step.get("id") == "scope")
                 self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}")
@@ -1047,6 +1047,32 @@ class PromotionScopeTests(unittest.TestCase):
                     with self.subTest(name=name, repo=repo, branch=branch, label=label, platform=platform):
                         self.assertIs(eval_gh_expression(job["if"], context), expected)
                         self.assertEqual(self.display(job["name"], context).endswith(f"({platform})"), expected)
+
+    def test_only_base_edits_schedule_and_supersede_checks(self):
+        for name in ["check", "native"]:
+            workflow = workflow_file(name + ".yml")
+            for changes, expected in [({"base": {"ref": {"from": "topic"}}}, True), ({"title": {"from": "old"}}, False)]:
+                context = self.context("Reilley64/rill", "")
+                context["github"].update(event_name="pull_request", head_ref="integration/a", ref="refs/pull/1/merge")
+                context["github"]["event"].update(action="edited", changes=changes)
+                self.assertIs(eval_gh_expression(workflow["jobs"][name]["if"], context), expected)
+                group = workflow["concurrency"]["group"].split(" && format(")[0].split("${{ ")[-1]
+                self.assertIs(eval_gh_expression(group, context), expected)
+
+    def test_case_sensitive_gate_precedes_checkout(self):
+        for file in ["check.yml", "native.yml", "macos.yml"]:
+            for job in workflow_file(file)["jobs"].values():
+                if "strategy" not in job:
+                    continue
+                step = job["steps"][0]
+                self.assertEqual(step["name"], "Policy: Verify the branch")
+                for head, ref, ok in [("integration/a", "refs/pull/1/merge", True),
+                                      ("Integration/a", "refs/pull/1/merge", False),
+                                      ("main", "refs/pull/1/merge", False),
+                                      ("", "refs/heads/main", True), ("", "refs/heads/Main", False),
+                                      ("", "refs/heads/Integration/a", False), ("", "refs/tags/main", False)]:
+                    result = subprocess.run(["bash", "-c", step["run"]], env={"GITHUB_HEAD_REF": head, "GITHUB_REF": ref})
+                    self.assertEqual(result.returncode == 0, ok, (file, head, ref))
 
     def test_manual_runs_are_scoped_to_main_and_integration_branches(self):
         for name in ["check", "native"]:
@@ -1145,7 +1171,7 @@ class ScaffoldScopeTests(unittest.TestCase):
     COST_REPORT = "Test: Report the corpus cost against the base"
     UPLOAD = "Publish: Upload the cost report"
     COMMENT = "Publish: Comment the cost report on the pull request"
-    UNGATED = ["Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
+    UNGATED = ["Policy: Verify the branch", "Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
 
     def steps(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
@@ -1174,8 +1200,8 @@ class ScaffoldScopeTests(unittest.TestCase):
     def test_the_scope_step_follows_the_checkout_and_every_cargo_step_is_gated_on_it(self):
         steps = self.steps()
         names = [step["name"] for step in steps]
-        self.assertEqual(names[:2], self.UNGATED[:2])
-        self.assertEqual([step["name"] for step in steps if "if" not in step], self.UNGATED[:4])
+        self.assertEqual(names[:3], self.UNGATED[:3])
+        self.assertEqual([step["name"] for step in steps if "if" not in step], self.UNGATED[:5])
         for step in steps:
             if step["name"] not in self.UNGATED:
                 with self.subTest(step=step["name"]):
@@ -1299,8 +1325,8 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_every_step_after_the_scope_step_is_gated_on_it(self):
         steps = self.native_steps()
         names = [step["name"] for step in steps]
-        self.assertEqual(names[:2], ["Source: Check out the repository", self.SCOPE])
-        for step in steps[2:]:
+        self.assertEqual(names[:3], ["Policy: Verify the branch", "Source: Check out the repository", self.SCOPE])
+        for step in steps[3:]:
             with self.subTest(step=step["name"]):
                 condition = step.get("if", "")
                 self.assertTrue(self.GATE in condition or condition == "github.event_name == 'workflow_dispatch'", condition)

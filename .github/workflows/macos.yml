@@ -29,6 +29,14 @@ jobs:
         os: [macos-15, ubuntu-24.04]
 
     steps:
+      - name: "Policy: Verify the branch"
+        run: |
+          if [[ -n "$GITHUB_HEAD_REF" ]]; then
+            [[ "$GITHUB_HEAD_REF" == integration/?* ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/integration/?* ]]
+          fi
+
       - name: "Source: Check out the repository"
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -76,6 +84,14 @@ jobs:
             llvm: linux-x64
 
     steps:
+      - name: "Policy: Verify the branch"
+        run: |
+          if [[ -n "$GITHUB_HEAD_REF" ]]; then
+            [[ "$GITHUB_HEAD_REF" == integration/?* ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/integration/?* ]]
+          fi
+
       - name: "Source: Check out the repository"
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

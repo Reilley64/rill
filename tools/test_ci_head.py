@@ -229,6 +229,12 @@ class CiHeadTest(unittest.TestCase):
         _, verdict = self.report()
         self.assertEqual(verdict, f"verdict {SHA[:8]}: no result: no run of {ci_head.NATIVE}")
 
+    def test_a_skipped_metadata_edit_does_not_replace_the_latest_engineering_run(self):
+        for workflow in [ci_head.SCAFFOLD, ci_head.NATIVE, ci_head.MACOS]:
+            checked = run(workflow, 1)
+            edited = run(workflow, 2, conclusion="skipped")
+            self.assertEqual(ci_head.latest_runs([checked, edited]), {workflow: checked})
+
     def test_the_newest_run_of_a_workflow_decides(self):
         runs, attempts, logs = self.green_head()
         runs[SHA].append(run(ci_head.SCAFFOLD, 99, conclusion="failure", created="2026-12-01T01:00:00Z"))
