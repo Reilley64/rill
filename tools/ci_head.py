@@ -71,7 +71,7 @@ def resolve(ref):
 
 
 def fetch_runs(sha):
-    fields = "databaseId,workflowName,attempt,status,conclusion,event,createdAt"
+    fields = "databaseId,workflowName,attempt,status,conclusion,event,createdAt,displayTitle"
     return json.loads(gh("run", "list", "--commit", sha, "--limit", "100", "--json", fields))
 
 
@@ -206,7 +206,7 @@ def describe(job, workflow, run_id, attempt, now):
 def latest_runs(runs):
     newest = {}
     for run in runs:
-        if run["conclusion"] == "skipped":
+        if run["conclusion"] == "skipped" or run.get("displayTitle") == "Metadata only":
             continue
         name = run["workflowName"]
         if (name in LABELS or name == MACOS) and (name not in newest or (run["createdAt"], run["databaseId"]) > (newest[name]["createdAt"], newest[name]["databaseId"])):
@@ -258,13 +258,16 @@ def attach_logs(sha, jobs):
 def collect(sha, now):
     runs = latest_runs(fetch_runs(sha))
     jobs = []
+    missing = set(LABELS)
     for run in runs.values():
         for job in collect_run(run, now):
-            if job["workflow"] in LABELS and job["platform"] != "unrelated label":
+            if job["workflow"] in LABELS and job["platform"] not in ("unrelated label", "out of scope"):
                 jobs.append(job)
+                if not job["superseded"]:
+                    missing.discard(run["workflowName"])
     jobs.sort(key=lambda job: (list(LABELS).index(job["workflow"]), job["platform"], job["attempt"]))
     attach_logs(sha, jobs)
-    return jobs, [workflow for workflow in LABELS if workflow not in runs]
+    return jobs, [workflow for workflow in LABELS if workflow in missing]
 
 
 def log_columns(job):

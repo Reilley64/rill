@@ -234,6 +234,14 @@ class CiHeadTest(unittest.TestCase):
             checked = run(workflow, 1)
             edited = run(workflow, 2, conclusion="skipped")
             self.assertEqual(ci_head.latest_runs([checked, edited]), {workflow: checked})
+            edited.update(status="queued", conclusion="", displayTitle="Metadata only")
+            self.assertEqual(ci_head.latest_runs([checked, edited]), {workflow: checked})
+
+    def test_a_run_without_jobs_is_not_green(self):
+        runs = [run(name, i, status="queued", conclusion="") for i, name in enumerate(ci_head.LABELS)]
+        with patch.object(ci_head, "fetch_runs", return_value=runs), patch.object(ci_head, "fetch_attempt", return_value=[]):
+            jobs, missing = ci_head.collect(SHA, NOW)
+        self.assertIn("no result", ci_head.verdict(SHA, jobs, missing))
 
     def test_the_newest_run_of_a_workflow_decides(self):
         runs, attempts, logs = self.green_head()
