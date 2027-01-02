@@ -451,6 +451,11 @@ mod tests {
                 2,
                 Malformed,
             ),
+            (
+                &records(&["live 0 -1", "result 0 pass"])[..],
+                2,
+                Malformed,
+            ),
             (&records(&["live 0 0", "summary 0"])[..], 1, SummaryCount),
         ] {
             let run = run_checked(script, count);
