@@ -1,7 +1,9 @@
 name: "Test: macOS verification"
+run-name: ${{ github.event.label.name == 'ci:macos' && github.workflow || 'Metadata only' }}
 
 on:
   pull_request:
+    branches: [main]
     types: [labeled]
 
 permissions:
@@ -17,17 +19,25 @@ env:
 
 jobs:
   check:
-    name: "Test: Scaffold checks (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})"
-    if: github.event.label.name == 'ci:macos'
-    runs-on: ${{ matrix.os == 'macos-15' && github.run_attempt > 1 && vars.MACOS_ARM64_FALLBACK == 'local' && github.event.pull_request.head.repo.full_name == github.repository && 'rill-vm-arm64' || matrix.os }}
+    name: "Test: Scaffold checks (${{ github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') && matrix.os || 'unrelated label' }})"
+    if: github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/')
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-15, ubuntu-24.04]
 
     steps:
+      - name: "Policy: Verify the branch"
+        run: |
+          if [[ -n "$GITHUB_HEAD_REF" ]]; then
+            [[ "$GITHUB_HEAD_REF" == integration/?* ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/integration/?* ]]
+          fi
+
       - name: "Source: Check out the repository"
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -44,7 +54,6 @@ jobs:
         run: mise install --locked
 
       - name: "Setup: Restore the Cargo build cache"
-        if: ${{ !(matrix.os == 'macos-15' && github.run_attempt > 1 && vars.MACOS_ARM64_FALLBACK == 'local' && github.event.pull_request.head.repo.full_name == github.repository) }}
         id: cargo-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -56,18 +65,14 @@ jobs:
           restore-keys: |
             cargo-check-${{ matrix.os }}-lock-
 
-      - name: "Setup: Fetch the locked Cargo dependencies"
-        if: matrix.os == 'macos-15' && github.run_attempt > 1 && vars.MACOS_ARM64_FALLBACK == 'local' && github.event.pull_request.head.repo.full_name == github.repository
-        run: mise exec -- cargo fetch --locked
-
       - name: "Test: Scaffold checks"
         id: scaffold
         uses: ./.github/actions/check
 
   native:
-    name: "Test: Native acceptance (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})"
-    if: github.event.label.name == 'ci:macos'
-    runs-on: ${{ matrix.os == 'macos-15' && github.run_attempt > 1 && vars.MACOS_ARM64_FALLBACK == 'local' && github.event.pull_request.head.repo.full_name == github.repository && 'rill-vm-arm64' || matrix.os }}
+    name: "Test: Native acceptance (${{ github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') && matrix.os || 'unrelated label' }})"
+    if: github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/')
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
@@ -76,10 +81,18 @@ jobs:
         include:
           - os: macos-15
             llvm: macos-arm64
-          - os: macos-15-intel
-            llvm: macos-x64
+          - os: ubuntu-24.04
+            llvm: linux-x64
 
     steps:
+      - name: "Policy: Verify the branch"
+        run: |
+          if [[ -n "$GITHUB_HEAD_REF" ]]; then
+            [[ "$GITHUB_HEAD_REF" == integration/?* ]]
+          else
+            [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/integration/?* ]]
+          fi
+
       - name: "Source: Check out the repository"
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -96,7 +109,6 @@ jobs:
         run: mise install --locked
 
       - name: "Setup: Restore the Cargo build cache"
-        if: ${{ !(matrix.os == 'macos-15' && github.run_attempt > 1 && vars.MACOS_ARM64_FALLBACK == 'local' && github.event.pull_request.head.repo.full_name == github.repository) }}
         id: cargo-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -107,10 +119,6 @@ jobs:
           key: cargo-native-${{ matrix.os }}-lock-${{ hashFiles('Cargo.lock', 'mise.lock') }}
           restore-keys: |
             cargo-native-${{ matrix.os }}-lock-
-
-      - name: "Setup: Fetch the locked Cargo dependencies"
-        if: matrix.os == 'macos-15' && github.run_attempt > 1 && vars.MACOS_ARM64_FALLBACK == 'local' && github.event.pull_request.head.repo.full_name == github.repository
-        run: mise exec -- cargo fetch --locked
 
       - name: "Test: Native acceptance"
         uses: ./.github/actions/native

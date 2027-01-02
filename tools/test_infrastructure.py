@@ -59,7 +59,7 @@ def _gh_tokenize(source):
         elif source.startswith(("&&", "||", "==", "!="), i):
             tokens.append(("op", source[i:i + 2]))
             i += 2
-        elif char in "()":
+        elif char in "(),":
             tokens.append(("op", char))
             i += 1
         elif char in ">!":
@@ -171,6 +171,13 @@ class _GhEvaluator:
             return value
         if kind in ("str", "num"):
             return token
+        if kind == "name" and token == "startsWith":
+            self.expect("op", "(")
+            value = self.parse_primary()
+            self.expect("op", ",")
+            prefix = self.parse_primary()
+            self.expect("op", ")")
+            return (value or "").casefold().startswith(prefix.casefold())
         if kind == "name":
             node = self.context
             for part in token.split("."):
@@ -188,9 +195,7 @@ def eval_gh_expression(expression, context):
     return _GhEvaluator(_gh_tokenize(expression), context).parse()
 
 
-MACOS_VM_FALLBACK = ("matrix.os == 'macos-15' && github.run_attempt > 1 && "
-                     "vars.MACOS_ARM64_FALLBACK == 'local' && "
-                     "github.event.pull_request.head.repo.full_name == github.repository")
+
 
 UPLOAD_STEPS = ("Package: Archive the staged prefix", "Publish: Upload the staged prefix")
 
@@ -978,17 +983,17 @@ def run_scope_script(test, script, event, *changed):
 
 
 class WorkflowTriggerTests(unittest.TestCase):
-    PREDICATE = "github.event.label.name == 'ci:macos'"
+    PREDICATE = "github.event.label.name == 'ci:macos' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/')"
 
     def test_integration_runs_only_as_a_pr_and_main_still_runs_on_push(self):
         for name in ["check.yml", "native.yml"]:
             workflow = yaml.load((doctor.ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
             with self.subTest(workflow=name):
                 self.assertEqual(workflow["on"]["push"], {"branches": ["main"]})
-                self.assertEqual(workflow["on"]["pull_request"], {"types": ["opened", "synchronize", "reopened"]})
+                self.assertEqual(workflow["on"]["pull_request"], {"branches": ["main"], "types": ["opened", "synchronize", "reopened", "edited"]})
                 job = workflow["jobs"][name.removesuffix(".yml")]
-                self.assertNotIn("if", job)
-                self.assertEqual(job["name"], workflow["name"] + " (${{ matrix.os }})")
+                self.assertEqual(job["if"], "github.event_name == 'pull_request' && (github.event.action != 'edited' || !!github.event.changes.base.ref.from) && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'integration/') || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integration/')")
+                self.assertEqual(job["name"], workflow["name"] + " (${{ (" + job["if"] + ") && matrix.os || 'out of scope' }})")
                 scope = next(step for step in job["steps"] if step.get("id") == "scope")
                 self.assertEqual(scope["env"]["FILTER_PATHS"], "${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integration/') }}")
                 self.assertIn("workflow_dispatch", workflow["on"])
@@ -996,7 +1001,7 @@ class WorkflowTriggerTests(unittest.TestCase):
     def test_macos_has_a_separate_label_only_workflow_and_preserves_required_names(self):
         mac = workflow_file("macos.yml")
         self.assertEqual(mac["name"], "Test: macOS verification")
-        self.assertEqual(mac["on"], {"pull_request": {"types": ["labeled"]}})
+        self.assertEqual(mac["on"], {"pull_request": {"branches": ["main"], "types": ["labeled"]}})
         self.assertEqual(mac["permissions"], {"contents": "read"})
         self.assertEqual(set(mac["jobs"]), {"check", "native"})
         for name, job in mac["jobs"].items():
@@ -1005,7 +1010,7 @@ class WorkflowTriggerTests(unittest.TestCase):
             self.assertEqual(job["name"], linux["name"] +
                              " (${{ " + self.PREDICATE + " && matrix.os || 'unrelated label' }})")
             self.assertEqual(mac["env"], linux["env"])
-            self.assertEqual(job["runs-on"], "${{ " + MACOS_VM_FALLBACK + " && 'rill-vm-arm64' || matrix.os }}")
+            self.assertEqual(job["runs-on"], "${{ matrix.os }}")
             shared = [s for s in linux["jobs"][name]["steps"] if s.get("uses") == f"./.github/actions/{name}"]
             self.assertEqual(len(shared), 1)
             self.assertEqual(job["steps"][-1], {k: v for k, v in shared[0].items() if k != "if"})
@@ -1013,95 +1018,72 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertEqual(shared[0]["with"], {"os": "${{ matrix.os }}", "llvm": "${{ matrix.llvm }}"})
 
 
-class MacosVmFallbackTests(unittest.TestCase):
-
-    def context(self, attempt="1", fallback=None, head="Reilley64/rill", os="macos-15", label="ci:macos"):
-        context = {"github": {"run_attempt": attempt,
-                              "event": {"label": {"name": label},
-                                        "pull_request": {"head": {"repo": {"full_name": head}}}},
-                              "repository": "Reilley64/rill"},
-                   "matrix": {"os": os, "llvm": "macos-arm64"}}
-        if fallback is not None:
-            context["vars"] = {"MACOS_ARM64_FALLBACK": fallback}
-        return context
+class PromotionScopeTests(unittest.TestCase):
+    def context(self, head, label):
+        return {"github": {"event": {"label": {"name": label},
+                                     "pull_request": {"head": {"repo": {"full_name": head}}}},
+                           "repository": "Reilley64/rill"}}
 
     def display(self, name, context):
         inner = re.search(r"\$\{\{(.*)\}\}", name, re.S).group(1)
         return name.replace("${{" + inner + "}}", str(eval_gh_expression(inner, context)))
 
-    def test_a_first_attempt_is_hosted_whatever_the_variable_says(self):
-        mac = workflow_file("macos.yml")
-        for name, job in mac["jobs"].items():
-            with self.subTest(job=name):
-                for os in ["macos-15", "macos-15-intel"]:
-                    context = self.context(attempt="1", fallback="local", os=os)
-                    self.assertEqual(eval_gh_expression(job["runs-on"], context), os)
+    def test_only_trusted_integration_heads_get_required_names(self):
+        for name in ["check", "native"]:
+            automatic = workflow_file(name + ".yml")["jobs"][name]
+            promotion = workflow_file("macos.yml")["jobs"][name]
+            for repo, branch, label, auto, promote in [
+                ("Reilley64/rill", "integration/a", "ci:macos", True, True),
+                ("Reilley64/rill", "integration/a", "other", True, False),
+                ("Reilley64/rill", "feature/a", "ci:macos", False, False),
+                ("someone/rill", "integration/a", "ci:macos", False, False),
+            ]:
+                context = self.context(head=repo, label=label)
+                context["github"].update(event_name="pull_request", head_ref=branch, ref="refs/pull/1/merge",
+                                         workflow="Test: macOS verification")
+                display = eval_gh_expression(workflow_file("macos.yml")["run-name"], context)
+                self.assertEqual(display, "Test: macOS verification" if label == "ci:macos" else "Metadata only")
+                for job, expected, platform in [(automatic, auto, "ubuntu-24.04-arm"),
+                                                (promotion, promote, "macos-15"),
+                                                (promotion, promote, "ubuntu-24.04")]:
+                    context["matrix"] = {"os": platform}
+                    with self.subTest(name=name, repo=repo, branch=branch, label=label, platform=platform):
+                        self.assertIs(eval_gh_expression(job["if"], context), expected)
+                        self.assertEqual(self.display(job["name"], context).endswith(f"({platform})"), expected)
 
-    def test_a_later_attempt_is_hosted_when_the_variable_is_unset_empty_or_other(self):
-        mac = workflow_file("macos.yml")
-        for name, job in mac["jobs"].items():
-            with self.subTest(job=name):
-                for fallback in [None, "", "remote"]:
-                    context = self.context(attempt="2", fallback=fallback)
-                    self.assertEqual(eval_gh_expression(job["runs-on"], context), "macos-15")
+    def test_only_base_edits_schedule_and_supersede_checks(self):
+        for name in ["check", "native"]:
+            workflow = workflow_file(name + ".yml")
+            for changes, expected in [({"base": {"ref": {"from": "topic"}}}, True), ({"title": {"from": "old"}}, False)]:
+                context = self.context("Reilley64/rill", "")
+                context["github"].update(event_name="pull_request", head_ref="integration/a", ref="refs/pull/1/merge")
+                context["github"]["event"].update(action="edited", changes=changes)
+                self.assertIs(eval_gh_expression(workflow["jobs"][name]["if"], context), expected)
+                group = workflow["concurrency"]["group"].split(" && format(")[0].split("${{ ")[-1]
+                self.assertIs(eval_gh_expression(group, context), expected)
 
-    def test_a_second_attempt_with_the_variable_routes_the_arm64_rows_to_the_vm(self):
-        mac = workflow_file("macos.yml")
-        for name, job in mac["jobs"].items():
-            with self.subTest(job=name):
-                context = self.context(attempt="2", fallback="local")
-                self.assertEqual(eval_gh_expression(job["runs-on"], context), "rill-vm-arm64")
-                self.assertTrue(self.display(job["name"], context).endswith("(macos-15)"))
+    def test_case_sensitive_gate_precedes_checkout(self):
+        for file in ["check.yml", "native.yml", "macos.yml"]:
+            for job in workflow_file(file)["jobs"].values():
+                if "strategy" not in job:
+                    continue
+                step = job["steps"][0]
+                self.assertEqual(step["name"], "Policy: Verify the branch")
+                for head, ref, ok in [("integration/a", "refs/pull/1/merge", True),
+                                      ("Integration/a", "refs/pull/1/merge", False),
+                                      ("main", "refs/pull/1/merge", False),
+                                      ("", "refs/heads/main", True), ("", "refs/heads/Main", False),
+                                      ("", "refs/heads/Integration/a", False), ("", "refs/tags/main", False)]:
+                    result = subprocess.run(["bash", "-c", step["run"]], env={"GITHUB_HEAD_REF": head, "GITHUB_REF": ref})
+                    self.assertEqual(result.returncode == 0, ok, (file, head, ref))
 
-    def test_a_fork_or_missing_head_repository_never_routes_to_the_vm(self):
-        mac = workflow_file("macos.yml")
-        for name, job in mac["jobs"].items():
-            with self.subTest(job=name):
-                for head in ["someone/rill", None]:
-                    context = self.context(attempt="2", fallback="local", head=head)
-                    self.assertEqual(eval_gh_expression(job["runs-on"], context), "macos-15")
-
-    def test_the_intel_rows_never_route_to_the_vm(self):
-        mac = workflow_file("macos.yml")
-        for name, job in mac["jobs"].items():
-            with self.subTest(job=name):
-                context = self.context(attempt="2", fallback="local", os="macos-15-intel")
-                self.assertEqual(eval_gh_expression(job["runs-on"], context), "macos-15-intel")
-
-    def test_the_removed_label_skips_both_jobs(self):
-        mac = workflow_file("macos.yml")
-        for name, job in mac["jobs"].items():
-            with self.subTest(job=name):
-                self.assertIs(eval_gh_expression(job["if"], self.context(label="ci:macos-local")), False)
-
-    def test_the_check_names_are_main_s(self):
-        mac = workflow_file("macos.yml")
-        self.assertEqual(mac["jobs"]["check"]["name"],
-                         "Test: Scaffold checks (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})")
-        self.assertEqual(mac["jobs"]["native"]["name"],
-                         "Test: Native acceptance (${{ github.event.label.name == 'ci:macos' && matrix.os || 'unrelated label' }})")
-
-    def test_the_fetch_step_runs_only_under_the_fallback_and_the_cache_step_only_outside_it(self):
-        mac = workflow_file("macos.yml")
-        for name, job in mac["jobs"].items():
-            with self.subTest(job=name):
-                gated = {step["name"]: step for step in job["steps"] if "if" in step}
-                self.assertEqual(set(gated), {"Setup: Restore the Cargo build cache",
-                                              "Setup: Fetch the locked Cargo dependencies"})
-                fetch = gated["Setup: Fetch the locked Cargo dependencies"]
-                self.assertEqual(fetch["if"], MACOS_VM_FALLBACK)
-                self.assertEqual(fetch["run"], "mise exec -- cargo fetch --locked")
-                cache = gated["Setup: Restore the Cargo build cache"]
-                self.assertEqual(cache["if"], "${{ !(" + MACOS_VM_FALLBACK + ") }}")
-                for attempt, fallback, expected in [("1", "local", (False, True)),
-                                                    ("2", "local", (True, False)),
-                                                    ("2", None, (False, True))]:
-                    context = self.context(attempt=attempt, fallback=fallback)
-                    self.assertIs(eval_gh_expression(fetch["if"], context), expected[0])
-                    self.assertIs(eval_gh_expression(cache["if"], context), expected[1])
-                names = [step["name"] for step in job["steps"]]
-                self.assertLess(names.index(fetch["name"]), names.index("Test: Native acceptance" if name == "native"
-                                                                        else "Test: Scaffold checks"))
+    def test_manual_runs_are_scoped_to_main_and_integration_branches(self):
+        for name in ["check", "native"]:
+            job = workflow_file(name + ".yml")["jobs"][name]
+            for ref, expected in [("refs/heads/main", True), ("refs/heads/integration/a", True),
+                                  ("refs/heads/topic", False), ("refs/tags/main", False)]:
+                context = {"github": {"event_name": "workflow_dispatch", "ref": ref}}
+                self.assertIs(eval_gh_expression(job["if"], context), expected)
 
 
 class PullRequestTitleWorkflowTests(unittest.TestCase):
@@ -1143,12 +1125,12 @@ class PullRequestTitleWorkflowTests(unittest.TestCase):
 
 
 class WorkflowMatrixTests(unittest.TestCase):
-    def test_only_a_label_request_selects_both_macos_profiles_instead_of_linux(self):
+    def test_only_promotion_selects_apple_silicon_and_ubuntu_amd64(self):
         for name in ["check.yml", "native.yml"]:
             with self.subTest(workflow=name):
                 for event in ["pull_request", "push", "workflow_dispatch"]:
-                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], ["ubuntu-24.04", "ubuntu-24.04-arm"])
-                self.assertEqual([entry["os"] for entry in matrix_entries(name, "labeled")], ["macos-15", "macos-15-intel"])
+                    self.assertEqual([entry["os"] for entry in matrix_entries(name, event)], ["ubuntu-24.04-arm"])
+                self.assertEqual([entry["os"] for entry in matrix_entries(name, "labeled")], ["macos-15", "ubuntu-24.04"])
 
     def test_every_native_entry_names_its_llvm_archive(self):
         for event in ["pull_request", "push", "workflow_dispatch", "labeled"]:
@@ -1192,7 +1174,7 @@ class ScaffoldScopeTests(unittest.TestCase):
     COST_REPORT = "Test: Report the corpus cost against the base"
     UPLOAD = "Publish: Upload the cost report"
     COMMENT = "Publish: Comment the cost report on the pull request"
-    UNGATED = ["Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
+    UNGATED = ["Policy: Verify the branch", "Source: Check out the repository", SCOPE, "Setup: Install mise", "Setup: Install the locked tools", DOCS]
 
     def steps(self):
         workflow = yaml.load((doctor.ROOT / ".github/workflows/check.yml").read_text(), Loader=yaml.BaseLoader)
@@ -1221,15 +1203,15 @@ class ScaffoldScopeTests(unittest.TestCase):
     def test_the_scope_step_follows_the_checkout_and_every_cargo_step_is_gated_on_it(self):
         steps = self.steps()
         names = [step["name"] for step in steps]
-        self.assertEqual(names[:2], self.UNGATED[:2])
-        self.assertEqual([step["name"] for step in steps if "if" not in step], self.UNGATED[:4])
+        self.assertEqual(names[:3], self.UNGATED[:3])
+        self.assertEqual([step["name"] for step in steps if "if" not in step], self.UNGATED[:5])
         for step in steps:
             if step["name"] not in self.UNGATED:
                 with self.subTest(step=step["name"]):
                     self.assertTrue(step["if"].startswith(self.GATE), step["if"])
         [report] = [step for step in steps if step["name"] == self.COST_REPORT]
         self.assertTrue(report["if"].startswith(self.GATE), report["if"])
-        self.assertIn("matrix.os == 'ubuntu-24.04'", report["if"])
+        self.assertIn("matrix.os == 'ubuntu-24.04-arm'", report["if"])
         self.assertIn("github.event_name != 'push'", report["if"])
         [upload] = [step for step in steps if step["name"] == self.UPLOAD]
         self.assertEqual(
@@ -1346,8 +1328,8 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_every_step_after_the_scope_step_is_gated_on_it(self):
         steps = self.native_steps()
         names = [step["name"] for step in steps]
-        self.assertEqual(names[:2], ["Source: Check out the repository", self.SCOPE])
-        for step in steps[2:]:
+        self.assertEqual(names[:3], ["Policy: Verify the branch", "Source: Check out the repository", self.SCOPE])
+        for step in steps[3:]:
             with self.subTest(step=step["name"]):
                 condition = step.get("if", "")
                 self.assertTrue(self.GATE in condition or condition == "github.event_name == 'workflow_dispatch'", condition)
