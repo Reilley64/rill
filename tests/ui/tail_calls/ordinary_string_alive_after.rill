@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+function grown(n: i32): R { let mut x = "text r, long enough for the heap"; append(&mut x, &" +r"); return R { s: x, n: n }; }
+function f(p: R, n: i32): i32 { if (n == 0i32) { log(p.s); return p.n; } let k = grown(n); return f(p, n - 1i32); }
+let r = f(grown(5i32), 1000i32);
+if (r == 5i32) { log(&"ok"); } else { log(&"wrong"); }

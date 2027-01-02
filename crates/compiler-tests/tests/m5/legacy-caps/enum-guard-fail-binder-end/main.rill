@@ -1,0 +1,4 @@
+import std::log;
+enum E { Num(i32), None }
+function f(e: E): i32 { return match (e) { E.Num(k) if (k > 3i32) => k, E.Num(_) => 0i32, E.None => 5i32 }; }
+if (f(E.Num(5i32)) == 5i32 && f(E.Num(2i32)) == 0i32 && f(E.None) == 5i32) { log("ok"); }

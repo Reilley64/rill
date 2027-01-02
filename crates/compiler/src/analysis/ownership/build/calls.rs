@@ -306,6 +306,13 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 self.stage_propagating_argument(&mut argument_exits, position, slot, entry, depth)?
             {
                 early
+            } else if position > 0 && self.is_exiting_value(arg) {
+                let wrapped =
+                    self.exits_ending_slots(node, &args[..position], self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(arg, Some(slot), entry, depth + 1);
+                self.statement_exits = parent;
+                out?
             } else {
                 self.expression(arg, Some(slot), entry, depth + 1)?
             };
@@ -1018,6 +1025,97 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         )
     }
 
+    fn admitted_shared_record_argument(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = ty.as_ref()
+        else {
+            return Ok(false);
+        };
+        Ok(crate::analysis::typed::owned_record(
+            self.types.typed,
+            referent,
+            0,
+            self.budget,
+        )?)
+    }
+
+    fn admitted_shared_enum_argument(&mut self, ty: &Type<'g>) -> ResultOf<bool> {
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = ty.as_ref()
+        else {
+            return Ok(false);
+        };
+        Ok(crate::analysis::typed::owned_enum(
+            self.types.typed,
+            referent,
+            0,
+            self.budget,
+        )?)
+    }
+
+    fn scalar_borrow_temporary_argument(
+        &mut self,
+        arg: NodeId,
+        arg_ty: &Type<'g>,
+    ) -> ResultOf<Option<(NodeId, Slot)>> {
+        let borrow_node = self.ungroup(arg)?;
+        if self.module.syntax.nodes[borrow_node].kind != NodeKind::Prefix("&") {
+            return Ok(None);
+        }
+        let TypeTerm::Reference {
+            mutable: false,
+            referent,
+        } = arg_ty.as_ref()
+        else {
+            return Ok(None);
+        };
+        let producer = self.ungroup(self.module.syntax.nodes[borrow_node].children[0])?;
+        let producer_kind = self.module.syntax.nodes[producer].kind;
+        if !matches!(
+            producer_kind,
+            NodeKind::Call | NodeKind::Construction | NodeKind::Field
+        ) {
+            return Ok(None);
+        }
+        self.budget.step(1)?;
+        let produced = self.value(producer)?;
+        if matches!(producer_kind, NodeKind::Field) && produced.path.is_some() {
+            return Ok(None);
+        }
+        let stage_ty: &Type<'g> = if produced.ty == *referent {
+            &produced.ty
+        } else if let TypeTerm::Variant { parent, .. } = produced.ty.as_ref()
+            && **parent == **referent
+        {
+            referent
+        } else {
+            return Ok(None);
+        };
+        if produced.access != Access::Owned {
+            return Ok(None);
+        }
+        let owned =
+            crate::analysis::typed::owned_record(self.types.typed, stage_ty, 0, self.budget)?;
+        let owned_enum =
+            crate::analysis::typed::owned_enum(self.types.typed, stage_ty, 0, self.budget)?;
+        if !(self.scalar_record(stage_ty)?
+            || crate::analysis::typed::admitted_enum(self.types.typed, stage_ty, 0, self.budget)?
+            || owned
+            || owned_enum)
+        {
+            return Ok(None);
+        }
+        let backing = self.slot(producer, stage_ty)?;
+        if self.program.slots[backing].moves && !owned && !owned_enum {
+            return Err(Stop::Pending(arg));
+        }
+        Ok(Some((producer, backing)))
+    }
+
     pub(super) fn call(
         &mut self,
         node: NodeId,
@@ -1334,6 +1432,9 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                 && !symbolic(&ty)
                 && !tuple_or_leaf_admitted
                 && !((record_destination || result_call) && shared_record_reference(&ty))
+                && !self.admitted_shared_record_argument(&ty)?
+                && !self.admitted_shared_enum_argument(&ty)?
+                && !crate::analysis::typed::owned_enum(self.types.typed, &ty, 0, self.budget)?
             {
                 if !self.admits_direct_tuple_or_leaf_call(call, result)? {
                     return Err(Stop::Pending(arg));
@@ -1381,6 +1482,23 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             (Some(selection), None) if family_store => selection.implementation,
             _ => call.callee,
         };
+        let mut temporary_borrows: Vec<(NodeId, NodeId, Slot)> = Vec::new();
+        let mut call_next = next;
+        if call.pipe_input.is_none() && !borrows_record && !retains_result && destination.is_none()
+        {
+            for &arg in call.arguments.iter() {
+                let ty = self.value(arg)?.ty.clone();
+                if let Some((producer, backing)) =
+                    self.scalar_borrow_temporary_argument(arg, &ty)?
+                {
+                    temporary_borrows.push((arg, producer, backing));
+                }
+            }
+            if !temporary_borrows.is_empty() {
+                let backings: Vec<Slot> = temporary_borrows.iter().map(|t| t.2).collect();
+                call_next = self.cleanup(node, &backings, next)?;
+            }
+        }
         self.program.calls.push(Call {
             callee,
             forwarding_prefix,
@@ -1395,8 +1513,11 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             },
             destination,
         });
-        let mut next = self.emit(node, Action::Call(index), Edges::Next(next))?;
-        for (i, arg) in argument_staging_order(&call.arguments, pipe_formal).rev() {
+        let mut next = self.emit(node, Action::Call(index), Edges::Next(call_next))?;
+        for (position, (i, arg)) in argument_staging_order(&call.arguments, pipe_formal)
+            .enumerate()
+            .rev()
+        {
             self.budget.step(1)?;
             let slot = self.program.calls[index].args[i];
             let root = if destination.is_some() {
@@ -1438,6 +1559,35 @@ impl<'a, 'g> Build<'a, 'g, '_> {
                     },
                     Edges::Next(next),
                 )?
+            } else if let Some((_, producer, backing)) =
+                temporary_borrows.iter().find(|t| t.0 == arg).copied()
+            {
+                let borrow_pc = self.emit(
+                    arg,
+                    Action::Borrow {
+                        from: backing,
+                        into: slot,
+                        exclusive: false,
+                        retained_target: false,
+                    },
+                    Edges::Next(next),
+                )?;
+                self.expression(producer, Some(backing), borrow_pc, depth + 1)?
+            } else if position > 0 && self.is_exiting_value(arg) {
+                let mut prior_slots: Vec<Slot> = Vec::with_capacity(position);
+                for (j, prior) in
+                    argument_staging_order(&call.arguments, pipe_formal).take(position)
+                {
+                    prior_slots.push(self.program.calls[index].args[j]);
+                    if let Some((_, _, backing)) = temporary_borrows.iter().find(|t| t.0 == prior) {
+                        prior_slots.push(*backing);
+                    }
+                }
+                let wrapped = self.exits_ending_slots(node, &prior_slots, self.statement_exits)?;
+                let parent = std::mem::replace(&mut self.statement_exits, wrapped);
+                let out = self.expression(arg, Some(slot), next, depth + 1);
+                self.statement_exits = parent;
+                out?
             } else {
                 self.expression(arg, Some(slot), next, depth + 1)?
             };

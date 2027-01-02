@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+enum M { Pair(bool, i32), Rect(i32, i32), Four(bool, i32, bool, i32), Num(i32), None }
+enum V { Move { on: bool; dx: i32; dy: i32 }, Stop }
+function id(k: i32): i32 { return k; }
+function h(a: string, b: i32): i32 { return b; }
+function g(a: i32, b: i32): i32 { return a * 100i32 + b; }
+function f(m: M): i32 { return match (m) { M.Four(true, 1i32, false, 2i32) => 1i32, M.Four(false, 1i32, true, 2i32) => 2i32, M.Four(true, j, true, 2i32) => j, M.Four(a, j, b, k) => if (a) j * 10i32 + k else if (b) 5i32 else 6i32, _ => 0i32 }; }
+if (f(M.Four(true, 1i32, false, 2i32)) == 1i32 && f(M.Four(false, 1i32, true, 2i32)) == 2i32 && f(M.Four(true, 7i32, true, 2i32)) == 7i32 && f(M.Four(true, 1i32, false, 3i32)) == 13i32 && f(M.Four(false, 2i32, true, 2i32)) == 5i32 && f(M.Four(false, 1i32, false, 2i32)) == 6i32) { log("ok"); }

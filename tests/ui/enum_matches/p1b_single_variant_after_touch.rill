@@ -1,0 +1,8 @@
+//@ check-fail
+import std::result::Result;
+type E = { code: i32 };
+enum One { Only }
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+function touch(x: &mut One): void {}
+function f(v: One, r: Result<i32, E>): i32 { let mut w = v; let mut a: i32 = 0; touch(&mut w); match (&w) { Only => { a = eat(r); }, _ => { }, }; return a; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

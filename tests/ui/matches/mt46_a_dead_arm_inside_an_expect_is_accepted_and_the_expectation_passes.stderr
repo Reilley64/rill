@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt46_a_dead_arm_inside_an_expect_is_accepted_and_the_expectation_passes.rill:3:53
+  |
+3 | expect match (true) { true => true, false => false, _ if ((1i32 == 0)) => false };
+  |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^

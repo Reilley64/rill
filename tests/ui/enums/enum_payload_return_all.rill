@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Empty }
+function f(s: S): i32 { match (s) { S.Circle(k) => { return k + 100i32; }, S.Empty => { return 7i32; } }; }
+if (f(S.Circle(1i32)) == 101i32 && f(S.Empty) == 7i32) { log("ok"); }

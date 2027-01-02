@@ -1,0 +1,5 @@
+error[R0103]: a Result is discarded when its scope ends
+ --> $DIR/r3_guard_nested.rill:9:188
+  |
+9 | function f(o: &U, c: bool, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (o) { U.Solo if c => { a = eat(r); }, _ => { match (o) { U.Solo if c => { }, _ => { a = eat(r); }, }; }, }; return a; }
+  |                                                                                                                                                                                            ^^^^^^^^^

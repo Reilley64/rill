@@ -1,0 +1,12 @@
+//@ check-pass
+import std::option::Option;
+import std::option::map;
+enum C { Red, Green }
+enum Bx<V> { Has(V), Non }
+type Two<A, B> = { a: Bx<A>; b: Bx<B>; };
+function mko<A, B>(s: &bool, w: Two<A, B>): Two<A, B> { return mko(s, w); }
+//~^ WARN R0702 the function `mko` was not fully checked, so ownership errors in it may not be reported
+function cb<A, B>(e: Two<A, B>): i32 { let flag = true; let o = mko(&flag, e); return match (&o) { { a: _, b: Bx.Has(_) } => 1, _ => 2 }; }
+//~^ WARN R0702 the function `cb` was not fully checked, so ownership errors in it may not be reported
+function f(v: Option<Two<&C, C>>): Option<i32> { return map(v, cb); }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

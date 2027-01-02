@@ -1,0 +1,43 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32 } }; }
+function getx(p: &P): i32 { return p.x + p.y; }
+function ownp(p: P): i32 { return p.x; }
+function cells(pp: P, ll: L, ii: I): void {
+  let q = pp;
+  if (q.x == 7i32) { log("param-let"); }
+  let mut w = mk();
+  w = pp;
+  if (w.x == 7i32) { log("param-assign"); }
+  let mut l1 = L { a: 0i32, inner: I { x: 0i32 } };
+  l1.inner = ii;
+  if (l1.inner.x == 6i32) { log("param-fieldwrite"); }
+  let a = ownp(pp);
+  if (a == 7i32) { log("param-arg"); }
+  let b = getx(&pp);
+  if (b == 12i32) { log("param-refarg"); }
+  let s = pp.x + pp.y;
+  if (s == 12i32) { log("param-operand"); }
+  if (pp.x == 7i32) { log("param-cond"); }
+  let m = L { ...ll, inner: I { x: 6i32 } };
+  if (m.inner.x == 6i32 && m.a == 3i32) { log("param-rebuild-repl"); }
+}
+function p_cf(ii: I): void {
+  let l2 = L { a: 2i32, inner: ii };
+  if (l2.inner.x == 6i32 && l2.a == 2i32) { log("param-ctor-field"); }
+}
+function p_rb(pp: P): void {
+  let r = P { ...pp, y: 8i32 };
+  if (r.x == 7i32 && r.y == 8i32) { log("param-rebuild-base"); }
+}
+function retcell(pp: P): P { return pp; }
+let z = retcell(mk());
+if (z.x == 1i32) { log("param-ret"); }
+cells(P { x: 7i32, y: 5i32 }, L { a: 3i32, inner: I { x: 4i32 } }, I { x: 6i32 });
+p_cf(I { x: 6i32 });
+p_rb(P { x: 7i32, y: 5i32 });
+log("done");

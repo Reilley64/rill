@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/bool_other.rill:4:138
+  |
+4 | function f(v: bool, x: i32): void { let s = "a"; match (v) { true => { log("n"); }, true => { log("n"); }, false => { take(s); } }; take(s); }
+  |                                                                                                                                          ^

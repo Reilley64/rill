@@ -451,12 +451,12 @@ fn finished_graph(graph: &Graph, report: &GraphReport<'_>) -> GraphSummary {
                 .into_iter()
                 .flat_map(|mir| &mir.blocks)
                 .filter_map(|block| match &block.operation {
-                    Operation::Copy { from, .. } if from.projection.is_none() => Some(format!(
+                    Operation::Copy { from, .. } if from.path.is_root() => Some(format!(
                         "Copy {}@{}",
                         text(&block.site),
                         block.site.span.start()
                     )),
-                    Operation::Move { from, .. } if from.projection.is_none() => Some(format!(
+                    Operation::Move { from, .. } if from.path.is_root() => Some(format!(
                         "Move {}@{}",
                         text(&block.site),
                         block.site.span.start()

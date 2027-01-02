@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green }
+function f(c: Color): void { match (c) { Color.Red => { return; }, Color.Green => { log("v"); } }; }
+f(Color.Green);

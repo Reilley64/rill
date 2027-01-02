@@ -19,8 +19,8 @@ fn declaration<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declar
         .unwrap()
 }
 
-fn same(left: Place<'_>, right: Place<'_>) -> bool {
-    left.projection.is_none() && right.projection.is_none() && left.root.node == right.root.node
+fn same(left: &Place<'_>, right: &Place<'_>) -> bool {
+    left.path.is_root() && right.path.is_root() && left.root.node == right.root.node
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn selected_shared_option_call_preserves_the_caller_backing() {
             let Operation::Copy {
                 from: input,
                 into: Some(argument),
-            } = copy.operation
+            } = &copy.operation
             else {
                 panic!("copy the named carrier into the call stage");
             };
@@ -74,19 +74,19 @@ fn selected_shared_option_call_preserves_the_caller_backing() {
                 panic!("publish the selected call's staged result");
             };
             assert!(std::ptr::eq(*callee, &relay.id));
-            assert!(matches!(arguments.as_slice(), [passed] if same(*passed, argument)));
-            assert!(!same(*into, argument));
+            assert!(matches!(arguments.as_slice(), [passed] if same(passed, argument)));
+            assert!(!same(into, argument));
             assert!(
-                matches!(test.operation, Operation::TestVariant { operand, .. } if same(operand, *into))
+                matches!(&test.operation, Operation::TestVariant { operand, .. } if same(operand, into))
             );
             let (some, none) = variant_edges(mir, mir.entry, &option.some.id, b"relay(input)");
             let success = straight_blocks(mir, some);
             assert!(
-                matches!(success[0].operation, Operation::TakeOptionPayload { operand, into: view }
-                if same(operand, *into) && view.root.span.bytes() == b"view")
+                matches!(&success[0].operation, Operation::TakeOptionPayload { operand, into: view }
+                if same(operand, into) && view.root.span.bytes() == b"view")
             );
             assert!(
-                matches!(success[1].operation, Operation::Copy { from, .. } if same(from, input))
+                matches!(&success[1].operation, Operation::Copy { from, .. } if same(from, input))
             );
             let (reused, _) = variant_edges(mir, some, &option.some.id, b"input");
             assert_return(
@@ -99,7 +99,7 @@ fn selected_shared_option_call_preserves_the_caller_backing() {
             assert!(
                 matches!(failure.as_slice(), [Operation::EndEmptyOption(operand),
                 Operation::ConstructVariant { payload: None, .. }, Operation::Export(_), ..]
-                if same(*operand, *into))
+                if same(operand, into))
             );
             assert_return(&failure, &option.none.id, false, &[b"tail: string"]);
             assert!(mir.cancellation().is_none());
@@ -244,7 +244,7 @@ fn call_result_keeps_local_backing_until_the_descriptor_dies() {
                 matches!(success.as_slice(), [Operation::TakeOptionPayload { into, .. },
                 Operation::Cleanup(actions), Operation::Dispose { operand, .. }, ..]
                 if operand.root.span.bytes() == b"local: string" && matches!(actions.as_slice(),
-                    [Obligation::EndStorage(view)] if same(*view, *into)))
+                    [Obligation::EndStorage(view)] if same(view, into)))
             );
             assert_return(&success, &option.some.id, true, &[]);
             let failure = linear(mir, none);
@@ -314,7 +314,7 @@ fn a_selected_callee_needs_an_ordinary_body_proof_unless_the_call_is_structurall
                     .unwrap()
                     .blocks
                     .iter()
-                    .any(|b| matches!(b.operation, Operation::CallIntoTemporary { .. }))
+                    .any(|b| matches!(&b.operation, Operation::CallIntoTemporary { .. }))
             );
         },
     );
@@ -494,7 +494,7 @@ fn exclusive_relay_moves<'g>(
     let Operation::Move {
         from: input,
         into: Some(argument),
-    } = moved.operation
+    } = &moved.operation
     else {
         panic!("move the named carrier into the call stage");
     };
@@ -508,20 +508,20 @@ fn exclusive_relay_moves<'g>(
         panic!("publish the relay's staged result");
     };
     assert!(std::ptr::eq(*callee, &relay.id));
-    assert!(matches!(arguments.as_slice(), [passed] if same(*passed, argument)));
+    assert!(matches!(arguments.as_slice(), [passed] if same(passed, argument)));
     let Terminator::Branch { yes, no } = test.terminator else {
         panic!("branch on the relayed variant")
     };
-    assert!(matches!(test.operation,
-        Operation::TestVariant { operand, success } if same(operand, *into) && success == &option.some.id));
+    assert!(matches!(&test.operation,
+        Operation::TestVariant { operand, path: _, success } if same(operand, into) && *success == &option.some.id));
     let success = linear(mir, yes);
     assert!(matches!(success.as_slice(),
         [Operation::TakeOptionPayload { operand, into: view },
          Operation::Move { from, into: Some(_) }, ..]
-        if same(*operand, *into) && view.root.span.bytes() == b"view" && same(*from, *view)));
+        if same(operand, into) && view.root.span.bytes() == b"view" && same(from, view)));
     let failure = linear(mir, no);
     assert!(matches!(failure.as_slice(),
-        [Operation::EndEmptyOption(operand), ..] if same(*operand, *into)));
+        [Operation::EndEmptyOption(operand), ..] if same(operand, into)));
 }
 
 #[test]

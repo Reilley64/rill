@@ -14,7 +14,6 @@ pub(super) fn form_closure<'a, 'g>(
         ..
     } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::FormClosure {
         capture,
         second,
@@ -87,18 +86,21 @@ pub(super) fn form_closure<'a, 'g>(
         ..Held::default()
     });
     state[capture] = State::Vacant;
-    let closure = local(into).root;
+    let closure = place_of(slots, module, into, budget)?.root;
     Ok(if let Some(second) = second {
         state[second] = State::Vacant;
         Operation::FormClosurePair {
             closure,
-            captures: [local(capture).root, local(second).root],
+            captures: [
+                place_of(slots, module, capture, budget)?.root,
+                place_of(slots, module, second, budget)?.root,
+            ],
             mode,
         }
     } else {
         Operation::FormClosure {
             closure,
-            capture: local(capture).root,
+            capture: place_of(slots, module, capture, budget)?.root,
             mode,
         }
     })
@@ -120,7 +122,6 @@ pub(super) fn copy_closure<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::CopyClosure { from, into } = action else {
         unreachable!("dispatched on this action")
     };
@@ -201,8 +202,8 @@ pub(super) fn copy_closure<'a, 'g>(
         ..Held::default()
     });
     Ok(Operation::CopyClosure {
-        from: local(from),
-        into: local(into),
+        from: place_of(slots, module, from, budget)?,
+        into: place_of(slots, module, into, budget)?,
         origin: selection.origin,
         captures,
     })
@@ -223,7 +224,6 @@ pub(super) fn invoke_mutable_i32_cell<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::InvokeMutableI32Cell { receiver, into } = action else {
         unreachable!("dispatched on this action")
@@ -246,11 +246,11 @@ pub(super) fn invoke_mutable_i32_cell<'a, 'g>(
     )?;
     state[into] = State::Initialized(empty.clone());
     Ok(Operation::InvokeMutableI32Cell {
-        receiver: local(receiver),
+        receiver: place_of(slots, module, receiver, budget)?,
         origin: site_at(module, cell.origin),
         field: site_at(module, cell.field),
         addend: cell.addend,
-        into: local(into),
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -270,7 +270,6 @@ pub(super) fn invoke_closure_pair<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::InvokeClosurePair {
         receiver,
@@ -346,17 +345,17 @@ pub(super) fn invoke_closure_pair<'a, 'g>(
     });
     Ok(match call {
         PairCall::ReadOnly { .. } => Operation::InvokeReadOnlyClosurePair {
-            receiver: local(owner),
+            receiver: place_of(slots, module, owner, budget)?,
             origin: site_at(module, origin),
-            into: local(into),
+            into: place_of(slots, module, into, budget)?,
         },
         PairCall::Once => {
             state[receiver] = State::Moved(node);
             retire_loans(slots, state, &[receiver], budget)?;
             Operation::InvokeClosurePair {
-                receiver: local(receiver),
+                receiver: place_of(slots, module, receiver, budget)?,
                 origin: site_at(module, origin),
-                into: local(into),
+                into: place_of(slots, module, into, budget)?,
             }
         }
         PairCall::DeclaredOnce {
@@ -370,9 +369,9 @@ pub(super) fn invoke_closure_pair<'a, 'g>(
                 callee,
                 formal: site_at(module, formal),
                 invocation: site_at(module, invocation),
-                argument: local(receiver),
+                argument: place_of(slots, module, receiver, budget)?,
                 origin: site_at(module, origin),
-                into: local(into),
+                into: place_of(slots, module, into, budget)?,
             }
         }
     })
@@ -393,7 +392,6 @@ pub(super) fn invoke_declared_shared<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::InvokeDeclaredShared {
         argument,
@@ -438,9 +436,9 @@ pub(super) fn invoke_declared_shared<'a, 'g>(
         callee,
         formal: site_at(module, formal),
         invocation: site_at(module, invocation),
-        argument: local(argument),
-        receiver: local(owner),
+        argument: place_of(slots, module, argument, budget)?,
+        receiver: place_of(slots, module, owner, budget)?,
         origin: site_at(module, origin),
-        into: local(into),
+        into: place_of(slots, module, into, budget)?,
     })
 }

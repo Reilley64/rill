@@ -55,6 +55,46 @@ fn programs() -> Vec<Program> {
             ],
         },
         Program {
+            test: "a_record_field_is_read_through_a_shared_reference",
+            source: format!(
+                "{LOG}type Point = {{ x: i32; }};\nfunction get_x(p: &Point): i32 {{ return p.x; }}\nlet p = Point {{ x: 7i32 }};\nif (get_x(&p) == 7i32) {{ log(\"ref\"); }}\n"
+            ),
+            status: 0,
+            stdout: "ref\n",
+            stderr: "",
+            covers: &[Shape::DerefScalarField],
+        },
+        Program {
+            test: "a_record_is_assigned_whole_from_another",
+            source: format!(
+                "{LOG}type P = {{ x: i32; }};\nlet mut p = P {{ x: 1i32 }};\nlet q = P {{ x: 2i32 }};\np = q;\nif (p.x == 2i32) {{ log(\"assigned\"); }}\n"
+            ),
+            status: 0,
+            stdout: "assigned\n",
+            stderr: "",
+            covers: &[Shape::InstallRecord],
+        },
+        Program {
+            test: "a_record_that_owns_a_string_is_assigned_whole_from_another",
+            source: format!(
+                "{LOG}import std::string::append;\ntype R = {{ s: string; n: i32; }};\nfunction f(): i32 {{ let mut x = \"coverage first string alpha\"; append(&mut x, &\" and grows\"); let mut y = \"coverage second string beta\"; append(&mut y, &\" and grown\"); let mut r = R {{ s: x, n: 2i32 }}; r = R {{ s: y, n: 5i32 }}; log(r.s); return r.n; }}\nif (f() == 5i32) {{ log(\"assigned\"); }}\n"
+            ),
+            status: 0,
+            stdout: "coverage second string beta and grown\nassigned\n",
+            stderr: "",
+            covers: &[Shape::InstallRecord],
+        },
+        Program {
+            test: "an_enum_is_assigned_whole_from_another_variant",
+            source: format!(
+                "{LOG}enum C {{ Red, Green }};\nfunction code(c: C): i32 {{ return match (c) {{ C.Red => 1i32, C.Green => 2i32 }}; }}\nlet mut c: C = C.Red;\nc = C.Green;\nif (code(c) == 2i32) {{ log(\"assigned\"); }}\n"
+            ),
+            status: 0,
+            stdout: "assigned\n",
+            stderr: "",
+            covers: &[Shape::InstallEnum],
+        },
+        Program {
             test: "a_named_string_is_moved_into_log",
             source: format!("{LOG}let s = \"moved\";\nlog(s);\n"),
             status: 0,
@@ -166,6 +206,16 @@ fn programs() -> Vec<Program> {
             covers: &[Shape::EqualI32, Shape::Observe, Shape::Branch],
         },
         Program {
+            test: "a_record_rebuild_replacing_its_string_field_installs_the_new_text",
+            source: format!(
+                "{LOG}type R = {{ s: string; n: i32; }};\nfunction eat(s: string): i32 {{ return 1i32; }}\nfunction f(r: R): R {{ return R {{ ...r, s: \"a string that is long enough to be on the heap for sure\" }}; }}\nlet r = f(R {{ s: \"a string that is long enough to be on the heap for sure\", n: 2i32 }});\nif (r.n == 2i32 && eat(r.s) == 1i32) {{ log(\"rebuilt\"); }}\n"
+            ),
+            status: 0,
+            stdout: "rebuilt\n",
+            stderr: "",
+            covers: &[Shape::InstallText],
+        },
+        Program {
             test: "an_installed_scalar_local_gates_a_trap_on_its_value",
             source: "function id(x: i32): i32 { return x; }\nlet mut a = 1i32;\na = id(2);\nlet z = 1i32 / (a - 2i32);\n".to_string(),
             status: 101,
@@ -182,6 +232,26 @@ fn programs() -> Vec<Program> {
             stdout: "before\n",
             stderr: "panic: attempt to divide by zero\n",
             covers: &[Shape::NotBool],
+        },
+        Program {
+            test: "an_enum_unit_variant_is_built_and_matched",
+            source: format!(
+                "{LOG}enum Color {{ Red, Green }}\nfunction color_name(c: Color): i32 {{ return match (c) {{ Color.Red => 1i32, Color.Green => 2i32 }}; }}\nlet n = color_name(Color.Red);\nif (n == 1i32) {{ log(\"unit\"); }}\n"
+            ),
+            status: 0,
+            stdout: "unit\n",
+            stderr: "",
+            covers: &[Shape::ConstructVariant],
+        },
+        Program {
+            test: "an_owning_enum_is_built_and_dropped_through_its_glue",
+            source: format!(
+                "{LOG}enum V {{ Text(string), Num(i32), None }}\nlet v = V.Text(\"an owning enum string\");\nlog(\"built\");\n"
+            ),
+            status: 0,
+            stdout: "built\n",
+            stderr: "",
+            covers: &[Shape::ConstructVariant, Shape::DropEnum],
         },
     ]
 }
@@ -288,6 +358,16 @@ fn lowers(test: &str) {
 #[test]
 fn a_string_literal_is_initialized_and_logged() {
     lowers("a_string_literal_is_initialized_and_logged");
+}
+
+#[test]
+fn an_enum_unit_variant_is_built_and_matched() {
+    lowers("an_enum_unit_variant_is_built_and_matched");
+}
+
+#[test]
+fn an_owning_enum_is_built_and_dropped_through_its_glue() {
+    lowers("an_owning_enum_is_built_and_dropped_through_its_glue");
 }
 
 #[test]

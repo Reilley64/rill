@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt43_a_guard_move_in_a_dead_arm_does_not_refuse_a_use_after_the_match.rill:4:109
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, false => { log("f"); }, _ if (eat(s)) => { log("g"); } }; log(s); }
+  |                                                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

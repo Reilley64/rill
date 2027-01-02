@@ -1,0 +1,22 @@
+warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/a09_option_field.rill:16:10
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/a09_option_field.rill:16:46
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |                                              ^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/a09_option_field.rill:20:10
+   |
+20 | function f(c: C): bool { let flag = true; let mut rec = mko(&flag); rec.o = Option.Some(c); return match (rec) { { o: Option.Some(C.Red), n: _ } => true, { o: _, n: _ } => false }; }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/a09_option_field.rill:20:100
+   |
+20 | function f(c: C): bool { let flag = true; let mut rec = mko(&flag); rec.o = Option.Some(c); return match (rec) { { o: Option.Some(C.Red), n: _ } => true, { o: _, n: _ } => false }; }
+   |                                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it

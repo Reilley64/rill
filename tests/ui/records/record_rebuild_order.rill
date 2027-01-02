@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+type Multi = { a: i32; b: bool; };
+function first(): i32 { log("first"); return 1i32; }
+function second(): bool { log("second"); return true; }
+let p = Multi { a: 0i32, b: false };
+let q = Multi { ...p, b: second(), a: first() };
+if (q.a == 1i32) { log("rebuilt-a"); }
+if (q.b) { log("rebuilt-b"); }
+log("done");

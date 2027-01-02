@@ -148,6 +148,52 @@ fn t10_an_expectation_calling_a_function_with_a_match_passes_under_rill_test() {
 }
 
 #[test]
+fn s2_stale_mut_holder_3_called_from_an_expectation_is_r0605_at_the_result_value() {
+    let workspace = Workspace::new("test-stale-holder-expect");
+    let source = r#"import std::log;
+import std::result::Result;
+type E = { code: i32 };
+enum C { Red, Green }
+enum D { A, B, K }
+type Hm = { p: &mut C; n: i32; };
+type Hd = { p: &mut D; n: i32; };
+type Hr = { p: &C; n: i32; };
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+function hold(x: &mut C): Hm { return hold(x); }
+function holdd(x: &mut D): Hd { return holdd(x); }
+function poke(h: &mut Hm): void {}
+function poked(h: &mut Hd): void {}
+function peek(h: &Hm): void {}
+function f(c: D, r: Result<i32, E>): i32 {
+  let mut v = c;
+  let mut h = holdd(&mut v);
+  match (&v) { D.A => { return eat(r); }, _ => { }, };
+  match (&v) { D.B => { return eat(r); }, _ => { }, };
+  poked(&mut h);
+  match (&v) { D.K => { return eat(r); }, _ => { return 0; }, };
+}
+function show(n: i32): void { if (n == 7) { log("seven"); } else { log("other"); } }
+expect f(D.K, Result.Ok(7)) == 0;
+"#;
+    let entry = workspace.entry("main.rill", source);
+    let before = workspace.files();
+    let identity = workspace.identity(&entry);
+    let (site_line, site) = source
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.starts_with("expect "))
+        .unwrap();
+    workspace.assert_unsupported_shape(
+        &workspace.rill(&["test", &entry]),
+        &identity,
+        (site_line + 1, site.find("Result.Ok(7)").unwrap() + 1),
+        (site, "Result.Ok(7)"),
+    );
+    assert_eq!(workspace.files(), before);
+    workspace.assert_no_scratch();
+}
+
+#[test]
 fn t10_an_extra_argument_and_an_unknown_option_exit_2_with_nothing_checked_or_run() {
     let workspace = Workspace::new("test-invocation");
     let entry = workspace.entry("main.rill", "expect false;\nlet x: bool = 1i32;\n");

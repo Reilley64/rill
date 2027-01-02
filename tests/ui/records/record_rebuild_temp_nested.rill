@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function getx(p: &P): i32 { return p.x; }
+function inner(p: &P): i32 { log("inner-call"); return p.x; }
+function three(): i32 { log("addition"); return 3i32; }
+function outer(p: &P): i32 { if (p.x == 4i32) { log("outer-call"); } return p.x; }
+function f(): i32 { return getx(&P { x: getx(&mk()) + 3i32, y: 1i32 }); }
+function ordered(): i32 { return outer(&P { x: inner(&mk()) + three(), y: 1i32 }); }
+if (ordered() == 4i32) { log("value-ok"); }
+let mut i = 0i32;
+while (i < 200000i32) { let _ = f(); i = i + 1i32; }
+log("temps-end");

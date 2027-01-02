@@ -1,0 +1,18 @@
+//@ check-pass
+import std::result::Result;
+import std::option::Option;
+type E = { code: i32 };
+enum C { Red, Green }
+enum T { Ta, Tb, Tz }
+enum W { In(C), Out }
+enum G<Y> { Full(Y), Bare }
+type Hold = { v: C; n: i32; };
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+//~^ WARN R0702 the function `eat` was not fully checked, so ownership errors in it may not be reported
+function touch(x: &mut C): void {}
+function toucht(x: &mut T): void {}
+function id(x: C): C { return x; }
+function idt(x: T): T { return x; }
+function pick(k: i32): C { if (k == 1) { return C.Red; } return C.Green; }
+function f(z: W, w: W, r: Result<i32, E>): i32 { let mut v = z; let mut a: i32 = 0; match (&v) { W.In(C.Red) => { return eat(r); }, W.Out => { return eat(r); }, _ => { }, }; match (&v) { W.In(C.Green) => { a = eat(r); }, _ => { }, }; return a; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

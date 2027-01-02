@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+function f(v: i32): void { match (v) { _ => { log("w"); }, 1i32 => { log("t"); } }; }
+//~^ WARN R0703 match arm that can never be selected
+f(1i32); f(2i32);

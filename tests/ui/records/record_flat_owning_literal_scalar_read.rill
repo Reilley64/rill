@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+type T0 = { v: i32; w: i32; s: string; };
+type T1 = { n: T0; k: i32 };
+if (T1 { n: T0 { v: 41i32, w: 1i32, s: "shallow owned text long enough" }, k: 1i32 }.n.v == 41i32) { log("shallow"); }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

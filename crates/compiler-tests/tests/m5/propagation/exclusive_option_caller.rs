@@ -25,8 +25,8 @@ fn declaration<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declar
         .unwrap()
 }
 
-fn same(left: Place<'_>, right: Place<'_>) -> bool {
-    left.projection.is_none() && right.projection.is_none() && left.root.node == right.root.node
+fn same(left: &Place<'_>, right: &Place<'_>) -> bool {
+    left.path.is_root() && right.path.is_root() && left.root.node == right.root.node
 }
 
 #[derive(Clone, Copy)]
@@ -186,7 +186,7 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
             let Operation::Move {
                 from: input,
                 into: Some(argument),
-            } = moved.operation
+            } = &moved.operation
             else {
                 panic!("move the named carrier into the call stage");
             };
@@ -201,10 +201,10 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
                 panic!("publish the selected call's staged result");
             };
             assert!(std::ptr::eq(*callee, &forward.id));
-            assert!(matches!(arguments.as_slice(), [passed] if same(*passed, argument)));
-            assert!(!same(*into, argument) && !same(*into, input));
+            assert!(matches!(arguments.as_slice(), [passed] if same(passed, argument)));
+            assert!(!same(into, argument) && !same(into, input));
             assert!(
-                matches!(test.operation, Operation::TestVariant { operand, .. } if same(operand, *into))
+                matches!(&test.operation, Operation::TestVariant { operand, .. } if same(operand, into))
             );
             let (some, none) = variant_edges(mir, mir.entry, &option.some.id, b"forward(input)");
             let success = linear(mir, some);
@@ -228,21 +228,21 @@ function callerPostfix(input: Option<&mut bool>, tail: string): Option<&mut bool
             else {
                 panic!("take and move one descriptor into the exported Some")
             };
-            assert!(same(*operand, *into));
+            assert!(same(operand, into));
             assert_eq!(view.root.span.bytes(), b"view");
-            assert!(same(*from, *view) && same(*descriptor, *payload) && same(*out, *exported));
+            assert!(same(from, view) && same(descriptor, payload) && same(out, exported));
             assert_eq!(*variant, &option.some.id);
             assert_return(&success, &option.some.id, true, &[b"tail: string"]);
             let failure = linear(mir, none);
             assert!(matches!(failure.as_slice(),
                 [Operation::EndEmptyOption(operand), Operation::ConstructVariant { payload: None, .. },
-                 Operation::Export(_), ..] if same(*operand, *into)));
+                 Operation::Export(_), ..] if same(operand, into)));
             assert_return(&failure, &option.none.id, false, &[b"tail: string"]);
             for op in success.iter().chain(&failure) {
                 if let Operation::Cleanup(cleanup) = op {
                     assert!(cleanup.iter().all(|entry| !matches!(entry,
-                        Obligation::EndStorage(p) if same(*p, input) || same(*p, argument)
-                            || same(*p, *into) || same(*p, *view))));
+                        Obligation::EndStorage(p) if same(p, input) || same(p, argument)
+                            || same(p, into) || same(p, view))));
                 }
             }
             assert!(mir.cancellation().is_none());

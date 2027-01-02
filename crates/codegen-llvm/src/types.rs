@@ -122,7 +122,8 @@ impl Type {
                 arguments: Type::resolve_all(arguments, substitution)?,
             },
             TypeTerm::Tuple(elements) => Type::Tuple(Type::resolve_all(elements, substitution)?),
-            TypeTerm::Variant { .. } | TypeTerm::Callable { .. } => return None,
+            TypeTerm::Variant { parent, .. } => Type::resolve(parent, substitution)?,
+            TypeTerm::Callable { .. } => return None,
         })
     }
 

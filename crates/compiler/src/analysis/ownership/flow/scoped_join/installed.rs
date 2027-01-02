@@ -57,7 +57,7 @@ impl<'g> Staged<'g> {
         budget.reserve(self.parent_exit.cleanup.len())?;
         debug_assert!(self.parent_exit.retained.is_none());
         Ok(Self {
-            children: self.children,
+            children: self.children.clone(),
             parent_exit: CancellationExit {
                 retained: None,
                 cleanup: self.parent_exit.cleanup.clone(),

@@ -1,0 +1,22 @@
+warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/a20_three_variants.rill:16:10
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/a20_three_variants.rill:16:46
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |                                              ^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/a20_three_variants.rill:22:10
+   |
+22 | function f(t: T): bool { let flag = true; let mut rec = mkrt(&flag); rec.t = t; return match (rec) { { t: T.Ta, n: _ } => true, { t: T.Tb, n: _ } => false, { t: T.Tz, n: _ } => false }; }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/a20_three_variants.rill:22:88
+   |
+22 | function f(t: T): bool { let flag = true; let mut rec = mkrt(&flag); rec.t = t; return match (rec) { { t: T.Ta, n: _ } => true, { t: T.Tb, n: _ } => false, { t: T.Tz, n: _ } => false }; }
+   |                                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it

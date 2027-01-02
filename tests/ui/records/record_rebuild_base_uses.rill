@@ -1,0 +1,30 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type I = { x: i32; z: i32 };
+type L = { a: i32; inner: I; b: i32 };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function ml(): L { return L { a: 1i32, inner: I { x: 5i32, z: 6i32 }, b: 7i32 }; }
+function getx(p: &P): i32 { return p.x + p.y; }
+function counted(): P { log("base-called"); return P { x: 1i32, y: 2i32 }; }
+let p = mk();
+let r1 = P { ...p, x: 7i32 };
+let r2 = P { ...p, y: 8i32 };
+if (r1.x == 7i32 && r1.y == 2i32 && r2.x == 1i32 && r2.y == 8i32 && p.x == 1i32 && p.y == 2i32) { log("two-rebuilds"); }
+let l = ml();
+let ri = I { ...l.inner, x: 9i32 };
+if (ri.x == 9i32 && ri.z == 6i32 && l.inner.x == 5i32 && l.inner.z == 6i32 && l.a == 1i32 && l.b == 7i32) { log("inner-base-l-whole"); }
+let s = P { ...p, x: p.y, y: p.x };
+if (s.x == 2i32 && s.y == 1i32 && p.x == 1i32 && p.y == 2i32) { log("swap"); }
+let a = P { ...p, x: p.x + 1i32 };
+if (a.x == 2i32 && a.y == 2i32 && p.x == 1i32 && p.y == 2i32) { log("read-original"); }
+let mut c = mk();
+let mut i = 0i32;
+while (i < 3i32) { c = P { ...c, x: c.x + 1i32 }; i = i + 1i32; }
+if (c.x == 4i32 && c.y == 2i32) { log("loop-self-assign"); }
+let v = &p;
+let bq = P { ...p, x: 9i32 };
+if (getx(v) == 3i32 && p.x == 1i32 && p.y == 2i32 && bq.x == 9i32 && bq.y == 2i32) { log("borrowed-base"); }
+let cb = P { ...counted(), x: 5i32 };
+if (cb.x == 5i32 && cb.y == 2i32) { log("call-base"); }
+log("done");

@@ -10,12 +10,11 @@ pub(super) struct Form {
 
 fn place(place: &Place<'_>) -> String {
     let mut name = text(&place.root);
-    match place.projection {
-        None => {}
-        Some(_) => match place.field() {
+    if !place.path.is_root() {
+        match place.field() {
             Some(field) => name = format!("{name}.{}", field.name.as_deref().unwrap_or("?")),
             None => panic!("a projection this test does not pin: {place:?}"),
-        },
+        }
     }
     name
 }
@@ -38,7 +37,7 @@ fn through_the_yes_edges<'a, 'g>(mir: &'a Mir<'g>) -> Vec<Option<&'a Operation<'
     for _ in 0..mir.blocks.len() {
         let block = &mir.blocks[pc];
         steps.push(Some(&block.operation));
-        match block.terminator {
+        match block.terminator.clone() {
             Terminator::Goto(next) => pc = next,
             Terminator::Branch { yes, .. } | Terminator::BranchOn { yes, .. } => {
                 steps.push(None);
@@ -62,10 +61,10 @@ fn sequence(module: &loader::Module, mir: &Mir<'_>) -> Vec<String> {
             Operation::None => continue,
             Operation::Initialize(at) => format!("init {}", place(at)),
             Operation::Copy { from, into } => {
-                format!("copy {} -> {}", place(from), place(&into.unwrap()))
+                format!("copy {} -> {}", place(from), place(into.as_ref().unwrap()))
             }
             Operation::Move { from, into } => {
-                format!("move {} -> {}", place(from), place(&into.unwrap()))
+                format!("move {} -> {}", place(from), place(into.as_ref().unwrap()))
             }
             Operation::Borrow {
                 source,
@@ -77,7 +76,7 @@ fn sequence(module: &loader::Module, mir: &Mir<'_>) -> Vec<String> {
                 place(source),
                 place(holder)
             ),
-            Operation::Dereference(at) => format!("deref {}", place(at)),
+            Operation::Dereference { from: at, .. } => format!("deref {}", place(at)),
             Operation::CheckedI32Add { left, right, into } => {
                 format!("add {} {} -> {}", place(left), place(right), place(into))
             }

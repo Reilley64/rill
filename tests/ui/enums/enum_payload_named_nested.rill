@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+type L = { a: P; b: bool; c: C; };
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Pair(bool, i32), Two(S, S), Pt(P), Deep(L), Col(C), Num(i32), None }
+enum V { Move { dx: i32; at: P }, Hold { s: S; on: bool }, Stop }
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function mp(x: i32, y: i32): P { return P { x: x, y: y }; }
+function no(k: i32): bool { log("guard"); return k > 100i32; }
+function h(a: string, b: i32): i32 { return b; }
+function f(v: V): i32 { return match (v) { V.Move { at: { y: 2i32, x: a }, dx: 1i32 } => a, V.Move { at: p, dx } => p.x * 10i32 + dx, V.Hold { on: true, s: S.Rect(w, _) } => w, V.Hold { s: S.Circle(r) } => r * 2i32, _ => 0i32 }; }
+if (f(V.Move { dx: 1i32, at: mp(7i32, 2i32) }) == 7i32 && f(V.Move { dx: 3i32, at: mp(7i32, 2i32) }) == 73i32 && f(V.Hold { s: S.Rect(4i32, 5i32), on: true }) == 4i32 && f(V.Hold { s: S.Rect(4i32, 5i32), on: false }) == 0i32 && f(V.Hold { s: S.Circle(6i32), on: true }) == 12i32) { log("ok"); }

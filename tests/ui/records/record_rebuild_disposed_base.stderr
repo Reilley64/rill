@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/record_rebuild_disposed_base.rill:8:5
+  |
+8 | if (c.value == 1i32) { log("kept"); }
+  |     ^^^^^^^

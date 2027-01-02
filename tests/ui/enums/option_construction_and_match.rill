@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+function make(): Option<bool> { return Option.Some(true); }
+let v = make();
+let b = match (v) { Option.Some(b) => b, Option.None => false };
+if (b) { log("ok"); }

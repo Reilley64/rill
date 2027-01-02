@@ -1,0 +1,17 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green }
+function color_name(c: Color): i32 {
+  return match (c) {
+    Color.Red => 1i32,
+    Color.Green => 2i32,
+  };
+}
+function make_color(): Color { return Color.Green; }
+let c = Color.Red;
+let a = color_name(c);
+if (a == 1i32) { log("unit-param"); }
+let built = make_color();
+let b = color_name(built);
+if (b == 2i32) { log("unit-result"); }
+log("done");

@@ -1,0 +1,5 @@
+error[R0106]: the match does not cover every case
+ --> $DIR/option_r0106.rill:12:42
+   |
+12 | function f(a: Option<i32>): i32 { return match (a) { Option.Some(1i32) => 1i32, Option.None => 0i32 }; }
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

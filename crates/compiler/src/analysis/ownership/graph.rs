@@ -280,6 +280,7 @@ pub struct GraphReport<'g> {
     source_roots: usize,
     bodies: Vec<RootReport<'g>>,
     findings: Vec<Finding<'g>>,
+    dead_arms: Vec<Site<'g>>,
     statistics: Statistics,
 }
 
@@ -365,6 +366,11 @@ impl<'g> GraphReport<'g> {
     pub fn findings(&self) -> &[Finding<'g>] {
         &self.findings
     }
+    /// Sites of match arms that can never be selected, in the order the
+    /// ownership analysis recorded them. Empty when the run did not finish.
+    pub fn dead_arms(&self) -> &[Site<'g>] {
+        &self.dead_arms
+    }
     pub fn open_obligations(&self) -> &'static [GraphObligation] {
         &[
             GraphObligation::IntrinsicCancellation,
@@ -398,6 +404,7 @@ pub fn analyze_ownership<'g>(
     let Draft {
         source_roots,
         findings,
+        dead_arms,
         ..
     } = draft;
     Run::Finished(GraphReport {
@@ -411,6 +418,7 @@ pub fn analyze_ownership<'g>(
         source_roots,
         bodies,
         findings,
+        dead_arms,
         statistics: budget.statistics,
     })
 }
@@ -420,6 +428,7 @@ struct Draft<'g> {
     source_roots: usize,
     bodies: Vec<RootDraft<'g>>,
     findings: Vec<Finding<'g>>,
+    dead_arms: Vec<Site<'g>>,
 }
 
 struct RootDraft<'g> {
@@ -701,13 +710,31 @@ fn analyze<'g>(
                 record_finding(report, &mut findings, item, site, related, kind, budget)?;
                 work[index].ordinary_completion = Completion::SourceRejected;
             }
+            Err(Stop::Internal { site, function }) => {
+                record_finding(
+                    report,
+                    &mut findings,
+                    item,
+                    site,
+                    function.unwrap_or_else(|| {
+                        item.declaration
+                            .map_or(item.module.syntax.root, |declaration| declaration.node)
+                    }),
+                    Conflict::Internal,
+                    budget,
+                )?;
+                work[index].ordinary_completion = Completion::SourceRejected;
+            }
             Ok(Lowered {
                 mir,
                 trace,
                 replacement,
                 empty_entry,
                 retains,
+                dead_arms,
             }) => {
+                budget.reserve(dead_arms.len())?;
+                report.dead_arms.extend(dead_arms);
                 let mut displaced_body = None;
                 let mut post_install_leaf = None;
                 visit_dependencies_with(&mir, lookup, budget, |block, edge, budget| {
@@ -1028,7 +1055,10 @@ fn check_enabled_frames<'g>(
             budget,
         ) {
             Ok(Some(proof)) => {
-                work[index].retaining_parameters = trace.retaining_parameters();
+                work[index].retaining_parameters = match trace.retaining_parameters(budget) {
+                    Ok(parameters) => parameters,
+                    Err(_) => return Err(()),
+                };
                 work[index].enabled_proof = Some(proof);
             }
             Err(Stop::Limit) => return Err(()),
@@ -1045,10 +1075,13 @@ fn check_enabled_frames<'g>(
                     via_call: None,
                 };
                 if ordinary_checked {
-                    work[index].retaining_parameters = trace.retaining_parameters();
+                    work[index].retaining_parameters = match trace.retaining_parameters(budget) {
+                        Ok(parameters) => parameters,
+                        Err(_) => return Err(()),
+                    };
                 }
             }
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => {}
+            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {}
         }
         if retaining_block.is_some() {
             work[index].retaining_leaf = retaining_leaf;
@@ -1076,7 +1109,7 @@ fn check_selected_calls<'g>(
             continue;
         };
         let mir = item.ordinary.as_ref().unwrap();
-        let Some(parameters) = work[callee_root].retaining_parameters else {
+        let Some(parameters) = work[callee_root].retaining_parameters.clone() else {
             if callee_root != index
                 && let Some((_, callee)) = trace.forwarding_call(mir)
                 && work[callee_root]
@@ -1095,14 +1128,19 @@ fn check_selected_calls<'g>(
         let call = match trace.prepare_retaining_call(mir, budget) {
             Ok(Some(call)) => call,
             Err(Stop::Limit) => return Err(()),
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => continue,
+            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {
+                continue;
+            }
         };
         let site = RetainingCallSite {
             block,
             site: mir.blocks[block].site,
             callee_root,
         };
-        let gate = call.forwarded_parameter();
+        let gate = match call.forwarded_parameter(budget) {
+            Ok(gate) => gate,
+            Err(_) => return Err(()),
+        };
         if let Delivery::Rejected { finding_id, .. } = report.bodies[callee_root].enabled_frame {
             budget.reserve(1)?;
             work[index].selected_gate = gate;
@@ -1123,7 +1161,7 @@ fn check_selected_calls<'g>(
                 }));
             }
             Err(Stop::Limit) => return Err(()),
-            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. }) => {}
+            Ok(None) | Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {}
         }
     }
     forwarding::check(work, report, forwarding_candidates, budget)

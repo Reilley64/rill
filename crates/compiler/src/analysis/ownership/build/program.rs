@@ -21,12 +21,21 @@ impl<'g> Program<'_, 'g> {
     ) -> ResultOf<()> {
         budget.step(1)?;
         self.slots[child].projection = Some(projection);
+        self.slots[child].parent = Some(root);
         self.slots[root].moves |= self.slots[child].moves;
         for slot in self.slots[child].storage(child) {
             budget.step(1)?;
             self.slots[slot].owner = root;
         }
         Ok(())
+    }
+
+    pub(super) fn direct_member_count(&self, root: Slot) -> usize {
+        self.slots[root]
+            .storage(root)
+            .skip(1)
+            .filter(|child| self.slots[*child].parent == Some(root))
+            .count()
     }
 
     pub(super) fn allocate_slot(
@@ -43,6 +52,7 @@ impl<'g> Program<'_, 'g> {
             Local {
                 node,
                 owner: slot,
+                parent: None,
                 projection: None,
                 members: 0,
                 reference_member: false,
@@ -71,11 +81,16 @@ impl<'g> Program<'_, 'g> {
         budget.reserve(region.len())?;
         for slot in region {
             let ty = self.slots.ty(slot).clone();
+            let source = self.slots[slot];
             self.slots.push(
                 Local {
                     node: dest,
                     owner,
-                    ..self.slots[slot]
+                    parent: source
+                        .parent
+                        .filter(|parent| *parent >= from)
+                        .map(|parent| owner + (parent - from)),
+                    ..source
                 },
                 ty,
             );
@@ -92,7 +107,9 @@ impl<'g> Program<'_, 'g> {
     ) -> ResultOf<Slot> {
         for field in self.slots[root].storage(root).skip(1) {
             budget.step(1)?;
-            if matches!(self.slots[field].projection, Some(Projection::Field(f)) if f.id == *id) {
+            if self.slots[field].parent == Some(root)
+                && matches!(self.slots[field].projection, Some(Projection::Field(f)) if f.id == *id)
+            {
                 return Ok(field);
             }
         }
@@ -110,8 +127,8 @@ impl<'g> Program<'_, 'g> {
         let child = self.field(node, root, outer, budget)?;
         for field in self.slots[child].storage(child).skip(1) {
             budget.step(1)?;
-            if matches!(self.slots[field].projection, Some(Projection::NestedField { outer: parent, inner: leaf })
-                if parent.id == *outer && leaf.id == *inner)
+            if self.slots[field].parent == Some(child)
+                && matches!(self.slots[field].projection, Some(Projection::Field(leaf)) if leaf.id == *inner)
             {
                 return Ok((child, field));
             }
@@ -129,14 +146,27 @@ impl<'g> Program<'_, 'g> {
     ) -> ResultOf<Slot> {
         for slot in self.slots[root].storage(root).skip(1) {
             budget.step(1)?;
-            match (inner, self.slots[slot].projection) {
-                (None, Some(Projection::TupleElement(index))) if index == outer => return Ok(slot),
-                (Some(index), Some(Projection::NestedTupleElement { outer: a, inner: b }))
-                    if (a, b) == (outer, index) =>
-                {
+            if self.slots[slot].parent == Some(root)
+                && matches!(
+                    self.slots[slot].projection,
+                    Some(Projection::TupleElement(index)) if index == outer
+                )
+            {
+                let Some(inner) = inner else {
                     return Ok(slot);
+                };
+                for leaf in self.slots[slot].storage(slot).skip(1) {
+                    budget.step(1)?;
+                    if self.slots[leaf].parent == Some(slot)
+                        && matches!(
+                            self.slots[leaf].projection,
+                            Some(Projection::TupleElement(index)) if index == inner
+                        )
+                    {
+                        return Ok(leaf);
+                    }
                 }
-                _ => {}
+                return Err(Stop::Pending(node));
             }
         }
         Err(Stop::Pending(node))
@@ -154,9 +184,15 @@ impl<'g> Program<'_, 'g> {
             return Err(Stop::Pending(node));
         }
         let slot = root + 1 + position;
-        match self.slots[slot].projection {
-            Some(Projection::TupleElement(index)) if index == position => Ok(slot),
-            _ => Err(Stop::Pending(node)),
+        if self.slots[slot].parent == Some(root)
+            && matches!(
+                self.slots[slot].projection,
+                Some(Projection::TupleElement(index)) if index == position
+            )
+        {
+            Ok(slot)
+        } else {
+            Err(Stop::Pending(node))
         }
     }
 

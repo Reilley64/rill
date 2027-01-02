@@ -1,0 +1,20 @@
+//@ check-fail
+import std::result::Result;
+import std::option::Option;
+type E = { code: i32 };
+enum C { Red, Green }
+enum T { Ta, Tb, Tz }
+enum W { In(C), Out }
+type Hold = { v: C; n: i32; };
+type HoldT = { v: T; n: i32; };
+type Outer = { h: Hold; n: i32; };
+function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+function touch(x: &mut C): void {}
+function toucht(x: &mut T): void {}
+function touchw(x: &mut W): void {}
+function touchh(x: &mut Hold): void {}
+function touchht(x: &mut HoldT): void {}
+function toucho(x: &mut Outer): void {}
+function id(x: C): C { return x; }
+function f(o: Outer, r: Result<i32, E>): i32 { let mut g = o; let mut a: i32 = 0; match (&g.h.v) { C.Red => { return eat(r); }, _ => { }, }; touchh(&mut g.h); match (&g.h.v) { C.Green => { a = eat(r); }, _ => { }, }; return a; }
+//~^ ERROR R0103 a Result is discarded when its scope ends

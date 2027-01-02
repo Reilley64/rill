@@ -888,7 +888,12 @@ impl<'r, 'g> Checker<'r, 'g> {
                 return Ok(None);
             };
             self.elab.reserve(fields.len() + 1)?;
-            children.resize(fields.len(), Arc::new(Pattern::Any));
+            let omitted = if matches!(tag, Constructor::Variant(_)) {
+                Pattern::Wildcard
+            } else {
+                Pattern::Any
+            };
+            children.resize(fields.len(), Arc::new(omitted));
             let mut seen = BTreeSet::new();
             for &field in &n.children[usize::from(named.is_some())..] {
                 let f = &module.syntax.nodes[field];

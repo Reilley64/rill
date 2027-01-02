@@ -566,3 +566,15 @@ safe-rc	main.rill#Function:nestedGoodWithOwner	root	test	Checked
 foreign-rc	-	graph	test	SourceRejected
 foreign-rc	main.rill#Function:rejected	root	test	SourceRejected
 foreign-rc	main.rill#Function:rejected	graph-root	test	SourceRejected/Checked
+enum-staged-exit-mir	-	standard-modules	normal	3
+enum-staged-exit-mir	-	typed	normal	Checked
+enum-staged-exit-mir	-	standard-modules	test	3
+enum-staged-exit-mir	-	typed	test	Checked
+enum-inner-test-failing-edge	-	standard-modules	normal	3
+enum-inner-test-failing-edge	-	typed	normal	Checked
+enum-inner-test-failing-edge	-	standard-modules	test	3
+enum-inner-test-failing-edge	-	typed	test	Checked
+enum-guard-fail-binder-end	-	standard-modules	normal	3
+enum-guard-fail-binder-end	-	typed	normal	Checked
+enum-guard-fail-binder-end	-	standard-modules	test	3
+enum-guard-fail-binder-end	-	typed	test	Checked

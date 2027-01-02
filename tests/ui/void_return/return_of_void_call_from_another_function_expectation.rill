@@ -1,0 +1,5 @@
+//@ test-pass
+function g(): void { }
+function f(n: i32): void { return g(); }
+function call(): bool { f(6); return true; }
+expect call();

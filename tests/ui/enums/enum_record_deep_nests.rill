@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green }
+type L1 = { c: C };
+type L2 = { l: L1; n: i32 };
+type L3 = { l: L2; b: bool };
+type L4 = { l: L3; k: i32 };
+function code(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32 }; }
+let x = L4 { l: L3 { l: L2 { l: L1 { c: C.Green }, n: 2i32 }, b: true }, k: 3i32 };
+if (x.l.b && code(x.l.l.l.c) * 100i32 + x.l.l.n * 10i32 + x.k == 223i32) { log("ok"); }

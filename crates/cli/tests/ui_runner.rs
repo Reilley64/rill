@@ -1073,7 +1073,7 @@ fn a_bless_does_not_write_over_a_saved_file_it_cannot_read() {
 
 #[test]
 fn a_report_line_the_runner_does_not_know_fails() {
-    let report = format!("{REPORT}rill: 1 more reports omitted; the limit is 20\n");
+    let report = format!("{REPORT}rill: a summary line the runner does not know\n");
     let (code, text) = run_case(
         "unknown-report-line",
         "//@ check-fail\nexpect 1i32 == true;\n//~^ ERROR R0100 the type of this value\n",
@@ -1082,7 +1082,10 @@ fn a_report_line_the_runner_does_not_know_fails() {
     );
     assert_eq!(code, ExitCode::from(101), "{text}");
     assert!(text.contains("FAILED"), "{text}");
-    assert!(text.contains("rill: 1 more reports omitted"), "{text}");
+    assert!(
+        text.contains("a summary line the runner does not know"),
+        "{text}"
+    );
 }
 
 #[test]

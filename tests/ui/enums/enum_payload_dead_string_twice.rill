@@ -1,0 +1,15 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Empty }
+function f(s: S): i32 {
+  let mut r = 0i32;
+  match (s) {
+    _ => { r = 9i32; },
+    S.Circle(k) => { let t = "x"; let u = t; let v = t; r = k + 100i32; },
+//~^ WARN R0703 match arm that can never be selected
+    S.Empty => { r = 2i32; },
+//~^ WARN R0703 match arm that can never be selected
+  };
+  return r;
+}
+if (f(S.Circle(1i32)) == 9i32 && f(S.Empty) == 9i32) { log("ok"); }

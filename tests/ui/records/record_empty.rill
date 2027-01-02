@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+type Marker = {};
+function use_marker(): void { let m = Marker {}; log("function-empty"); }
+let marker = Marker {};
+log("startup-empty");
+use_marker();

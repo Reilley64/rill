@@ -1,0 +1,6 @@
+//@ test-pass
+import std::log;
+function eat(s: string): void { }
+function f(s: string, n: i32): void { if (n == 0i32) { log(&s); return; } if (n == 3i32) { eat(s); return f("new", n - 1i32); } f(s, n - 1i32); }
+function call(): bool { f("old", 6); return true; }
+expect call();

@@ -585,32 +585,10 @@ impl<'a, 'g> TypeQueries<'a, 'g> {
         ty: &Type<'g>,
         budget: &mut Budget,
     ) -> ResultOf<Option<&'g DeclarationId>> {
-        let inventory = self.typed.inventory();
-        let dispose = self.dispose.ok_or(Stop::Pending(node))?;
-        let family = ordinary::source::admitted_family(inventory, dispose, budget)?
-            .map_err(|_| Stop::Pending(node))?;
-        budget.reserve(1)?;
-        let viable = ordinary::source::project(family, &[Some(ty.clone())], &[], budget)?;
-        match ordinary::source::rank(family, &viable, budget)? {
-            Some(HypotheticalOutcome::NoMatch) => Ok(None),
-            Some(HypotheticalOutcome::Winner(winner)) => {
-                budget.step(viable.len())?;
-                let selected = viable
-                    .iter()
-                    .find(|choice| &choice.body.source.declaration == winner && choice.covers)
-                    .ok_or(Stop::Pending(node))?;
-                if !selected.body.header.binders.is_empty() || !selected.substitution.is_empty() {
-                    return Err(Stop::Pending(node));
-                }
-                let headers = inventory.headers();
-                for id in [dispose, winner] {
-                    if !headers.get(id).is_some_and(|h| h.requirements.is_empty()) {
-                        return Err(Stop::Pending(node));
-                    }
-                }
-                Ok(Some(winner))
-            }
-            _ => Err(Stop::Pending(node)),
+        match crate::analysis::typed::resolve_outer_disposer(self.typed, ty, budget)? {
+            crate::analysis::typed::OuterDisposer::None => Ok(None),
+            crate::analysis::typed::OuterDisposer::Found(id) => Ok(Some(id)),
+            crate::analysis::typed::OuterDisposer::Undecided => Err(Stop::Pending(node)),
         }
     }
 

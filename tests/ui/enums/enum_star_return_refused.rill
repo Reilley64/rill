@@ -1,0 +1,7 @@
+//@ check-fail
+import std::log;
+enum Color { Red, Green }
+function f(c: &Color): Color { return *c; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let v = Color.Red;
+let x = f(&v);

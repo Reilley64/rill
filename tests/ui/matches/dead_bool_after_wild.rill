@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+function f(b: bool): void { match (b) { _ => { log("w"); }, true => { log("t"); }, false => { log("f"); } }; }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+f(true); f(false);

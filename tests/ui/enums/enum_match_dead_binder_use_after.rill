@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+function f(c: C): void { let s = "x"; match (c) { b => { log("b"); }, C.Red => { let t = s; }, C.Green => { } }; log(s); }
+//~^ WARN R0703 match arm that can never be selected
+//~^^ WARN R0703 match arm that can never be selected
+f(C.Red);

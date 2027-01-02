@@ -99,7 +99,7 @@ fn assert_copy_body(mir: &Mir<'_>) {
     assert_ne!(from.root.node, into.root.node);
     assert!(
         matches!(actions.as_slice(), [Obligation::EndStorage(descriptor)]
-        if descriptor.root.node == from.root.node && descriptor.projection.is_none())
+        if descriptor.root.node == from.root.node && descriptor.path.is_root())
     );
     assert_eq!(path.last().unwrap().terminator, Terminator::Return);
 }
@@ -117,7 +117,7 @@ fn assert_dispose_body(mir: &Mir<'_>) {
     };
     assert!(
         matches!(actions.as_slice(), [Obligation::EndStorage(operand)]
-        if operand.root.span.bytes().starts_with(b"value: ") && operand.projection.is_none())
+        if operand.root.span.bytes().starts_with(b"value: ") && operand.path.is_root())
     );
     assert_eq!(path.last().unwrap().terminator, Terminator::Return);
 }
@@ -267,7 +267,7 @@ function shadow(value: &bool): bool {{ return copy(value); }}
             let borrows: Vec<_> = path
                 .iter()
                 .enumerate()
-                .filter_map(|(i, block)| match block.operation {
+                .filter_map(|(i, block)| match &block.operation {
                     Operation::Borrow {
                         source,
                         holder,
@@ -280,17 +280,17 @@ function shadow(value: &bool): bool {{ return copy(value); }}
                 panic!("expected one borrow")
             };
             assert_eq!(source.root.span.bytes(), b"flag");
-            assert!(matches!(path[position + 1].operation,
+            assert!(matches!(&path[position + 1].operation,
                 Operation::CallScalarCopy { implementation, argument, into: Some(output) }
-                if implementation == boolean && argument.root.node == holder.root.node
+                if *implementation == boolean && argument.root.node == holder.root.node
                     && output.root.node != source.root.node));
             assert!(
                 path[position + 2..]
                     .iter()
-                    .any(|block| matches!(block.operation,
+                    .any(|block| matches!(&block.operation,
                 Operation::Install { target, .. } if target.root.node == source.root.node))
             );
-            assert!(!path.iter().any(|block| matches!(block.operation,
+            assert!(!path.iter().any(|block| matches!(&block.operation,
                 Operation::Move { from, .. } | Operation::Drop(from) if from.root.node == source.root.node)));
 
             let shadow_impl = root(&report, b"implement copy(");
@@ -301,7 +301,7 @@ function shadow(value: &bool): bool {{ return copy(value); }}
                     .unwrap()
                     .blocks
                     .iter()
-                    .any(|block| matches!(block.operation, Operation::CopyReferent { .. }))
+                    .any(|block| matches!(&block.operation, Operation::CopyReferent { .. }))
             );
             let shadow = root(&report, b"function shadow(");
             assert!(shadow.dependencies().is_empty());
@@ -481,7 +481,7 @@ fn assert_scalar_handoff(mir: &Mir<'_>, caller: &RootReport<'_>) {
     let mut transfers = path
         .iter()
         .enumerate()
-        .filter_map(|(i, block)| match block.operation {
+        .filter_map(|(i, block)| match &block.operation {
             Operation::CallScalarDispose {
                 implementation,
                 operand,
@@ -491,10 +491,10 @@ fn assert_scalar_handoff(mir: &Mir<'_>, caller: &RootReport<'_>) {
     for edge in caller.dependencies() {
         let (i, site, implementation, operand) = transfers.next().unwrap();
         assert_eq!(site.node, edge.site.node);
-        assert!(std::ptr::eq(implementation, edge.declaration));
-        assert!(operand.projection.is_none());
+        assert!(std::ptr::eq(*implementation, edge.declaration));
+        assert!(operand.path.is_root());
         let written = site.span.bytes();
-        let same_slot = |other: Place<'_>| other.root.node == operand.root.node;
+        let same_slot = |other: &Place<'_>| other.root.node == operand.root.node;
         if written == b"dispose(wide)" {
             assert_eq!(operand.root.span.bytes(), b"wide: i128");
         } else if written == b"dispose<bool>((other))" {
@@ -510,7 +510,7 @@ fn assert_scalar_handoff(mir: &Mir<'_>, caller: &RootReport<'_>) {
         )));
         let ends = |blocks: &[&compiler::analysis::ownership::Block<'_>]| {
             blocks.iter().map(|block| match &block.operation {
-            Operation::Cleanup(actions) => actions.iter().filter(|action| matches!(action, Obligation::EndStorage(place) if same_slot(*place))).count(),
+            Operation::Cleanup(actions) => actions.iter().filter(|action| matches!(action, Obligation::EndStorage(place) if same_slot(place))).count(),
             _ => 0,
         }).sum::<usize>()
         };
@@ -518,7 +518,7 @@ fn assert_scalar_handoff(mir: &Mir<'_>, caller: &RootReport<'_>) {
             let install = later
                 .iter()
                 .position(|block| {
-                    matches!(block.operation,
+                    matches!(&block.operation,
                 Operation::Install { target, .. } if same_slot(target))
                 })
                 .expect("repair the consumed binding");
@@ -527,14 +527,14 @@ fn assert_scalar_handoff(mir: &Mir<'_>, caller: &RootReport<'_>) {
             assert!(
                 later[install + 1..]
                     .iter()
-                    .any(|block| matches!(block.operation,
+                    .any(|block| matches!(&block.operation,
                 Operation::Copy { from, .. } if same_slot(from)))
             );
         } else {
             assert_eq!(ends(later), 0);
         }
-        let mut copies = path[..i].iter().filter_map(|block| match block.operation {
-            Operation::Copy { from, into } if same_slot(from) => Some(into),
+        let mut copies = path[..i].iter().filter_map(|block| match &block.operation {
+            Operation::Copy { from, into } if same_slot(from) => Some(into.clone()),
             _ => None,
         });
         if caller
@@ -548,7 +548,7 @@ fn assert_scalar_handoff(mir: &Mir<'_>, caller: &RootReport<'_>) {
                 .flatten()
                 .expect("copy the original before disposal");
             assert_eq!(saved.root.span.bytes(), b"saved");
-            assert!(later.iter().any(|block| matches!(block.operation,
+            assert!(later.iter().any(|block| matches!(&block.operation,
                 Operation::Copy { from, .. } if from.root.node == saved.root.node)));
         }
         assert!(

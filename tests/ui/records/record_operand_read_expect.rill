@@ -1,0 +1,8 @@
+//@ test-pass
+type P = { x: i32; y: i32 };
+expect P { x: 1, y: 2 }.x == 1;
+function read_made(): i32 { return P { x: 6i32, y: 7i32 }.y; }
+expect read_made() == 7;
+expect P { ...P { x: 1, y: 2 }, x: 3 }.x == 3;
+type L = { a: P; b: P };
+expect L { a: P { x: 1, y: 2 }, b: P { x: 3, y: 4 } }.b.x == 3;

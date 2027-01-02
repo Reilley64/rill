@@ -52,9 +52,10 @@ fn graph_root<'a, 'g>(
 
 fn text(place: &Place<'_>) -> String {
     let root = String::from_utf8_lossy(place.root.span.bytes()).into_owned();
-    match place.projection {
-        None => root,
-        Some(_) => format!("{root}.{}", place.field().unwrap().name.as_deref().unwrap()),
+    if place.path.is_root() {
+        root
+    } else {
+        format!("{root}.{}", place.field().unwrap().name.as_deref().unwrap())
     }
 }
 
@@ -75,7 +76,7 @@ fn sequence(mir: &Mir<'_>) -> Vec<(&'static str, String)> {
             Operation::None => {}
             Operation::Initialize(place) => events.push(("init", text(place))),
             Operation::Copy { from, into } | Operation::Move { from, into } => events.push((
-                if matches!(block.operation, Operation::Copy { .. }) {
+                if matches!(&block.operation, Operation::Copy { .. }) {
                     "copy"
                 } else {
                     "move"

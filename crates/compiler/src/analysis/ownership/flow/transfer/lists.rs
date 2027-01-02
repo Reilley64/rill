@@ -8,7 +8,6 @@ pub(super) fn commit_list<'a, 'g>(
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::CommitList {
         first,
@@ -40,27 +39,27 @@ pub(super) fn commit_list<'a, 'g>(
                 State::Moved(node)
             };
         }
-        elements.push(local(first + index * width));
+        elements.push(place_of(slots, module, first + index * width, budget)?);
     }
     state[into] = State::Initialized(empty.clone());
     Ok(if scalars {
         Operation::CommitListI32 {
             elements,
-            into: local(into),
+            into: place_of(slots, module, into, budget)?,
             backing,
             provider,
         }
     } else if width == 1 {
         Operation::CommitListText {
             elements,
-            into: local(into),
+            into: place_of(slots, module, into, budget)?,
             backing,
             provider,
         }
     } else {
         Operation::CommitListRecordText {
             elements,
-            into: local(into),
+            into: place_of(slots, module, into, budget)?,
             backing,
             provider,
         }
@@ -82,7 +81,6 @@ pub(super) fn open_owned_list<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::OpenOwnedList {
         source,
@@ -113,8 +111,8 @@ pub(super) fn open_owned_list<'a, 'g>(
             StorageCleanup::DisposeOwnedListIterRecordText(_)
         ) {
             Operation::OpenOwnedListRecordText {
-                source: local(source),
-                cursor: local(cursor),
+                source: place_of(slots, module, source, budget)?,
+                cursor: place_of(slots, module, cursor, budget)?,
                 source_backing: source_backing.ok_or(Stop::Pending(node))?,
                 cursor_backing: backing,
                 provider,
@@ -124,24 +122,24 @@ pub(super) fn open_owned_list<'a, 'g>(
             StorageCleanup::DisposeOwnedListIterOptionText(_)
         ) {
             Operation::OpenOwnedListOptionText {
-                source: local(source),
-                cursor: local(cursor),
+                source: place_of(slots, module, source, budget)?,
+                cursor: place_of(slots, module, cursor, budget)?,
                 source_backing: source_backing.ok_or(Stop::Pending(node))?,
                 cursor_backing: backing,
                 provider,
             }
         } else if let Some(source_backing) = source_backing {
             Operation::OpenOwnedListText {
-                source: local(source),
-                cursor: local(cursor),
+                source: place_of(slots, module, source, budget)?,
+                cursor: place_of(slots, module, cursor, budget)?,
                 source_backing,
                 cursor_backing: backing,
                 provider,
             }
         } else {
             Operation::OpenOwnedListI32 {
-                source: local(source),
-                cursor: local(cursor),
+                source: place_of(slots, module, source, budget)?,
+                cursor: place_of(slots, module, cursor, budget)?,
                 backing,
                 provider,
             }
@@ -157,7 +155,6 @@ pub(super) fn advance_owned_list<'a, 'g>(
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, action, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::AdvanceOwnedList {
         cursor,
         into,
@@ -182,8 +179,8 @@ pub(super) fn advance_owned_list<'a, 'g>(
             StorageCleanup::DisposeOwnedListIterRecordText(_)
         ) {
             Operation::AdvanceOwnedListRecordText {
-                cursor: local(cursor),
-                into: local(into.ok_or(Stop::Pending(node))?),
+                cursor: place_of(slots, module, cursor, budget)?,
+                into: place_of(slots, module, into.ok_or(Stop::Pending(node))?, budget)?,
                 some,
                 none,
                 provider,
@@ -193,8 +190,8 @@ pub(super) fn advance_owned_list<'a, 'g>(
             StorageCleanup::DisposeOwnedListIterOptionText(_)
         ) {
             Operation::AdvanceOwnedListOptionText {
-                cursor: local(cursor),
-                into: local(into.ok_or(Stop::Pending(node))?),
+                cursor: place_of(slots, module, cursor, budget)?,
+                into: place_of(slots, module, into.ok_or(Stop::Pending(node))?, budget)?,
                 some,
                 none,
                 provider,
@@ -204,16 +201,18 @@ pub(super) fn advance_owned_list<'a, 'g>(
             StorageCleanup::DisposeOwnedListIterText(_)
         ) {
             Operation::AdvanceOwnedListText {
-                cursor: local(cursor),
-                into: local(into.ok_or(Stop::Pending(node))?),
+                cursor: place_of(slots, module, cursor, budget)?,
+                into: place_of(slots, module, into.ok_or(Stop::Pending(node))?, budget)?,
                 some,
                 none,
                 provider,
             }
         } else {
             Operation::AdvanceOwnedListI32 {
-                cursor: local(cursor),
-                into: into.map(local),
+                cursor: place_of(slots, module, cursor, budget)?,
+                into: into
+                    .map(|slot| place_of(slots, module, slot, budget))
+                    .transpose()?,
                 some,
                 none,
                 provider,
@@ -238,7 +237,6 @@ pub(super) fn read_list_i32<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::ReadListI32 {
         view,
@@ -302,11 +300,13 @@ pub(super) fn read_list_i32<'a, 'g>(
         state[into] = State::Initialized(empty.clone());
     }
     Ok(Operation::ReadListI32 {
-        view: local(view),
-        backing: local(backing),
+        view: place_of(slots, module, view, budget)?,
+        backing: place_of(slots, module, backing, budget)?,
         exclusive,
         index,
-        into: into.map(local),
+        into: into
+            .map(|slot| place_of(slots, module, slot, budget))
+            .transpose()?,
         owner,
         representation,
         provider,
@@ -328,7 +328,6 @@ pub(super) fn lookup_list_element<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::LookupListElement {
         list,
         index,
@@ -386,12 +385,12 @@ pub(super) fn lookup_list_element<'a, 'g>(
         ..Held::default()
     });
     Ok(Operation::LookupListElement {
-        list: local(list),
+        list: place_of(slots, module, list, budget)?,
         index: match index {
             ElementIndex::Literal(literal) => ElementIndex::Literal(literal),
-            ElementIndex::Local(key) => ElementIndex::Local(local(key)),
+            ElementIndex::Local(key) => ElementIndex::Local(place_of(slots, module, key, budget)?),
         },
-        into: local(into),
+        into: place_of(slots, module, into, budget)?,
         lookup,
     })
 }

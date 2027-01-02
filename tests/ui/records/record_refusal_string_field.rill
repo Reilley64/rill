@@ -1,0 +1,3 @@
+//@ run-pass
+type S = { s: string };
+let s = S { s: "x" };

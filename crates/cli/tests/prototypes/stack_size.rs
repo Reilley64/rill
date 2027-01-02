@@ -183,6 +183,21 @@ fn depth_1000000_overflows_the_default_and_fits_a_large_stack() {
     assert_finished(&output);
 }
 
+const VOID_TAIL_FN: &str =
+    "function tail(n: i32): void { if (n == 0i32) { return; } return tail(n - 1i32); }\n";
+
+#[test]
+fn a_void_self_call_runs_ten_million_deep_on_a_small_stack() {
+    let workspace = Workspace::new("void-tail");
+    let entry = workspace.entry(
+        "void_tail.rill",
+        &format!("{VOID_TAIL_FN}tail(10_000_000);"),
+    );
+    let output = workspace.rill(&["run", "--stack-size", "64KiB", &entry]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{output:?}");
+}
+
 #[test]
 fn the_size_limits_run_a_logging_and_a_panicking_program() {
     let workspace = Workspace::new("stack-limits");

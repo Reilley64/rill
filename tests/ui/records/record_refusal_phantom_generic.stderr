@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/record_refusal_phantom_generic.rill:3:5
+  |
+3 | let t: Tag<i32> = Tag { x: 1i32 };
+  |     ^

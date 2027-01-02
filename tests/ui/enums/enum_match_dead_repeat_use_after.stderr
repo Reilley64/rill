@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_repeat_use_after.rill:4:83
+  |
+4 | function f(c: Color): void { let s = "x"; match (c) { Color.Red => { log("r"); }, Color.Red => { let t = s; }, Color.Green => { } }; log(s); }
+  |                                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^

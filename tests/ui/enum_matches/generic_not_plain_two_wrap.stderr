@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/generic_not_plain_two_wrap.rill:7:143
+  |
+7 | function f(e: Option<&C>): i32 { let x = e; let flag = true; let mut rec = mkw(&flag); rec.i.b = e; return match (&rec) { { i: { a: C.Red, b: Option.None }, n: _ } => 1, _ => 2 }; }
+  |                                                                                                                                               ^^^^^^^^^^^

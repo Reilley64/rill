@@ -1,0 +1,11 @@
+//@ check-pass
+import std::result::Result;
+import std::option::Option;
+type E = { code: i32 };
+enum C { Red, Green }
+type G<T> = { v: T; n: i32; };
+enum Bx<T> { Has(T), Non }
+function mkg(seed: &bool): G<G<C>> { return G<G<C>> { v: G<C> { v: C.Red, n: 1 }, n: 1 }; }
+//~^ WARN R0702 the function `mkg` was not fully checked, so ownership errors in it may not be reported
+function f(): i32 { let flag = true; let mut rec = mkg(&flag); return match (rec) { { v: G<C> { v: C.Red, n: _ }, n: _ } => 1, _ => 2 }; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

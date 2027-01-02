@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_payload_ctor_not_expr_refused.rill:3:43
+  |
+3 | function f(b: bool): i32 { let m = M.Pair(!b, 1i32); return 0i32; }
+  |                                           ^^

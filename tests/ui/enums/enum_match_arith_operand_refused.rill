@@ -1,0 +1,6 @@
+//@ check-fail
+import std::log;
+enum C { Red, Green }
+function f(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32 } + 3i32; }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+if (f(C.Red) == 4i32) { log("ok"); }

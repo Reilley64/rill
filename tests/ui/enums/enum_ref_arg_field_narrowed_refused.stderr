@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_ref_arg_field_narrowed_refused.rill:8:78
+  |
+8 | function f(r: R): i32 { return match (r.c) { C.Red => g(&r.c), C.Green => g(&r.c) * 10i32 }; }
+  |                                                                              ^^^

@@ -1,0 +1,5 @@
+$DIR/option_expect_forms.rill:10:8: pass
+$DIR/option_expect_forms.rill:11:8: pass
+$DIR/option_expect_forms.rill:12:8: pass
+$DIR/option_expect_forms.rill:13:8: pass
+rill: 4 discovered, 4 evaluated, 4 passed, 0 failed

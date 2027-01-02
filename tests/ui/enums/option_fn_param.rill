@@ -1,0 +1,16 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Flag(bool), Num(i32), Pair(bool, i32), Pt(P), Col(C), None }
+enum V { Move { dx: i32; dy: i32 }, Say { on: bool; n: i32 }, Stop }
+type R = { s: S; n: i32; };
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function area(s: S): i32 { return match (s) { S.Circle(r) => r * 3i32, S.Rect(w, h) => w * h, S.Empty => 0i32 }; }
+function mk(k: i32): S { if (k == 0i32) { return S.Empty; } if (k == 1i32) { return S.Circle(5i32); } return S.Rect(k, 7i32); }
+function no(): bool { log("guard-no"); return false; }
+function half(k: i32): Option<i32> { if (k % 2i32 == 0i32) { return Option.Some(k / 2i32); } return Option.None; }
+function u(a: Option<i32>, d: i32): i32 { return match (a) { Option.Some(k) => k, Option.None => d }; }
+if (u(half(8i32), 0i32) * 10i32 + u(half(7i32), 5i32) == 45i32) { log("ok"); }

@@ -1,0 +1,6 @@
+//@ check-pass
+enum C { Red, Green }
+enum S { Circle(i32), Empty }
+function mut_C_S(seed: &mut C): S { return S.Circle(1); }
+function f(k0: C): S { let mut k = k0; let mut v = mut_C_S(&mut k); return v; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

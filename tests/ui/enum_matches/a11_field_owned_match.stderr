@@ -1,0 +1,11 @@
+warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/a11_field_owned_match.rill:16:10
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/a11_field_owned_match.rill:16:46
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |                                              ^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it

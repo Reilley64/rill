@@ -55,7 +55,7 @@ fn assert_declared_shared_frame(module: &loader::Module, mir: &Mir<'_>, flag: &[
         Operation::Copy { from, into: Some(held) }
         if from.root.span.bytes() == flag && held.root.node == capture.node)));
     assert_eq!(source.root.node, closure.node);
-    assert!(source.projection.is_none());
+    assert!(source.path.is_root());
     assert_eq!(holder.root.span.bytes(), b"&f");
     assert_eq!(argument.root.node, holder.root.node);
     assert_eq!(receiver.root.node, closure.node);

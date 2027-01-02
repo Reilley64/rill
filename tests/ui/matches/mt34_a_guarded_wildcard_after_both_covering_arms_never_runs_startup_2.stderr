@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/mt34_a_guarded_wildcard_after_both_covering_arms_never_runs_startup_2.rill:3:84
+  |
+3 | function g(b: bool, x: i32): i32 { return match (b) { true => 1i32, false => 2i32, _ if (x == 0) => 3i32 }; }
+  |                                                                                    ^^^^^^^^^^^^^^^^^^^^^

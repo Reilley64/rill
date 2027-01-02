@@ -1,0 +1,11 @@
+//@ run-pass
+import std::log;
+enum S { Circle(i32), Rect(i32, i32) }
+function take(s: &S): i32 { return 1i32; }
+function discard(s: S): i32 { return 2i32; }
+function mk(): S { return S.Circle(7i32); }
+let s = S.Circle(5i32);
+let t = s;
+let mut u = S.Circle(1i32);
+u = S.Circle(2i32);
+if (take(&s) + discard(t) + discard(mk()) == 5i32) { log("ok"); }

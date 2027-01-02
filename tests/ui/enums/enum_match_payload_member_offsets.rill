@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+enum W { A(bool, bool), B(i32, bool), C }
+function f(w: W): i32 { return match (w) { W.A(_, k) => match (k) { true => 1i32, false => 2i32 }, W.B(_, k) => match (k) { true => 3i32, false => 4i32 }, W.C => 5i32 }; }
+if (f(W.B(16843009i32, false)) == 4i32) { log("b-false"); }
+if (f(W.B(0i32, true)) == 3i32) { log("b-true"); }
+if (f(W.A(false, true)) == 1i32 && f(W.C) == 5i32) { log("ok"); }

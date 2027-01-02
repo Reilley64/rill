@@ -1,0 +1,5 @@
+//@ check-fail
+type Point = { x: i32 };
+let p = Point { x: 0i32 };
+let r = &p.x;
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

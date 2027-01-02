@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/dead_guarded_last.rill:4:109
+  |
+4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, false => { log("f"); }, true if (x == 0i32) => { take(s); } }; take(s); }
+  |                                                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

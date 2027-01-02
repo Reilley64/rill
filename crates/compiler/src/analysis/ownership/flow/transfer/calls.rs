@@ -43,7 +43,6 @@ fn retains_option_carrier<'a, 'g>(
     let Action::Call(index) = action else {
         unreachable!("dispatched on this action")
     };
-    let local = |slot: Slot| slots[slot].place(module);
     let CallResult::RetainsOptionCarrier(header) = calls[index].result else {
         unreachable!("dispatched on this result")
     };
@@ -80,8 +79,8 @@ fn retains_option_carrier<'a, 'g>(
     state[argument] = State::Vacant;
     Ok(Operation::CallIntoTemporary {
         callee: call.callee,
-        arguments: vec![local(argument)],
-        into: local(into),
+        arguments: vec![place_of(slots, module, argument, budget)?],
+        into: place_of(slots, module, into, budget)?,
     })
 }
 
@@ -105,7 +104,6 @@ fn transfers_callable<'a, 'g>(
     let Action::Call(index) = action else {
         unreachable!("dispatched on this action")
     };
-    let local = |slot: Slot| slots[slot].place(module);
     let CallResult::TransfersCallable(header) = calls[index].result else {
         unreachable!("dispatched on this result")
     };
@@ -151,8 +149,8 @@ fn transfers_callable<'a, 'g>(
     effects.ends_candidate = true;
     Ok(Operation::CallCallableTransfer {
         callee: call.callee,
-        argument: local(*argument),
-        into: local(into),
+        argument: place_of(slots, module, *argument, budget)?,
+        into: place_of(slots, module, into, budget)?,
         layout,
         body,
     })
@@ -174,20 +172,23 @@ fn ordinary<'a, 'g>(
     let Action::Call(index) = action else {
         unreachable!("dispatched on this action")
     };
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let call = &calls[index];
     let mut retained = BTreeSet::new();
     let contents = if let Some(destination) = call.destination {
         let (access, contents, target) = match destination.storage {
-            CallStorage::Local(slot) => (slot, slot, RetainedPlace::Local(local(slot))),
+            CallStorage::Local(slot) => (
+                slot,
+                slot,
+                RetainedPlace::Local(place_of(slots, module, slot, budget)?),
+            ),
             CallStorage::ThroughParameter {
                 descriptor,
                 contents,
             } => (
                 descriptor,
                 contents,
-                RetainedPlace::ThroughParameter(local(descriptor)),
+                RetainedPlace::ThroughParameter(place_of(slots, module, descriptor, budget)?),
             ),
             CallStorage::ThroughTwoHopParameter(route) => {
                 initialized(&state[route.contents], node)?;
@@ -195,8 +196,8 @@ fn ordinary<'a, 'g>(
                     route.descriptor,
                     route.contents,
                     RetainedPlace::ThroughTwoHopParameter {
-                        parameter: local(route.descriptor),
-                        argument: local(destination.argument),
+                        parameter: place_of(slots, module, route.descriptor, budget)?,
+                        argument: place_of(slots, module, destination.argument, budget)?,
                     },
                 )
             }
@@ -206,8 +207,8 @@ fn ordinary<'a, 'g>(
                         descriptor,
                         target,
                         RetainedPlace::ThroughAlias {
-                            descriptor: local(descriptor),
-                            target: local(target),
+                            descriptor: place_of(slots, module, descriptor, budget)?,
+                            target: place_of(slots, module, target, budget)?,
                         },
                     ),
                     ExactTarget::Caller {
@@ -217,8 +218,8 @@ fn ordinary<'a, 'g>(
                         descriptor,
                         contents,
                         RetainedPlace::ThroughParameterAlias {
-                            descriptor: local(descriptor),
-                            parameter: local(parameter),
+                            descriptor: place_of(slots, module, descriptor, budget)?,
+                            parameter: place_of(slots, module, parameter, budget)?,
                         },
                     ),
                 }
@@ -307,8 +308,12 @@ fn ordinary<'a, 'g>(
                 Operation::CallRetainingWithOptionBool {
                     callee: call.callee,
                     destination,
-                    arguments: std::array::from_fn(|i| local(call.args[i])),
-                    into: local(call.into.ok_or(Stop::Pending(node))?),
+                    arguments: [
+                        place_of(slots, module, call.args[0], budget)?,
+                        place_of(slots, module, call.args[1], budget)?,
+                        place_of(slots, module, call.args[2], budget)?,
+                    ],
+                    into: place_of(slots, module, call.into.ok_or(Stop::Pending(node))?, budget)?,
                 }
             } else if retention.extra.is_some() {
                 budget.step(call.args.len())?;
@@ -316,22 +321,38 @@ fn ordinary<'a, 'g>(
                 Operation::CallRetainingWithBool {
                     callee: call.callee,
                     destination,
-                    arguments: call.args.iter().copied().map(local).collect(),
-                    input: local(retention.input.ok_or(Stop::Pending(node))?),
-                    second_input: retention.second_input.map(local),
+                    arguments: call
+                        .args
+                        .iter()
+                        .copied()
+                        .map(|slot| place_of(slots, module, slot, budget))
+                        .collect::<Result<Vec<_>, _>>()?,
+                    input: place_of(
+                        slots,
+                        module,
+                        retention.input.ok_or(Stop::Pending(node))?,
+                        budget,
+                    )?,
+                    second_input: retention
+                        .second_input
+                        .map(|slot| place_of(slots, module, slot, budget))
+                        .transpose()?,
                 }
             } else if let Some(input) = retention.input {
                 if let Some(second) = retention.second_input {
                     Operation::CallRetainingPair {
                         callee: call.callee,
                         destination,
-                        inputs: [local(input), local(second)],
+                        inputs: [
+                            place_of(slots, module, input, budget)?,
+                            place_of(slots, module, second, budget)?,
+                        ],
                     }
                 } else {
                     Operation::CallRetaining {
                         callee: call.callee,
                         destination,
-                        input: local(input),
+                        input: place_of(slots, module, input, budget)?,
                     }
                 }
             } else {
@@ -346,11 +367,11 @@ fn ordinary<'a, 'g>(
             };
             if matches!(call.result, CallResult::WriteLine) {
                 Operation::WriteLine {
-                    text: local(*argument),
+                    text: place_of(slots, module, *argument, budget)?,
                 }
             } else {
                 Operation::Panic {
-                    message: local(*argument),
+                    message: place_of(slots, module, *argument, budget)?,
                 }
             }
         } else if matches!(call.result, CallResult::AppendText) {
@@ -358,8 +379,8 @@ fn ordinary<'a, 'g>(
                 return Err(Stop::Pending(node));
             };
             Operation::AppendText {
-                target: local(*target),
-                text: local(*text),
+                target: place_of(slots, module, *target, budget)?,
+                text: place_of(slots, module, *text, budget)?,
             }
         } else if matches!(call.result, CallResult::ScalarCopy) {
             let [argument] = call.args.as_slice() else {
@@ -367,8 +388,11 @@ fn ordinary<'a, 'g>(
             };
             Operation::CallScalarCopy {
                 implementation: call.callee,
-                argument: local(*argument),
-                into: call.into.map(local),
+                argument: place_of(slots, module, *argument, budget)?,
+                into: call
+                    .into
+                    .map(|slot| place_of(slots, module, slot, budget))
+                    .transpose()?,
             }
         } else if matches!(call.result, CallResult::RetainsExclusiveInput) {
             let [argument] = call.args.as_slice() else {
@@ -376,8 +400,8 @@ fn ordinary<'a, 'g>(
             };
             Operation::CallExclusiveView {
                 callee: call.callee,
-                argument: local(*argument),
-                into: local(call.into.ok_or(Stop::Pending(node))?),
+                argument: place_of(slots, module, *argument, budget)?,
+                into: place_of(slots, module, call.into.ok_or(Stop::Pending(node))?, budget)?,
             }
         } else if matches!(call.result, CallResult::RetainsRecordInput) {
             let [argument] = call.args.as_slice() else {
@@ -385,8 +409,8 @@ fn ordinary<'a, 'g>(
             };
             Operation::CallBorrowingRecord {
                 callee: call.callee,
-                argument: local(*argument),
-                into: local(call.into.ok_or(Stop::Pending(node))?),
+                argument: place_of(slots, module, *argument, budget)?,
+                into: place_of(slots, module, call.into.ok_or(Stop::Pending(node))?, budget)?,
             }
         } else if let Some(into) = call
             .into
@@ -396,14 +420,22 @@ fn ordinary<'a, 'g>(
             budget.reserve(call.args.len())?;
             Operation::CallIntoTemporary {
                 callee: call.callee,
-                arguments: call.args.iter().copied().map(local).collect(),
-                into: local(into),
+                arguments: call
+                    .args
+                    .iter()
+                    .copied()
+                    .map(|slot| place_of(slots, module, slot, budget))
+                    .collect::<Result<Vec<_>, _>>()?,
+                into: place_of(slots, module, into, budget)?,
             }
         } else {
             Operation::Call {
                 callee: call.callee,
-                arguments: CallArguments::new(&call.args, local, budget)?,
-                into: call.into.map(local),
+                arguments: CallArguments::new(&call.args, slots, module, budget)?,
+                into: call
+                    .into
+                    .map(|slot| place_of(slots, module, slot, budget))
+                    .transpose()?,
             }
         },
     )

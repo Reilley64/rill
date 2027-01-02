@@ -1,0 +1,7 @@
+//@ test-pass
+enum Color { Red, Green }
+function color_name(c: Color): i32 {
+  return match (c) { Color.Red => 1i32, Color.Green => 2i32 };
+}
+expect color_name(Color.Red) == 1;
+expect color_name(Color.Green) == 2;

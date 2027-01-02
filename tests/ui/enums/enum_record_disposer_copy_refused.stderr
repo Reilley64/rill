@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_record_disposer_copy_refused.rill:7:19
+  |
+7 | function f(): i32 { let q = mk(); return 1i32; }
+  |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

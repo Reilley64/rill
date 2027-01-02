@@ -1,0 +1,5 @@
+error[R0106]: the match does not cover every case
+ --> $DIR/only_guarded_r0106.rill:4:37
+  |
+4 | function f(b: bool, x: i32): void { match (b) { true if (x == 0i32) => { log("tg"); }, false => { log("f"); } }; }
+  |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

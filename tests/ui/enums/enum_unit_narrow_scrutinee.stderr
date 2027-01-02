@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_unit_narrow_scrutinee.rill:8:5
+  |
+8 |     Color.Green => 2i32,
+  |     ^^^^^^^^^^^^^^^^^^^

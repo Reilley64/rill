@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+enum C { Red, Blue }
+type P = { x: i32; y: i32 };
+enum V { Move { dx: i32; dy: i32 }, At { p: P; c: C }, Stop }
+function code2(c: C): i32 { return match (c) { C.Red => 100i32, C.Blue => 0i32 }; }
+function code(v: V): i32 { return match (v) { V.Move { dx: a, dy: b } => a + b, V.At { p: pt, c: col } => pt.x * 10i32 + pt.y + code2(col), V.Stop => -1i32 }; }
+if (code(V.Move { dx: 1i32, dy: 2i32 }) == 3i32 && code(V.At { p: P { x: 2i32, y: 3i32 }, c: C.Blue }) == 23i32 && code(V.Stop) == -1i32) { log("ok"); }

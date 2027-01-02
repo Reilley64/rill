@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum D { On, Off(i32), Dim(bool, C) }
+enum E { Big(i32, i32), Small(bool) }
+type P = { x: i32; y: i32; };
+type Q = { p: P; d: D; k: i32; };
+enum M { Mix(D, E, i32, bool), Rec(Q), Both(P, P), Same(D, D), One(E), None }
+enum W { Wrap(M), Bare }
+function h(a: string, b: i32): i32 { return b; }
+function q(x: i32, y: i32, d: D, k: i32): M { return M.Rec(Q { p: P { x: x, y: y }, d: d, k: k }); }
+function f(m: M): i32 { return h("a string that is long enough to be on the heap for sure", match (m) { M.Same(D.Off(1i32), D.Dim(true, C.Red)) => { return 1i32; }, M.Rec({ p: { x: 2i32, y } }) => y, _ => 9i32 }); }
+if (f(M.Same(D.Off(1i32), D.Dim(true, C.Red))) == 1i32 && f(q(2i32, 6i32, D.On, 0i32)) == 6i32 && f(M.Same(D.Off(1i32), D.Dim(true, C.Blue))) == 9i32) { log("ok"); }

@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Empty, Flag(bool), Num(i32), Pair(bool, i32), Tri(i32, bool, i32), Col(C), Sh(S) }
+type R = { a: bool; s: S; n: i32; };
+type O = { r: R; k: i32; };
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function sv(s: S): i32 { return match (s) { S.Circle(r) => r, S.Rect(w, h) => w * 10i32 + h, S.Empty => 0i32 }; }
+function mv(m: M): i32 { return match (m) { M.Empty => 1i32, M.Flag(b) => if (b) 2i32 else 3i32, M.Num(k) => k, M.Pair(b, k) => if (b) k else 0i32 - k, M.Tri(a, b, c) => if (b) a * 100i32 + c else 7i32, M.Col(c) => n(c) * 1000i32, M.Sh(s) => sv(s) + 5000i32 }; }
+function lg(k: i32): i32 { log("eval"); return k; }
+function h(a: string, b: i32): i32 { return b; }
+function f(): i32 { let mut s: S = S.Rect(1i32, 2i32); s = match (s) { S.Rect(w, h) => S.Rect(h, w), x => x }; s = match (s) { S.Rect(w, h) => S.Rect(w + h, w), x => x }; return sv(s); }
+if (f() == 32i32) { log("ok"); }

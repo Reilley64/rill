@@ -1,8 +1,13 @@
+use std::borrow::Cow;
+
 use super::Work;
 use super::declarations::Budget;
 use super::generics::{GenericReport, IntegratedInputs, analyze_integrated_bodies};
 use super::ordinary::{OrdinaryAnalysis, analyze_typed_inventory};
-use super::{AnalysisLimits, Graph, Run, Stage, Statistics};
+use super::{
+    AnalysisLimits, DeclarationShape, Graph, MemberType, Payload, Run, Stage, Statistics, Type,
+    TypeTerm, VariantFacts,
+};
 
 mod collections;
 mod completion;
@@ -754,6 +759,811 @@ impl<'g> TypedReport<'g> {
                 .as_ref()
                 .filter(|role| !role.constructor_protected)
                 .and_then(|role| role.constructor),
+        }
+    }
+}
+
+pub(in crate::analysis) const SCALAR_RECORD_DEPTH: usize = 16;
+
+pub(in crate::analysis) fn scalar_record(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    record_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+        RecordAdmission::Scalar,
+        false,
+    )
+}
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn owned_record(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    record_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+        RecordAdmission::Scalar,
+        true,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum RecordAdmission {
+    Scalar,
+    Payload,
+}
+
+fn record_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+    admission: RecordAdmission,
+    owned: bool,
+) -> Work<bool> {
+    if matches!(admission, RecordAdmission::Scalar) {
+        budget.step(1)?;
+    }
+    if depth > SCALAR_RECORD_DEPTH {
+        return Ok(false);
+    }
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = ty.as_ref()
+    else {
+        return Ok(false);
+    };
+    if !arguments.is_empty() {
+        return Ok(false);
+    }
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(false);
+    };
+    if (matches!(admission, RecordAdmission::Payload) || owned)
+        && inventory.custom_dispose(declaration)
+    {
+        return Ok(false);
+    }
+    let DeclarationShape::Record { fields } = &facts.shape else {
+        return Ok(false);
+    };
+    if matches!(admission, RecordAdmission::Scalar) {
+        for field in fields {
+            budget.step(1)?;
+            if !field_inventory(
+                inventory,
+                option,
+                &field.ty,
+                depth + 1,
+                budget,
+                admission,
+                owned,
+            )? {
+                return Ok(false);
+            }
+        }
+    } else {
+        budget.step(1 + fields.len())?;
+        for field in fields {
+            if !field_inventory(
+                inventory,
+                option,
+                &field.ty,
+                depth + 1,
+                budget,
+                admission,
+                owned,
+            )? {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn field_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+    admission: RecordAdmission,
+    owned: bool,
+) -> Work<bool> {
+    match ty.as_ref() {
+        TypeTerm::Primitive(p) => {
+            Ok(matches!(p.name(), "i32" | "bool") || (owned && p.name() == "string"))
+        }
+        TypeTerm::Variant { .. } => {
+            admitted_enum_inventory(inventory, option, ty, depth, budget, owned)
+        }
+        TypeTerm::Nominal { .. } => {
+            if admitted_enum_inventory(inventory, option, ty, depth, budget, owned)? {
+                return Ok(true);
+            }
+            record_inventory(inventory, option, ty, depth, budget, admission, owned)
+        }
+        _ => Ok(false),
+    }
+}
+
+pub(in crate::analysis) enum OuterDisposer<'g> {
+    None,
+    Found(&'g crate::loader::DeclarationId),
+    Undecided,
+}
+
+pub(in crate::analysis) fn resolve_outer_disposer<'g>(
+    typed: &TypedReport<'g>,
+    ty: &Type<'g>,
+    budget: &mut Budget,
+) -> Work<OuterDisposer<'g>> {
+    let Some(dispose) = typed.dispose_role() else {
+        return Ok(OuterDisposer::Undecided);
+    };
+    let inventory = typed.inventory();
+    let family = match super::ordinary::source::admitted_family(inventory, &dispose.id, budget)? {
+        Ok(family) => family,
+        Err(_) => return Ok(OuterDisposer::Undecided),
+    };
+    budget.reserve(1)?;
+    let viable = super::ordinary::source::project(family, &[Some(ty.clone())], &[], budget)?;
+    match super::ordinary::source::rank(family, &viable, budget)? {
+        Some(super::ordinary::HypotheticalOutcome::NoMatch) => Ok(OuterDisposer::None),
+        Some(super::ordinary::HypotheticalOutcome::Winner(winner)) => {
+            budget.step(viable.len())?;
+            let Some(selected) = viable
+                .iter()
+                .find(|choice| &choice.body.source.declaration == winner && choice.covers)
+            else {
+                return Ok(OuterDisposer::Undecided);
+            };
+            if !selected.body.header.binders.is_empty() || !selected.substitution.is_empty() {
+                return Ok(OuterDisposer::Undecided);
+            }
+            let headers = inventory.headers();
+            for id in [&dispose.id, winner] {
+                if !headers.get(id).is_some_and(|h| h.requirements.is_empty()) {
+                    return Ok(OuterDisposer::Undecided);
+                }
+            }
+            Ok(OuterDisposer::Found(winner))
+        }
+        _ => Ok(OuterDisposer::Undecided),
+    }
+}
+
+pub(in crate::analysis) fn record_copies_out_of_reference<'g>(
+    typed: &TypedReport<'g>,
+    ty: &Type<'g>,
+    budget: &mut Budget,
+) -> Work<bool> {
+    Ok(scalar_record(typed, ty, 0, budget)?
+        && matches!(
+            resolve_outer_disposer(typed, ty, budget)?,
+            OuterDisposer::None
+        ))
+}
+
+pub(in crate::analysis) const ENUM_VARIANT_LIMIT: usize = 256;
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn admitted_enum(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    admitted_enum_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+        false,
+    )
+}
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn owned_enum(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    admitted_enum_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+        true,
+    )
+}
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn needs_drop(
+    typed: &TypedReport<'_>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    needs_drop_inventory(
+        typed.inventory(),
+        typed.option_role().map(|role| role.declaration),
+        ty,
+        depth,
+        budget,
+    )
+}
+
+fn option_owned_argument(option: Option<&super::Declaration>, ty: &Type<'_>) -> bool {
+    let Some(option) = option else {
+        return false;
+    };
+    let parent = match ty.as_ref() {
+        TypeTerm::Variant { parent, .. } => parent.as_ref(),
+        other @ TypeTerm::Nominal { .. } => other,
+        _ => return false,
+    };
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = parent
+    else {
+        return false;
+    };
+    if !std::ptr::eq(*declaration, &option.id) || arguments.len() != 1 {
+        return false;
+    }
+    matches!(
+        arguments[0].as_ref(),
+        TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+    )
+}
+
+fn needs_drop_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+) -> Work<bool> {
+    if let TypeTerm::Primitive(prim) = ty.as_ref() {
+        return Ok(prim.name() == "string");
+    }
+    if option_owned_argument(option, ty) {
+        let Some(variants) = enum_variant_facts(inventory, ty, budget)? else {
+            return Ok(false);
+        };
+        for variant in variants.iter() {
+            budget.step(1)?;
+            match &variant.payload {
+                Payload::Tuple(types) => {
+                    for member in types {
+                        budget.step(1)?;
+                        if needs_drop_inventory(inventory, option, member, depth + 1, budget)? {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Payload::Record(members) => {
+                    for member in members {
+                        budget.step(1)?;
+                        if needs_drop_inventory(inventory, option, &member.ty, depth + 1, budget)? {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Payload::Unit => {}
+            }
+        }
+        return Ok(false);
+    }
+    if depth > SCALAR_RECORD_DEPTH {
+        return Ok(false);
+    }
+    let declaration = match ty.as_ref() {
+        TypeTerm::Variant { parent, .. } => match parent.as_ref() {
+            TypeTerm::Nominal {
+                declaration,
+                arguments,
+            } if arguments.is_empty() => declaration,
+            _ => return Ok(false),
+        },
+        TypeTerm::Nominal {
+            declaration,
+            arguments,
+        } if arguments.is_empty() => declaration,
+        _ => return Ok(false),
+    };
+    if inventory.custom_dispose(declaration) {
+        return Ok(false);
+    }
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(false);
+    };
+    budget.step(1)?;
+    match &facts.shape {
+        DeclarationShape::Enum { variants } => {
+            if variants.len() > ENUM_VARIANT_LIMIT {
+                return Ok(false);
+            }
+            budget.reserve(variants.len())?;
+            for variant in variants {
+                match &variant.payload {
+                    Payload::Unit => {}
+                    Payload::Tuple(types) => {
+                        for member in types {
+                            if needs_drop_inventory(inventory, option, member, depth + 1, budget)? {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                    Payload::Record(members) => {
+                        for member in members {
+                            if needs_drop_inventory(
+                                inventory,
+                                option,
+                                &member.ty,
+                                depth + 1,
+                                budget,
+                            )? {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(false)
+        }
+        DeclarationShape::Record { fields } => {
+            for field in fields {
+                if needs_drop_inventory(inventory, option, &field.ty, depth + 1, budget)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        DeclarationShape::Function { .. } => Ok(false),
+    }
+}
+
+// docs/rfcs/0005-types-records-enums-and-inference.md
+pub(in crate::analysis) fn enum_variant_facts<'g, 'i>(
+    inventory: &'i OrdinaryAnalysis<'g>,
+    ty: &Type<'g>,
+    budget: &mut Budget,
+) -> Work<Option<Cow<'i, [VariantFacts<'g>]>>> {
+    let parent = match ty.as_ref() {
+        TypeTerm::Variant { parent, .. } => parent.as_ref(),
+        other @ TypeTerm::Nominal { .. } => other,
+        _ => return Ok(None),
+    };
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = parent
+    else {
+        return Ok(None);
+    };
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(None);
+    };
+    let DeclarationShape::Enum { variants } = &facts.shape else {
+        return Ok(None);
+    };
+    if arguments.is_empty() {
+        return Ok(Some(Cow::Borrowed(variants.as_slice())));
+    }
+    budget.reserve(variants.len())?;
+    let mut resolved = Vec::with_capacity(variants.len());
+    for variant in variants {
+        budget.reserve(1)?;
+        let payload = match &variant.payload {
+            Payload::Unit => Payload::Unit,
+            Payload::Tuple(types) => {
+                let Some(types) =
+                    super::compilable::capability::resolve_all(types, arguments, budget)?
+                else {
+                    return Ok(None);
+                };
+                Payload::Tuple(types)
+            }
+            Payload::Record(members) => {
+                let mut resolved_members = Vec::with_capacity(members.len());
+                for member in members {
+                    budget.reserve(1)?;
+                    let Some(member_ty) =
+                        super::compilable::capability::resolve(&member.ty, arguments, budget)?
+                    else {
+                        return Ok(None);
+                    };
+                    resolved_members.push(MemberType {
+                        declaration: member.declaration,
+                        ty: member_ty,
+                        text_iteration_source: member.text_iteration_source,
+                        option_iteration_source: member.option_iteration_source,
+                    });
+                }
+                Payload::Record(resolved_members)
+            }
+        };
+        resolved.push(VariantFacts {
+            declaration: variant.declaration,
+            payload,
+        });
+    }
+    Ok(Some(Cow::Owned(resolved)))
+}
+
+fn admitted_enum_inventory(
+    inventory: &OrdinaryAnalysis<'_>,
+    option: Option<&super::Declaration>,
+    ty: &Type<'_>,
+    depth: usize,
+    budget: &mut Budget,
+    owned: bool,
+) -> Work<bool> {
+    if depth > SCALAR_RECORD_DEPTH {
+        return Ok(false);
+    }
+    let parent = match ty.as_ref() {
+        TypeTerm::Variant { parent, .. } => parent.as_ref(),
+        other @ TypeTerm::Nominal { .. } => other,
+        _ => return Ok(false),
+    };
+    let TypeTerm::Nominal {
+        declaration,
+        arguments,
+    } = parent
+    else {
+        return Ok(false);
+    };
+    let is_option = option.is_some_and(|role| std::ptr::eq(*declaration, &role.id));
+    if declaration.kind != crate::loader::DeclarationKind::Enum {
+        return Ok(false);
+    }
+    if is_option {
+        if !matches!(arguments.as_slice(), [_]) {
+            return Ok(false);
+        }
+    } else if !arguments.is_empty()
+        || declaration.module.origin != crate::loader::Origin::Application
+    {
+        return Ok(false);
+    }
+    let Some(facts) = inventory.type_facts().declarations.get(declaration) else {
+        return Ok(false);
+    };
+    if inventory.custom_dispose(declaration) || (!is_option && !facts.binders.is_empty()) {
+        return Ok(false);
+    }
+    let Some(variants) = enum_variant_facts(inventory, ty, budget)? else {
+        return Ok(false);
+    };
+    if variants.len() > ENUM_VARIANT_LIMIT {
+        return Ok(false);
+    }
+    let owned_payload = owned && (!is_option || option_owned_argument(option, ty));
+    budget.step(1 + variants.len())?;
+    for variant in variants.iter() {
+        match &variant.payload {
+            Payload::Unit => {}
+            Payload::Tuple(types) => {
+                for ty in types {
+                    if !field_inventory(
+                        inventory,
+                        option,
+                        ty,
+                        depth + 1,
+                        budget,
+                        RecordAdmission::Payload,
+                        owned_payload,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+            }
+            Payload::Record(members) => {
+                for member in members {
+                    if !field_inventory(
+                        inventory,
+                        option,
+                        &member.ty,
+                        depth + 1,
+                        budget,
+                        RecordAdmission::Payload,
+                        owned_payload,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod scalar_record_tests {
+    use super::*;
+    use crate::loader::{self, Limits, Prelude, Request, Selector};
+    use std::fs;
+    use std::sync::Arc;
+
+    fn load_test_graph(tag: &str, source: &str) -> loader::Graph {
+        let root =
+            std::env::temp_dir().join(format!("rill-scalar-record-{tag}-{}", std::process::id()));
+        let app = root.join("app");
+        let standard = root.join("std");
+        fs::create_dir_all(&app).unwrap();
+        fs::create_dir_all(&standard).unwrap();
+        let entry = app.join("main.rill");
+        fs::write(&entry, source).unwrap();
+        fs::write(
+            standard.join("core.rill"),
+            "export function copy<T>(value: &T): T; export function dispose<T>(value: T): void;",
+        )
+        .unwrap();
+        let select = |name: &str| Selector {
+            module: "core.rill".into(),
+            name: name.into(),
+        };
+        let loaded = loader::load(Request {
+            entry,
+            standard_root: standard,
+            prelude: Prelude {
+                copy: select("copy"),
+                dispose: select("dispose"),
+            },
+            target: env!("RILL_ANALYSIS_TARGET").into(),
+            options: Default::default(),
+            test_mode: false,
+            limits: Limits::default(),
+        });
+        fs::remove_dir_all(root).unwrap();
+        loaded.unwrap()
+    }
+
+    fn nominal_of<'g>(graph: &'g loader::Graph, name: &str, arguments: Vec<Type<'g>>) -> Type<'g> {
+        let decl = graph
+            .modules()
+            .iter()
+            .flat_map(|m| &m.declarations)
+            .find(|d| d.name.as_deref() == Some(name))
+            .unwrap();
+        Arc::new(TypeTerm::Nominal {
+            declaration: &decl.id,
+            arguments,
+        })
+    }
+
+    #[test]
+    fn the_predicate_decides_every_shape_directly() {
+        let graph = load_test_graph(
+            "predicate",
+            "
+            type P = { x: i32; y: bool };
+            type I = { x: i32 };
+            type L = { a: i32; inner: I };
+            type W = { v: i64 };
+            type S = { v: string };
+            type G<T> = { v: T };
+            type Tag<T> = { x: i32 };
+            enum E { Tup(i32) }
+            enum ES { Text(string) }
+            enum EI { Num(i32) }
+            enum ER { Rec(S) }
+            type LS = { a: i32; inner: S };
+            enum ER2 { Rec(LS) }
+            type WE = { e: ES };
+            enum WW { W(i64) }
+            type DS = { v: string };
+            implement dispose(value: DS): void {}
+            ",
+        );
+        let limits = AnalysisLimits::default();
+        let inventory = analyze_typed_inventory(&graph, limits);
+        let mut budget = Budget {
+            limits,
+            statistics: inventory.statistics(),
+        };
+        let dummy = Arc::new(TypeTerm::Tuple(vec![]));
+        let p = nominal_of(&graph, "P", vec![]);
+        let i = nominal_of(&graph, "I", vec![]);
+        let l = nominal_of(&graph, "L", vec![]);
+        let e = nominal_of(&graph, "E", vec![]);
+        let w = nominal_of(&graph, "W", vec![]);
+        let srec = nominal_of(&graph, "S", vec![]);
+        let g = nominal_of(&graph, "G", vec![dummy.clone()]);
+        let tag = nominal_of(&graph, "Tag", vec![dummy.clone()]);
+        let mut asks = |ty: &Type, depth: usize| {
+            record_inventory(
+                &inventory,
+                None,
+                ty,
+                depth,
+                &mut budget,
+                RecordAdmission::Scalar,
+                false,
+            )
+            .unwrap()
+        };
+
+        assert!(asks(&p, 0), "a scalar record admits");
+        assert!(asks(&i, 0), "an inner record admits");
+        assert!(asks(&l, 0), "a nested record admits");
+        assert!(!asks(&l, 17), "the depth guard refuses");
+        assert!(!asks(&dummy, 0), "a tuple is not a record");
+        assert!(!asks(&g, 0), "generic arguments refuse");
+        assert!(
+            !asks(&tag, 0),
+            "a phantom generic instantiates with arguments and refuses"
+        );
+        assert!(!asks(&e, 0), "an enum is not a record");
+        assert!(!asks(&w, 0), "an i64 field refuses");
+        assert!(!asks(&srec, 0), "a string field refuses");
+
+        let mut asks_owned = |ty: &Type, depth: usize| {
+            record_inventory(
+                &inventory,
+                None,
+                ty,
+                depth,
+                &mut budget,
+                RecordAdmission::Scalar,
+                true,
+            )
+            .unwrap()
+        };
+        assert!(asks_owned(&p, 0), "the owned walk admits a scalar record");
+        assert!(asks_owned(&srec, 0), "the owned walk admits a string field");
+        assert!(
+            !asks_owned(&w, 0),
+            "an i64 field refuses in the owned walk too"
+        );
+
+        let mut needs = |ty: &Type, depth: usize| {
+            needs_drop_inventory(&inventory, None, ty, depth, &mut budget).unwrap()
+        };
+        let es = nominal_of(&graph, "ES", vec![]);
+        let ei = nominal_of(&graph, "EI", vec![]);
+        let er = nominal_of(&graph, "ER", vec![]);
+        let er2 = nominal_of(&graph, "ER2", vec![]);
+        let we = nominal_of(&graph, "WE", vec![]);
+        let ww = nominal_of(&graph, "WW", vec![]);
+        let ds = nominal_of(&graph, "DS", vec![]);
+        let ls = nominal_of(&graph, "LS", vec![]);
+        assert!(!needs(&p, 0), "a scalar-only record does not");
+        assert!(needs(&srec, 0), "a record with a string field needs drop");
+        assert!(needs(&es, 0), "an enum with a string variant needs drop");
+        assert!(!needs(&ei, 0), "a scalar-only enum does not");
+        assert!(
+            needs(&er, 0),
+            "a record in a variant needs drop when it owns a string"
+        );
+        assert!(
+            needs(&er2, 0),
+            "a record in a record in a variant needs drop"
+        );
+        assert!(needs(&we, 0), "an owning enum in a record needs drop");
+        assert!(
+            !needs(&ww, 0),
+            "an enum whose only member is an i64 does not"
+        );
+        assert!(
+            !needs(&ds, 0),
+            "a record with a string but a custom disposer does not need the generated glue"
+        );
+        assert!(
+            !needs(&ls, 17),
+            "the depth guard refuses in the owned walk too"
+        );
+    }
+
+    #[test]
+    fn every_owned_admitted_type_that_holds_a_string_needs_drop_at_every_depth() {
+        let graph = load_test_graph(
+            "ties-walks",
+            "
+            type P = { x: i32; y: bool };
+            type I = { x: i32 };
+            type L = { a: i32; inner: I };
+            type W = { v: i64 };
+            type S = { v: string };
+            enum E { Tup(i32) }
+            enum ES { Text(string) }
+            enum EI { Num(i32) }
+            enum ER { Rec(S) }
+            type LS = { a: i32; inner: S };
+            enum ER2 { Rec(LS) }
+            type WE = { e: ES };
+            enum WW { W(i64) }
+            type DS = { v: string };
+            implement dispose(value: DS): void {}
+            enum Opt<T> { Some(T), None }
+            ",
+        );
+        let limits = AnalysisLimits::default();
+        let inventory = analyze_typed_inventory(&graph, limits);
+        let mut rows: Vec<(&str, Type, bool)> = Vec::new();
+        for (name, holds_string) in [
+            ("P", false),
+            ("I", false),
+            ("L", false),
+            ("W", false),
+            ("S", true),
+            ("E", false),
+            ("ES", true),
+            ("EI", false),
+            ("ER", true),
+            ("LS", true),
+            ("ER2", true),
+            ("WE", true),
+            ("WW", false),
+            ("DS", true),
+        ] {
+            rows.push((name, nominal_of(&graph, name, vec![]), holds_string));
+        }
+        let opt_decl = graph
+            .modules()
+            .iter()
+            .flat_map(|m| &m.declarations)
+            .find(|d| d.name.as_deref() == Some("Opt"))
+            .unwrap();
+        let s_ty = nominal_of(&graph, "S", vec![]);
+        let i_ty = nominal_of(&graph, "I", vec![]);
+        rows.push(("OptS", nominal_of(&graph, "Opt", vec![s_ty]), true));
+        rows.push(("OptI", nominal_of(&graph, "Opt", vec![i_ty]), false));
+        for (name, ty, holds_string) in &rows {
+            for depth in 0..=SCALAR_RECORD_DEPTH {
+                let mut budget = Budget {
+                    limits,
+                    statistics: inventory.statistics(),
+                };
+                let admitted = record_inventory(
+                    &inventory,
+                    Some(opt_decl),
+                    ty,
+                    depth,
+                    &mut budget,
+                    RecordAdmission::Scalar,
+                    true,
+                )
+                .unwrap()
+                    || admitted_enum_inventory(
+                        &inventory,
+                        Some(opt_decl),
+                        ty,
+                        depth,
+                        &mut budget,
+                        true,
+                    )
+                    .unwrap();
+                let needs =
+                    needs_drop_inventory(&inventory, Some(opt_decl), ty, depth, &mut budget)
+                        .unwrap();
+                assert!(
+                    !admitted || !holds_string || needs,
+                    "{name} at depth {depth}: admitted as owned while holding a string, yet it needs no drop"
+                );
+            }
         }
     }
 }

@@ -27,7 +27,7 @@ pub enum JoinEvent {
     YieldWhileWaiting,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub enum JoinNext<'g> {
     Waiting(usize),
     /// Follow the enclosing block's ordinary MIR `Goto`. Each transfer pairs

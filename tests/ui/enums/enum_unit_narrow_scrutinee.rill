@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green }
+function build_and_match(): i32 {
+  let c = Color.Red;
+  return match (c) {
+    Color.Red => 1i32,
+    Color.Green => 2i32,
+//~^ WARN R0703 match arm that can never be selected
+  };
+}
+let v = build_and_match();
+if (v == 1i32) { log("narrow"); }
+log("done");

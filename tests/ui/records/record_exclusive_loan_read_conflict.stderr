@@ -1,0 +1,5 @@
+error[R0201]: conflicting access
+ --> $DIR/record_exclusive_loan_read_conflict.rill:10:11
+   |
+10 |   let k = r.n;
+   |           ^^^

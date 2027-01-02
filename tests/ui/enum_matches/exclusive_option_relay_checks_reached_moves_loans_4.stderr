@@ -1,0 +1,5 @@
+error[R0203]: value released while it is borrowed
+ --> $DIR/exclusive_option_relay_checks_reached_moves_loans_4.rill:29:5
+   |
+29 |     dispose(flag);
+   |     ^^^^^^^^^^^^^

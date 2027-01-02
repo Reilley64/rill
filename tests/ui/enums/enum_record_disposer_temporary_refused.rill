@@ -1,0 +1,9 @@
+//@ check-fail
+import std::log;
+enum C { Red, Green }
+type D = { c: C };
+implement dispose(value: D): void {}
+function mk(): D { return D { c: C.Red }; }
+function g(d: &D): i32 { return 1i32; }
+if (g(&mk()) == 1i32) { log("ok"); }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet

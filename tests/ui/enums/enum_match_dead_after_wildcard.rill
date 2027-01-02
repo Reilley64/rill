@@ -1,0 +1,13 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green, Blue }
+function code(c: Color): i32 {
+  return match (c) {
+    Color.Red => 1i32,
+    Color.Green => 2i32,
+    Color.Blue => 3i32,
+  };
+}
+function f(c: Color): i32 { return match (c) { Color.Red => 1i32, _ => 9i32, Color.Blue => 4i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+if (f(Color.Blue) == 9i32) { log("ok"); }

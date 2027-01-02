@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/b04_refparam_container.rill:25:56
+   |
+25 | function f(rec: &mut R, c: C): bool { let flag = true; rec.c = c; return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+   |                                                        ^^^^^^^^^^

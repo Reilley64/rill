@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/enum_match_dead_after_coverage_live_refused.rill:7:48
+  |
+7 |     Color.Red => { let s = "x"; let t = s; log(s); r = 1i32; },
+  |                                                ^

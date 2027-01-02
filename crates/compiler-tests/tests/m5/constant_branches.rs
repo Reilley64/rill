@@ -273,10 +273,9 @@ const CONSTANT_BOOL_MATCHES: [(&str, &str); 2] = [
     ),
 ];
 
-const CONSTANT_OPTION_MATCH: (&str, &str, &[u8]) = (
+const CONSTANT_OPTION_MATCH: (&str, &str) = (
     "a match arm whose guard is false",
-    "match (Option.Some(1i32)) { Option.Some(n) if false => { let s = \"a\"; log(s); log(s); }, _ => { log(\"x\"); } };\n",
-    b"match (Option.Some(1i32)) { Option.Some(n) if false => { let s = \"a\"; log(s); log(s); }, _ => { log(\"x\"); } }",
+    "import std::option::Option;\nmatch (Option.Some(1i32)) { Option.Some(n) if false => { let s = \"a\"; log(s); log(s); }, _ => { log(\"x\"); } };\n",
 );
 
 #[test]
@@ -296,25 +295,16 @@ fn a_match_on_a_constant_bool_lowers_and_the_dead_arm_is_analysed() {
 }
 
 #[test]
-fn an_option_match_arm_with_a_false_guard_stays_incomplete_at_the_match() {
-    let (name, body, blocker) = CONSTANT_OPTION_MATCH;
+fn an_option_match_arm_with_a_false_guard_lowers_and_the_dead_arm_is_analysed() {
+    let (name, body) = CONSTANT_OPTION_MATCH;
     let source = format!("{IMPORT}{body}");
-    probe_report(
-        "constant_branches::an_option_match_arm_with_a_false_guard_stays_incomplete_at_the_match",
-        &source,
-        |_, _, typed| {
-            let receipt = typed.receipt().expect(name);
-            let report = analyze_ownership(&receipt, AnalysisLimits::default())
+    programs(
+        "constant_branches::an_option_match_arm_with_a_false_guard_lowers_and_the_dead_arm_is_analysed",
+        &[source.as_str()],
+        |_, _, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
                 .expect_finished("the ownership run finishes");
-            assert!(report.findings().is_empty(), "{name}");
-            let roots: Vec<_> = application_roots(&report)
-                .filter(|root| root.completion() == Completion::Incomplete)
-                .collect();
-            let [root] = roots.as_slice() else {
-                panic!("{name}: expected one Incomplete root")
-            };
-            assert!(root.mir().is_none(), "{name}");
-            assert_eq!(root.blocked_at().unwrap().span.bytes(), blocker, "{name}");
+            assert_second_use_after_first(name, &source, &report);
         },
     );
 }

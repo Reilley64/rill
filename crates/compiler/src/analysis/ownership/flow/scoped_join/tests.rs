@@ -74,12 +74,12 @@ impl<'g> Probe<'g> {
                     origin: frame.origin,
                     invocation: frame.invocation,
                     body_site: frame.body_site,
-                    environment: frame.environment,
-                    capture: Some(frame.capture),
-                    backing: Some(frame.backing),
-                    incoming_list_backing: Some(frame.incoming_backing),
+                    environment: frame.environment.clone(),
+                    capture: Some(frame.capture.clone()),
+                    backing: Some(frame.backing.clone()),
+                    incoming_list_backing: Some(frame.incoming_backing.clone()),
                     exclusive: false,
-                    result: frame.result,
+                    result: frame.result.clone(),
                     body: Arc::clone(&frame.body),
                     value: false,
                     result_origin: None,
@@ -106,7 +106,7 @@ impl<'g> Probe<'g> {
                     assert_eq!(prefix.len(), n);
                     for (action, frame) in prefix.iter().zip(slots[..n].iter().rev()) {
                         assert!(
-                            matches!(action,Cleanup::EndStorage(p) if at_root(*p,frame.environment.root))
+                            matches!(action,Cleanup::EndStorage(p) if at_root(p,frame.environment.root))
                         );
                     }
                     assert!(
@@ -136,7 +136,7 @@ impl<'g> Probe<'g> {
                     panic!("delivery at operation entry cannot commit")
                 };
                 assert!(
-                    matches!(environments.as_slice(),[Cleanup::EndStorage(b),Cleanup::EndStorage(a)] if at_root(*b,slots[1].environment.root) && at_root(*a,slots[0].environment.root))
+                    matches!(environments.as_slice(),[Cleanup::EndStorage(b),Cleanup::EndStorage(a)] if at_root(b,slots[1].environment.root) && at_root(a,slots[0].environment.root))
                 );
                 assert!(
                     matches!(parent_exit.cleanup.as_slice(),[Cleanup::DisposeListI32{operand,..}] if operand.root.span.bytes()==b"numbers")
@@ -234,6 +234,7 @@ fn checked<T>(result: ResultOf<T>) -> T {
             related,
             kind,
         } => panic!("rejected at {site}, {related}: {kind:?}"),
+        Stop::Internal { site, .. } => panic!("internal failure at {site}"),
         Stop::Limit => panic!("resource limit"),
     })
 }
@@ -298,7 +299,7 @@ fn check_stop(proof: Staged<'_>, budget: &mut Budget) {
         state
             .backings()
             .iter()
-            .all(|backing| backing.unwrap().root.span.bytes() == b"numbers")
+            .all(|backing| backing.clone().unwrap().root.span.bytes() == b"numbers")
     );
     let state = wait(state, Child(1, EndView), budget);
     assert!(matches!(
@@ -369,7 +370,7 @@ fn check_publish<'g>(
         state
             .backings()
             .iter()
-            .all(|backing| backing.unwrap().root.span.bytes() == b"numbers")
+            .all(|backing| backing.clone().unwrap().root.span.bytes() == b"numbers")
     );
     let state = if masked_stop {
         let state = wait(state, RequestStop, budget);

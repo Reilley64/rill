@@ -1,0 +1,38 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+type I = { x: i32 };
+type L = { a: i32; inner: I };
+function mk(): P { return P { x: 1i32, y: 2i32 }; }
+function ownp(p: P): i32 { return p.x; }
+let c1 = P { x: 3i32, y: 4i32 };
+if (c1.x == 3i32) { log("ctor-let"); }
+let mut c2 = mk();
+c2 = P { x: 3i32, y: 4i32 };
+if (c2.x == 3i32) { log("ctor-assign"); }
+let c3 = ownp(P { x: 3i32, y: 4i32 });
+if (c3 == 3i32) { log("ctor-arg"); }
+function ctor_ret(): P { return P { x: 6i32, y: 7i32 }; }
+let c4 = ctor_ret();
+if (c4.x == 6i32 && c4.y == 7i32) { log("ctor-ret"); }
+let c5 = P { ...P { x: 3i32, y: 4i32 }, x: 8i32 };
+if (c5.x == 8i32 && c5.y == 4i32) { log("ctor-rebuild-base"); }
+let l = L { a: 1i32, inner: I { x: 2i32 } };
+let c6 = L { ...l, inner: I { x: 9i32 } };
+if (c6.inner.x == 9i32 && c6.a == 1i32) { log("ctor-rebuild-repl"); }
+let c7 = P { x: 3i32, y: 4i32 }.x + 1i32;
+if (c7 == 4i32) { log("ctor-operand"); }
+if (P { x: 3i32, y: 4i32 }.x == 3i32) { log("ctor-cond"); }
+expect P { x: 3i32, y: 4i32 }.x == 3;
+log("ctor-expect-ran");
+let p = mk();
+let r1 = P { ...p, x: 3i32 };
+if (r1.x == 3i32) { log("rebuild-let"); }
+let i1 = I { x: 5i32 };
+let mut l2 = L { a: 0i32, inner: I { x: 0i32 } };
+l2.inner = I { ...i1, x: 9i32 };
+if (l2.inner.x == 9i32) { log("rebuild-fieldwrite"); }
+let i2 = I { x: 5i32 };
+let l3 = L { a: 3i32, inner: I { ...i2, x: 9i32 } };
+if (l3.inner.x == 9i32 && l3.a == 3i32) { log("rebuild-ctor-field"); }
+log("done");

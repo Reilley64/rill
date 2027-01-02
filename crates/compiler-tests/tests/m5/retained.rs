@@ -36,7 +36,7 @@ fn original_two_hop_bool_store_distinguishes_incoming_and_local_backing() {
                 Operation::InstallThroughTwoHop { parameter, incoming },
             ] if from.root.span.bytes() == b"input: &bool"
                 && parameter.root.span.bytes() == b"slot: &mut &mut &bool"
-                && parameter.projection.is_none()
+                && parameter.path.is_root()
                 && incoming.root.node == stage.root.node));
 
             let leak = lower("leak");
@@ -152,7 +152,7 @@ fn original_two_hop_relay_checks_reached_bodies_and_preserves_backing() {
             ] if *callee == &decl("keep").id
                 && parent.root.span.bytes() == b"slot: &mut &mut &bool"
                 && parameter.root.node == parent.root.node
-                && parameter.projection.is_none()
+                && parameter.path.is_root()
                 && argument.root.node == holder.root.node
                 && from.root.span.bytes() == b"input: &bool"
                 && input.root.node == source.root.node));
@@ -562,7 +562,7 @@ fn direct_calls_retain_compatible_inputs_not_the_access_loan() {
                         op,
                         Operation::Borrow { .. }
                             | Operation::CallRetaining { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -582,7 +582,7 @@ fn direct_calls_retain_compatible_inputs_not_the_access_loan() {
                     destination: RetainedPlace::Local(destination),
                     input,
                 },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
             ] = events.as_slice()
             else {
                 panic!("expected access, input, retention and read: {events:?}")
@@ -744,7 +744,7 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
             assert!(
                 !prefix
                     .iter()
-                    .any(|block| matches!(block.operation, Operation::CallRetaining { .. }))
+                    .any(|block| matches!(&block.operation, Operation::CallRetaining { .. }))
             );
             let mut head = *prefix.last().unwrap();
             let condition = head.site.node;
@@ -763,7 +763,7 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
                     .filter(|op| match op {
                         Operation::Copy { from, .. } => from.root.span.bytes() == b"seed: &bool",
                         Operation::Install { .. }
-                        | Operation::Dereference(_)
+                        | Operation::Dereference { .. }
                         | Operation::CallRetaining { .. } => true,
                         _ => false,
                     })
@@ -778,7 +778,7 @@ fn loop_carried_input_reaches_destination_on_second_iteration() {
                         incoming: seed,
                     },
                     Operation::Install { target: flag, .. },
-                    Operation::Dereference(read),
+                    Operation::Dereference { from: read, .. },
                 ] = exit.as_slice()
                 else {
                     panic!(
@@ -930,7 +930,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                         op,
                         Operation::Borrow { .. }
                             | Operation::CallRetaining { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -939,7 +939,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                 Operation::Borrow { source: flag, holder, exclusive: false },
                 Operation::Borrow { source: out, exclusive: true, .. },
                 Operation::CallRetaining { callee, destination: RetainedPlace::Local(dest), input },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
             ] if *callee == &declaration("remember").id && flag.root.span.bytes() == b"flag: bool"
                 && out.root.span.bytes() == b"out" && dest.root.node == out.root.node && read.root.node == out.root.node
                 && holder.root.node == input.root.node),
@@ -954,7 +954,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                         op,
                         Operation::Borrow { .. }
                             | Operation::CallRetaining { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -963,7 +963,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                 Operation::Borrow { source: out, exclusive: true, .. },
                 Operation::Borrow { source: flag, holder, exclusive: false },
                 Operation::CallRetaining { callee, destination: RetainedPlace::Local(dest), input },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
             ] if *callee == &declaration("reversed").id && flag.root.span.bytes() == b"flag: bool"
                 && out.root.span.bytes() == b"out" && dest.root.node == out.root.node && read.root.node == out.root.node
                 && holder.root.node == input.root.node),
@@ -1033,7 +1033,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::CallRetaining { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -1041,7 +1041,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                 matches!(route.as_slice(), [
                 Operation::Reborrow { parent, holder, exclusive: true },
                 Operation::CallRetaining { destination: RetainedPlace::Local(out), input, .. },
-                Operation::Dereference(last), Operation::Dereference(after),
+                Operation::Dereference { from: last, .. }, Operation::Dereference { from: after, .. },
             ] if holder.root.node == input.root.node && out.root.node == last.root.node
                 && parent.root.node == after.root.node && parent.root.span.bytes() == b"source"),
                 "{route:?}"
@@ -1066,7 +1066,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                         op,
                         Operation::CallRetaining { .. }
                             | Operation::Install { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -1074,7 +1074,7 @@ fn retained_pipes_separate_formal_roles_from_staging_order() {
                 matches!(route.as_slice(), [
                 Operation::CallRetaining { callee, destination: RetainedPlace::Local(dest), input },
                 Operation::Install { target, .. },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
             ] if *callee == &declaration("remember").id && input.root.span.bytes() == b"&flag"
                 && dest.root.node == target.root.node && dest.root.node == read.root.node),
                 "{route:?}"
@@ -1194,7 +1194,7 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                         op,
                         Operation::Borrow { .. }
                             | Operation::CallRetainingPair { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -1204,7 +1204,7 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                 Operation::Borrow { source: owner, exclusive: true, .. },
                 Operation::Borrow { source: second, holder: second_stage, exclusive: false },
                 Operation::CallRetainingPair { callee, destination: RetainedPlace::Local(dest), inputs: [a, b] },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
             ] if *callee == &declaration("keep").id && first.root.span.bytes() == b"first: bool" && second.root.span.bytes() == b"second: bool"
                 && owner.root.span.bytes() == b"out" && dest.root.node == owner.root.node && dest.root.node == read.root.node
                 && a.root.node == first_stage.root.node && b.root.node == second_stage.root.node),
@@ -1229,7 +1229,7 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::CallRetainingPair { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -1237,7 +1237,7 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                 matches!(route.as_slice(), [
                 Operation::Reborrow { parent, exclusive: true, .. },
                 Operation::CallRetainingPair { callee, destination: RetainedPlace::ThroughAlias { descriptor, target }, inputs: [first, second] },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
             ] if *callee == &declaration("atEnd").id && parent.root.node == descriptor.root.node
                 && descriptor.root.span.bytes() == b"access" && target.root.span.bytes() == b"out" && read.root.node == target.root.node
                 && first.root.span.bytes() == b"&first" && second.root.span.bytes() == b"&second"),
@@ -1263,14 +1263,14 @@ fn a_scalar_destination_retains_both_compatible_shared_sources() {
                         op,
                         Operation::CallRetainingPair { .. }
                             | Operation::Install { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
                 Operation::CallRetainingPair { destination: RetainedPlace::Local(dest), .. },
-                Operation::Install { target, .. }, Operation::Dereference(read),
+                Operation::Install { target, .. }, Operation::Dereference { from: read, .. },
             ] if target.root.node == dest.root.node && read.root.node == dest.root.node),
                 "{route:?}"
             );
@@ -1433,14 +1433,14 @@ fn paired_retention_keeps_both_exclusive_source_restrictions() {
                 .filter(|op| {
                     matches!(
                         op,
-                        Operation::CallRetainingPair { .. } | Operation::Dereference(_)
+                        Operation::CallRetainingPair { .. } | Operation::Dereference { .. }
                     )
                 })
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
                 Operation::CallRetainingPair { destination: RetainedPlace::Local(dest), .. },
-                Operation::Dereference(last), Operation::Dereference(first), Operation::Dereference(second),
+                Operation::Dereference { from: last, .. }, Operation::Dereference { from: first, .. }, Operation::Dereference { from: second, .. },
             ] if dest.root.node == last.root.node && first.root.span.bytes() == b"first: &mut bool" && second.root.span.bytes() == b"second: &mut bool"),
                 "{route:?}"
             );
@@ -1455,14 +1455,14 @@ fn paired_retention_keeps_both_exclusive_source_restrictions() {
                         op,
                         Operation::CallRetainingPair { .. }
                             | Operation::Install { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
                 Operation::CallRetainingPair { destination: RetainedPlace::Local(dest), .. }, Operation::Install { target, .. },
-                Operation::Dereference(first), Operation::Dereference(second), Operation::Dereference(read),
+                Operation::Dereference { from: first, .. }, Operation::Dereference { from: second, .. }, Operation::Dereference { from: read, .. },
             ] if dest.root.node == target.root.node && dest.root.node == read.root.node
                 && first.root.span.bytes() == b"first: &mut bool" && second.root.span.bytes() == b"second: &mut bool"),
                 "{route:?}"
@@ -1598,7 +1598,7 @@ fn paired_retention_pipes_keep_formal_roles_and_input_first() {
                         Operation::Borrow { .. }
                             | Operation::Reborrow { .. }
                             | Operation::CallRetainingPair { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -1608,7 +1608,7 @@ fn paired_retention_pipes_keep_formal_roles_and_input_first() {
                 Operation::Reborrow { parent: first, holder: first_stage, exclusive: true },
                 Operation::Reborrow { parent: second, holder: second_stage, exclusive: true },
                 Operation::CallRetainingPair { callee, destination: RetainedPlace::Local(dest), inputs: [a, b] },
-                Operation::Dereference(read),
+                Operation::Dereference { from: read, .. },
             ] if *callee == &declaration("stash").id && out.root.span.bytes() == b"out" && dest.root.node == out.root.node && read.root.node == out.root.node
                 && first.root.span.bytes() == b"first: &mut bool" && second.root.span.bytes() == b"second: &mut bool"
                 && a.root.node == first_stage.root.node && b.root.node == second_stage.root.node),
@@ -1625,14 +1625,14 @@ fn paired_retention_pipes_keep_formal_roles_and_input_first() {
                         op,
                         Operation::CallRetainingPair { .. }
                             | Operation::Install { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
             assert!(
                 matches!(route.as_slice(), [
                 Operation::CallRetainingPair { destination: RetainedPlace::Local(dest), .. },
-                Operation::Install { target, .. }, Operation::Dereference(second), Operation::Dereference(read),
+                Operation::Install { target, .. }, Operation::Dereference { from: second, .. }, Operation::Dereference { from: read, .. },
             ] if dest.root.node == target.root.node && dest.root.node == read.root.node
                 && second.root.span.bytes() == b"second: &mut bool"),
                 "{route:?}"
@@ -1964,17 +1964,17 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
             else {
                 panic!("expected both normal exits")
             };
-            let [access] = prefix
+            let accesses: Vec<_> = prefix
                 .iter()
-                .filter_map(|block| match block.operation {
+                .filter_map(|block| match &block.operation {
                     Operation::Move {
                         from,
                         into: Some(access),
                     } if from.root.span.bytes() == b"slot: &mut &bool" => Some(access),
                     _ => None,
                 })
-                .collect::<Vec<_>>()[..]
-            else {
+                .collect();
+            let [access] = accesses.as_slice() else {
                 panic!("expected a moved destination descriptor")
             };
             let stored: Vec<_> = linear(mir, yes)
@@ -2050,7 +2050,7 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
                     | Operation::Call { .. }
                     | Operation::CallRetainingWithBool { .. }
                     | Operation::Install { .. }
-                    | Operation::Dereference(_) => true,
+                    | Operation::Dereference { .. } => true,
                     _ => false,
                 })
                 .collect();
@@ -2062,8 +2062,8 @@ fn forwarding_reborrows_the_descriptor_and_keeps_its_contents() {
                 Operation::Call { callee: scalar, .. },
                 Operation::CallRetainingWithBool { callee, destination: RetainedPlace::Local(destination), arguments, input, second_input: None },
                 Operation::Install { target, .. },
-                Operation::Dereference(view),
-                Operation::Dereference(resumed),
+                Operation::Dereference { from: view, .. },
+                Operation::Dereference { from: resumed, .. },
             ] if *scalar == &declaration("scalar").id && *callee == &declaration("broaderContract").id
                 && out.root.span.bytes() == b"out" && [destination, view].iter().all(|place| place.root.node == out.root.node)
                 && marker.root.span.bytes() == b"marker" && target.root.node == marker.root.node
@@ -2558,7 +2558,7 @@ fn exclusive_aliases_retain_sources_in_the_proved_target() {
                         if text.field().is_some_and(|f| f.name.as_deref() == Some("text")))
                     );
                 } else {
-                    assert!(target.projection.is_none());
+                    assert!(target.path.is_root());
                 }
             }
             for (name, code, cause) in [
@@ -2897,7 +2897,7 @@ fn exact_alias_reads_and_writes_keep_value_and_access_separate() {
                         op,
                         Operation::InstallThrough { .. }
                             | Operation::CopyThrough { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -2910,7 +2910,7 @@ fn exact_alias_reads_and_writes_keep_value_and_access_separate() {
                     descriptor: read,
                     into: Some(copied),
                 },
-                Operation::Dereference(used),
+                Operation::Dereference { from: used, .. },
             ] = route.as_slice()
             else {
                 panic!("expected alias write, copy and use: {route:?}");
@@ -3162,15 +3162,15 @@ fn retained_shared_view_preserves_incoming_exclusive_access() {
                         op,
                         Operation::Reborrow { .. }
                             | Operation::CallRetaining { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
             assert!(matches!(route.as_slice(), [
                 Operation::Reborrow { parent, holder, exclusive: true },
                 Operation::CallRetaining { callee, destination: RetainedPlace::Local(out), input },
-                Operation::Dereference(view),
-                Operation::Dereference(resumed),
+                Operation::Dereference { from: view, .. },
+                Operation::Dereference { from: resumed, .. },
             ] if *callee == &declaration("forward").id && parent.root.span.bytes() == b"access"
                 && out.root.span.bytes() == b"out" && out.root.node == view.root.node
                 && parent.root.node == resumed.root.node && holder.root.node == input.root.node));
@@ -3185,7 +3185,7 @@ fn retained_shared_view_preserves_incoming_exclusive_access() {
                         op,
                         Operation::CallRetaining { .. }
                             | Operation::Install { .. }
-                            | Operation::Dereference(_)
+                            | Operation::Dereference { .. }
                     )
                 })
                 .collect();
@@ -3193,8 +3193,8 @@ fn retained_shared_view_preserves_incoming_exclusive_access() {
                 Operation::CallRetaining { callee: first, destination: RetainedPlace::Local(old), .. },
                 Operation::CallRetaining { callee: second, destination: RetainedPlace::Local(still_old), .. },
                 Operation::Install { target: replacement, .. },
-                Operation::Dereference(resumed),
-                Operation::Dereference(new),
+                Operation::Dereference { from: resumed, .. },
+                Operation::Dereference { from: new, .. },
             ] if *first == &declaration("stash").id && *second == &declaration("remember").id
                 && old.root.span.bytes() == b"out" && resumed.root.span.bytes() == b"access"
                 && [still_old, replacement, new].iter().all(|place| place.root.node == old.root.node)));
@@ -3775,7 +3775,7 @@ fn direct_retaining_option_call_checks_reached_propagation_exits() {
             let prefix = straight_blocks(mir, mir.entry);
             let stores: Vec<_> = prefix
                 .iter()
-                .filter(|block| matches!(block.operation, Operation::InstallThrough { .. }))
+                .filter(|block| matches!(&block.operation, Operation::InstallThrough { .. }))
                 .map(|block| block.site.span.bytes())
                 .collect();
             assert_eq!(stores, [b"*slot = &flag;".as_slice(), b"*slot = seed;"]);
@@ -3967,11 +3967,11 @@ fn field_named<'g>(module: &'g loader::Module, name: &str) -> &'g loader::Declar
 fn writes_on_path<'g>(mir: &Mir<'g>) -> Vec<(Place<'g>, Place<'g>)> {
     linear(mir, mir.entry)
         .into_iter()
-        .filter_map(|op| match *op {
+        .filter_map(|op| match op {
             Operation::InstallThrough {
                 descriptor,
                 incoming,
-            } => Some((descriptor, incoming)),
+            } => Some((descriptor.clone(), incoming.clone())),
             _ => None,
         })
         .collect()

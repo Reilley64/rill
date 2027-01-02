@@ -203,7 +203,7 @@ fn liveness(
     let mut pending: VecDeque<_> = (0..code.len()).collect();
     while let Some(pc) = pending.pop_front() {
         budget.step(1)?;
-        let instruction = code[pc];
+        let instruction = code[pc].clone();
         let use_one = |used, killed| ([used, None], killed);
         let (used, killed) = match instruction.action {
             Action::None
@@ -318,6 +318,7 @@ fn liveness(
             Action::TestVariant { operand, .. } => use_one(Some(operand), None),
             Action::CopyOptionPayload { operand, into }
             | Action::TakeOptionPayload { operand, into } => use_one(Some(operand), Some(into)),
+            Action::TakeVariantPayload { operand, .. } => use_one(Some(operand), None),
             Action::ConstructVariant { payload, into, .. } => use_one(payload, Some(into)),
             Action::ConstructResultError { payload, into, .. } => {
                 use_one(Some(payload), Some(into))
@@ -359,11 +360,22 @@ fn liveness(
             let read = read.flat_map(|&root| slots[root].storage(root));
             for slot in there.iter().copied().chain(read) {
                 budget.step(1)?;
+                let mut taken_target = false;
+                if let Action::TakeVariantPayload { into, .. } = &instruction.action {
+                    for &(_, target) in into.iter() {
+                        budget.step(1)?;
+                        if target == slot || slots[target].storage(target).contains(&slot) {
+                            taken_target = true;
+                            break;
+                        }
+                    }
+                }
                 if !killed.is_some_and(|target| {
                     target == slot
                         || !matches!(instruction.action, Action::Init(_))
                             && slots[target].storage(target).contains(&slot)
-                }) && cleaned.binary_search(&slots[slot].owner).is_err()
+                }) && !taken_target
+                    && cleaned.binary_search(&slots[slot].owner).is_err()
                     && !here.contains(&slot)
                 {
                     budget.reserve(1)?;
@@ -734,12 +746,14 @@ impl<'g> From<&'g Module> for CleanupContext<'_, '_, 'g> {
 
 fn cleanup_of<'g>(
     context: CleanupContext<'_, '_, 'g>,
-    local: Local<'g>,
+    slots: &[Local<'g>],
+    slot: Slot,
     held: &Held,
     node: NodeId,
     budget: &mut Budget,
 ) -> ResultOf<Cleanup<'g>> {
-    let place = local.place(context.module);
+    let local = slots[slot];
+    let place = place_of(slots, context.module, slot, budget)?;
     match local.cleanup {
         StorageCleanup::Unlowered => Err(Stop::Pending(node)),
         StorageCleanup::FreshBoolResult(storage) => match held.origin {
@@ -825,11 +839,13 @@ fn cleanup_of<'g>(
 
 fn cleanup_operation<'g>(
     context: CleanupContext<'_, '_, 'g>,
-    local: Local<'g>,
+    slots: &[Local<'g>],
+    slot: Slot,
     state: State,
     node: NodeId,
     budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
+    let local = slots[slot];
     let module = context.module;
     let State::Initialized(held) = state else {
         return Ok(Operation::None);
@@ -840,11 +856,11 @@ fn cleanup_operation<'g>(
     {
         budget.reserve(1)?;
         return Ok(Operation::Cleanup(vec![Cleanup::ConsumeCallableTransfer {
-            operand: local.place(module),
+            operand: place_of(slots, module, slot, budget)?,
             layout,
         }]));
     }
-    let closure = local.place(module).root;
+    let closure = site_at(module, local.node);
     match held.capture_drops {
         [Some(first), Some(second)] => {
             budget.reserve(2)?;
@@ -866,38 +882,40 @@ fn cleanup_operation<'g>(
         }
         [None, None] => {}
     }
-    Ok(match cleanup_of(context, local, &held, node, budget)? {
-        Cleanup::Drop(place) => Operation::Drop(place),
-        Cleanup::DropCapture { closure, field } => Operation::DropCapture { closure, field },
-        cleanup @ (Cleanup::DropFreshResultError { .. }
-        | Cleanup::DropOptionPayload { .. }
-        | Cleanup::DisposeListI32 { .. }
-        | Cleanup::DisposeList { .. }
-        | Cleanup::DisposeOwnedListIterI32 { .. }
-        | Cleanup::DisposeListText { .. }
-        | Cleanup::DisposeOwnedListIterText { .. }
-        | Cleanup::DisposeListOptionText { .. }
-        | Cleanup::DisposeOwnedListIterOptionText { .. }
-        | Cleanup::DisposeOwnedListIterRecordText { .. }
-        | Cleanup::DropYieldedOptionText { .. }) => {
-            budget.reserve(1)?;
-            Operation::Cleanup(vec![cleanup])
-        }
-        cleanup @ Cleanup::EndStorage(_)
-            if matches!(held.callable_owner, Some(CallableOwner::LocalExclusive(_)))
-                || matches!(local.cleanup, StorageCleanup::FreshBoolResult(_)) =>
-        {
-            budget.reserve(1)?;
-            Operation::Cleanup(vec![cleanup])
-        }
-        Cleanup::EndStorage(_) => Operation::None,
-        Cleanup::InvokeDisposer { .. }
-        | Cleanup::ConsumeCallableTransfer { .. }
-        | Cleanup::DeferDisposerFields { .. }
-        | Cleanup::ReleaseGuard { .. } => {
-            unreachable!("these obligations use a cleanup boundary")
-        }
-    })
+    Ok(
+        match cleanup_of(context, slots, slot, &held, node, budget)? {
+            Cleanup::Drop(place) => Operation::Drop(place),
+            Cleanup::DropCapture { closure, field } => Operation::DropCapture { closure, field },
+            cleanup @ (Cleanup::DropFreshResultError { .. }
+            | Cleanup::DropOptionPayload { .. }
+            | Cleanup::DisposeListI32 { .. }
+            | Cleanup::DisposeList { .. }
+            | Cleanup::DisposeOwnedListIterI32 { .. }
+            | Cleanup::DisposeListText { .. }
+            | Cleanup::DisposeOwnedListIterText { .. }
+            | Cleanup::DisposeListOptionText { .. }
+            | Cleanup::DisposeOwnedListIterOptionText { .. }
+            | Cleanup::DisposeOwnedListIterRecordText { .. }
+            | Cleanup::DropYieldedOptionText { .. }) => {
+                budget.reserve(1)?;
+                Operation::Cleanup(vec![cleanup])
+            }
+            cleanup @ Cleanup::EndStorage(_)
+                if matches!(held.callable_owner, Some(CallableOwner::LocalExclusive(_)))
+                    || matches!(local.cleanup, StorageCleanup::FreshBoolResult(_)) =>
+            {
+                budget.reserve(1)?;
+                Operation::Cleanup(vec![cleanup])
+            }
+            Cleanup::EndStorage(_) => Operation::None,
+            Cleanup::InvokeDisposer { .. }
+            | Cleanup::ConsumeCallableTransfer { .. }
+            | Cleanup::DeferDisposerFields { .. }
+            | Cleanup::ReleaseGuard { .. } => {
+                unreachable!("these obligations use a cleanup boundary")
+            }
+        },
+    )
 }
 
 fn finish_tuple_cleanup<'g>(
@@ -984,7 +1002,7 @@ fn finish_tuple_cleanup<'g>(
         let slot = nodes[index].0;
         budget.step(1 + edges[index].len())?;
         budget.reserve(1)?;
-        actions.push(Cleanup::EndStorage(slots[slot].place(module)));
+        actions.push(Cleanup::EndStorage(place_of(slots, module, slot, budget)?));
         state[slot] = State::Vacant;
         ended += 1;
         for &target in &edges[index] {
@@ -1148,15 +1166,15 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
                     std::mem::replace(&mut state[member], State::Vacant);
             }
             actions.push(Cleanup::DeferDisposerFields {
-                from: slots[slot].place(module),
-                into: slots[remainder].place(module),
+                from: place_of(slots, module, slot, budget)?,
+                into: place_of(slots, module, remainder, budget)?,
             });
             continue;
         }
         if let Some(implementation) = owed_disposer(slots[slot], &state[slot]) {
             require_initialized(slots, state, slot, node, budget)?;
             actions.push(Cleanup::InvokeDisposer {
-                operand: slots[slot].place(module),
+                operand: place_of(slots, module, slot, budget)?,
                 implementation,
             });
             let storage = slots[slot].storage(slot);
@@ -1175,7 +1193,7 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
                     .and_then(CallableOwner::transport_cleanup)
                 {
                     actions.push(Cleanup::ConsumeCallableTransfer {
-                        operand: slots[member].place(module),
+                        operand: place_of(slots, module, member, budget)?,
                         layout,
                     });
                     continue;
@@ -1183,10 +1201,10 @@ fn cleanup_boundary<'r, 'a: 'r, 'g: 'a>(
                 let drops = held.capture_drops.into_iter().flatten();
                 let count = drops.clone().count();
                 if count == 0 {
-                    actions.push(cleanup_of(context, slots[member], &held, node, budget)?);
+                    actions.push(cleanup_of(context, slots, member, &held, node, budget)?);
                 } else {
                     budget.reserve(count - 1)?;
-                    let closure = slots[member].place(module).root;
+                    let closure = place_of(slots, module, member, budget)?.root;
                     actions.extend(drops.rev().map(|field| Cleanup::DropCapture {
                         closure,
                         field: site_at(module, field),
@@ -1452,9 +1470,16 @@ pub(super) struct EnabledRetainingCall<'a, 'g> {
 }
 
 impl<'g> EnabledRetainingCall<'_, 'g> {
-    pub(super) fn forwarded_parameter(&self) -> Option<Place<'g>> {
-        (self.frame.params == [self.gate_parameter])
-            .then(|| self.frame.slots[self.gate_parameter].place(self.frame.module))
+    pub(super) fn forwarded_parameter(&self, budget: &mut Budget) -> ResultOf<Option<Place<'g>>> {
+        if self.frame.params != [self.gate_parameter] {
+            return Ok(None);
+        }
+        Ok(Some(place_of(
+            self.frame.slots,
+            self.frame.module,
+            self.gate_parameter,
+            budget,
+        )?))
     }
 
     pub(super) fn finish(
@@ -1463,10 +1488,13 @@ impl<'g> EnabledRetainingCall<'_, 'g> {
         mut body: Mir<'g>,
         budget: &mut Budget,
     ) -> Result<Option<Cancellation<'g>>, (&'g Module, Stop)> {
-        let Some(parameters) = trace.retaining_parameters() else {
+        let callee = trace.module;
+        let Some(parameters) = trace
+            .retaining_parameters(budget)
+            .map_err(|stop| (callee, stop))?
+        else {
             return Ok(None);
         };
-        let callee = trace.module;
         let Some(callee_proof) = trace
             .finish(&body, |_, _, _| Ok(None), false, false, budget)
             .map_err(|stop| (callee, stop))?
@@ -1509,20 +1537,25 @@ impl<'g> EnabledRetainingCall<'_, 'g> {
         budget.reserve(loans.len() + self.stages.len() + 2)?;
         let possible_backing = loans
             .iter()
-            .map(|loan| self.frame.slots[loan.source].place(self.frame.module))
-            .collect();
+            .map(|loan| place_of(self.frame.slots, self.frame.module, loan.source, budget))
+            .collect::<Result<Vec<_>, _>>()?;
         let exit = self
             .frame
             .exit(Cow::Owned(self.suspended), self.node, budget)?;
         let arguments = std::array::from_fn(|i| CancellationArgument {
-            staged: self.stages[i],
-            parameter: parameters[i],
+            staged: self.stages[i].clone(),
+            parameter: parameters[i].clone(),
         });
         Ok(Some((
             proof,
             SuspendedRetainingFrame {
                 arguments,
-                destination: self.frame.slots[self.destination].place(self.frame.module),
+                destination: place_of(
+                    self.frame.slots,
+                    self.frame.module,
+                    self.destination,
+                    budget,
+                )?,
                 possible_backing,
                 caller_cleanup: exit.cleanup,
             },
@@ -1547,15 +1580,24 @@ impl<'g> CancellationTrace<'_, 'g> {
         }
     }
 
-    pub(super) fn retaining_parameters(&self) -> Option<[Place<'g>; 3]> {
+    pub(super) fn retaining_parameters(
+        &self,
+        budget: &mut Budget,
+    ) -> ResultOf<Option<[Place<'g>; 3]>> {
         if !self.delivery.flat || !self.delivery.loop_delivery || self.delivery.calls_reached != 0 {
-            return None;
+            return Ok(None);
         }
         let &[slot, input, gate] = self.params.as_slice() else {
-            return None;
+            return Ok(None);
         };
-        matches!(self.retained.get(&slot), Some(RetainedContents::OneHop(_)))
-            .then(|| [slot, input, gate].map(|slot| self.slots[slot].place(self.module)))
+        if !matches!(self.retained.get(&slot), Some(RetainedContents::OneHop(_))) {
+            return Ok(None);
+        }
+        Ok(Some([
+            place_of(&self.slots, self.module, slot, budget)?,
+            place_of(&self.slots, self.module, input, budget)?,
+            place_of(&self.slots, self.module, gate, budget)?,
+        ]))
     }
 
     pub(super) fn retaining_call_block(&self) -> Option<usize> {
@@ -1678,7 +1720,11 @@ impl<'g> CancellationTrace<'_, 'g> {
             entry: self.known.input(mir.entry),
             block,
             node,
-            stages: [access, input, gate].map(|slot| self.slots[slot].place(self.module)),
+            stages: [
+                place_of(&self.slots, self.module, access, budget)?,
+                place_of(&self.slots, self.module, input, budget)?,
+                place_of(&self.slots, self.module, gate, budget)?,
+            ],
             gate_parameter,
             destination: target,
             suspended,
@@ -1774,8 +1820,8 @@ impl<'g> CancellationTrace<'_, 'g> {
             }
             budget.step(1)?;
             let pc = self.known.blocks[block].pc;
-            let Instruction { node, action, .. } = self.code[pc];
-            if !flat_action(action, &self.slots) {
+            let Instruction { node, action, .. } = self.code[pc].clone();
+            if !flat_action(action.clone(), &self.slots) {
                 complete = false;
                 continue;
             }
@@ -1983,16 +2029,19 @@ impl<'g> CancellationFrame<'_, 'g> {
         let outward = self.retained.iter().next();
         let contents = outward.map(|(_, contents)| contents.slot());
         budget.reserve(usize::from(outward.is_some()))?;
-        let retained = outward.map(|(&parameter, contents)| RetainedAtDelivery {
-            parameter: self.slots[parameter].place(self.module),
-            last_store: match &state[contents.slot()] {
-                State::Initialized(held) => held
-                    .origin
-                    .stored_at()
-                    .map(|store| site_at(self.module, store)),
-                _ => None,
-            },
-        });
+        let retained = match outward {
+            Some((&parameter, contents)) => Some(RetainedAtDelivery {
+                parameter: place_of(self.slots, self.module, parameter, budget)?,
+                last_store: match &state[contents.slot()] {
+                    State::Initialized(held) => held
+                        .origin
+                        .stored_at()
+                        .map(|store| site_at(self.module, store)),
+                    _ => None,
+                },
+            }),
+            None => None,
+        };
         if self.indexed && matches!(state, Cow::Borrowed(_)) {
             budget.step(state.len())?;
         }
@@ -2086,7 +2135,7 @@ impl<'g> ReplacementCandidate<'g> {
                 Operation::Move {
                     from,
                     into: Some(into),
-                } if transfer.is_none() && from.field().is_some() && into.projection.is_none() => {}
+                } if transfer.is_none() && from.field().is_some() && into.path.is_root() => {}
                 Operation::Call { callee, .. } if checkpoint.is_none() && transfer.is_none() => {
                     if !std::ptr::eq(*callee, self.site.callee) {
                         return Ok(None);
@@ -2099,18 +2148,18 @@ impl<'g> ReplacementCandidate<'g> {
                 Operation::Cleanup(actions) => {
                     for action in actions {
                         budget.step(1)?;
-                        match *action {
+                        match action {
                             Cleanup::Drop(_) | Cleanup::EndStorage(_) if transfer.is_none() => {}
                             Cleanup::Drop(field)
                                 if !remainder_ended
                                     && field.field().is_some()
-                                    && transfer.is_some_and(|(_, _, place)| {
+                                    && transfer.as_ref().is_some_and(|(_, _, place)| {
                                         field.root.node == place.root.node
                                     }) => {}
                             Cleanup::EndStorage(root)
                                 if !remainder_ended
-                                    && root.projection.is_none()
-                                    && transfer.is_some_and(|(_, _, place)| {
+                                    && root.path.is_root()
+                                    && transfer.as_ref().is_some_and(|(_, _, place)| {
                                         root.root.node == place.root.node
                                     }) =>
                             {
@@ -2119,7 +2168,7 @@ impl<'g> ReplacementCandidate<'g> {
                             Cleanup::DeferDisposerFields { from, into }
                                 if checkpoint.is_some() && transfer.is_none() =>
                             {
-                                transfer = Some((index, from, into));
+                                transfer = Some((index, from.clone(), into.clone()));
                             }
                             _ => return Ok(None),
                         }
@@ -2150,8 +2199,8 @@ impl<'g> ReplacementCandidate<'g> {
         Ok(Some(Box::new(ReplacementCancellation {
             displacement: self.site.displacement,
             installation: self.site.installation,
-            staged: self.slots[self.site.incoming].place(self.module),
-            installed: self.slots[self.site.target].place(self.module),
+            staged: place_of(&self.slots, self.module, self.site.incoming, budget)?,
+            installed: place_of(&self.slots, self.module, self.site.target, budget)?,
             implementation: self.site.implementation,
             deferred: DeferredDisposerCheckpoint {
                 call,
@@ -2262,8 +2311,8 @@ impl<'g> ReplacementCandidate<'g> {
         };
         for (index, block) in blocks[..displacement].iter().enumerate() {
             budget.step(1)?;
-            if !matches!(block.operation, Operation::Move { from, into: Some(into) }
-            if from.projection.is_none() && into.projection.is_none())
+            if !matches!(block.operation, Operation::Move { ref from, into: Some(ref into) }
+            if from.path.is_root() && into.path.is_root())
                 || block.terminator != Terminator::Goto(index + 1)
             {
                 return Ok(None);
@@ -2311,7 +2360,9 @@ impl<'g> ReplacementCandidate<'g> {
         ) {
             Ok(exit) => exit,
             Err(Stop::Limit) => return Err(Stop::Limit),
-            Err(Stop::Pending(_) | Stop::Rejected { .. }) => return Ok(None),
+            Err(Stop::Pending(_) | Stop::Rejected { .. } | Stop::Internal { .. }) => {
+                return Ok(None);
+            }
         };
         let [
             Cleanup::InvokeDisposer {
@@ -2353,6 +2404,7 @@ pub(super) fn run<'a, 'g>(
         program,
         contract,
         budget,
+        dead_arms,
         ..
     } = build;
     let typed = types.typed;
@@ -2384,6 +2436,13 @@ pub(super) fn run<'a, 'g>(
     let empty = Held::default();
     let mut known = KnownStates::default();
     let mut blocks = Vec::new();
+    #[cfg(test)]
+    let code = if DROP_OWNED_CLEANUP.with(|flag| flag.get()) {
+        drop_first_owned_cleanup(&code, &slots, &cleanups)
+    } else {
+        code
+    };
+    let mut end_live: Vec<(usize, NodeId)> = Vec::new();
     admission.screen_slots(&slots, retained.is_empty());
     for &slot in &params {
         admission.screen_parameter(&slots[slot]);
@@ -2423,10 +2482,10 @@ pub(super) fn run<'a, 'g>(
             node,
             action,
             edges,
-        } = code[pc];
+        } = code[pc].clone();
         let site = site_at(module, node);
         admission.observe(
-            (action, edges, node),
+            (action.clone(), edges, node),
             blocks.len(),
             &slots,
             &calls,
@@ -2441,7 +2500,7 @@ pub(super) fn run<'a, 'g>(
                 node,
                 site,
                 edges,
-                action,
+                action: action.clone(),
             },
             &mut state,
             &mut facts,
@@ -2475,12 +2534,12 @@ pub(super) fn run<'a, 'g>(
             probe.observe(
                 &frame.cancellation(),
                 (&input.state, &state),
-                (action, edges),
+                (action.clone(), edges),
                 &operation,
                 (pc, site),
             );
         }
-        admission.after(action, &operation, blocks.len());
+        admission.after(action.clone(), &operation, blocks.len());
         if matches!(edges, Edges::Branch { .. } | Edges::BranchOn { .. }) {
             budget.reserve(state.len())?;
             if let Action::AdvanceOwnedList {
@@ -2490,10 +2549,24 @@ pub(super) fn run<'a, 'g>(
                 budget.step(slots[item].members)?;
             }
         }
-        let mut successor = |pc, state| known.add(pc, state, budget);
+        if matches!(
+            edges,
+            Edges::End | Edges::FinishStartup | Edges::FinishExpectation
+        ) {
+            for (index, slot) in slots.iter().enumerate() {
+                budget.step(1)?;
+                if let (Some(State::Initialized(held)), Some((_, ty))) =
+                    (state.get(index), slot_types.get(index))
+                    && storage_is_owned(slot, held, ty)
+                {
+                    end_live.push((blocks.len(), slot.node));
+                    break;
+                }
+            }
+        }
         let terminator = match edges {
             Edges::Next(next) => {
-                Terminator::Goto(successor(effects.join_resume.unwrap_or(next), state)?)
+                Terminator::Goto(known.add(effects.join_resume.unwrap_or(next), state, budget)?)
             }
             Edges::Branch { yes, no } => {
                 let mut on_yes = state.clone();
@@ -2503,9 +2576,11 @@ pub(super) fn run<'a, 'g>(
                 {
                     on_yes[slots[item].storage(item)].fill(State::Initialized(empty.clone()));
                 }
+                let yes_pc = known.add(yes, on_yes, budget)?;
+                let no_pc = known.add(no, state, budget)?;
                 Terminator::Branch {
-                    yes: successor(yes, on_yes)?,
-                    no: successor(no, state)?,
+                    yes: yes_pc,
+                    no: no_pc,
                 }
             }
             Edges::BranchOn { test, yes, no } => {
@@ -2516,10 +2591,13 @@ pub(super) fn run<'a, 'g>(
                 {
                     on_yes[slots[item].storage(item)].fill(State::Initialized(empty.clone()));
                 }
+                let test_place = place_of(&slots, module, test, budget)?;
+                let yes_pc = known.add(yes, on_yes, budget)?;
+                let no_pc = known.add(no, state, budget)?;
                 Terminator::BranchOn {
-                    test: slots[test].place(module),
-                    yes: successor(yes, on_yes)?,
-                    no: successor(no, state)?,
+                    test: test_place,
+                    yes: yes_pc,
+                    no: no_pc,
                 }
             }
             Edges::End => Terminator::Return,
@@ -2538,6 +2616,15 @@ pub(super) fn run<'a, 'g>(
     }
     if callable_frame.is_some() && !callable_exported {
         return Err(Stop::Pending(body));
+    }
+    if !end_live.is_empty() {
+        let reached = ends_reached(&blocks, entry, &facts, budget)?;
+        if let Some(&(_, node)) = end_live.iter().find(|&&(block, _)| reached[block]) {
+            return Err(Stop::Internal {
+                site: node,
+                function: None,
+            });
+        }
     }
     let (trace, replacement) = if let Some(delivery) = admission.delivery() {
         (
@@ -2595,7 +2682,143 @@ pub(super) fn run<'a, 'g>(
         replacement,
         empty_entry: None,
         retains,
+        dead_arms,
     })
+}
+
+#[cfg(test)]
+thread_local! {
+    static DROP_OWNED_CLEANUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(in crate::analysis::ownership) fn drop_an_owned_cleanup() {
+    DROP_OWNED_CLEANUP.with(|flag| flag.set(true));
+}
+
+#[cfg(test)]
+fn drop_first_owned_cleanup<'g>(
+    code: &[Instruction<'g>],
+    slots: &[Local<'g>],
+    cleanups: &[Vec<Slot>],
+) -> Vec<Instruction<'g>> {
+    let owns = |slot: Slot| {
+        (matches!(slots[slot].cleanup, StorageCleanup::End)
+            && slots[slot].custom_disposer.is_some())
+            || matches!(
+                slots[slot].cleanup,
+                StorageCleanup::Drop
+                    | StorageCleanup::DropOptionPayload(_)
+                    | StorageCleanup::ReleaseGuard(_)
+                    | StorageCleanup::DisposeListI32(_)
+                    | StorageCleanup::DisposeList(_)
+                    | StorageCleanup::DisposeOwnedListIterI32(_)
+                    | StorageCleanup::DisposeListText(_)
+                    | StorageCleanup::DisposeOwnedListIterText(_)
+                    | StorageCleanup::DisposeListOptionText { .. }
+                    | StorageCleanup::DisposeOwnedListIterOptionText(_)
+                    | StorageCleanup::DropYieldedOptionText(_)
+                    | StorageCleanup::DisposeOwnedListIterRecordText(_)
+            )
+    };
+    code.iter()
+        .map(|instruction| {
+            let drops_an_owned = match instruction.action {
+                Action::Cleanup(index) | Action::EndScope(index) => {
+                    cleanups[index].iter().copied().any(&owns)
+                }
+                Action::End(slot) => owns(slot),
+                _ => false,
+            };
+            if drops_an_owned {
+                Instruction {
+                    action: Action::None,
+                    ..instruction.clone()
+                }
+            } else {
+                instruction.clone()
+            }
+        })
+        .collect()
+}
+
+fn storage_is_owned(slot: &Local<'_>, held: &Held, ty: &Type<'_>) -> bool {
+    if held
+        .callable_owner
+        .and_then(CallableOwner::transport_cleanup)
+        .is_some()
+    {
+        return true;
+    }
+    if held.capture_drops.iter().any(Option::is_some) {
+        return true;
+    }
+    match slot.cleanup {
+        StorageCleanup::Drop
+        | StorageCleanup::DropOptionPayload(_)
+        | StorageCleanup::ReleaseGuard(_)
+        | StorageCleanup::DisposeListI32(_)
+        | StorageCleanup::DisposeList(_)
+        | StorageCleanup::DisposeOwnedListIterI32(_)
+        | StorageCleanup::DisposeListText(_)
+        | StorageCleanup::DisposeOwnedListIterText(_)
+        | StorageCleanup::DisposeListOptionText { .. }
+        | StorageCleanup::DisposeOwnedListIterOptionText(_)
+        | StorageCleanup::DropYieldedOptionText(_)
+        | StorageCleanup::DisposeOwnedListIterRecordText(_) => true,
+        StorageCleanup::FreshBoolResult(_) => {
+            matches!(held.origin, ValueOrigin::FreshResultErr(_))
+        }
+        StorageCleanup::Unlowered => matches!(
+            ty.as_ref(),
+            TypeTerm::Nominal { .. } | TypeTerm::Variant { .. }
+        ),
+        StorageCleanup::End => slot.custom_disposer.is_some(),
+    }
+}
+
+fn ends_reached(
+    blocks: &[Block<'_>],
+    entry: usize,
+    facts: &BuildFacts<'_, '_>,
+    budget: &mut Budget,
+) -> ResultOf<Vec<bool>> {
+    budget.reserve(blocks.len())?;
+    let mut reached = vec![false; blocks.len()];
+    let mut pending = Vec::new();
+    budget.reserve(1)?;
+    pending.push(entry);
+    while let Some(block) = pending.pop() {
+        budget.step(1)?;
+        if reached[block] {
+            continue;
+        }
+        reached[block] = true;
+        let diverges = match &blocks[block].operation {
+            Operation::Panic { .. } => true,
+            Operation::Call { .. } => facts
+                .nodes()
+                .get(&blocks[block].site.node)
+                .is_some_and(|fact| fact.flow.diverges && !fact.flow.normal),
+            _ => false,
+        };
+        if diverges {
+            continue;
+        }
+        match &blocks[block].terminator {
+            Terminator::Goto(next) => {
+                budget.reserve(1)?;
+                pending.push(*next);
+            }
+            Terminator::Branch { yes, no } | Terminator::BranchOn { yes, no, .. } => {
+                budget.reserve(2)?;
+                pending.push(*yes);
+                pending.push(*no);
+            }
+            Terminator::Return | Terminator::FinishStartup | Terminator::FinishExpectation => {}
+        }
+    }
+    Ok(reached)
 }
 
 #[cfg(test)]
@@ -2703,3 +2926,6 @@ mod tests {
         assert!(access.kind.is_incoming() && !access.kind.borrows_local_storage());
     }
 }
+
+#[cfg(test)]
+mod end_owned;

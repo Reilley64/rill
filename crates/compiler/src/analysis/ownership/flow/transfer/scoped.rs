@@ -4,10 +4,10 @@ pub(super) fn form_list_arrow<'a, 'g>(
     frame: &Frame<'_, 'a, 'g>,
     step: Step<'g>,
     state: &mut [State],
+    budget: &mut Budget,
 ) -> ResultOf<Operation<'g>> {
     let Frame { module, slots, .. } = *frame;
     let Step { node, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::FormListArrow {
         capture,
         into,
@@ -24,8 +24,8 @@ pub(super) fn form_list_arrow<'a, 'g>(
     });
     state[capture] = State::Vacant;
     Ok(Operation::FormClosure {
-        closure: local(into).root,
-        capture: local(capture).root,
+        closure: place_of(slots, module, into, budget)?.root,
+        capture: place_of(slots, module, capture, budget)?.root,
         mode,
     })
 }
@@ -43,7 +43,6 @@ pub(super) fn form_scoped_value_arrow<'a, 'g>(
         ..
     } = *frame;
     let Step { pc, node, .. } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::FormScopedValueArrow { capture, into } = step.action else {
         unreachable!("dispatched on this action")
     };
@@ -70,8 +69,10 @@ pub(super) fn form_scoped_value_arrow<'a, 'g>(
         ..Held::default()
     });
     Ok(Operation::FormScopedValueArrow {
-        environment: local(into),
-        capture: capture.map(local),
+        environment: place_of(slots, module, into, budget)?,
+        capture: capture
+            .map(|slot| place_of(slots, module, slot, budget))
+            .transpose()?,
     })
 }
 
@@ -114,7 +115,6 @@ pub(super) fn call_list_arrows<'a, 'g>(
     } = *frame;
     let Step { pc, node, .. } = step;
     let empty = Held::default();
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::CallListArrows {
         pair,
         receivers,
@@ -136,7 +136,7 @@ pub(super) fn call_list_arrows<'a, 'g>(
         else {
             return Err(Stop::Pending(node));
         };
-        let environment = local(receiver);
+        let environment = place_of(slots, module, receiver, budget)?;
         let origin = environment.root;
         let held = initialized(&state[receiver], node)?;
         budget.step(1)?;
@@ -170,10 +170,10 @@ pub(super) fn call_list_arrows<'a, 'g>(
             invocation: body.invocation,
             body_site: body.body_site,
             environment,
-            capture: body.capture,
-            backing: local(body.source),
-            incoming_backing: *incoming_backing,
-            result: local(into + 1 + position),
+            capture: body.capture.clone(),
+            backing: place_of(slots, module, body.source, budget)?,
+            incoming_backing: incoming_backing.clone(),
+            result: place_of(slots, module, into + 1 + position, budget)?,
             body: Arc::clone(mir),
         })
     };

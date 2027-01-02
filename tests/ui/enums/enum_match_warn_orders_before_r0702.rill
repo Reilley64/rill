@@ -1,0 +1,8 @@
+//@ check-pass
+import std::log;
+enum Color { Red, Green }
+function g(c: Color): i32 { return match (c) { _ => 1i32, Color.Red => 2i32 }; }
+//~^ WARN R0703 match arm that can never be selected
+function unreached(): i32 { let a = (x: i32): i32 => x; return 0i32; }
+//~^ WARN R0702 the function `unreached` was not fully checked
+if (g(Color.Red) == 1i32) { log("ok"); }

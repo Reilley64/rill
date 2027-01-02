@@ -1,0 +1,25 @@
+warning[R0702]: the function `mko` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b5_single_plain.rill:8:10
+  |
+8 | function mko<T>(s: &bool, w: Bx<T>): Out<T> { return mko(s, w); }
+  |          ^^^
+  = note: the ownership check does not support a declaration of this form yet
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `cb` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b5_single_plain.rill:10:10
+   |
+10 | function cb<T>(e: Bx<T>): i32 { let flag = true; let o = mko(&flag, e); return match (&o) { { k: Bx.Has(_), n: _ } => 1, _ => 2 }; }
+   |          ^^
+   = note: the ownership check does not support a declaration of this form yet
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b5_single_plain.rill:12:10
+   |
+12 | function f(v: Option<Bx<C>>): Option<i32> { return map(v, cb); }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/b5_single_plain.rill:12:12
+   |
+12 | function f(v: Option<Bx<C>>): Option<i32> { return map(v, cb); }
+   |            ^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it

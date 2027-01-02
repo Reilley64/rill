@@ -1,0 +1,5 @@
+//@ check-pass
+import std::option::Option;
+enum C { Red, Green }
+function g(seed: &bool): C { return C.Red; }
+function f(): bool { let flag = true; let saved = g(&flag); return match (saved) { C.Red => true, C.Green => false }; }

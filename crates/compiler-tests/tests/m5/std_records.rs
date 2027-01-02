@@ -416,15 +416,10 @@ struct Sibling {
     blocker: &'static str,
 }
 
-const SIBLINGS: [Sibling; 11] = [
+const SIBLINGS: [Sibling; 9] = [
     Sibling {
-        name: "option_field",
-        source: "type Slotless = { value: Option<i32>; } function g(value: Slotless): void {}",
-        blocker: "value: Slotless",
-    },
-    Sibling {
-        name: "payload_enum_field",
-        source: "enum Shape { Round(i32), Flat } type Slotless = { value: Shape; } function g(value: Slotless): void {}",
+        name: "option_string_field",
+        source: "type Slotless = { value: Option<string>; } function g(value: Slotless): void {}",
         blocker: "value: Slotless",
     },
     Sibling {
@@ -436,11 +431,6 @@ const SIBLINGS: [Sibling; 11] = [
         name: "bytes_shaped_record",
         source: "enum Storage {} type Lookalike = { storage: Storage; } function g(value: Lookalike): void {}",
         blocker: "value: Lookalike",
-    },
-    Sibling {
-        name: "bare_enum",
-        source: "enum Shape { Round, Flat } function g(value: Shape): void {}",
-        blocker: "value: Shape",
     },
     Sibling {
         name: "i32_list_field",
@@ -493,6 +483,56 @@ fn unsupported_siblings_stay_incomplete_at_their_blocker() {
                 "{}",
                 row.name
             );
+        },
+    );
+}
+
+#[test]
+fn an_admitted_enum_parameter_is_checked_with_mir() {
+    programs(
+        "std_records::an_admitted_enum_parameter_is_checked_with_mir",
+        &["enum Shape { Round, Flat } function g(value: Shape): void {}"],
+        |_index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let root = root(graph, &report, "g");
+            assert_eq!(root.completion(), Completion::Checked);
+            assert!(root.mir().is_some());
+            assert!(root.blocked_at().is_none());
+        },
+    );
+}
+
+#[test]
+fn an_admitted_option_record_parameter_is_checked_with_mir() {
+    programs(
+        "std_records::an_admitted_option_record_parameter_is_checked_with_mir",
+        &["type Slotless = { value: Option<i32>; } function g(value: Slotless): void {}"],
+        |_index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let root = root(graph, &report, "g");
+            assert_eq!(root.completion(), Completion::Checked);
+            assert!(root.mir().is_some());
+            assert!(root.blocked_at().is_none());
+        },
+    );
+}
+
+#[test]
+fn an_enum_whose_payload_record_holds_a_disposer_never_reaches_ownership() {
+    programs(
+        "std_records::an_enum_whose_payload_record_holds_a_disposer_never_reaches_ownership",
+        &[
+            "import std::core::dispose as release;\ntype Inner = { n: i32 };\nimplement release(value: Inner): void {}\ntype Outer = { inner: Inner };\nenum E { Hold(Outer), None }\nfunction g(value: E): void {}",
+        ],
+        |_index, graph, receipt| {
+            let report = analyze_ownership(receipt, AnalysisLimits::default())
+                .expect_finished("the ownership run finishes");
+            let root = root(graph, &report, "g");
+            assert_eq!(root.completion(), Completion::Incomplete);
+            assert!(root.mir().is_none());
+            assert_eq!(root.blocked_at().unwrap().span.bytes(), b"value: E",);
         },
     );
 }

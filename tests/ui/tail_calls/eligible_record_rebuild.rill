@@ -1,0 +1,6 @@
+//@ run-pass
+import std::log;
+type P = { x: i32; y: i32 };
+function f(p: P, n: i32): i32 { if (n == 0i32) { return p.x + p.y; } return f(P { ...p, x: n }, n - 1i32); }
+let r = f(P { x: 0i32, y: 9i32 }, 10000000);
+if (r == 10i32) { log(&"ok"); } else { log(&"wrong"); }

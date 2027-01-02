@@ -1,0 +1,14 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+type P = { x: i32; y: i32; };
+enum S { Circle(i32), Rect(i32, i32), Empty }
+enum M { Flag(bool), Num(i32), Pair(bool, i32), Pt(P), Col(C), None }
+enum V { Move { dx: i32; dy: i32 }, Say { on: bool; n: i32 }, Stop }
+type R = { s: S; n: i32; };
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function area(s: S): i32 { return match (s) { S.Circle(r) => r * 3i32, S.Rect(w, h) => w * h, S.Empty => 0i32 }; }
+function mk(k: i32): S { if (k == 0i32) { return S.Empty; } if (k == 1i32) { return S.Circle(5i32); } return S.Rect(k, 7i32); }
+function no(): bool { log("guard-no"); return false; }
+function f(m: M): i32 { return match (m) { M.Flag(b) => if (b) 1i32 else 2i32, M.Num(k) => k, M.Pair(b, k) => if (b) k else 0i32 - k, M.Pt(q) => q.x * 10i32 + q.y, M.Col(c) => n(c) * 100i32, M.None => 7i32 }; }
+if (f(M.Flag(true)) == 1i32 && f(M.Flag(false)) == 2i32 && f(M.Num(40i32)) == 40i32 && f(M.Pair(true, 50i32)) == 50i32 && f(M.Pair(false, 50i32)) == 0i32 - 50i32 && f(M.Pt(P { x: 6i32, y: 7i32 })) == 67i32 && f(M.Col(C.Blue)) == 300i32 && f(M.None) == 7i32) { log("ok"); }

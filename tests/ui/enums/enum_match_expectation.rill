@@ -1,0 +1,7 @@
+//@ test-pass
+import std::log;
+enum Color { Red, Green, Blue }
+function code(c: Color): i32 { return match (c) { Color.Red if (true) => 1i32, Color.Blue => 3i32, _ => 2i32 }; }
+expect code(Color.Red) == 1;
+expect code(Color.Green) == 2;
+expect code(Color.Blue) == 3;

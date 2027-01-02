@@ -1,0 +1,5 @@
+//@ run-pass
+type Named = { name: string };
+function use_n(n: &Named): void { }
+let n = Named { name: "x" };
+use_n(&n);

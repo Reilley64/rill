@@ -28,7 +28,7 @@ pub(super) fn proved<'g>(
         (BuiltinDispose, Operation::Dispose { callee, operand })
             if std::ptr::eq(*callee, edge.declaration) =>
         {
-            *operand
+            operand.clone()
         }
         (ProtectedRelease { entry }, Operation::Cleanup(actions)) => {
             let (
@@ -52,7 +52,7 @@ pub(super) fn proved<'g>(
             {
                 return Ok(false);
             }
-            *operand
+            operand.clone()
         }
         _ => return Ok(false),
     };
@@ -105,10 +105,12 @@ fn written_operand<'a, 'g>(
     field_disposal: bool,
     budget: &mut Budget,
 ) -> ResultOf<Option<(&'a ExpressionFacts<'g>, &'a CallFacts<'g>, &'a Type<'g>)>> {
-    let fields = match (operand.projection, field_disposal) {
-        (None, _) => [None, None],
-        (Some(Projection::Field(field)), true) => [Some(field), None],
-        (Some(Projection::NestedField { outer, inner }), true) => [Some(outer), Some(inner)],
+    let fields = match (operand.path.steps(), field_disposal) {
+        ([], _) => [None, None],
+        ([Projection::Field(field)], true) => [Some(*field), None],
+        ([Projection::Field(outer), Projection::Field(inner)], true) => {
+            [Some(*outer), Some(*inner)]
+        }
         _ => return Ok(None),
     };
     if module.syntax.nodes[node].kind != NodeKind::Call
@@ -263,13 +265,13 @@ fn scope_exit<'g>(
     budget: &mut Budget,
 ) -> ResultOf<bool> {
     let releases = || {
-        actions.iter().filter_map(move |action| match *action {
+        actions.iter().filter_map(move |action| match action {
             Cleanup::ReleaseGuard {
                 operand,
                 implementation,
                 entry: selected,
-            } if std::ptr::eq(implementation, edge.declaration)
-                && std::ptr::eq(selected, entry) =>
+            } if std::ptr::eq(*implementation, edge.declaration)
+                && std::ptr::eq(*selected, entry) =>
             {
                 Some(operand)
             }
@@ -290,7 +292,7 @@ fn scope_exit<'g>(
     for operand in releases() {
         if !std::ptr::eq(operand.root.module, &module.key)
             || module.syntax.nodes[operand.root.node].kind != NodeKind::Parameter
-            || !matches!(operand.projection, None | Some(Projection::Field(_)))
+            || !matches!(operand.path.steps(), [] | [Projection::Field(_)])
         {
             return Ok(false);
         }
@@ -308,8 +310,8 @@ fn scope_exit<'g>(
         else {
             return Ok(false);
         };
-        let ty = match operand.projection {
-            Some(Projection::Field(field)) => {
+        let ty = match operand.path.steps() {
+            [Projection::Field(field)] => {
                 let Some(ty) = field_type(typed, &parameter.ty, field, budget)? else {
                     return Ok(false);
                 };

@@ -2,6 +2,7 @@ use super::*;
 use crate::analysis::scalars::data::{
     Arm, Constructor, Match, Pattern, PatternFacts, PatternProjection,
 };
+use shape::TypeAt;
 use storage::{Address, BooleanValue};
 
 enum MatchStorage<'a, 'g> {
@@ -107,6 +108,7 @@ impl<'a, 'g> Check<'a, 'g> {
         mut state: Residence<'g>,
         address: &Address<'g>,
         pattern: &Pattern<'g>,
+        at: &TypeAt<'_, 'g>,
         failed: &mut Alternatives<'g>,
         depth: usize,
     ) -> Work<Option<Residence<'g>>> {
@@ -118,17 +120,21 @@ impl<'a, 'g> Check<'a, 'g> {
         let (root, path) = alias.as_ref().unwrap_or(address);
         if !matches!(tag, Constructor::Record(_) | Constructor::Tuple(_)) {
             let mut copy = None;
-            let outcome = if let Constructor::Boolean(expected) = tag {
-                match state.boolean_value(*root, path, self.budget)? {
-                    Some(BooleanValue::Known(actual)) => Some(actual == *expected),
-                    Some(BooleanValue::Copy(value)) => {
-                        copy = Some((value, *expected));
-                        None
-                    }
-                    None => None,
-                }
+            let (mut outcome, others_excluded) = if let Constructor::Boolean(expected) = tag {
+                (
+                    match state.boolean_value(*root, path, self.budget)? {
+                        Some(BooleanValue::Known(actual)) => Some(actual == *expected),
+                        Some(BooleanValue::Copy(value)) => {
+                            copy = Some((value, *expected));
+                            None
+                        }
+                        None => None,
+                    },
+                    0,
+                )
             } else {
-                state.test(*root, path, tag, self.budget)?
+                let outcome = state.test(*root, path, tag, self.budget)?;
+                (outcome.value, outcome.excluded)
             };
             if matches!(tag, Constructor::Variant(_)) {
                 if alias.is_none()
@@ -138,11 +144,20 @@ impl<'a, 'g> Check<'a, 'g> {
                         Root::Local(_) => None,
                     })
                 {
-                    for candidate in state.aliases_under(*root, path, self.budget)? {
-                        self.forget_address(&mut state, &candidate, site)?;
+                    let marked = state.aliases_under(*root, path, self.budget)?;
+                    if !marked.is_empty() && !self.plain_at(at, site, depth)? {
+                        for candidate in marked {
+                            self.forget_address(&mut state, &candidate, site)?;
+                        }
                     }
                 }
                 state.observe(*root, path, self.budget)?;
+            }
+            if outcome.is_none()
+                && let Constructor::Variant(variant) = tag
+                && self.last_variant(others_excluded, variant)?
+            {
+                outcome = Some(true);
             }
             match outcome {
                 Some(true) => {}
@@ -176,14 +191,28 @@ impl<'a, 'g> Check<'a, 'g> {
             self.budget.reserve(1 + path.len())?;
             let mut projection = path.clone();
             projection.push(self.pattern_component(tag, index)?);
+            let at = TypeAt::Child {
+                parent: at,
+                through_alias: alias.is_some(),
+                tag,
+                index,
+            };
             let Some(next) =
-                self.split_pattern(state, &(*root, projection), child, failed, depth + 1)?
+                self.split_pattern(state, &(*root, projection), child, &at, failed, depth + 1)?
             else {
                 return Ok(None);
             };
             state = next;
         }
         Ok(Some(state))
+    }
+
+    fn last_variant(&mut self, others_excluded: usize, variant: &'g DeclarationId) -> Work<bool> {
+        let &(_, members) = self
+            .variants
+            .get(variant, self.budget)?
+            .expect("every constructor variant has a payload");
+        Ok(members > 1 && others_excluded == members - 1)
     }
 
     pub(super) fn match_expression(
@@ -473,6 +502,7 @@ impl<'a, 'g> Check<'a, 'g> {
                     state,
                     address,
                     &arm.pattern.pattern,
+                    &TypeAt::Scrutinee(Some(&arm.pattern.ty)),
                     &mut failed,
                     depth + 1,
                 )?
@@ -596,6 +626,7 @@ impl<'a, 'g> Check<'a, 'g> {
                 .variants
                 .get(variant, self.budget)?
                 .expect("every constructor variant has a payload")
+                .0
             {
                 Payload::Record(fields) => ResultComponent::Field(&fields[index].declaration.id),
                 _ => ResultComponent::VariantPayload { variant, index },

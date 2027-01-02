@@ -1,0 +1,5 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_match_dead_coverage_use_after.rill:4:126
+  |
+4 | function f(c: C): void { let s = "x"; match (c) { C.Red => { log("r"); }, C.Green => { log("g"); }, C.Blue => { log("b"); }, _ => { let t = s; } }; log(s); }
+  |                                                                                                                              ^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,22 @@
+warning[R0702]: the function `eat` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/p1a_single_variant_owned_match.rill:5:10
+  |
+5 | function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+  |          ^^^
+  = note: the ownership check does not support this yet
+ --> $DIR/p1a_single_variant_owned_match.rill:5:14
+  |
+5 | function eat(r: Result<i32, E>): i32 { return match (r) { Result.Ok(v) => v, Result.Err(e) => 0 - 1, }; }
+  |              ^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/p1a_single_variant_owned_match.rill:7:10
+  |
+7 | function f(v: One, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (v) { One => { a = eat(r); }, _ => { }, }; return a; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/p1a_single_variant_owned_match.rill:7:20
+  |
+7 | function f(v: One, r: Result<i32, E>): i32 { let mut a: i32 = 0; match (v) { One => { a = eat(r); }, _ => { }, }; return a; }
+  |                    ^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

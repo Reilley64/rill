@@ -1,0 +1,22 @@
+warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b12_q_twin.rill:16:10
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/b12_q_twin.rill:16:46
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |                                              ^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/b12_q_twin.rill:28:10
+   |
+28 | function f(o: Option<bool>): Option<bool> { let flag = true; let mut rec = mkrb(&flag); rec.o = o; let b = match (rec) { { o: Option.Some(x), n: _ } => x, { o: Option.None, n: _ } => false }; return Option.Some(b); }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/b12_q_twin.rill:28:108
+   |
+28 | function f(o: Option<bool>): Option<bool> { let flag = true; let mut rec = mkrb(&flag); rec.o = o; let b = match (rec) { { o: Option.Some(x), n: _ } => x, { o: Option.None, n: _ } => false }; return Option.Some(b); }
+   |                                                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it

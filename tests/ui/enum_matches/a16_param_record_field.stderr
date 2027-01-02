@@ -1,0 +1,22 @@
+warning[R0702]: the function `mkt` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/a16_param_record_field.rill:16:10
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |          ^^^
+   = note: the ownership check does not support this yet
+ --> $DIR/a16_param_record_field.rill:16:46
+   |
+16 | function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+   |                                              ^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/a16_param_record_field.rill:20:10
+   |
+20 | function f(p: R): bool { let flag = true; let mut rec = mk(&flag); rec.c = p.c; return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+   |          ^
+   = note: the ownership check does not support this yet
+ --> $DIR/a16_param_record_field.rill:20:88
+   |
+20 | function f(p: R): bool { let flag = true; let mut rec = mk(&flag); rec.c = p.c; return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+   |                                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: neither the entry file's startup nor an expectation reaches it

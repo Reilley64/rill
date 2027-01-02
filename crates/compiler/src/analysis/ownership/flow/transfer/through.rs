@@ -15,7 +15,6 @@ pub(super) fn copy_through<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let empty = Held::default();
     let Action::CopyThrough { descriptor, into } = action else {
         unreachable!("dispatched on this action")
@@ -47,8 +46,10 @@ pub(super) fn copy_through<'a, 'g>(
         });
     }
     Ok(Operation::CopyThrough {
-        descriptor: local(descriptor),
-        into: into.map(local),
+        descriptor: place_of(slots, module, descriptor, budget)?,
+        into: into
+            .map(|slot| place_of(slots, module, slot, budget))
+            .transpose()?,
     })
 }
 
@@ -67,7 +68,6 @@ pub(super) fn install_through<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::InstallThrough {
         descriptor,
         incoming,
@@ -99,8 +99,8 @@ pub(super) fn install_through<'a, 'g>(
     state[target.contents_slot()] = State::Initialized(value);
     state[incoming] = State::Vacant;
     Ok(Operation::InstallThrough {
-        descriptor: local(descriptor),
-        incoming: local(incoming),
+        descriptor: place_of(slots, module, descriptor, budget)?,
+        incoming: place_of(slots, module, incoming, budget)?,
     })
 }
 
@@ -119,7 +119,6 @@ pub(super) fn install_scalar_through<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::InstallScalarThrough {
         descriptor,
         incoming,
@@ -140,8 +139,8 @@ pub(super) fn install_scalar_through<'a, 'g>(
     )?;
     state[incoming] = State::Vacant;
     Ok(Operation::InstallThrough {
-        descriptor: local(descriptor),
-        incoming: local(incoming),
+        descriptor: place_of(slots, module, descriptor, budget)?,
+        incoming: place_of(slots, module, incoming, budget)?,
     })
 }
 
@@ -160,7 +159,6 @@ pub(super) fn install_through_two_hop<'a, 'g>(
     let Step {
         pc, node, action, ..
     } = step;
-    let local = |slot: Slot| slots[slot].place(module);
     let Action::InstallThroughTwoHop { route, incoming } = action else {
         unreachable!("dispatched on this action")
     };
@@ -181,8 +179,8 @@ pub(super) fn install_through_two_hop<'a, 'g>(
     state[route.contents] = State::Initialized(value);
     state[incoming] = State::Vacant;
     Ok(Operation::InstallThroughTwoHop {
-        parameter: local(route.descriptor),
-        incoming: local(incoming),
+        parameter: place_of(slots, module, route.descriptor, budget)?,
+        incoming: place_of(slots, module, incoming, budget)?,
     })
 }
 

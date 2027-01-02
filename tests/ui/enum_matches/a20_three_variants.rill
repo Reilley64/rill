@@ -1,0 +1,23 @@
+//@ check-pass
+import std::option::Option;
+enum C { Red, Green }
+enum T { Ta, Tb, Tz }
+type R = { c: C; n: i32; };
+type RO = { o: Option<C>; n: i32; };
+type In = { c: C; };
+type Out = { i: In; n: i32; };
+function mk(seed: &bool): R { return R { c: C.Red, n: 1 }; }
+function mki(seed: &i32): R { return R { c: C.Red, n: 1 }; }
+function mks(seed: &string): R { return R { c: C.Red, n: 1 }; }
+function mkc(seed: &C): R { return R { c: C.Red, n: 1 }; }
+function mkm(seed: &mut bool): R { return R { c: C.Red, n: 1 }; }
+function mko(seed: &bool): RO { return RO { o: Option.None, n: 1 }; }
+function mkout(seed: &bool): Out { return Out { i: In { c: C.Red }, n: 1 }; }
+function mkt(seed: &bool): [C, i32] { return [C.Red, 1]; }
+//~^ WARN R0702 the function `mkt` was not fully checked, so ownership errors in it may not be reported
+function pick(): C { return C.Red; }
+function plain(): R { return R { c: C.Red, n: 1 }; }
+type RT = { t: T; n: i32; };
+function mkrt(seed: &bool): RT { return RT { t: T.Ta, n: 1 }; }
+function f(t: T): bool { let flag = true; let mut rec = mkrt(&flag); rec.t = t; return match (rec) { { t: T.Ta, n: _ } => true, { t: T.Tb, n: _ } => false, { t: T.Tz, n: _ } => false }; }
+//~^ WARN R0702 the function `f` was not fully checked, so ownership errors in it may not be reported

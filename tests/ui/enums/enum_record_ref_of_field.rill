@@ -1,0 +1,10 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green, Blue }
+type R = { c: C; n: i32; };
+function n(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32, C.Blue => 3i32 }; }
+function mr(): R { return R { c: C.Blue, n: 7i32 }; }
+function g(c: &C): i32 { return match (c) { C.Blue => 30i32, _ => 0i32 }; }
+let r = mr();
+let c = r.c;
+if (g(&c) + n(c) == 33i32) { log("ok"); }

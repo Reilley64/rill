@@ -1,0 +1,5 @@
+error[R0203]: value released while it is borrowed
+ --> $DIR/record_compose_temp_let_refused.rill:5:1
+  |
+5 | let v = &mk();
+  | ^^^^^^^^^^^^^^

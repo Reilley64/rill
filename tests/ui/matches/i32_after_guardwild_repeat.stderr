@@ -1,0 +1,5 @@
+error[R0200]: value used after it was moved
+ --> $DIR/i32_after_guardwild_repeat.rill:4:191
+  |
+4 | function f(v: i32, x: i32): void { let s = "a"; match (v) { _ if (x == 0) => { log("n"); }, 1 => { log("n"); }, 1 => { log("n"); }, 2 if (x == 0) => { take(s); }, _ => { log("n"); } }; take(s); }
+  |                                                                                                                                                                                               ^

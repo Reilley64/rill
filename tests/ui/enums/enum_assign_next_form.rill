@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+enum C { Red, Green }
+function next(c: C): C { return match (c) { C.Red => C.Green, C.Green => C.Red }; }
+function code(c: C): i32 { return match (c) { C.Red => 1i32, C.Green => 2i32 }; }
+function f(): i32 { let mut c: C = C.Red; c = next(c); c = next(c); return code(c); }
+if (f() == 1i32) { log("ok"); }

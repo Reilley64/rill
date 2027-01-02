@@ -1,0 +1,11 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green }
+function g1(b: bool): bool { log("g1"); return b; }
+function b1(): i32 { log("body1"); return 1i32; }
+function b2(): i32 { log("body2"); return 5i32; }
+function b3(): i32 { log("body3"); return 7i32; }
+function f(c: Color, b: bool): i32 { return match (c) { Color.Red if (g1(b)) => b1(), Color.Red => b2(), Color.Green => b3() }; }
+if (f(Color.Red, true) == 1i32) { log("one"); }
+if (f(Color.Red, false) == 5i32) { log("two"); }
+if (f(Color.Green, true) == 7i32) { log("three"); }

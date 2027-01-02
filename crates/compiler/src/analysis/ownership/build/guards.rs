@@ -269,12 +269,12 @@ impl<'a, 'g> Build<'a, 'g, '_> {
         let exits = Exits {
             returning: exits
                 .returning
-                .map(|target| self.emit(node, clean, Edges::Next(target)))
+                .map(|target| self.emit(node, clean.clone(), Edges::Next(target)))
                 .transpose()?,
             looping: match exits.looping {
                 Some(looping) => Some(Loop {
-                    breaks: self.emit(node, clean, Edges::Next(looping.breaks))?,
-                    continues: self.emit(node, clean, Edges::Next(looping.continues))?,
+                    breaks: self.emit(node, clean.clone(), Edges::Next(looping.breaks))?,
+                    continues: self.emit(node, clean.clone(), Edges::Next(looping.continues))?,
                 }),
                 None => None,
             },
@@ -317,6 +317,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             node,
             Action::TestVariant {
                 operand: scratch,
+                path: PlaceSteps::root(),
                 success: &role.some.id,
             },
             Edges::Branch { yes, no },
@@ -401,6 +402,7 @@ impl<'a, 'g> Build<'a, 'g, '_> {
             node,
             Action::TestVariant {
                 operand: scratch,
+                path: PlaceSteps::root(),
                 success: &role.ok.id,
             },
             Edges::Branch { yes, no },

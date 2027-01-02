@@ -1,0 +1,8 @@
+//@ run-pass
+import std::log;
+type Point = { x: i32; };
+function show(p: &Point): void { }
+function mid(q: &Point): void { show(q); }
+function outer(): void { let p = Point { x: 1i32 }; mid(&p); }
+outer();
+log("done");

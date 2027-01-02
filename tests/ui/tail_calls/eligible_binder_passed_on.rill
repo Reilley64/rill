@@ -1,0 +1,9 @@
+//@ run-pass
+import std::log;
+import std::option::Option;
+type P = { x: i32; y: i32 };
+type Q = { a: P; b: P };
+enum C { Red, Green, Blue }
+enum M { Num(i32), Pair(i32, bool), Rec(P), None }
+function f(m: M, n: i32): i32 { return match (m) { M.Num(k) => match (n) { 0i32 => k, _ => f(M.Pair(k, true), n - 1i32) }, M.Pair(k, b) => match (n) { 0i32 => k * 2i32, _ => f(M.Num(k), n - 1i32) }, _ => 0i32 }; }
+if (f(M.Num(7i32), 10000001i32) == 14i32) { log("ok"); } else { log("WRONG"); }

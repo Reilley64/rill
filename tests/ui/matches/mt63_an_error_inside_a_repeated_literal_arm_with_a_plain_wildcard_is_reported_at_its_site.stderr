@@ -1,5 +1,0 @@
-error[R0200]: value used after it was moved
- --> $DIR/mt63_an_error_inside_a_repeated_literal_arm_with_a_plain_wildcard_is_reported_at_its_site.rill:4:133
-  |
-4 | function f(b: bool, x: i32): void { let s = "a"; match (b) { true => { log("t"); }, false => { log("f"); }, true => { take(s); take(s); }, _ => { log("w"); } }; log("e"); }
-  |                                                                                                                                     ^

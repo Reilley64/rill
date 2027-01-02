@@ -1,0 +1,5 @@
+//@ check-fail
+function sinki(a: &i32): void { }
+//~^ ERROR R0605 valid source whose shape the compiler cannot compile yet
+let x = 1i32;
+sinki(&x);

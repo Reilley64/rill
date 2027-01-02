@@ -77,8 +77,8 @@ fn unsupported_record_reads_keep_their_blockers() {
                             graph: GraphCompletion::Incomplete,
                             roots: &[
                                 incomplete("exclusive", "view.x"),
-                                incomplete("sum", "view.x + view.y"),
-                                incomplete("compared", "view.x == 1i32"),
+                                checked("sum"),
+                                checked("compared"),
                                 incomplete("copied", "*view"),
                             ],
                         }
@@ -668,7 +668,7 @@ fn describe(operation: &Operation<'_>) -> Option<String> {
             input,
             ..
         } => format!("retain {} <- {}", place(destination), place(input)),
-        Operation::Dereference(value) => format!("read {}", place(value)),
+        Operation::Dereference { from: value, .. } => format!("read {}", place(value)),
         Operation::Export(value) => format!("export {}", place(value)),
         Operation::Cleanup(actions) => actions
             .iter()

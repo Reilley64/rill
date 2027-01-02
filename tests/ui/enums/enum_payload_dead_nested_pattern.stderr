@@ -1,0 +1,10 @@
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_dead_nested_pattern.rill:10:5
+   |
+10 |     M.Pt({ x: a, y: b }) => { let o: Maybe<i32> = Maybe.Yes(a); r = a + b; },
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning[R0703]: match arm that can never be selected
+ --> $DIR/enum_payload_dead_nested_pattern.rill:12:5
+   |
+12 |     M.None => { r = 2i32; },
+   |     ^^^^^^^^^^^^^^^^^^^^^^^

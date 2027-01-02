@@ -1,0 +1,7 @@
+//@ run-pass
+import std::log;
+enum Q { T(string), N }
+function tag(q: Q): i32 { return match (q) { Q.T(_) => 1i32, Q.N => 0i32 }; }
+let a = tag(Q.N);
+let b = tag(Q.T("a string member that runs"));
+if (a == 0i32 && b == 1i32) { log("runs"); }

@@ -1,0 +1,11 @@
+warning[R0702]: the function `f` was not fully checked, so ownership errors in it may not be reported
+ --> $DIR/smallest.rill:5:10
+  |
+5 | function f(c: C): bool { let flag = true; let mut rec = mk(&flag); rec.c = c; return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+  |          ^
+  = note: the ownership check does not support this yet
+ --> $DIR/smallest.rill:5:86
+  |
+5 | function f(c: C): bool { let flag = true; let mut rec = mk(&flag); rec.c = c; return match (rec) { { c: C.Red, n: _ } => true, { c: C.Green, n: _ } => false }; }
+  |                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: neither the entry file's startup nor an expectation reaches it

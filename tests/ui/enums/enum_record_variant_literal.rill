@@ -1,0 +1,5 @@
+//@ run-pass
+import std::log;
+enum V { Move { dx: i32; dy: i32 }, Stop }
+function f(v: V): i32 { return match (v) { V.Move { dx: 1i32, dy: b } => b, _ => 0i32 }; }
+if (f(V.Move { dx: 1i32, dy: 2i32 }) == 2i32) { log("ran"); }

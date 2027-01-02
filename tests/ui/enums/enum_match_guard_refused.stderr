@@ -1,0 +1,5 @@
+error[R0605]: valid source whose shape the compiler cannot compile yet
+ --> $DIR/enum_match_guard_refused.rill:4:59
+  |
+4 | function f(b: C, d: C): i32 { return match (b) { C.Red if (match (d) { C.Red => true, _ => false }) => 5i32, _ => 0i32 }; }
+  |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

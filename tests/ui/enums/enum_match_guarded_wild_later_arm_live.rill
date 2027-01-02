@@ -1,0 +1,15 @@
+//@ run-pass
+import std::log;
+enum Color { Red, Green }
+function f(c: Color, b: bool): i32 {
+  let mut r = 0i32;
+  match (c) {
+    _ if (b) => { r = 1i32; },
+    Color.Red => { r = 2i32; },
+    Color.Green => { r = 3i32; },
+  };
+  return r;
+}
+if (f(Color.Red, true) == 1i32) { log("one"); }
+if (f(Color.Red, false) == 2i32) { log("two"); }
+if (f(Color.Green, false) == 3i32) { log("three"); }

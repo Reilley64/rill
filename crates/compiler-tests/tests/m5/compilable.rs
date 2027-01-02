@@ -1563,3 +1563,57 @@ refused_scalar!(
     "function mask(a: i32, b: i32): i32 { return a & b; }\nlet n = mask(3i32, 1i32);\n",
     b"a & b"
 );
+
+fn sibling_cap_probe(test: &str, body: &str, work: usize, entries: usize, depth: usize) {
+    fixture_with_main(test, body, &[""], |_, request, _graph, receipt, _typed| {
+        if request.test_mode {
+            return;
+        }
+        analyze_ownership(
+            receipt,
+            AnalysisLimits {
+                max_work: work,
+                max_entries: entries,
+                max_depth: depth,
+            },
+        )
+        .expect_finished("the sibling stays within the parent revision's caps");
+    });
+}
+
+#[test]
+fn a_string_payload_enum_sibling_finishes_within_the_caps_the_parent_revision_measured() {
+    sibling_cap_probe(
+        "compilable::a_string_payload_enum_sibling_finishes_within_the_caps_the_parent_revision_measured",
+        "enum T { Hold(string) }\nfunction g(value: T): void {}\n",
+        190594,
+        4982,
+        5,
+    );
+}
+
+#[test]
+fn a_generic_enum_sibling_finishes_within_the_caps_the_parent_revision_measured() {
+    sibling_cap_probe(
+        "compilable::a_generic_enum_sibling_finishes_within_the_caps_the_parent_revision_measured",
+        "enum G<T> { Hold(T) }\nfunction g(value: G<i32>): void {}\n",
+        190665,
+        4983,
+        5,
+    );
+}
+
+#[test]
+fn a_257_variant_enum_sibling_finishes_within_the_caps_the_parent_revision_measured() {
+    let variants: Vec<String> = (0..257).map(|i| format!("V{i}")).collect();
+    sibling_cap_probe(
+        "compilable::a_257_variant_enum_sibling_finishes_within_the_caps_the_parent_revision_measured",
+        &format!(
+            "enum Big {{ {} }}\nfunction g(value: Big): void {{}}\n",
+            variants.join(", ")
+        ),
+        190788,
+        4981,
+        5,
+    );
+}

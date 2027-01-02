@@ -1,0 +1,9 @@
+//@ check-fail
+import std::log;
+type Custom = { value: i32 };
+implement dispose(value: Custom): void { dispose(value.value); }
+let c = Custom { value: 1i32 };
+let r = Custom { ...c, value: 9i32 };
+if (r.value == 9i32) { log("ok"); }
+if (c.value == 1i32) { log("kept"); }
+//~^ ERROR R0200 value used after it was moved
