@@ -457,6 +457,7 @@ mod tests {
                 Malformed,
             ),
             (&records(&["live 0 0", "summary 0"])[..], 1, SummaryCount),
+            (&records(&["live 0 0", "summary 1"])[..], 1, SummaryCount),
         ] {
             let run = run_checked(script, count);
             assert_eq!(
@@ -466,6 +467,12 @@ mod tests {
             );
         }
         impossible(&records(&["live 0 0"]), 1, &[], Malformed);
+        impossible(
+            &records(&["live 0 0", "result 0 pass", "summary 1"]),
+            1,
+            &[],
+            Malformed,
+        );
         let script = format!("{} exit 0", records(&["live 0 0"]));
         let run = run_checked(&script, 1);
         assert_eq!(
