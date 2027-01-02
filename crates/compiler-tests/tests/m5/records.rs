@@ -168,9 +168,20 @@ fn nested_owned_records_clean_initialized_leaves_on_exit() {
                     "none",
                 ]
             );
+            let borrowed = lower("borrow", default);
+            assert_eq!(borrowed.completion(), Completion::Checked);
+            let borrowed_mir = borrowed.mir().expect("shared nested record borrow lowers");
+            assert_eq!(
+                render_path(borrowed_mir, borrowed_mir.entry),
+                [
+                    "borrow value: Outer -> held shared",
+                    "cleanup [end held]",
+                    "cleanup [drop value: Outer.sibling; drop value: Outer.child.text; end value: Outer.child; end value: Outer]",
+                    "none",
+                ]
+            );
             for (name, at) in [
-                ("borrow", b"value".as_slice()),
-                ("protectedSibling", b"value: GuardRoot"),
+                ("protectedSibling", b"value: GuardRoot".as_slice()),
                 ("customChild", b"value: CustomChild"),
                 ("referenceLeaf", b"value: RefRoot"),
             ] {
@@ -685,9 +696,18 @@ fn whole_nested_record_transfers_rehome_cleanup_and_require_initialized_children
                 );
             }
             let borrowed = lower("borrowedLocal", default);
-            assert_eq!(borrowed.completion(), Completion::Incomplete);
-            assert!(borrowed.mir().is_none());
-            assert_eq!(borrowed.blocked_at().unwrap().span.bytes(), b"saved");
+            assert_eq!(borrowed.completion(), Completion::Checked);
+            let borrowed_mir = borrowed.mir().expect("shared nested borrow lowers");
+            assert_eq!(
+                render_path(borrowed_mir, borrowed_mir.entry),
+                [
+                    "move value: Outer -> saved",
+                    "borrow saved -> borrowed shared",
+                    "cleanup [end borrowed; drop saved.sibling; drop saved.child.text; end saved.child; end saved]",
+                    "cleanup []",
+                    "none",
+                ]
+            );
             for name in ["argument", "result"] {
                 let report = lower(name, default);
                 assert_eq!(report.completion(), Completion::Checked, "{name}");
@@ -967,15 +987,28 @@ fn restoring_a_nested_record_child_repairs_the_whole_value_and_backedge() {
             assert_eq!(finding.code(), "R0200");
             assert_eq!(finding.site.span.bytes(), b"fresh");
             assert_eq!(finding.related.span.bytes(), b"fresh.child");
-            for (name, site) in [
-                ("movedRoot", b"saved.child = fresh;".as_slice()),
-                ("scalar", b"saved.sibling"),
-            ] {
-                let report = lower(name, default);
-                assert_eq!(report.completion(), Completion::Incomplete, "{name}");
-                assert!(report.mir().is_none());
-                assert_eq!(report.blocked_at().unwrap().span.bytes(), site, "{name}");
-            }
+            let scalar = lower("scalar", default);
+            assert_eq!(scalar.completion(), Completion::Checked);
+            let scalar_mir = scalar.mir().expect("nested sibling assignment lowers");
+            assert_eq!(
+                render_path(scalar_mir, scalar_mir.entry),
+                [
+                    "move seed: Outer -> saved",
+                    "move fresh: string -> fresh",
+                    "drop saved.sibling",
+                    "install saved.sibling <- fresh",
+                    "cleanup [drop saved.sibling; drop saved.child.last; end saved.child.flag; drop saved.child.first; end saved.child; end saved]",
+                    "cleanup []",
+                    "none",
+                ]
+            );
+            let moved_root = lower("movedRoot", default);
+            assert_eq!(moved_root.completion(), Completion::Incomplete);
+            assert!(moved_root.mir().is_none());
+            assert_eq!(
+                moved_root.blocked_at().unwrap().span.bytes(),
+                b"saved.child = fresh;"
+            );
         },
     );
 }

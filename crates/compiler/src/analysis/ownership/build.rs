@@ -1890,6 +1890,15 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
             && facts.place == TypedPlace::Writable
             && path.root.kind == DeclarationKind::Binding
             && owns_text(&facts.ty)
+            && let [PathProjection::Field(field)] = path.projections.as_slice()
+            && let Some(root) = self.nested_record_root(path)?
+        {
+            return Ok((self.field(left, root, field)?, AssignmentPlan::General));
+        }
+        if facts.access == Access::Owned
+            && facts.place == TypedPlace::Writable
+            && path.root.kind == DeclarationKind::Binding
+            && owns_text(&facts.ty)
             && let [PathProjection::Field(outer), PathProjection::Field(inner)] =
                 path.projections.as_slice()
             && let Some(root) = self.nested_record_root(path)?
@@ -4453,6 +4462,14 @@ impl<'a, 'g, 'b> Build<'a, 'g, 'b> {
                                     0,
                                     self.budget,
                                 )?
+                                || (!exclusive
+                                    && path.projections.is_empty()
+                                    && crate::analysis::typed::owned_record(
+                                        self.types.typed,
+                                        referent,
+                                        0,
+                                        self.budget,
+                                    )?)
                         )
                     {
                         let mut current = root;

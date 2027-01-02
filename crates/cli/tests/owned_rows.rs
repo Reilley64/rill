@@ -1752,3 +1752,302 @@ if (f() == 5i32) { log("ok"); } else { log("WRONG"); }
         b"other replacement, long enough and grown\nother kept, long enough and grown\nother sibling, long enough and grown\nok\n",
     );
 }
+
+#[test]
+fn a_shared_borrow_of_a_nested_owned_record_runs_and_allows_later_use() {
+    let test = "a_shared_borrow_of_a_nested_owned_record_runs_and_allows_later_use";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function g(n: &N): i32 { return n.r.n; }
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let n = N { r: R { s: x, n: 4i32 }, t: y }; let k = g(&n); return show(n.r.s) + show(n.t) + k; }
+if (f() == 6i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"first string, long enough and grown\nsecond string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn a_sibling_field_assignment_in_a_nested_record_releases_the_old_string() {
+    let test = "a_sibling_field_assignment_in_a_nested_record_releases_the_old_string";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut z = "third string, long enough"; append(&mut z, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; n.t = z; return show(n.r.s) + show(n.t); }
+if (f() == 2i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"first string, long enough and grown\nthird string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn a_sibling_field_assignment_in_a_nested_record_loop_releases_each_old_string() {
+    let test = "a_sibling_field_assignment_in_a_nested_record_loop_releases_each_old_string";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function gn(n: N): i32 { return n.r.n; }
+function mn(k: i32): N { let mut x = "x string, long enough"; append(&mut x, &" and grown"); let mut y = "y string, long enough"; append(&mut y, &" and grown"); return N { r: R { s: x, n: k }, t: y }; }
+function f(): i32 { let mut n = mn(0i32); let mut i = 0i32; while (i < 4i32) { i = i + 1i32; let mut z = "z string, long enough"; append(&mut z, &" and grown"); n.t = z; } return gn(n); }
+if (f() == 0i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn a_sibling_field_assignment_after_a_partial_move_keeps_the_other_member() {
+    let test = "a_sibling_field_assignment_after_a_partial_move_keeps_the_other_member";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut z = "third string, long enough"; append(&mut z, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; let s = n.r.s; n.t = z; return show(s) + show(n.t); }
+if (f() == 2i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"first string, long enough and grown\nthird string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn a_sibling_field_assignment_after_an_exit_runs_on_both_paths() {
+    let test = "a_sibling_field_assignment_after_an_exit_runs_on_both_paths";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function mn(k: i32): N { let mut x = "x string, long enough"; append(&mut x, &" and grown"); let mut y = "y string, long enough"; append(&mut y, &" and grown"); return N { r: R { s: x, n: k }, t: y }; }
+function f(flag: bool): i32 { let mut n = mn(0i32); let mut z = "z string, long enough"; append(&mut z, &" and grown"); if (flag) { n.t = z; return 1i32; } return 0i32; }
+if (f(true) == 1i32 && f(false) == 0i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(test, source, b"ok\n");
+}
+
+#[test]
+fn a_nested_record_borrow_can_end_before_a_sibling_field_assignment() {
+    let test = "a_nested_record_borrow_can_end_before_a_sibling_field_assignment";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function g(n: &N): i32 { return n.r.n; }
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut z = "third string, long enough"; append(&mut z, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; let b = &n; let k = g(b); n.t = z; return show(n.r.s) + show(n.t) + k; }
+if (f() == 6i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"first string, long enough and grown\nthird string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn a_live_nested_record_borrow_conflicts_with_whole_assignment() {
+    let test = "a_live_nested_record_borrow_conflicts_with_whole_assignment";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function g(n: &N): i32 { return n.r.n; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; let b = &n; n = N { r: R { s: "replacement", n: 5i32 }, t: "other" }; return g(b) + n.r.n; }
+if (f() == 9i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0203:6:226");
+}
+
+#[test]
+fn a_live_nested_record_borrow_conflicts_with_inner_record_assignment() {
+    let test = "a_live_nested_record_borrow_conflicts_with_inner_record_assignment";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function g(n: &N): i32 { return n.r.n; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; let b = &n; n.r = R { s: "replacement", n: 5i32 }; return g(b) + n.r.n; }
+if (f() == 9i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0203:6:226");
+}
+
+#[test]
+fn a_live_nested_record_borrow_conflicts_with_sibling_field_assignment() {
+    let test = "a_live_nested_record_borrow_conflicts_with_sibling_field_assignment";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function g(n: &N): i32 { return n.r.n; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; let b = &n; n.t = "replacement"; return g(b) + n.r.n; }
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0203:6:226");
+}
+
+#[test]
+fn a_live_nested_record_borrow_conflicts_with_moving_its_leaf() {
+    let test = "a_live_nested_record_borrow_conflicts_with_moving_its_leaf";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function g(n: &N): i32 { return n.r.n; }
+function consume(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let n = N { r: R { s: x, n: 4i32 }, t: y }; let b = &n; let s = n.r.s; return g(b) + consume(s); }
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0203:7:230");
+}
+
+#[test]
+fn borrowing_a_nested_record_after_moving_its_leaf_stays_r0200() {
+    let test = "borrowing_a_nested_record_after_moving_its_leaf_stays_r0200";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function g(n: &N): i32 { return n.r.n; }
+function consume(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let n = N { r: R { s: x, n: 4i32 }, t: y }; let k = consume(n.r.s); let b = &n; return g(b) + k; }
+if (f() == 5i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0200:7:242");
+}
+
+#[test]
+fn exclusive_and_projected_borrows_of_a_nested_record_stay_refused() {
+    let test = "exclusive_and_projected_borrows_of_a_nested_record_stay_refused";
+    let installation = Installation::stage(test);
+    let exclusive = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function h(n: &mut N): i32 { return n.r.n; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; let b = &mut n; return h(b); }
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, exclusive), "R0605:6:239");
+    let projected = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function h(r: &R): i32 { return r.n; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let n = N { r: R { s: x, n: 4i32 }, t: y }; let b = &n.r; return h(b); }
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, projected), "R0605:6:219");
+}
+
+#[test]
+fn assignment_to_a_sibling_after_moving_the_whole_nested_record_stays_r0605() {
+    let test = "assignment_to_a_sibling_after_moving_the_whole_nested_record_stays_r0605";
+    let installation = Installation::stage(test);
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function take(n: N): i32 { return n.r.n; }
+function f(): i32 { let mut x = "first string, long enough"; append(&mut x, &" and grown"); let mut y = "second string, long enough"; append(&mut y, &" and grown"); let mut z = "third string, long enough"; append(&mut z, &" and grown"); let mut n = N { r: R { s: x, n: 4i32 }, t: y }; let k = take(n); n.t = z; return k; }
+if (f() == 4i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    assert_eq!(check_shape(&installation, source), "R0605:6:303");
+}
+
+#[test]
+fn assigning_an_inner_record_after_moving_its_leaf_releases_nothing_twice() {
+    let test = "assigning_an_inner_record_after_moving_its_leaf_releases_nothing_twice";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(): i32 {
+    let mut x = "first string, long enough"; append(&mut x, &" and grown");
+    let mut y = "second string, long enough"; append(&mut y, &" and grown");
+    let mut z = "third string, long enough"; append(&mut z, &" and grown");
+    let mut n = N { r: R { s: x, n: 4i32 }, t: y };
+    let s = n.r.s;
+    n.r = R { s: z, n: 5i32 };
+    return show(s) + show(n.r.s) + show(n.t) + n.r.n;
+}
+if (f() == 8i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"first string, long enough and grown\nthird string, long enough and grown\nsecond string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn assigning_a_nested_record_on_one_path_and_partly_moving_it_on_the_other_runs() {
+    let test = "assigning_a_nested_record_on_one_path_and_partly_moving_it_on_the_other_runs";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+function show(s: string): i32 { log(&s); return 1i32; }
+function mn(k: i32): N {
+    let mut x = "x string, long enough"; append(&mut x, &" and grown");
+    let mut y = "y string, long enough"; append(&mut y, &" and grown");
+    return N { r: R { s: x, n: k }, t: y };
+}
+function f(b: bool): i32 {
+    let mut n = mn(4i32);
+    if (b) { n = mn(7i32); return n.r.n; }
+    let s = n.r.s;
+    return show(s) + show(n.t) + n.r.n;
+}
+if (f(true) == 7i32 && f(false) == 6i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"x string, long enough and grown\ny string, long enough and grown\nok\n",
+    );
+}
+
+#[test]
+fn an_exit_inside_a_new_inner_record_releases_the_old_members_once() {
+    let test = "an_exit_inside_a_new_inner_record_releases_the_old_members_once";
+    let source = r#"import std::log;
+import std::string::append;
+type R = { s: string; n: i32; };
+type N = { r: R; t: string; };
+enum C { Red, Green }
+function show(s: string): i32 { log(&s); return 1i32; }
+function f(c: C): i32 {
+    let mut x = "old inner, long enough"; append(&mut x, &" and grown");
+    let mut y = "old sibling, long enough"; append(&mut y, &" and grown");
+    let mut z = "new inner, long enough"; append(&mut z, &" and grown");
+    let mut n = N { r: R { s: x, n: 4i32 }, t: y };
+    n.r = R { s: z, n: match (c) { C.Red => { return show(n.r.s) + show(n.t) + 9i32; }, C.Green => 3i32 } };
+    return show(n.r.s) + show(n.t) + n.r.n;
+}
+if (f(C.Red) == 11i32 && f(C.Green) == 5i32) { log("ok"); } else { log("WRONG"); }
+"#;
+    run_owned_assign_form(
+        test,
+        source,
+        b"old inner, long enough and grown\nold sibling, long enough and grown\nnew inner, long enough and grown\nold sibling, long enough and grown\nok\n",
+    );
+}

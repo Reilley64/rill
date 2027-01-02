@@ -900,6 +900,17 @@ fn render_path(mir: &Mir<'_>, pc: usize) -> Vec<String> {
                 from,
                 into: Some(into),
             } => format!("move {} -> {}", place(from), place(into)),
+            Operation::Drop(value) => format!("drop {}", place(value)),
+            Operation::Borrow {
+                source,
+                holder,
+                exclusive,
+            } => format!(
+                "borrow {} -> {} {}",
+                place(source),
+                place(holder),
+                if *exclusive { "exclusive" } else { "shared" }
+            ),
             Operation::Install { target, incoming } => {
                 format!("install {} <- {}", place(target), place(incoming))
             }
