@@ -159,6 +159,14 @@ class CiHeadTest(unittest.TestCase):
             rows[0]["creator"] = {"id": 1}
             self.assertIn("no result", self.report()[1])
             rows.pop(0)
+            reports, _ = ci_head.collect(SHA, NOW)
+            historical = dict(reports[0], analysis={"ok_names": {"passed"}})
+            comparison = ci_head.compare_lines(SHA, OTHER, reports, [historical])
+            self.assertIn("unavailable", "\n".join(comparison))
+            self.assertNotIn("- passed", "\n".join(comparison))
+            rows.extend([dict(row, context=row["context"].replace("ubuntu-24.04-arm", "macOS ARM64"),
+                              target_url=row["target_url"].replace("Rill_Arm", "Rill_Mac")) for row in rows])
+            self.assertIn("no result", self.report()[1])
             with patch.object(ci_head, "fetch_runs", return_value=[run(ci_head.PROMOTION, 7)]), patch.object(ci_head, "fetch_attempt", return_value=[]):
                 self.assertIn("no result", self.report()[1])
 

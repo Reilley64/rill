@@ -309,8 +309,9 @@ def collect(sha, now):
             absent.append(MACOS)
     if not runs.keys() & LABELS.keys():
         reports, absent = teamcity(sha, PROMOTION in runs)
-        if PROMOTION in runs and {j["workflow"] for j in jobs if not j["superseded"] and
-                                  j["platform"] == "ubuntu-24.04"} != set(LABELS):
+        promoted = PROMOTION in runs or any(j["platform"] == "macOS ARM64" for j in reports)
+        amd64 = {j["workflow"] for j in jobs if not j["superseded"] and j["platform"] == "ubuntu-24.04"}
+        if promoted and amd64 != set(LABELS):
             absent.append(PROMOTION)
         jobs.extend(reports)
     return jobs, absent
@@ -378,9 +379,13 @@ def compare_lines(sha, other, jobs, other_jobs):
 
     now_names, then_names = names(jobs), names(other_jobs)
     lines = [f"compare {other[:8]} -> {sha[:8]}"]
-    for key in sorted(set(now_names) | set(then_names), key=lambda key: (list(LABELS).index(key[0]), key[1])):
-        added = sorted(now_names.get(key, set()) - then_names.get(key, set()))
-        removed = sorted(then_names.get(key, set()) - now_names.get(key, set()))
+    platforms = {(job["workflow"], job["platform"]) for job in jobs + other_jobs if not job["superseded"]}
+    for key in sorted(platforms, key=lambda key: (list(LABELS).index(key[0]), key[1])):
+        if key not in now_names or key not in then_names:
+            lines.append(f"{LABELS[key[0]]} {key[1]}: comparison unavailable")
+            continue
+        added = sorted(now_names[key] - then_names[key])
+        removed = sorted(then_names[key] - now_names[key])
         lines.append(f"{LABELS[key[0]]} {key[1]}: +{len(added)} -{len(removed)}")
         lines.extend(f"  + {name}" for name in added)
         lines.extend(f"  - {name}" for name in removed)
